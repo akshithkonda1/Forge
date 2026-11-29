@@ -197,17 +197,10 @@ final class SpeechManager: ObservableObject {
 
         do {
             let tapFrames = AVAudioFrameCount(max(4096, (format.sampleRate * 0.15).rounded()))
-            #if compiler(>=6.4)
             try inputNode.installAudioTap(onBus: 0, bufferSize: tapFrames, format: format) { [weak self] buffer, _ in
                 recognitionRequest.append(AVAudioPCMBuffer(copying: buffer))
                 self?.updateAmplitude(from: buffer)
             }
-            #else
-            inputNode.installTap(onBus: 0, bufferSize: tapFrames, format: format) { [weak self] buffer, _ in
-                recognitionRequest.append(buffer)
-                self?.updateAmplitude(from: buffer)
-            }
-            #endif
             audioEngine.prepare()
             try audioEngine.start()
             voiceState = .listening
@@ -238,7 +231,6 @@ final class SpeechManager: ObservableObject {
         }
     }
 
-    #if compiler(>=6.4)
     nonisolated private func updateAmplitude(from buffer: AVReadOnlyAudioPCMBuffer) {
         let frames = Int(buffer.frameLength)
         guard frames > 0 else { return }
@@ -277,19 +269,6 @@ final class SpeechManager: ObservableObject {
         }
         pushAmplitude(rms)
     }
-    #else
-    nonisolated private func updateAmplitude(from buffer: AVAudioPCMBuffer) {
-        guard let channel = buffer.floatChannelData?[0] else { return }
-        let frameCount = Int(buffer.frameLength)
-        guard frameCount > 0 else { return }
-        var sum: Float = 0
-        for i in 0..<frameCount {
-            let s = channel[i]
-            sum += s * s
-        }
-        pushAmplitude(sqrt(sum / Float(frameCount)))
-    }
-    #endif
 
     nonisolated private func pushAmplitude(_ rms: Float) {
         let level = min(1, max(0.08, rms * 12))

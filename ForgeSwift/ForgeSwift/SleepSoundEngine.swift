@@ -48,11 +48,7 @@ final class SleepWindDownPlayer {
     @ObservationIgnored private var engine: AVAudioEngine?
     @ObservationIgnored private var countdown: Task<Void, Never>?
     @ObservationIgnored private var pausedRemaining: TimeInterval?
-    #if compiler(>=6.4)
     @ObservationIgnored private var sessionObservers: [NotificationCenter.ObservationToken] = []
-    #else
-    @ObservationIgnored private var sessionObservers: [NSObjectProtocol] = []
-    #endif
     @ObservationIgnored private var wasInterrupted = false
     @ObservationIgnored private let renderer = SoundscapeRenderer()
 
@@ -61,7 +57,6 @@ final class SleepWindDownPlayer {
     private func ensureSessionObservers() {
         guard sessionObservers.isEmpty else { return }
         let session = AVAudioSession.sharedInstance()
-        #if compiler(>=6.4)
         sessionObservers.append(
             NotificationCenter.default.addObserver(
                 of: session,
@@ -78,26 +73,6 @@ final class SleepWindDownPlayer {
                 self?.resumeIfRecommended(shouldResume: message.recommendation == .shouldResume)
             }
         )
-        #else
-        sessionObservers.append(
-            NotificationCenter.default.addObserver(
-                forName: AVAudioSession.interruptionNotification,
-                object: session,
-                queue: .main
-            ) { [weak self] note in
-                guard let self else { return }
-                let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                if type == AVAudioSession.InterruptionType.began.rawValue {
-                    self.pauseForInterruption()
-                    return
-                }
-                let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-                self.resumeIfRecommended(
-                    shouldResume: AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
-                )
-            }
-        )
-        #endif
     }
 
     func start(kind: SleepSoundKind? = nil, minutes: Int = 30) {
@@ -148,11 +123,7 @@ final class SleepWindDownPlayer {
         engine.attach(source)
         applyOutputVolume(on: engine)
         do {
-            #if compiler(>=6.4)
             try engine.connectNode(source, to: engine.mainMixerNode, format: format)
-            #else
-            engine.connect(source, to: engine.mainMixerNode, format: format)
-            #endif
         } catch {
             return
         }
@@ -276,15 +247,10 @@ final class SleepWakePlayer {
     @ObservationIgnored private var mixerRampTask: Task<Void, Never>?
     @ObservationIgnored private var hapticTask: Task<Void, Never>?
     @ObservationIgnored private var wasInterrupted = false
-    #if compiler(>=6.4)
     @ObservationIgnored private var sessionObservers: [NotificationCenter.ObservationToken] = []
-    #else
-    @ObservationIgnored private var sessionObservers: [NSObjectProtocol] = []
-    #endif
 
     private init() {
         let session = AVAudioSession.sharedInstance()
-        #if compiler(>=6.4)
         sessionObservers.append(
             NotificationCenter.default.addObserver(
                 of: session,
@@ -301,32 +267,6 @@ final class SleepWakePlayer {
                 self?.resumeAfterDrop()
             }
         )
-        #else
-        sessionObservers.append(
-            NotificationCenter.default.addObserver(
-                forName: AVAudioSession.interruptionNotification,
-                object: session,
-                queue: .main
-            ) { [weak self] note in
-                guard let self else { return }
-                let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                if type == AVAudioSession.InterruptionType.began.rawValue {
-                    self.handleSessionDrop()
-                    return
-                }
-                self.resumeAfterDrop()
-            }
-        )
-        sessionObservers.append(
-            NotificationCenter.default.addObserver(
-                forName: AVAudioSession.routeChangeNotification,
-                object: session,
-                queue: .main
-            ) { [weak self] _ in
-                self?.resumeAfterDrop()
-            }
-        )
-        #endif
     }
 
     func start(for alarm: ForgeAlarm) {
@@ -359,11 +299,7 @@ final class SleepWakePlayer {
         }
         engine.attach(source)
         do {
-            #if compiler(>=6.4)
             try engine.connectNode(source, to: engine.mainMixerNode, format: format)
-            #else
-            engine.connect(source, to: engine.mainMixerNode, format: format)
-            #endif
         } catch {
             failClosed(.engineStartFailed)
             return

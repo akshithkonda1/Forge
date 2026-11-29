@@ -567,40 +567,21 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
         // "has no member 'sendBase64Chunk'". PCM + base64 lives on
         // ConvAIMicSender so each quantum skips MainActor.
         let sender = micSender
-        #if compiler(>=6.4)
         try input.installAudioTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
             let pcm = AVAudioPCMBuffer(copying: buffer)
             guard let data = AriaLiveConvAIClient.int16MonoData(from: pcm) else { return }
             Task { await sender.sendPCM(data) }
         }
-        #else
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            guard let data = AriaLiveConvAIClient.int16MonoData(from: buffer) else { return }
-            Task { await sender.sendPCM(data) }
-        }
-        #endif
         let player = AVAudioPlayerNode()
         engine.attach(player)
-        #if compiler(>=6.4)
         if let outFormat {
             try engine.connectNode(player, to: engine.mainMixerNode, format: outFormat)
         } else {
             try engine.connectNode(player, to: engine.mainMixerNode, format: nil)
         }
-        #else
-        if let outFormat {
-            engine.connect(player, to: engine.mainMixerNode, format: outFormat)
-        } else {
-            engine.connect(player, to: engine.mainMixerNode, format: nil)
-        }
-        #endif
         engine.prepare()
         try engine.start()
-        #if compiler(>=6.4)
         try player.playAudio()
-        #else
-        player.play()
-        #endif
         self.engine = engine
         self.player = player
     }
