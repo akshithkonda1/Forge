@@ -6,6 +6,10 @@ import ForgeCore
 import FoundationModels
 #endif
 
+/// Serial queue for chat persistence (see `AppStore.persistChatSession`).
+/// File-scope so the main-actor `AppStore` can hand work to it.
+private let chatPersistQueue = DispatchQueue(label: "com.forge.chat-persist", qos: .utility)
+
 extension AppStore {
 
     /// Enough transcript for real continuity, small enough to stay cheap to
@@ -62,6 +66,13 @@ extension AppStore {
         AriaContextStore.shared.fileSpoken(trimmed)
     }
 
+    /// Saves the transcript. The snapshot and the storage key are taken here,
+    /// on the main actor; JSON encoding and the data writes run on
+    /// `chatPersistQueue` so a send, reaction or stream end does not encode up
+    /// to 80 messages on the main thread. Writes stay in call order.
+    ///
+    /// The key is captured now on purpose: sign-out and sign-in call this and
+    /// then change the user id the key is derived from.
     func persistChatSession() {
         if chatMessages.count > Self.maxPersistedMessages {
             chatMessages = Array(chatMessages.suffix(Self.maxPersistedMessages))
@@ -75,23 +86,38 @@ extension AppStore {
             durableAnchors: durableMemoryAnchors,
             updatedAt: Date()
         )
-        guard let data = try? JSONEncoder().encode(doc) else {
-            ReliabilityLog.noteFailure(.persistence, .chatSessionSave, kind: .encoding)
-            return
-        }
-        UserDefaults.standard.set(data, forKey: chatSessionStorageKey())
-        // Keep legacy XP keys warm for any older readers.
+        let sessionKey = chatSessionStorageKey()
+        let anchors = durableMemoryAnchors
+        let anchorsKey = Self.durableMemoryKey
+        // Keep legacy XP keys warm for any older readers. These stay
+        // synchronous: `chatXP` / `chatLevel` also write them in `didSet`, and
+        // a queued write must never land after a newer value.
         UserDefaults.standard.set(chatXP, forKey: Self.chatXPKey)
         UserDefaults.standard.set(chatLevel, forKey: Self.chatLevelKey)
-        if let anchors = try? JSONEncoder().encode(durableMemoryAnchors) {
-            UserDefaults.standard.set(anchors, forKey: Self.durableMemoryKey)
+        chatPersistQueue.async {
+            guard let data = try? JSONEncoder().encode(doc) else {
+                ReliabilityLog.noteFailure(.persistence, .chatSessionSave, kind: .encoding)
+                return
+            }
+            UserDefaults.standard.set(data, forKey: sessionKey)
+            if let anchorData = try? JSONEncoder().encode(anchors) {
+                UserDefaults.standard.set(anchorData, forKey: anchorsKey)
+            }
         }
+    }
+
+    /// Blocks until queued chat writes have landed. Call before reading or
+    /// deleting the stored transcript, and when the app leaves the foreground.
+    func flushChatPersistence() {
+        chatPersistQueue.sync {}
     }
 
     /// Back-compat alias used throughout the chat pipeline.
     private func persistChatHistory() { persistChatSession() }
 
     func restoreChatHistory() {
+        // A save may still be queued; read what it wrote, not what it replaces.
+        flushChatPersistence()
         // Preferred: scoped v3 session for the signed-in user.
         let scopedKey = chatSessionStorageKey()
         if let data = UserDefaults.standard.data(forKey: scopedKey) {
@@ -159,6 +185,9 @@ extension AppStore {
 
     /// Wipes the transcript and momentum — used by sign-out / reset flows.
     func clearChatHistory() {
+        // Let any queued save land first, or it would write the transcript
+        // back after the removals below.
+        flushChatPersistence()
         chatMessages = []
         chatXP = 0
         chatLevel = 1
@@ -226,9 +255,14 @@ extension AppStore {
         streamingMessageId = messageId
         streamingVisibleCount = min(24, fullLength)
         streamingRevealTask = Task { @MainActor in
-            let step = max(3, fullLength / 40)
+            // 20 Hz. Every tick publishes on the store, which re-evaluates
+            // every view observing it, so the old 18 ms (~55 Hz) loop cost
+            // ~3x the work for no visible gain. The step grows by the same
+            // factor (50/18), so a reveal still takes as long as before, and
+            // the row's 0.05 s linear animation now matches the tick.
+            let step = max(8, Int((Double(fullLength) * 50 / (40 * 18)).rounded(.up)))
             while !Task.isCancelled, streamingMessageId == messageId, streamingVisibleCount < fullLength {
-                try? await Task.sleep(nanoseconds: 18_000_000)
+                try? await Task.sleep(nanoseconds: 50_000_000)
                 guard !Task.isCancelled else { return }
                 streamingVisibleCount = min(fullLength, streamingVisibleCount + step)
             }

@@ -193,11 +193,17 @@ struct HomeCycleModule: View {
             .overlay(Capsule().stroke(color.opacity(0.28), lineWidth: 1))
     }
 
+    private static let shortDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = .autoupdatingCurrent
+        f.timeZone = .autoupdatingCurrent
+        f.dateFormat = "MMM d"
+        return f
+    }()
+
     private func shortDate(_ key: String) -> String {
         guard let d = CycleDayKey.date(from: key) else { return key }
-        let f = DateFormatter()
-        f.dateFormat = "MMM d"
-        return f.string(from: d)
+        return Self.shortDateFormatter.string(from: d)
     }
 }
 

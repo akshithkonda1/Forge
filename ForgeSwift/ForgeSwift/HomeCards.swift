@@ -292,12 +292,17 @@ struct HomeLifestylePreviewCard: View {
         )
     }
 
-    private static func todayISO() -> String {
+    private static let todayISOFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.calendar = Calendar.current
+        f.calendar = .autoupdatingCurrent
+        f.timeZone = .autoupdatingCurrent
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: Date())
+        return f
+    }()
+
+    private static func todayISO() -> String {
+        todayISOFormatter.string(from: Date())
     }
 
     private func lifestyleChip(icon: String, value: String, label: String, color: Color) -> some View {
@@ -534,9 +539,11 @@ enum HomeTrendSeries {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
+    private static let isoFormatter = ISO8601DateFormatter()
+
     private static func isoInstant(from raw: String) -> Date? {
         guard raw.contains("T") else { return nil }
-        return ISO8601DateFormatter().date(from: raw)
+        return isoFormatter.date(from: raw)
     }
 
     /// `lastNight` = local `calendar.startOfDay(now) − 1 day`. Never UTC.

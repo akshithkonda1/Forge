@@ -447,11 +447,24 @@ struct ForgeScreenStack<Content: View>: View {
     var spacing: CGFloat = ForgeLayout.sectionGap
     var top: CGFloat = 0
     var bottom: CGFloat = ForgeLayout.scrollBottomClearance
+    /// Build children only as they scroll into view. Opt-in for long pages
+    /// (Home): with a plain VStack every card below the fold is built on the
+    /// first mount. Leave it off for short pages and anything that measures
+    /// or scrolls to children before they are on screen.
+    var lazy: Bool = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: spacing) {
-            content()
+        Group {
+            if lazy {
+                LazyVStack(alignment: .leading, spacing: spacing) {
+                    content()
+                }
+            } else {
+                VStack(alignment: .leading, spacing: spacing) {
+                    content()
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .forgeScreenInsets(top: top, bottom: bottom)

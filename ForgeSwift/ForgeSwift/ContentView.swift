@@ -65,6 +65,10 @@ struct ContentView: View {
             if phase == .active {
                 neuralVoiceGate?.refreshCatalog()
                 store.refreshOnDeviceModel()
+            } else if phase == .background {
+                // Chat saves run on a background queue; land them before
+                // iOS can suspend or terminate the process.
+                store.flushChatPersistence()
             }
         }
         .onAppear {

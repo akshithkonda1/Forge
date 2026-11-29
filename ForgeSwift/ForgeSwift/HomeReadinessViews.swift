@@ -143,25 +143,31 @@ struct StreakCalendarSection: View {
     @State private var cellsAppeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private static let weekdayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = .autoupdatingCurrent
+        f.timeZone = .autoupdatingCurrent
+        f.dateFormat = "EEE"
+        return f
+    }()
+    private static let isoFormatter = ISO8601DateFormatter()
+
     private var weekDays: [(label: String, hasWorkout: Bool, isToday: Bool)] {
         let cal = Calendar.current
         let today = Date()
+        // Parse each workout date once. This used to build a new
+        // ISO8601DateFormatter per workout per day (7 × history) on every
+        // body pass. ISO first, then yyyy-MM-dd, exactly as before.
+        let workoutDays = Set(store.workoutHistory.compactMap { history -> Date? in
+            let parsed = Self.isoFormatter.date(from: history.date)
+                ?? DateFormatter.cachedYMD.date(from: history.date)
+            return parsed.map { cal.startOfDay(for: $0) }
+        })
         return (0..<7).reversed().map { offset in
             let date = cal.date(byAdding: .day, value: -offset, to: today) ?? today
-            let f = DateFormatter()
-            f.dateFormat = "EEE"
-            let label = f.string(from: date)
-            let isToday = offset == 0
-            let hasWorkout = store.workoutHistory.contains { history in
-                if let historyDate = ISO8601DateFormatter().date(from: history.date) {
-                    return cal.isDate(historyDate, inSameDayAs: date)
-                }
-                if let historyDate = DateFormatter.cachedYMD.date(from: history.date) {
-                    return cal.isDate(historyDate, inSameDayAs: date)
-                }
-                return false
-            }
-            return (label, hasWorkout, isToday)
+            let label = Self.weekdayFormatter.string(from: date)
+            let hasWorkout = workoutDays.contains(cal.startOfDay(for: date))
+            return (label, hasWorkout, offset == 0)
         }
     }
 

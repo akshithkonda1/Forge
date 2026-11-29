@@ -24,7 +24,8 @@ struct HomeView: View {
                 .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                ForgeScreenStack {
+                // Lazy: Home has a dozen cards and most start below the fold.
+                ForgeScreenStack(lazy: true) {
                         HomeHeaderView()
 
                         HomeTodayHero(action: primaryAction) {
@@ -169,10 +170,16 @@ struct HomeHeaderView: View {
         return "Good evening"
     }
 
-    private var dateString: String {
+    private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
+        f.locale = .autoupdatingCurrent
+        f.timeZone = .autoupdatingCurrent
         f.dateFormat = "EEEE, MMM d"
-        return f.string(from: Date())
+        return f
+    }()
+
+    private var dateString: String {
+        Self.dateFormatter.string(from: Date())
     }
 
     private var firstName: String {
