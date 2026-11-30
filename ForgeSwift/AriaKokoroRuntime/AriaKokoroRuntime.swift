@@ -122,10 +122,16 @@ public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKo
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
         engine.attach(player)
-        do {
-            try engine.connectNode(player, to: engine.mainMixerNode, format: format)
-        } catch {
-            return false
+        // iOS 27 adds throwing connect/play and deprecates the old pair.
+        // The install floor is iOS 26, so fall back below 27.
+        if #available(iOS 27, *) {
+            do {
+                try engine.connectNode(player, to: engine.mainMixerNode, format: format)
+            } catch {
+                return false
+            }
+        } else {
+            engine.connect(player, to: engine.mainMixerNode, format: format)
         }
         do {
             engine.prepare()
@@ -141,10 +147,14 @@ public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKo
             player.scheduleBuffer(buffer) {
                 continuation.resume()
             }
-            do {
-                try player.playAudio()
-            } catch {
-                continuation.resume()
+            if #available(iOS 27, *) {
+                do {
+                    try player.playAudio()
+                } catch {
+                    continuation.resume()
+                }
+            } else {
+                player.play()
             }
         }
         if playID == playGeneration {

@@ -48,7 +48,8 @@ final class SleepWindDownPlayer {
     @ObservationIgnored private var engine: AVAudioEngine?
     @ObservationIgnored private var countdown: Task<Void, Never>?
     @ObservationIgnored private var pausedRemaining: TimeInterval?
-    @ObservationIgnored private var sessionObservers: [NotificationCenter.ObservationToken] = []
+    /// iOS 27 `ObservationToken`s or iOS 26 `NSObjectProtocol` observers.
+    @ObservationIgnored private var sessionObservers: [Any] = []
     @ObservationIgnored private var wasInterrupted = false
     @ObservationIgnored private let renderer = SoundscapeRenderer()
 
@@ -57,6 +58,30 @@ final class SleepWindDownPlayer {
     private func ensureSessionObservers() {
         guard sessionObservers.isEmpty else { return }
         let session = AVAudioSession.sharedInstance()
+        guard #available(iOS 27, *) else {
+            // iOS 26: classic interruption notification.
+            sessionObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: AVAudioSession.interruptionNotification,
+                    object: session,
+                    queue: .main
+                ) { [weak self] note in
+                    let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                    let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        if type == AVAudioSession.InterruptionType.began.rawValue {
+                            self.pauseForInterruption()
+                            return
+                        }
+                        self.resumeIfRecommended(
+                            shouldResume: AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
+                        )
+                    }
+                }
+            )
+            return
+        }
         sessionObservers.append(
             NotificationCenter.default.addObserver(
                 of: session,
@@ -123,7 +148,7 @@ final class SleepWindDownPlayer {
         engine.attach(source)
         applyOutputVolume(on: engine)
         do {
-            try engine.connectNode(source, to: engine.mainMixerNode, format: format)
+            try engine.forgeConnect(source, to: engine.mainMixerNode, format: format)
         } catch {
             return
         }
@@ -247,10 +272,41 @@ final class SleepWakePlayer {
     @ObservationIgnored private var mixerRampTask: Task<Void, Never>?
     @ObservationIgnored private var hapticTask: Task<Void, Never>?
     @ObservationIgnored private var wasInterrupted = false
-    @ObservationIgnored private var sessionObservers: [NotificationCenter.ObservationToken] = []
+    /// iOS 27 `ObservationToken`s or iOS 26 `NSObjectProtocol` observers.
+    @ObservationIgnored private var sessionObservers: [Any] = []
 
     private init() {
         let session = AVAudioSession.sharedInstance()
+        guard #available(iOS 27, *) else {
+            // iOS 26: classic interruption + route-change notifications.
+            sessionObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: AVAudioSession.interruptionNotification,
+                    object: session,
+                    queue: .main
+                ) { [weak self] note in
+                    let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        if type == AVAudioSession.InterruptionType.began.rawValue {
+                            self.handleSessionDrop()
+                            return
+                        }
+                        self.resumeAfterDrop()
+                    }
+                }
+            )
+            sessionObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: AVAudioSession.routeChangeNotification,
+                    object: session,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.resumeAfterDrop() }
+                }
+            )
+            return
+        }
         sessionObservers.append(
             NotificationCenter.default.addObserver(
                 of: session,
@@ -299,7 +355,7 @@ final class SleepWakePlayer {
         }
         engine.attach(source)
         do {
-            try engine.connectNode(source, to: engine.mainMixerNode, format: format)
+            try engine.forgeConnect(source, to: engine.mainMixerNode, format: format)
         } catch {
             failClosed(.engineStartFailed)
             return

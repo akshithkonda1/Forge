@@ -221,7 +221,7 @@ final class AriaKokoroRuntimeSynthesizer {
         let player = AVAudioPlayerNode()
         engine.attach(player)
         do {
-            try engine.connectNode(player, to: engine.mainMixerNode, format: format)
+            try engine.forgeConnect(player, to: engine.mainMixerNode, format: format)
         } catch {
             return false
         }
@@ -241,7 +241,7 @@ final class AriaKokoroRuntimeSynthesizer {
                 continuation.resume()
             }
             do {
-                try player.playAudio()
+                try player.forgePlay()
             } catch {
                 continuation.resume()
             }

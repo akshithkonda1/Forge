@@ -197,9 +197,17 @@ final class SpeechManager: ObservableObject {
 
         do {
             let tapFrames = AVAudioFrameCount(max(4096, (format.sampleRate * 0.15).rounded()))
-            try inputNode.installAudioTap(onBus: 0, bufferSize: tapFrames, format: format) { [weak self] buffer, _ in
-                recognitionRequest.append(AVAudioPCMBuffer(copying: buffer))
-                self?.updateAmplitude(from: buffer)
+            if #available(iOS 27, *) {
+                try inputNode.installAudioTap(onBus: 0, bufferSize: tapFrames, format: format) { [weak self] buffer, _ in
+                    recognitionRequest.append(AVAudioPCMBuffer(copying: buffer))
+                    self?.updateAmplitude(from: buffer)
+                }
+            } else {
+                // iOS 26: classic tap; SFSpeech copies the buffer on append.
+                inputNode.installTap(onBus: 0, bufferSize: tapFrames, format: format) { [weak self] buffer, _ in
+                    recognitionRequest.append(buffer)
+                    self?.updateAmplitude(from: buffer)
+                }
             }
             audioEngine.prepare()
             try audioEngine.start()
@@ -231,6 +239,30 @@ final class SpeechManager: ObservableObject {
         }
     }
 
+    /// iOS 26 tap buffer. Same RMS as the iOS 27 overload below.
+    nonisolated private func updateAmplitude(from buffer: AVAudioPCMBuffer) {
+        let frames = Int(buffer.frameLength)
+        guard frames > 0 else { return }
+        var sum: Float = 0
+        if let samples = buffer.floatChannelData?[0] {
+            for i in 0..<frames { sum += samples[i] * samples[i] }
+        } else if let samples = buffer.int16ChannelData?[0] {
+            for i in 0..<frames {
+                let f = Float(samples[i]) / Float(Int16.max)
+                sum += f * f
+            }
+        } else if let samples = buffer.int32ChannelData?[0] {
+            for i in 0..<frames {
+                let f = Float(samples[i]) / Float(Int32.max)
+                sum += f * f
+            }
+        } else {
+            return
+        }
+        pushAmplitude(sqrt(sum / Float(frames)))
+    }
+
+    @available(iOS 27, *)
     nonisolated private func updateAmplitude(from buffer: AVReadOnlyAudioPCMBuffer) {
         let frames = Int(buffer.frameLength)
         guard frames > 0 else { return }

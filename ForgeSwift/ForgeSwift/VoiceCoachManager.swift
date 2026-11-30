@@ -194,8 +194,15 @@ final class VoiceCoachManager {
         inputNode.removeTap(onBus: 0)
         do {
             let tapFrames = AVAudioFrameCount(max(4096, (format.sampleRate * 0.15).rounded()))
-            try inputNode.installAudioTap(onBus: 0, bufferSize: tapFrames, format: format) { buffer, _ in
-                recognitionRequest.append(AVAudioPCMBuffer(copying: buffer))
+            if #available(iOS 27, *) {
+                try inputNode.installAudioTap(onBus: 0, bufferSize: tapFrames, format: format) { buffer, _ in
+                    recognitionRequest.append(AVAudioPCMBuffer(copying: buffer))
+                }
+            } else {
+                // iOS 26: classic tap; SFSpeech copies the buffer on append.
+                inputNode.installTap(onBus: 0, bufferSize: tapFrames, format: format) { buffer, _ in
+                    recognitionRequest.append(buffer)
+                }
             }
             try audioEngine.start()
             isListening = true
