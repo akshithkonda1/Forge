@@ -206,10 +206,9 @@ public enum ForgeHealthQueries {
 
         _ = await refreshSleepCache(store: store)
         let cache = SleepHKCache.shared
-        cache.lock.lock()
-        let cached = cache.lastNight
-        let segments = cache.segments(from: yesterdayEvening, to: now)
-        cache.lock.unlock()
+        let (cached, segments) = cache.lock.withLock {
+            (cache.lastNight, cache.segments(from: yesterdayEvening, to: now))
+        }
         if let cached, let start = cached.start, start >= yesterdayEvening {
             return cached.totalMinutes > 0 ? cached : nil
         }
@@ -230,12 +229,12 @@ public enum ForgeHealthQueries {
             }
         }
         let cache = SleepHKCache.shared
-        cache.lock.lock()
-        let nights = cache.lastNights.filter { night in
-            guard let end = night.end else { return false }
-            return end >= start
+        let nights = cache.lock.withLock {
+            cache.lastNights.filter { night in
+                guard let end = night.end else { return false }
+                return end >= start
+            }
         }
-        cache.lock.unlock()
         return nights
     }
 
@@ -248,9 +247,7 @@ public enum ForgeHealthQueries {
         let start = Date().addingTimeInterval(-minutesBack * 60)
         _ = await refreshSleepCache(store: store)
         let cache = SleepHKCache.shared
-        cache.lock.lock()
-        let segments = cache.segments(from: start, to: Date())
-        cache.lock.unlock()
+        let segments = cache.lock.withLock { cache.segments(from: start, to: Date()) }
         return segments.max(by: { $0.end < $1.end })
     }
 
@@ -271,41 +268,38 @@ public enum ForgeHealthQueries {
         let start = Calendar.current.date(byAdding: .day, value: -sleepCacheLookbackDays, to: Date()) ?? Date()
         let end = Date()
         let cache = SleepHKCache.shared
-        cache.lock.lock()
-        let anchor = cache.anchor
-        cache.lock.unlock()
+        let anchor = cache.lock.withLock { cache.anchor }
 
         let (added, deleted, newAnchor) = await anchoredSleepSamples(
             store: store, from: start, to: end, anchor: anchor
         )
 
-        cache.lock.lock()
-        if let newAnchor { cache.anchor = newAnchor }
-        for id in deleted { cache.samples.removeValue(forKey: id) }
-        for sample in added {
-            if let mapped = mapSleepSample(sample) {
-                cache.samples[sample.uuid] = mapped
+        let (fingerprint, unchanged, nights, lastNight) = cache.lock.withLock {
+            if let newAnchor { cache.anchor = newAnchor }
+            for id in deleted { cache.samples.removeValue(forKey: id) }
+            for sample in added {
+                if let mapped = mapSleepSample(sample) {
+                    cache.samples[sample.uuid] = mapped
+                }
             }
+            let ids = cache.samples.keys.map(\.uuidString).sorted()
+            let latest = cache.samples.values.map(\.end).max()?.timeIntervalSince1970 ?? 0
+            let fingerprint = SleepQueryFingerprint.samples(
+                count: cache.samples.count,
+                latestEndEpoch: latest,
+                ids: ids
+            )
+            let unchanged = fingerprint == cache.fingerprint && !cache.lastNights.isEmpty
+            if !unchanged {
+                let segments = cache.segments(from: start, to: end)
+                let nights = SleepNight.groupIntoNights(segments: segments)
+                    .filter { $0.totalMinutes > 0 }
+                cache.lastNights = nights
+                cache.lastNight = nights.max(by: { ($0.end ?? .distantPast) < ($1.end ?? .distantPast) })
+                cache.fingerprint = fingerprint
+            }
+            return (fingerprint, unchanged, cache.lastNights, cache.lastNight)
         }
-        let ids = cache.samples.keys.map(\.uuidString).sorted()
-        let latest = cache.samples.values.map(\.end).max()?.timeIntervalSince1970 ?? 0
-        let fingerprint = SleepQueryFingerprint.samples(
-            count: cache.samples.count,
-            latestEndEpoch: latest,
-            ids: ids
-        )
-        let unchanged = fingerprint == cache.fingerprint && !cache.lastNights.isEmpty
-        if !unchanged {
-            let segments = cache.segments(from: start, to: end)
-            let nights = SleepNight.groupIntoNights(segments: segments)
-                .filter { $0.totalMinutes > 0 }
-            cache.lastNights = nights
-            cache.lastNight = nights.max(by: { ($0.end ?? .distantPast) < ($1.end ?? .distantPast) })
-            cache.fingerprint = fingerprint
-        }
-        let nights = cache.lastNights
-        let lastNight = cache.lastNight
-        cache.lock.unlock()
 
         if !unchanged {
             SleepQueryCache.shared.store(
@@ -361,10 +355,7 @@ public enum ForgeHealthQueries {
         await ForgePerf.measure("sleepSegments", category: .healthkit) {
             _ = await refreshSleepCache(store: store)
             let cache = SleepHKCache.shared
-            cache.lock.lock()
-            let segments = cache.segments(from: start, to: end)
-            cache.lock.unlock()
-            return segments
+            return cache.lock.withLock { cache.segments(from: start, to: end) }
         }
     }
 
