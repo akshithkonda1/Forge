@@ -217,7 +217,7 @@ extension AppStore {
             healthConnected: health.healthKitLive,
             isLoading: health.sleepData.isEmpty && (health.dataLoadState == .loading || health.isHealthKitPulling),
             hasScoredNight: !health.sleepData.isEmpty,
-            metricSources: metricSources
+            metricSources: self.health.metricSources
         )
     }
 }
