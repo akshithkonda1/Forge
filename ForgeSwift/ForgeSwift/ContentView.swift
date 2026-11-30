@@ -246,7 +246,8 @@ struct LaunchBrandField: View {
 // MARK: - Splash Screen
 
 /// The launch beat: the ember square from the launch screen rounds into a disc and resolves into the
-/// living ARIA nest (`AuroraOrbView`, the same mark as in the app), the FORGE
+/// living ARIA nest (`AriaNestSplashMark`: the app's nest without its chime or
+/// presence hooks), the FORGE
 /// wordmark settles in, and a hairline fills over the hold. Everything that
 /// moves is a cheap property animation or the nest's own 5 Hz timeline —
 /// no per-frame Canvas of its own.
@@ -279,7 +280,9 @@ struct ForgeSplashScreen: View {
                         .opacity(ignited ? 0 : 1)
                         .scaleEffect(ignited ? 0.82 : 1)
 
-                    AuroraOrbView(state: .idle, amplitude: 0.22, size: Self.orbSide)
+                    // Not `AuroraOrbView`: its on-appear welcome chime and
+                    // presence reads would run inside the launch window.
+                    AriaNestSplashMark(size: Self.orbSide)
                         .opacity(ignited ? 1 : 0)
                         .scaleEffect(ignited ? 1 : 0.88)
                 }
