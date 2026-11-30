@@ -1,15 +1,19 @@
 # Open Wearables — AWS-hosted open source (MIT, Momentum). Off by default.
 # enable_open_wearables = false: nothing here is created, planned as real
 # spend, or billed. This is not on-prem and not a metered SaaS. Terraform
-# is the source of truth for the box, the secrets, the webhook route, and
-# the instance role.
+# is the source of truth for the box, the secrets and the instance role.
 #
 # Shape (docs/open-wearables-integration.md §5, no NAT):
 #   wearable vendors ──OAuth / webhooks──▶ one t4g.small (compose)
 #       FastAPI + Celery + Postgres 18 + Redis 8 + Caddy :443
-#                              │  HMAC POST
-#                              ▼
-#   API Gateway  POST /integrations/open-wearables/webhook  → Lambda adapter
+#
+# There is no Forge webhook route yet. The Lambda has no handler for one, and
+# what it would carry (heart rate, HRV, sleep samples) is exactly what
+# /health/batch refuses to store and services/health_leak_guard flags. Where
+# cloud-wearable data may live is a product decision that comes first; the
+# route and its handler land together after it. Until then a POST to
+# /integrations/open-wearables/webhook falls to the JWT-authorized proxy
+# route and gets a 401.
 #
 # HealthKit / on-device health data never lands here. Postgres holds vendor
 # connections and sync state for the cloud wearables (Oura, WHOOP, Garmin,
@@ -22,7 +26,6 @@ locals {
   open_wearables_domain = local.open_wearables_enabled ? (
     var.open_wearables_domain != "" ? var.open_wearables_domain : "${replace(aws_eip.open_wearables[0].public_ip, ".", "-")}.sslip.io"
   ) : ""
-  open_wearables_route_key = "POST /integrations/open-wearables/webhook"
 
   open_wearables_secret_keys = [
     "WEBHOOK_SECRET",
@@ -232,7 +235,8 @@ resource "aws_instance" "open_wearables" {
     frontend_image  = var.open_wearables_frontend_image
     compose_version = var.open_wearables_compose_version
     environment     = var.environment
-    webhook_url     = "${aws_apigatewayv2_api.http.api_endpoint}/integrations/open-wearables/webhook"
+    # No Forge webhook route exists yet (see the header).
+    webhook_url = ""
   })
   user_data_replace_on_change = true
 
@@ -244,13 +248,4 @@ resource "aws_eip_association" "open_wearables" {
 
   instance_id   = aws_instance.open_wearables[0].id
   allocation_id = aws_eip.open_wearables[0].id
-}
-
-resource "aws_apigatewayv2_route" "open_wearables_webhook" {
-  count = local.open_wearables_count
-
-  api_id             = aws_apigatewayv2_api.http.id
-  route_key          = local.open_wearables_route_key
-  target             = "integrations/${aws_apigatewayv2_integration.backend.id}"
-  authorization_type = "NONE"
 }

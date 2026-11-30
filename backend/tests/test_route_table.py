@@ -86,6 +86,50 @@ class AriaSplitSyncTests(unittest.TestCase):
                     self.assertFalse(sent_to_aria, f"{route.method} {path} would move to the ARIA function")
 
 
+def _terraform_backend_route_keys() -> list[tuple[str, str]]:
+    """``(resource name, route key)`` for every API Gateway route that targets
+    a Forge Lambda integration with a literal or ``local.`` route key."""
+    text = "\n".join(path.read_text(encoding="utf-8") for path in sorted(INFRA.glob("*.tf")))
+    locals_ = dict(re.findall(r'^\s*(\w+)\s*=\s*"([A-Z]+ /[^"]*)"', text, re.M))
+    found = []
+    for match in re.finditer(r'resource "aws_apigatewayv2_route" "(\w+)" \{(.*?)\n\}', text, re.S):
+        name, block = match.group(1), match.group(2)
+        target = re.search(r"target\s*=\s*(.+)", block)
+        if not target or not re.search(r"aws_apigatewayv2_integration\.(backend|aria)\b", target.group(1)):
+            continue
+        key = re.search(r"route_key\s*=\s*(.+)", block).group(1).strip()
+        if key.startswith('"'):
+            found.append((name, key.strip('"')))
+        elif key.startswith("local."):
+            found.append((name, locals_[key[len("local."):]]))
+        # each.value keys (aria.tf) are checked by AriaSplitSyncTests.
+    return found
+
+
+class TerraformRouteTests(unittest.TestCase):
+    """API Gateway never sends a path to the Lambda that the Lambda cannot serve."""
+
+    CATCH_ALL = {"ANY /", "ANY /{proxy+}"}
+
+    def test_every_lambda_route_in_terraform_has_a_handler(self):
+        keys = _terraform_backend_route_keys()
+        self.assertTrue(keys, "no aws_apigatewayv2_route blocks found in backend/infra")
+        for name, key in keys:
+            if key in self.CATCH_ALL:
+                continue
+            method, path = key.split(" ", 1)
+            route, _params = route_table.match(method, path)
+            self.assertIsNotNone(route, f"aws_apigatewayv2_route.{name} sends {key} to the Lambda, which has no route for it")
+
+    def test_open_wearables_has_no_webhook_route_until_it_has_a_handler(self):
+        # Removing the route was deliberate (see open_wearables.tf): the
+        # webhook would carry health samples the backend refuses to store.
+        text = (INFRA / "open_wearables.tf").read_text(encoding="utf-8")
+        self.assertNotIn('resource "aws_apigatewayv2_route"', text)
+        route, _ = route_table.match("POST", "/integrations/open-wearables/webhook")
+        self.assertIsNone(route)
+
+
 class RouteTableShapeTests(unittest.TestCase):
     def test_every_route_points_at_a_real_handler(self):
         request = route_table.Request("GET", "/", "u", {}, {}, {"provider": "oura"}, {})

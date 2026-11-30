@@ -10,6 +10,9 @@ version in steps, and CodeDeploy shifts it back by itself if the
 Lambda-errors or API-5xx alarm fires on the way.
 
     python3 backend/tools/deploy_lambda.py --from-terraform backend/infra
+
+CI runs that line after every apply on main (`.github/workflows/lambda-rollout.yml`,
+with ``--skip-if-unstaged`` so it is a no-op while staged deploys are off).
     python3 backend/tools/deploy_lambda.py --function forge-dev-api \\
         --app forge-dev-api --group forge-dev-api-live
 
@@ -135,12 +138,32 @@ def roll_back(lambda_client, function_name: str, alias: str, version: str, *, dr
     log("Done. All traffic is on the requested version.")
 
 
-def terraform_outputs(directory: str) -> dict[str, str]:
-    raw = subprocess.run(
-        ["terraform", f"-chdir={directory}", "output", "-json"],
-        check=True, capture_output=True, text=True,
-    ).stdout
-    return {name: entry.get("value") for name, entry in json.loads(raw).items()}
+# The only outputs this tool reads. Never run `terraform output -json` with no
+# name: state holds identity-provider secrets, and that prints all of them.
+TERRAFORM_OUTPUTS = (
+    "backend_lambda_name",
+    "backend_lambda_live_alias",
+    "backend_lambda_published_version",
+    "codedeploy_app_name",
+    "codedeploy_deployment_group_name",
+)
+
+
+def terraform_outputs(directory: str, names: tuple[str, ...] = TERRAFORM_OUTPUTS) -> dict[str, str | None]:
+    """Named outputs, one `terraform output -json NAME` each. An output the
+    configuration does not declare (or that is null) comes back as None."""
+    values: dict[str, str | None] = {}
+    for name in names:
+        result = subprocess.run(
+            ["terraform", f"-chdir={directory}", "output", "-json", name],
+            check=False, capture_output=True, text=True,
+        )
+        if result.returncode != 0:
+            values[name] = None
+            continue
+        value = json.loads(result.stdout or "null")
+        values[name] = None if value in ("", None) else str(value)
+    return values
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -155,6 +178,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--region")
     parser.add_argument("--no-wait", action="store_true", help="start the rollout and return")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--skip-if-unstaged",
+        action="store_true",
+        help="exit 0 when there is no CodeDeploy application (enable_staged_deploys is off), for CI",
+    )
     return parser
 
 
@@ -181,10 +209,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not args.app or not args.group:
-        raise SystemExit(
+        message = (
             "No CodeDeploy application/group. Staged rollouts need enable_staged_deploys = true; "
             "without it, `terraform apply` already moved the alias."
         )
+        if args.skip_if_unstaged:
+            print(message + " Nothing to do.")
+            return 0
+        raise SystemExit(message)
 
     current, target = plan_rollout(lambda_client, args.function, args.alias, args.target_version)
     if current == target:

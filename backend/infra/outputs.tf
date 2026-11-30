@@ -88,11 +88,6 @@ output "open_wearables_host" {
   value       = local.open_wearables_domain
 }
 
-output "open_wearables_webhook_url" {
-  description = "HMAC webhook URL the Open Wearables box POSTs to. Empty when the flag is off."
-  value       = local.open_wearables_enabled ? "${aws_apigatewayv2_api.http.api_endpoint}/integrations/open-wearables/webhook" : ""
-}
-
 output "client_configuration" {
   description = "Shared config object for generate_client_config and the other frontends. Localhost client IDs live in dev_client_configuration."
   value = {
