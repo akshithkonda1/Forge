@@ -63,10 +63,10 @@ enum AriaDummyOrchestrator {
         lastGroundingSnapshot = grounding
         var context = store.makeTrainerContext(query: text)
         let life = context.lifeRead
-        let trimmedName = store.userProfile.name.split(separator: " ").first.map(String.init) ?? ""
+        let trimmedName = store.profile.userProfile.name.split(separator: " ").first.map(String.init) ?? ""
         let you = trimmedName.isEmpty ? "" : "\(trimmedName) — "
         let facts = speechFacts(from: store, grounding: grounding)
-        let readiness = grounding.readiness > 0 ? grounding.readiness : store.readiness.overall
+        let readiness = grounding.readiness > 0 ? grounding.readiness : store.health.readiness.overall
 
         let swarmPicture = runSwarm(store: store, replay: replay)
         lastSwarmPicture = swarmPicture
@@ -310,7 +310,7 @@ enum AriaDummyOrchestrator {
                     proseSummary: prose,
                     message: prose,
                     suggestedActions: AriaFirstHealthBriefing.suggestedActions,
-                    contextUpdates: ["relationship_level": min(10, 1 + store.chatMessages.count / 3)],
+                    contextUpdates: ["relationship_level": min(10, 1 + store.chat.chatMessages.count / 3)],
                     confidence: 0.82
                 ),
                 prompt: text,
@@ -332,7 +332,7 @@ enum AriaDummyOrchestrator {
         let seed = AriaReplyVariety.salt(
             prompt: text,
             occurrence: occurrence,
-            extra: UInt64(store.chatMessages.count)
+            extra: UInt64(store.chat.chatMessages.count)
         )
         let skeleton = AriaDummyTurn.compose(
             beats: beats,
@@ -407,7 +407,7 @@ enum AriaDummyOrchestrator {
                 message: message,
                 richCard: card,
                 suggestedActions: suggestions,
-                contextUpdates: ["relationship_level": min(10, 1 + store.chatMessages.count / 3)],
+                contextUpdates: ["relationship_level": min(10, 1 + store.chat.chatMessages.count / 3)],
                 confidence: 0.88
             ),
             prompt: text,
@@ -438,7 +438,7 @@ enum AriaDummyOrchestrator {
                     summary: "Wake target is \(ScheduleCorrector.clockLabel(goal.targetWakeHour)).",
                     source: "aria-dummy"
                 ))
-                let nights = SleepCircadianBridge.nights(from: store.sleepData)
+                let nights = SleepCircadianBridge.nights(from: store.health.sleepData)
                 let step = ScheduleCorrector.tonight(goal: goal, nights: nights)
                 let target = ScheduleCorrector.clockLabel(goal.targetWakeHour)
                 let prose = step?.coachingReply
@@ -459,7 +459,7 @@ enum AriaDummyOrchestrator {
                 raw,
                 you: you,
                 facts: facts,
-                readiness: store.readiness.overall,
+                readiness: store.health.readiness.overall,
                 coaching: context.userProfile.coachingStyle,
                 life: life
             )
@@ -480,16 +480,16 @@ enum AriaDummyOrchestrator {
                 return beat
             case .forceFocus(let focus):
                 let weekday = TrainingHabits.weekdayIndex(for: Date())
-                var habits = store.trainingHabits
+                var habits = store.profile.trainingHabits
                 habits.record(.focus(focus), weekday: weekday)
-                store.trainingHabits = habits
+                store.profile.trainingHabits = habits
                 planInput += " " + focus.planKeyword
                 sportAltFocus = focus
                 predictedNote = "\(TrainingHabits.weekdayName(for: weekday))s are usually \(focus.chipLabel.lowercased()) for you — that's what's on the board."
             case .forceSport(let name):
-                var habits = store.trainingHabits
+                var habits = store.profile.trainingHabits
                 habits.record(.sport(name), weekday: TrainingHabits.weekdayIndex(for: Date()))
-                store.trainingHabits = habits
+                store.profile.trainingHabits = habits
                 let predictedPlan = ExerciseLibrary.sportSession(named: name, minutes: 45, completed: false)
                 let predictedProse = AriaReplyVariety.pick([
                     "You usually play your way through the week — \(name), 45 minutes, on the board.",
@@ -508,9 +508,9 @@ enum AriaDummyOrchestrator {
             }
             if let sport = interpretation.recordedSport {
                 // A chosen sport is a choice: learn it.
-                var habits = store.trainingHabits
+                var habits = store.profile.trainingHabits
                 habits.record(.sport(sport.name), weekday: TrainingHabits.weekdayIndex(for: Date()))
-                store.trainingHabits = habits
+                store.profile.trainingHabits = habits
                 let plan = ExerciseLibrary.sportSession(
                     named: sport.name,
                     minutes: sport.minutes,
@@ -541,7 +541,7 @@ enum AriaDummyOrchestrator {
                     interpretation: interpretation,
                     life: life
                 )
-                store.todayWorkout = workout
+                store.workout.todayWorkout = workout
                 var line = AriaReplyVariety.pick([
                     "I pulled this from the calisthenics library. \(workout.name) is on the board for about \(workout.duration) minutes — \(workout.intensity.label.lowercased()) intensity.",
                     "Calisthenics library built this one — \(workout.name), about \(workout.duration) minutes at \(workout.intensity.label.lowercased()) intensity.",
@@ -568,7 +568,7 @@ enum AriaDummyOrchestrator {
             if plan.shouldPersistTheme {
                 store.setTrainingTheme(plan.theme, source: "chat")
             }
-            store.todayWorkout = workout
+            store.workout.todayWorkout = workout
             var voiceFacts = facts
             voiceFacts.sessionTitle = workout.name
             voiceFacts.sessionDuration = workout.duration
@@ -789,7 +789,7 @@ enum AriaDummyOrchestrator {
         case .none:
             return nil
         case .accept:
-            guard let workout = store.todayWorkout else { return nil }
+            guard let workout = store.workout.todayWorkout else { return nil }
             lastAppliedActions = [.persistWorkout]
             let locked = AriaReplyVariety.pick([
                 "Locked. \(workout.name) stays on the board.",
@@ -798,7 +798,7 @@ enum AriaDummyOrchestrator {
             ], prompt: text) + exerciseLedger(workout)
             return confirm(locked, store: store, card: workoutCard(workout))
         case .decline:
-            store.todayWorkout = nil
+            store.workout.todayWorkout = nil
             lastAppliedActions = [.cancelWorkout]
             let scratched = AriaReplyVariety.pick([
                 "Scratched. Nothing on the board until you want it.",
@@ -807,9 +807,9 @@ enum AriaDummyOrchestrator {
             ], prompt: text)
             return confirm(scratched, store: store, card: nil)
         case .easier:
-            guard var workout = store.todayWorkout else { return nil }
+            guard var workout = store.workout.todayWorkout else { return nil }
             workout.intensity = AriaDummyTurn.stepDown(workout.intensity)
-            store.todayWorkout = workout
+            store.workout.todayWorkout = workout
             lastAppliedActions = [.scaleEasier]
             let scaled = AriaReplyVariety.pick([
                 "Scaled it. \(workout.name) is now \(workout.intensity.label.lowercased()), about \(workout.duration) minutes.",
@@ -818,9 +818,9 @@ enum AriaDummyOrchestrator {
             ], prompt: text) + exerciseLedger(workout)
             return confirm(scaled, store: store, card: workoutCard(workout))
         case .shorter:
-            guard var workout = store.todayWorkout else { return nil }
+            guard var workout = store.workout.todayWorkout else { return nil }
             workout.duration = max(15, Int(Double(workout.duration) * 0.7))
-            store.todayWorkout = workout
+            store.workout.todayWorkout = workout
             lastAppliedActions = [.scaleShorter]
             let cut = AriaReplyVariety.pick([
                 "Cut it down. \(workout.name) is about \(workout.duration) minutes now.",
@@ -829,14 +829,14 @@ enum AriaDummyOrchestrator {
             ], prompt: text) + exerciseLedger(workout)
             return confirm(cut, store: store, card: workoutCard(workout))
         case .lessLegs:
-            guard store.todayWorkout != nil else { return nil }
+            guard store.workout.todayWorkout != nil else { return nil }
             let interpretation = AriaDummyTurn.interpret(
                 text: "\(text) skip legs",
                 agent: .workout,
                 agents: [.workout],
                 signals: store.intentSignals(for: text),
                 sleepWeak: facts.sleepBand == .weak,
-                readinessLow: store.readiness.overall > 0 && store.readiness.overall < 55
+                readinessLow: store.health.readiness.overall > 0 && store.health.readiness.overall < 55
             )
             let plan = AriaPlanEngine.evaluate(input: interpretation.constrainedPlanInput, context: context)
             let workout = constrainedWorkout(
@@ -844,7 +844,7 @@ enum AriaDummyOrchestrator {
                 interpretation: interpretation,
                 life: context.lifeRead
             )
-            store.todayWorkout = workout
+            store.workout.todayWorkout = workout
             lastAppliedActions = [.skipLegs, .persistWorkout]
             let noLegs = AriaReplyVariety.pick([
                 "Legs off. \(workout.name) is on the board instead.",
@@ -858,11 +858,11 @@ enum AriaDummyOrchestrator {
                 raw,
                 you: name.isEmpty ? "" : "\(name) — ",
                 facts: facts,
-                readiness: store.readiness.overall,
+                readiness: store.health.readiness.overall,
                 coaching: context.userProfile.coachingStyle,
                 life: context.lifeRead
             )
-            if let workout = store.todayWorkout {
+            if let workout = store.workout.todayWorkout {
                 return confirm(
                     "\(sleep) \(workout.name) can stay — we already built it around the night.",
                     store: store,
@@ -908,16 +908,16 @@ enum AriaDummyOrchestrator {
 
         // "Take charge" — the user delegates; ARIA owns the plan from here.
         if TrainingHabits.isTakeChargePhrase(in: lower) {
-            var habits = store.trainingHabits
+            var habits = store.profile.trainingHabits
             habits.setMode(.ariaLeads)
-            store.trainingHabits = habits
+            store.profile.trainingHabits = habits
             return .proceed(altFocus: nil, note: "Say the word — I've got the week.")
         }
         // "I'll pick" — the user keeps the wheel; open the box.
         if TrainingHabits.isUserLedPhrase(in: lower) {
-            var habits = store.trainingHabits
+            var habits = store.profile.trainingHabits
             habits.setMode(.userLeads)
-            store.trainingHabits = habits
+            store.profile.trainingHabits = habits
             return .beat(suggestionBoxBeat(
                 prompt: text,
                 opener: "You're driving — what are we training?"
@@ -938,9 +938,9 @@ enum AriaDummyOrchestrator {
         }
         // An explicit body part is a choice: record it, learn it, build it.
         if let focus = TrainingFocus.from(text: text) {
-            var habits = store.trainingHabits
+            var habits = store.profile.trainingHabits
             habits.record(.focus(focus), weekday: weekday)
-            store.trainingHabits = habits
+            store.profile.trainingHabits = habits
             return .proceed(altFocus: focus)
         }
         // Bare "sports" — open the sport picker, not a muscle box.
@@ -953,10 +953,10 @@ enum AriaDummyOrchestrator {
             return .beat(suggestionBoxBeat(prompt: text, opener: nil))
         }
         // Vague request, user still owns the week: predict or ask.
-        if store.trainingHabits.mode == .userLeads,
+        if store.profile.trainingHabits.mode == .userLeads,
            interpretation.recordedSport == nil,
            !interpretation.preferCalisthenics {
-            if let suggestion = store.trainingHabits.suggestion(forWeekday: weekday) {
+            if let suggestion = store.profile.trainingHabits.suggestion(forWeekday: weekday) {
                 switch suggestion.choice {
                 case .focus(let focus): return .forceFocus(focus)
                 case .sport(let name): return .forceSport(name)
@@ -989,7 +989,7 @@ enum AriaDummyOrchestrator {
     /// The sports shelf: favorites first (learned), catalog fallbacks after.
     /// Tapping a sport flows through the normal sport path — one row, real plan.
     private static func sportPickerBeat(prompt: String, store: AppStore) -> AriaDummyBeat {
-        var chips = Array(store.trainingHabits.favoriteSports.prefix(3))
+        var chips = Array(store.profile.trainingHabits.favoriteSports.prefix(3))
         for fallback in ["Swimming", "Tennis", "Basketball", "Boxing", "Soccer", "Hiking"] {
             if chips.count >= 4 { break }
             if !chips.contains(where: { $0.caseInsensitiveCompare(fallback) == .orderedSame }) {
@@ -1014,7 +1014,7 @@ enum AriaDummyOrchestrator {
     private static func sportAlternativeLine(for focus: TrainingFocus, store: AppStore) -> String? {
         let matches = ExerciseLibrary.sportsFor(muscles: focus.muscles)
         guard !matches.isEmpty else { return nil }
-        let favorites = store.trainingHabits.favoriteSports
+        let favorites = store.profile.trainingHabits.favoriteSports
         let pick = matches.first(where: { def in
             favorites.contains { $0.caseInsensitiveCompare(def.name) == .orderedSame }
         }) ?? matches[0]
@@ -1142,18 +1142,18 @@ enum AriaDummyOrchestrator {
         swarm: AriaSwarmPicture?,
         grounding: AriaLiveGroundingSnapshot
     ) -> AriaPersonalRead {
-        let night = SleepData.lastNight(in: store.sleepData)
+        let night = SleepData.lastNight(in: store.health.sleepData)
         let nightHours = grounding.sleepHours
             ?? night?.totalHours
-            ?? (store.dailyMetrics.totalSleep > 0 ? Double(store.dailyMetrics.totalSleep) / 60.0 : nil)
+            ?? (store.health.dailyMetrics.totalSleep > 0 ? Double(store.health.dailyMetrics.totalSleep) / 60.0 : nil)
         let scout = AriaContextStore.shared.lastHealthScout
         let open = Set(scout?.openGaps.map(\.field) ?? [])
         let hrv = open.contains("hrv")
             ? nil
             : (grounding.hrvMs.map(Double.init)
-                ?? (store.dailyMetrics.hrv > 0 ? Double(store.dailyMetrics.hrv) : nil))
+                ?? (store.health.dailyMetrics.hrv > 0 ? Double(store.health.dailyMetrics.hrv) : nil))
         let rhr = grounding.restingHR.map(Double.init)
-            ?? (store.dailyMetrics.restingHR > 0 ? Double(store.dailyMetrics.restingHR) : nil)
+            ?? (store.health.dailyMetrics.restingHR > 0 ? Double(store.health.dailyMetrics.restingHR) : nil)
         let honestNight = open.contains("sleep") ? nil : nightHours
         return AriaPersonalRead.evaluate(
             nightHours: honestNight,
@@ -1162,8 +1162,8 @@ enum AriaDummyOrchestrator {
             remMinutes: night.map { Double($0.remMinutes) },
             awakeMinutes: night.map { Double($0.awakeMinutes) },
             hrvMs: hrv,
-            readiness: grounding.readiness > 0 ? grounding.readiness : store.readiness.overall,
-            chronologicalAge: store.userProfile.age.map(Double.init).flatMap { $0 > 12 ? $0 : nil },
+            readiness: grounding.readiness > 0 ? grounding.readiness : store.health.readiness.overall,
+            chronologicalAge: store.profile.userProfile.age.map(Double.init).flatMap { $0 > 12 ? $0 : nil },
             vo2Max: nil,
             restingHR: rhr,
             swarm: swarm,
@@ -1182,14 +1182,14 @@ enum AriaDummyOrchestrator {
             facts.sleepHours = hours
             facts.deepMinutes = grounding.deepMinutes
             facts.sleepAvg = Int(hours.rounded())
-        } else if let night = SleepData.lastNight(in: store.sleepData), night.totalHours > 0 {
+        } else if let night = SleepData.lastNight(in: store.health.sleepData), night.totalHours > 0 {
             facts.sleepHours = night.totalHours
             facts.deepMinutes = night.deepMinutes
-            facts.sleepAvg = Int(store.dailyMetrics.totalSleep > 0
-                ? Double(store.dailyMetrics.totalSleep) / 60.0
+            facts.sleepAvg = Int(store.health.dailyMetrics.totalSleep > 0
+                ? Double(store.health.dailyMetrics.totalSleep) / 60.0
                 : night.totalHours)
-        } else if store.dailyMetrics.totalSleep > 0 {
-            facts.sleepHours = Double(store.dailyMetrics.totalSleep) / 60.0
+        } else if store.health.dailyMetrics.totalSleep > 0 {
+            facts.sleepHours = Double(store.health.dailyMetrics.totalSleep) / 60.0
         }
         switch personal.sleepBand {
         case "strong": facts.sleepBand = .strong
@@ -1368,7 +1368,7 @@ enum AriaDummyOrchestrator {
             message: message,
             richCard: card,
             suggestedActions: ["Make it easier", "What should I train today?"],
-            contextUpdates: ["relationship_level": min(10, 1 + store.chatMessages.count / 3)],
+            contextUpdates: ["relationship_level": min(10, 1 + store.chat.chatMessages.count / 3)],
             confidence: 0.9
         )
     }
@@ -1413,10 +1413,10 @@ enum AriaDummyOrchestrator {
         if let hours = facts.sleepHours {
             parts.append("Last night was about \(String(format: "%.1f", hours)) hours.")
         }
-        if let today = store.todayWorkout {
+        if let today = store.workout.todayWorkout {
             parts.append("\(today.name) is on today's session.")
         }
-        if let last = store.workoutHistory.first {
+        if let last = store.health.workoutHistory.first {
             parts.append("Last logged session was \(last.name).")
         }
         let life = store.makeTrainerContext().lifeRead
@@ -1440,7 +1440,7 @@ enum AriaDummyOrchestrator {
         if let brief = MessageContextStore.shared.contextBrief() {
             parts.append("From what you've shared with me: \(brief).")
         }
-        let notes = store.durableMemoryAnchors.prefix(4)
+        let notes = store.chat.durableMemoryAnchors.prefix(4)
         if notes.isEmpty {
             parts.append("Nothing durable yet — tell me to write it down and I will.")
         } else {
@@ -1704,7 +1704,7 @@ enum AriaDummyOrchestrator {
     }
 
     private static func priorUserPrompts(store: AppStore, current: String) -> [String] {
-        let users = store.chatMessages
+        let users = store.chat.chatMessages
             .filter { $0.role == .user }
             .map(\.content)
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

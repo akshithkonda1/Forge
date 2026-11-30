@@ -39,11 +39,11 @@ struct ContentView: View {
         )
         ZStack {
             launchRoot(leftoverPrep: leftoverPrep)
-                .animation(reduceMotion ? nil : ForgeMotion.crossfade, value: store.isAuthenticated)
-                .animation(reduceMotion ? nil : ForgeMotion.crossfade, value: store.isOnboarded)
+                .animation(reduceMotion ? nil : ForgeMotion.crossfade, value: store.session.isAuthenticated)
+                .animation(reduceMotion ? nil : ForgeMotion.crossfade, value: store.session.isOnboarded)
 
             if showSplash && LaunchFirstCommit.splashCoversFirstCommit(leftoverPrep: leftoverPrep) {
-                ForgeSplashScreen(signedIn: store.isAuthenticated, onSkip: { dismissSplash() })
+                ForgeSplashScreen(signedIn: store.session.isAuthenticated, onSkip: { dismissSplash() })
                     .transition(.opacity)
                     .zIndex(999)
                     // Decorative: keep VoiceOver off "FORGE" / "Forged." as it fades.
@@ -107,7 +107,7 @@ struct ContentView: View {
             if store.needsForgePrep {
                 AriaForgePrep.armLeftoverTimeout(store: store)
                 AriaForgePrep.armWatchdogTimer(store: store)
-            } else if !store.isOnboarded {
+            } else if !store.session.isOnboarded {
                 AriaForgePrep.refreshInterviewOffMainActor(store: store)
             }
             guard showSplash else {
@@ -117,7 +117,7 @@ struct ContentView: View {
             }
             let total = ForgeSplashTiming.hold(
                 reduceMotion: reduceMotion,
-                signedIn: store.isAuthenticated
+                signedIn: store.session.isAuthenticated
             )
             let started = ContinuousClock.now
             let mountAt = min(ForgeSplashTiming.mountDelay, total / 2)
@@ -136,11 +136,11 @@ struct ContentView: View {
             }
             dismissSplash()
             attachVoiceGates(presentKokoroPrompt: false)
-            if store.isAuthenticated, !store.isOnboarded {
+            if store.session.isAuthenticated, !store.session.isOnboarded {
                 await presentDeferredNotifications()
             }
         }
-        .onChange(of: store.isOnboarded) { _, onboarded in
+        .onChange(of: store.session.isOnboarded) { _, onboarded in
             if onboarded, !store.needsForgePrep {
                 attachVoiceGates(presentKokoroPrompt: true)
                 Task { await presentDeferredNotifications() }
@@ -365,7 +365,7 @@ struct MainTabView: View {
     private var waitingToMeetAria: Bool {
         // Only on the ARIA tab. Covering Home from launch left the splash
         // and meet sheet stacked and made the page look frozen.
-        !store.hasMetAria && store.activeTab == .chat
+        !store.session.hasMetAria && store.navigation.activeTab == .chat
     }
 
     var body: some View {
@@ -376,7 +376,7 @@ struct MainTabView: View {
                 .forgeScreenBackground(accent: .ember)
 
             Group {
-                switch store.activeTab {
+                switch store.navigation.activeTab {
                 case .home:      HomeView()
                 case .workout:   WorkoutView()
                 case .chat:      ChatView()
@@ -388,7 +388,7 @@ struct MainTabView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.opacity)
-            .animation(ForgeMotion.crossfade, value: store.activeTab)
+            .animation(ForgeMotion.crossfade, value: store.navigation.activeTab)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !waitingToMeetAria && !keyboardVisible {
                     ForgeBottomNav(namespace: namespace)
@@ -399,22 +399,22 @@ struct MainTabView: View {
                 AriaMeetView(
                     onTalk: {
                         store.meetAria()
-                        store.activeTab = .chat
+                        store.navigation.activeTab = .chat
                     },
                     onSkip: {
                         store.meetAria()
-                        store.activeTab = .home
+                        store.navigation.activeTab = .home
                     }
                 )
                 .zIndex(40)
             }
 
-            if store.isOnboarded && !waitingToMeetAria {
+            if store.session.isOnboarded && !waitingToMeetAria {
                 ForgeTutorialCoach()
                     .zIndex(30)
             }
         }
-        .onChange(of: store.activeTab) { _, tab in
+        .onChange(of: store.navigation.activeTab) { _, tab in
             switch tab {
             case .home: store.recordTutorial(.openedHome)
             case .sleep: store.recordTutorial(.openedSleep)
@@ -431,26 +431,26 @@ struct MainTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             keyboardVisible = false
         }
-        .onChange(of: store.pendingCycleHealthOpen) { _, open in
+        .onChange(of: store.navigation.pendingCycleHealthOpen) { _, open in
             guard open else { return }
             presentCycleHealth()
         }
-        .onChange(of: store.pendingHydrationOpen) { _, open in
+        .onChange(of: store.navigation.pendingHydrationOpen) { _, open in
             guard open else { return }
             presentHydration()
         }
-        .onChange(of: store.pendingClinicalOpen) { _, open in
+        .onChange(of: store.navigation.pendingClinicalOpen) { _, open in
             guard open else { return }
             presentClinical()
         }
         .onAppear {
-            if store.pendingCycleHealthOpen {
+            if store.navigation.pendingCycleHealthOpen {
                 presentCycleHealth()
             }
-            if store.pendingHydrationOpen {
+            if store.navigation.pendingHydrationOpen {
                 presentHydration()
             }
-            if store.pendingClinicalOpen {
+            if store.navigation.pendingClinicalOpen {
                 presentClinical()
             }
         }
@@ -500,23 +500,23 @@ struct MainTabView: View {
 
     private func presentHydration() {
         showHydration = true
-        store.pendingHydrationOpen = false
+        store.navigation.pendingHydrationOpen = false
     }
 
     private func presentClinical() {
         showClinicalData = true
-        store.pendingClinicalOpen = false
+        store.navigation.pendingClinicalOpen = false
     }
 
     private func presentCycleHealth() {
-        if store.pendingCyclePane == "partner" {
+        if store.navigation.pendingCyclePane == "partner" {
             cycleInitialPane = .partner
         } else {
             cycleInitialPane = .me
         }
         showCycleHealth = true
-        store.pendingCycleHealthOpen = false
-        store.pendingCyclePane = nil
+        store.navigation.pendingCycleHealthOpen = false
+        store.navigation.pendingCyclePane = nil
     }
     
 }
@@ -616,14 +616,14 @@ struct RegularForgeTab: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isActive: Bool { store.activeTab == tab }
+    private var isActive: Bool { store.navigation.activeTab == tab }
     private var tint: Color { isActive ? ShellTabStyle.active : ShellTabStyle.inactive }
 
     var body: some View {
         Button {
             ForgeHaptics.play(.selection)
             withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
-                store.activeTab = tab
+                store.navigation.activeTab = tab
             }
         } label: {
             VStack(spacing: 3) {
@@ -674,15 +674,15 @@ struct ARIATabButton: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isActive: Bool { store.activeTab == .chat }
-    private var isVoiceMode: Bool { store.ariaVoiceMode }
+    private var isActive: Bool { store.navigation.activeTab == .chat }
+    private var isVoiceMode: Bool { store.chat.ariaVoiceMode }
     private var title: String { isVoiceMode ? "Voice" : "ARIA" }
 
     var body: some View {
         Button {
             ForgeHaptics.play(.selection)
             withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
-                store.activeTab = .chat
+                store.navigation.activeTab = .chat
             }
         } label: {
             VStack(spacing: 3) {
@@ -731,9 +731,9 @@ struct ARIATabButton: View {
     private func toggleVoiceMode() {
         ForgeHaptics.play(.press)
         withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
-            store.ariaVoiceMode.toggle()
-            store.activeTab = .chat
-            store.ariaVoiceLaunch = store.ariaVoiceMode
+            store.chat.ariaVoiceMode.toggle()
+            store.navigation.activeTab = .chat
+            store.chat.ariaVoiceLaunch = store.chat.ariaVoiceMode
         }
     }
 }

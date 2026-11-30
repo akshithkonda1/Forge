@@ -10,7 +10,7 @@ struct ChatEmptyStateView: View {
 
     // Greeting message varies by mood
     private var greeting: String {
-        let first = store.userProfile.name.components(separatedBy: " ").first ?? ""
+        let first = store.profile.userProfile.name.components(separatedBy: " ").first ?? ""
         let who = first.isEmpty ? "" : ", \(first)"
         switch mood {
         case .energized: return "The window's open\(who).\nWant to step through it?"

@@ -6,36 +6,36 @@ struct HomeWinCard: View {
     @EnvironmentObject var store: AppStore
 
     private var title: String {
-        if store.isWorkoutActive { return "You’re in a session" }
+        if store.workout.isWorkoutActive { return "You’re in a session" }
         if store.didTrainToday { return "You trained today" }
-        if store.currentStreak > 0 { return "\(store.currentStreak) days trained in a row" }
+        if store.health.currentStreak > 0 { return "\(store.health.currentStreak) days trained in a row" }
         return "Nothing logged yet — that’s fine"
     }
 
     private var subtitle: String {
-        if store.isWorkoutActive { return "Finish, then give tonight a real chance." }
+        if store.workout.isWorkoutActive { return "Finish, then give tonight a real chance." }
         if store.didTrainToday { return "Sleep tonight is the rest of the work." }
-        if store.currentStreak > 0 { return "A quiet fact, not a score to protect." }
+        if store.health.currentStreak > 0 { return "A quiet fact, not a score to protect." }
         return "When you’re ready, ARIA will write today’s session from how you live."
     }
 
     var body: some View {
         Button {
-            if store.isWorkoutActive {
-                store.activeTab = .workout
+            if store.workout.isWorkoutActive {
+                store.navigation.activeTab = .workout
             } else if store.didTrainToday {
-                store.activeTab = .sleep
-                store.pendingSleepTab = "night"
+                store.navigation.activeTab = .sleep
+                store.navigation.pendingSleepTab = "night"
             } else {
                 store.openTrainHome()
             }
         } label: {
             HStack(spacing: FDS.Spacing.md) {
                 ForgeTessera(
-                    lit: store.didTrainToday || store.isWorkoutActive,
+                    lit: store.didTrainToday || store.workout.isWorkoutActive,
                     energy: .ember,
                     size: 42,
-                    systemImage: store.didTrainToday || store.isWorkoutActive ? "checkmark" : nil
+                    systemImage: store.didTrainToday || store.workout.isWorkoutActive ? "checkmark" : nil
                 )
                 VStack(alignment: .leading, spacing: 3) {
                     Text("TODAY")
@@ -70,15 +70,15 @@ struct HomeAgendaCard: View {
     private var items: [(icon: String, title: String, sub: String, color: Color, action: () -> Void)] {
         var rows: [(icon: String, title: String, sub: String, color: Color, action: () -> Void)] = []
 
-        if store.isWorkoutActive {
+        if store.workout.isWorkoutActive {
             rows.append((
                 "figure.strengthtraining.traditional",
                 "Continue session",
-                store.todayWorkout?.name ?? "Active workout",
+                store.workout.todayWorkout?.name ?? "Active workout",
                 .ember,
                 { store.startExistingWorkout() }
             ))
-        } else if let plan = store.todayWorkout {
+        } else if let plan = store.workout.todayWorkout {
             rows.append((
                 "dumbbell.fill",
                 plan.name,
@@ -96,16 +96,16 @@ struct HomeAgendaCard: View {
             ))
         }
 
-        let sleepHours = store.dailyMetrics.totalSleep > 0
-            ? Double(store.dailyMetrics.totalSleep) / 60.0
-            : SleepData.lastNight(in: store.sleepData)?.totalHours
+        let sleepHours = store.health.dailyMetrics.totalSleep > 0
+            ? Double(store.health.dailyMetrics.totalSleep) / 60.0
+            : SleepData.lastNight(in: store.health.sleepData)?.totalHours
         if let h = sleepHours, h > 0 {
             rows.append((
                 "moon.zzz.fill",
                 String(format: "Sleep · %.1fh", h),
-                store.readiness.overall < 60 ? "Protect rest tonight" : "Review wind-down",
+                store.health.readiness.overall < 60 ? "Protect rest tonight" : "Review wind-down",
                 .steel,
-                { store.activeTab = .sleep; store.pendingSleepTab = "night" }
+                { store.navigation.activeTab = .sleep; store.navigation.pendingSleepTab = "night" }
             ))
         } else {
             rows.append((
@@ -113,7 +113,7 @@ struct HomeAgendaCard: View {
                 "Log or sync sleep",
                 "Apple Health sleep improves readiness",
                 .steel,
-                { store.activeTab = .sleep; store.pendingSleepTab = "night" }
+                { store.navigation.activeTab = .sleep; store.navigation.pendingSleepTab = "night" }
             ))
         }
 
@@ -130,7 +130,7 @@ struct HomeAgendaCard: View {
             "Lifestyle check-in",
             "Protein · water · meals",
             Color.vitality,
-            { store.activeTab = .lifestyle }
+            { store.navigation.activeTab = .lifestyle }
         ))
 
         if MenstrualHealthStore.shared.settings.enabled {
@@ -207,8 +207,8 @@ struct HomeLifestylePreviewCard: View {
 
     var body: some View {
         Button {
-            store.pendingLifestyleSegment = "wellbeing"
-            store.activeTab = .lifestyle
+            store.navigation.pendingLifestyleSegment = "wellbeing"
+            store.navigation.activeTab = .lifestyle
         } label: {
             VStack(alignment: .leading, spacing: FDS.Spacing.md) {
                 HStack {
@@ -229,19 +229,19 @@ struct HomeLifestylePreviewCard: View {
                 HStack(spacing: FDS.Spacing.sm) {
                     lifestyleChip(
                         icon: "figure.walk",
-                        value: store.dailyMetrics.steps > 0 ? store.dailyMetrics.steps.formatted() : "—",
+                        value: store.health.dailyMetrics.steps > 0 ? store.health.dailyMetrics.steps.formatted() : "—",
                         label: "Steps",
                         color: Color.vitality
                     )
                     lifestyleChip(
                         icon: "flame.fill",
-                        value: store.dailyMetrics.activeCalories > 0 ? "\(store.dailyMetrics.activeCalories)" : "—",
+                        value: store.health.dailyMetrics.activeCalories > 0 ? "\(store.health.dailyMetrics.activeCalories)" : "—",
                         label: "Active",
                         color: .ember
                     )
                     lifestyleChip(
                         icon: "heart.fill",
-                        value: store.dailyMetrics.hrv > 0 ? "\(store.dailyMetrics.hrv)" : "—",
+                        value: store.health.dailyMetrics.hrv > 0 ? "\(store.health.dailyMetrics.hrv)" : "—",
                         label: "HRV",
                         color: .danger
                     )
@@ -340,7 +340,7 @@ struct HomeDayPreviewStrip: View {
                 VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
                     Text("DAY PREVIEW")
                         .forgeSectionLabel()
-                    Button("Sleep") { store.activeTab = .sleep }
+                    Button("Sleep") { store.navigation.activeTab = .sleep }
                         .font(ForgeFont.sans(12, weight: .medium, relativeTo: .caption))
                         .foregroundColor(.ember)
                         .forgeTapOutset(vertical: 14, horizontal: 8)
@@ -350,7 +350,7 @@ struct HomeDayPreviewStrip: View {
                     Text("DAY PREVIEW")
                         .forgeSectionLabel()
                     Spacer()
-                    Button("Sleep") { store.activeTab = .sleep }
+                    Button("Sleep") { store.navigation.activeTab = .sleep }
                         .font(ForgeFont.sans(12, weight: .medium, relativeTo: .caption))
                         .foregroundColor(.ember)
                         .forgeTapOutset(vertical: 14, horizontal: 8)
@@ -372,19 +372,19 @@ struct HomeDayPreviewStrip: View {
                     HomeMetricTile(
                         icon: "waveform.path.ecg",
                         iconColor: .danger,
-                        value: store.dailyMetrics.hrv > 0 ? "\(store.dailyMetrics.hrv)ms" : "—",
+                        value: store.health.dailyMetrics.hrv > 0 ? "\(store.health.dailyMetrics.hrv)ms" : "—",
                         label: "HRV"
                     )
                     HomeMetricTile(
                         icon: "figure.walk",
                         iconColor: Color.vitality,
-                        value: store.dailyMetrics.steps > 0 ? store.dailyMetrics.steps.formatted() : "—",
+                        value: store.health.dailyMetrics.steps > 0 ? store.health.dailyMetrics.steps.formatted() : "—",
                         label: "Steps"
                     )
                     HomeMetricTile(
                         icon: "flame.fill",
                         iconColor: .ember,
-                        value: store.dailyMetrics.activeCalories > 0 ? "\(store.dailyMetrics.activeCalories)" : "—",
+                        value: store.health.dailyMetrics.activeCalories > 0 ? "\(store.health.dailyMetrics.activeCalories)" : "—",
                         label: "Active Cal"
                     )
                 }
@@ -396,9 +396,9 @@ struct HomeDayPreviewStrip: View {
     }
 
     private var sleepValue: String {
-        let total = store.dailyMetrics.totalSleep
+        let total = store.health.dailyMetrics.totalSleep
         if total <= 0 {
-            if let last = SleepData.lastNight(in: store.sleepData) {
+            if let last = SleepData.lastNight(in: store.health.sleepData) {
                 return String(format: "%.1fh", last.totalHours)
             }
             return "—"
@@ -636,7 +636,7 @@ struct HomeTrendSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var trend: HomeTrendSnapshot {
-        HomeTrendSeries.snapshot(from: store.sleepData)
+        HomeTrendSeries.snapshot(from: store.health.sleepData)
     }
 
     private var trendData: [HomeTrendPoint] {
@@ -644,7 +644,7 @@ struct HomeTrendSection: View {
     }
 
     private var isLoading: Bool {
-        store.dataLoadState == .loading && store.sleepData.isEmpty
+        store.health.dataLoadState == .loading && store.health.sleepData.isEmpty
     }
 
     var body: some View {

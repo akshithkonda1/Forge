@@ -24,9 +24,9 @@ extension AppStore {
     /// Cap for durable memory anchors persisted independently of the transcript.
     private static let maxDurableAnchors = 12
 
-    var chatXPProgress: Double { Double(chatXP % Self.xpPerChatLevel) / Double(Self.xpPerChatLevel) }
+    var chatXPProgress: Double { Double(chat.chatXP % Self.xpPerChatLevel) / Double(Self.xpPerChatLevel) }
 
-    var chatXPToNextLevel: Int { Self.xpPerChatLevel - (chatXP % Self.xpPerChatLevel) }
+    var chatXPToNextLevel: Int { Self.xpPerChatLevel - (chat.chatXP % Self.xpPerChatLevel) }
 
     private struct ChatSessionDocument: Codable {
         var version: Int
@@ -42,13 +42,13 @@ extension AppStore {
     @discardableResult
     func awardChatXP(_ amount: Int) -> Bool {
         guard amount > 0 else { return false }
-        chatXP += amount
-        let newLevel = (chatXP / Self.xpPerChatLevel) + 1
-        guard newLevel > chatLevel else {
+        chat.chatXP += amount
+        let newLevel = (chat.chatXP / Self.xpPerChatLevel) + 1
+        guard newLevel > chat.chatLevel else {
             persistChatSession()
             return false
         }
-        chatLevel = newLevel
+        chat.chatLevel = newLevel
         persistChatSession()
         return true
     }
@@ -57,10 +57,10 @@ extension AppStore {
     func rememberDurable(_ anchor: String) {
         let trimmed = anchor.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        durableMemoryAnchors.removeAll { $0.caseInsensitiveCompare(trimmed) == .orderedSame }
-        durableMemoryAnchors.insert(trimmed, at: 0)
-        if durableMemoryAnchors.count > Self.maxDurableAnchors {
-            durableMemoryAnchors = Array(durableMemoryAnchors.prefix(Self.maxDurableAnchors))
+        chat.durableMemoryAnchors.removeAll { $0.caseInsensitiveCompare(trimmed) == .orderedSame }
+        chat.durableMemoryAnchors.insert(trimmed, at: 0)
+        if chat.durableMemoryAnchors.count > Self.maxDurableAnchors {
+            chat.durableMemoryAnchors = Array(chat.durableMemoryAnchors.prefix(Self.maxDurableAnchors))
         }
         persistChatSession()
         AriaContextStore.shared.fileSpoken(trimmed)
@@ -74,26 +74,26 @@ extension AppStore {
     /// The key is captured now on purpose: sign-out and sign-in call this and
     /// then change the user id the key is derived from.
     func persistChatSession() {
-        if chatMessages.count > Self.maxPersistedMessages {
-            chatMessages = Array(chatMessages.suffix(Self.maxPersistedMessages))
+        if chat.chatMessages.count > Self.maxPersistedMessages {
+            chat.chatMessages = Array(chat.chatMessages.suffix(Self.maxPersistedMessages))
         }
-        let recent = Array(chatMessages.suffix(Self.maxPersistedMessages))
+        let recent = Array(chat.chatMessages.suffix(Self.maxPersistedMessages))
         let doc = ChatSessionDocument(
             version: 3,
             messages: recent,
-            xp: chatXP,
-            level: max(1, chatLevel),
-            durableAnchors: durableMemoryAnchors,
+            xp: chat.chatXP,
+            level: max(1, chat.chatLevel),
+            durableAnchors: chat.durableMemoryAnchors,
             updatedAt: Date()
         )
         let sessionKey = chatSessionStorageKey()
-        let anchors = durableMemoryAnchors
+        let anchors = chat.durableMemoryAnchors
         let anchorsKey = Self.durableMemoryKey
         // Keep legacy XP keys warm for any older readers. These stay
         // synchronous: `chatXP` / `chatLevel` also write them in `didSet`, and
         // a queued write must never land after a newer value.
-        UserDefaults.standard.set(chatXP, forKey: Self.chatXPKey)
-        UserDefaults.standard.set(chatLevel, forKey: Self.chatLevelKey)
+        UserDefaults.standard.set(chat.chatXP, forKey: Self.chatXPKey)
+        UserDefaults.standard.set(chat.chatLevel, forKey: Self.chatLevelKey)
         chatPersistQueue.async {
             guard let data = try? JSONEncoder().encode(doc) else {
                 ReliabilityLog.noteFailure(.persistence, .chatSessionSave, kind: .encoding)
@@ -122,10 +122,10 @@ extension AppStore {
         let scopedKey = chatSessionStorageKey()
         if let data = UserDefaults.standard.data(forKey: scopedKey) {
             if let doc = try? JSONDecoder().decode(ChatSessionDocument.self, from: data) {
-                chatMessages = doc.messages
-                chatXP = max(0, doc.xp)
-                chatLevel = max(1, doc.level, (chatXP / Self.xpPerChatLevel) + 1)
-                durableMemoryAnchors = doc.durableAnchors
+                chat.chatMessages = doc.messages
+                chat.chatXP = max(0, doc.xp)
+                chat.chatLevel = max(1, doc.level, (chat.chatXP / Self.xpPerChatLevel) + 1)
+                chat.durableMemoryAnchors = doc.durableAnchors
                 return
             }
             // A saved chat that no longer decodes is lost history; count it.
@@ -136,10 +136,10 @@ extension AppStore {
         if scopedKey != Self.chatSessionKey,
            let data = UserDefaults.standard.data(forKey: Self.chatSessionKey),
            let doc = try? JSONDecoder().decode(ChatSessionDocument.self, from: data) {
-            chatMessages = doc.messages
-            chatXP = max(0, doc.xp)
-            chatLevel = max(1, doc.level, (chatXP / Self.xpPerChatLevel) + 1)
-            durableMemoryAnchors = doc.durableAnchors
+            chat.chatMessages = doc.messages
+            chat.chatXP = max(0, doc.xp)
+            chat.chatLevel = max(1, doc.level, (chat.chatXP / Self.xpPerChatLevel) + 1)
+            chat.durableMemoryAnchors = doc.durableAnchors
             persistChatSession()
             return
         }
@@ -147,11 +147,11 @@ extension AppStore {
         // Preferred: single v3 session document.
         if let data = UserDefaults.standard.data(forKey: Self.chatSessionKey),
            let doc = try? JSONDecoder().decode(ChatSessionDocument.self, from: data) {
-            chatMessages = doc.messages
-            chatXP = max(0, doc.xp)
+            chat.chatMessages = doc.messages
+            chat.chatXP = max(0, doc.xp)
             // Level is always derived from XP so the two never drift.
-            chatLevel = max(1, doc.level, (chatXP / Self.xpPerChatLevel) + 1)
-            durableMemoryAnchors = doc.durableAnchors
+            chat.chatLevel = max(1, doc.level, (chat.chatXP / Self.xpPerChatLevel) + 1)
+            chat.durableMemoryAnchors = doc.durableAnchors
             return
         }
 
@@ -160,12 +160,12 @@ extension AppStore {
             ?? UserDefaults.standard.data(forKey: Self.chatHistoryKeyLegacyV1),
            let saved = try? JSONDecoder().decode([ChatMessage].self, from: data),
            !saved.isEmpty {
-            chatMessages = saved
-            chatXP = max(0, UserDefaults.standard.integer(forKey: Self.chatXPKey))
-            chatLevel = max(1, UserDefaults.standard.integer(forKey: Self.chatLevelKey), (chatXP / Self.xpPerChatLevel) + 1)
+            chat.chatMessages = saved
+            chat.chatXP = max(0, UserDefaults.standard.integer(forKey: Self.chatXPKey))
+            chat.chatLevel = max(1, UserDefaults.standard.integer(forKey: Self.chatLevelKey), (chat.chatXP / Self.xpPerChatLevel) + 1)
             if let anchorData = UserDefaults.standard.data(forKey: Self.durableMemoryKey),
                let anchors = try? JSONDecoder().decode([String].self, from: anchorData) {
-                durableMemoryAnchors = anchors
+                chat.durableMemoryAnchors = anchors
             }
             persistChatSession()
             UserDefaults.standard.removeObject(forKey: Self.chatHistoryKeyLegacyV2)
@@ -175,11 +175,11 @@ extension AppStore {
 
         // First launch, or a transcript we can no longer decode.
         // Opening line comes from seedAriaWelcomeFromOnboarding after the interview.
-        chatMessages = []
-        chatLevel = max(1, (chatXP / Self.xpPerChatLevel) + 1)
+        chat.chatMessages = []
+        chat.chatLevel = max(1, (chat.chatXP / Self.xpPerChatLevel) + 1)
         if let anchorData = UserDefaults.standard.data(forKey: Self.durableMemoryKey),
            let anchors = try? JSONDecoder().decode([String].self, from: anchorData) {
-            durableMemoryAnchors = anchors
+            chat.durableMemoryAnchors = anchors
         }
     }
 
@@ -188,12 +188,12 @@ extension AppStore {
         // Let any queued save land first, or it would write the transcript
         // back after the removals below.
         flushChatPersistence()
-        chatMessages = []
-        chatXP = 0
-        chatLevel = 1
-        durableMemoryAnchors = []
-        streamingMessageId = nil
-        streamingVisibleCount = 0
+        chat.chatMessages = []
+        chat.chatXP = 0
+        chat.chatLevel = 1
+        chat.durableMemoryAnchors = []
+        chat.streamingMessageId = nil
+        chat.streamingVisibleCount = 0
         UserDefaults.standard.removeObject(forKey: chatSessionStorageKey())
         UserDefaults.standard.removeObject(forKey: Self.chatSessionKey)
         UserDefaults.standard.removeObject(forKey: Self.chatHistoryKeyLegacyV2)
@@ -205,13 +205,13 @@ extension AppStore {
 
     /// Sign-out path: keep the user's transcript on disk, wipe the live store.
     func resetInMemoryChat() {
-        chatMessages = []
-        chatXP = 0
-        chatLevel = 1
-        durableMemoryAnchors = []
-        streamingMessageId = nil
-        streamingVisibleCount = 0
-        lastSuggestedActions = []
+        chat.chatMessages = []
+        chat.chatXP = 0
+        chat.chatLevel = 1
+        chat.durableMemoryAnchors = []
+        chat.streamingMessageId = nil
+        chat.streamingVisibleCount = 0
+        chat.lastSuggestedActions = []
     }
 
     /// Pull `/chat/threads/current` and merge without clobbering a live local transcript.
@@ -220,13 +220,13 @@ extension AppStore {
         do {
             let thread = try await ForgeCloudSync.shared.fetchChatThread()
             mergeCloudThread(thread)
-            lastCloudSyncError = nil
+            health.lastCloudSyncError = nil
         } catch let failure as ForgeAPI.Failure {
             if !failure.deservesOfflineFallback {
-                lastCloudSyncError = failure.userMessage
+                health.lastCloudSyncError = failure.userMessage
             }
         } catch {
-            lastCloudSyncError = nil
+            health.lastCloudSyncError = nil
         }
     }
 
@@ -234,26 +234,26 @@ extension AppStore {
         if thread.looksLikeDemoSeed { return }
         let mapped = thread.messages.compactMap { $0.toChatMessage() }
         guard !mapped.isEmpty else { return }
-        if chatMessages.isEmpty {
-            chatMessages = mapped
+        if chat.chatMessages.isEmpty {
+            chat.chatMessages = mapped
             persistChatSession()
             return
         }
-        var byId = Dictionary(chatMessages.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
+        var byId = Dictionary(chat.chatMessages.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         var added = false
         for message in mapped where byId[message.id] == nil {
             byId[message.id] = message
             added = true
         }
         guard added else { return }
-        chatMessages = byId.values.sorted { $0.timestamp < $1.timestamp }
+        chat.chatMessages = byId.values.sorted { $0.timestamp < $1.timestamp }
         persistChatSession()
     }
     /// when the backend returns a full message. Does not mutate stored content.
     func beginStreamingReveal(for messageId: String, fullLength: Int) {
         streamingRevealTask?.cancel()
-        streamingMessageId = messageId
-        streamingVisibleCount = min(24, fullLength)
+        chat.streamingMessageId = messageId
+        chat.streamingVisibleCount = min(24, fullLength)
         streamingRevealTask = Task { @MainActor in
             // 20 Hz. Every tick publishes on the store, which re-evaluates
             // every view observing it, so the old 18 ms (~55 Hz) loop cost
@@ -261,14 +261,14 @@ extension AppStore {
             // factor (50/18), so a reveal still takes as long as before, and
             // the row's 0.05 s linear animation now matches the tick.
             let step = max(8, Int((Double(fullLength) * 50 / (40 * 18)).rounded(.up)))
-            while !Task.isCancelled, streamingMessageId == messageId, streamingVisibleCount < fullLength {
+            while !Task.isCancelled, chat.streamingMessageId == messageId, chat.streamingVisibleCount < fullLength {
                 try? await Task.sleep(nanoseconds: 50_000_000)
                 guard !Task.isCancelled else { return }
-                streamingVisibleCount = min(fullLength, streamingVisibleCount + step)
+                chat.streamingVisibleCount = min(fullLength, chat.streamingVisibleCount + step)
             }
-            if !Task.isCancelled, streamingMessageId == messageId {
-                streamingMessageId = nil
-                streamingVisibleCount = 0
+            if !Task.isCancelled, chat.streamingMessageId == messageId {
+                chat.streamingMessageId = nil
+                chat.streamingVisibleCount = 0
             }
         }
     }
@@ -281,7 +281,7 @@ extension AppStore {
     func intentSignals(for text: String) -> AriaIntentInput {
         let classifier = RuleBasedResponseGenerator()
         var affinity: [String: Int] = [:]
-        for message in chatMessages.suffix(40) where message.role == .user {
+        for message in chat.chatMessages.suffix(40) where message.role == .user {
             let domain = classifier.domain(of: message.content)
             // The coach router's vocabulary and the resolver's overlap but are
             // not identical; only count the ones the resolver can act on.
@@ -290,14 +290,14 @@ extension AppStore {
             }
         }
 
-        let lastNight = SleepData.lastNight(in: sleepData)
+        let lastNight = SleepData.lastNight(in: health.sleepData)
         // A run of short nights only counts when it reaches last night, and it
         // ends at the first missing calendar day between adjacent nights.
         var shortRun = 0
         if lastNight != nil {
             let calendar = Calendar.current
             var previousDay: Date?
-            for night in sleepData.prefix(4) {
+            for night in health.sleepData.prefix(4) {
                 guard night.totalHours < 6.5 else { break }
                 let day = ForgeDates.parse(night.date).map { calendar.startOfDay(for: $0) }
                 if let previousDay, let day,
@@ -312,14 +312,14 @@ extension AppStore {
         today.formatOptions = [.withFullDate]
         let todayKey = String(today.string(from: Date()).prefix(10))
         let living = AriaContextStore.shared.context
-        var facts = durableMemoryAnchors
+        var facts = chat.durableMemoryAnchors
         let ingestBlobs = living.lastInsights + living.recentPatterns + living.currentGoals + living.constraints
         for blob in ingestBlobs {
             if facts.contains(blob) { continue }
             facts.append(blob)
             if facts.count >= 24 { break }
         }
-        let fromChat = 1 + chatMessages.count / 3
+        let fromChat = 1 + chat.chatMessages.count / 3
         let fromBond = living.relationshipLevel
         var bond = fromChat
         if fromBond > bond { bond = fromBond }
@@ -328,10 +328,10 @@ extension AppStore {
 
         return AriaIntentInput(
             text: text,
-            readiness: readiness.overall > 0 ? readiness.overall : nil,
+            readiness: health.readiness.overall > 0 ? health.readiness.overall : nil,
             sleepMinutesLastNight: lastNight.map { SleepData.minutes(fromHours: $0.totalHours) },
             consecutiveShortNights: shortRun,
-            hasSessionLoggedToday: workoutHistory.contains { $0.date.hasPrefix(todayKey) },
+            hasSessionLoggedToday: health.workoutHistory.contains { $0.date.hasPrefix(todayKey) },
             cycleTrackingAvailable: AriaCoachAgentRouter.cycleAvailable(),
             topicAffinity: affinity,
             rememberedFacts: facts,
@@ -343,11 +343,11 @@ extension AppStore {
     }
 
     func visibleContent(for message: ChatMessage) -> String {
-        guard streamingMessageId == message.id, streamingVisibleCount > 0 else {
+        guard chat.streamingMessageId == message.id, chat.streamingVisibleCount > 0 else {
             return message.content
         }
         let content = message.content
-        let end = min(streamingVisibleCount, content.count)
+        let end = min(chat.streamingVisibleCount, content.count)
         let idx = content.index(content.startIndex, offsetBy: end)
         if idx == content.endIndex { return content }
 
@@ -384,14 +384,14 @@ extension AppStore {
                 ? ["Show today's plan", "How does readiness work?", "Adjust my goals"]
                 : suggestedActions
         )
-        chatMessages = [welcome]
-        lastSuggestedActions = welcome.suggestedActions ?? []
+        chat.chatMessages = [welcome]
+        chat.lastSuggestedActions = welcome.suggestedActions ?? []
         persistChatHistory()
     }
 
     /// Intimacy CTA: the human's short opener plus ARIA's on-device opening.
     func seedIntimacyConversation(_ session: IntimacyChatSession) {
-        if isInAriaFirstBond {
+        if self.session.isInAriaFirstBond {
             completeAriaFirstBond()
         }
         let user = ChatMessage(
@@ -409,10 +409,10 @@ extension AppStore {
             suggestedActions: session.suggestedActions,
             coachAgent: AriaCoachAgent.aria.rawValue
         )
-        chatMessages.append(user)
-        chatMessages.append(aria)
-        lastSuggestedActions = session.suggestedActions
-        lastRoutedCoachAgent = .aria
+        chat.chatMessages.append(user)
+        chat.chatMessages.append(aria)
+        chat.lastSuggestedActions = session.suggestedActions
+        chat.lastRoutedCoachAgent = .aria
         beginStreamingReveal(for: aria.id, fullLength: aria.content.count)
         persistChatHistory()
     }
@@ -420,7 +420,7 @@ extension AppStore {
     // MARK: - Workout Actions
 
     func addMessage(_ message: ChatMessage) {
-        chatMessages.append(message)
+        chat.chatMessages.append(message)
         persistChatHistory()
     }
 
@@ -431,17 +431,17 @@ extension AppStore {
             beginAriaFirstBond()
             return
         }
-        if hasCompletedAriaUseOnboarding {
-            isInAriaFirstBond = false
+        if session.hasCompletedAriaUseOnboarding {
+            session.isInAriaFirstBond = false
             return
         }
-        let alreadyTalked = chatMessages.contains { $0.role == .user && !AriaFirstBond.isBondMessageID($0.id) }
+        let alreadyTalked = chat.chatMessages.contains { $0.role == .user && !AriaFirstBond.isBondMessageID($0.id) }
         if alreadyTalked {
             completeAriaUseOnboarding()
             return
         }
-        if chatMessages.contains(where: { $0.id == AriaFirstBond.openingID }) {
-            isInAriaFirstBond = true
+        if chat.chatMessages.contains(where: { $0.id == AriaFirstBond.openingID }) {
+            session.isInAriaFirstBond = true
             return
         }
         beginAriaFirstBond()
@@ -449,9 +449,9 @@ extension AppStore {
 
     private func bondContext() -> AriaFirstBond.Context {
         AriaFirstBond.Context(
-            name: userProfile.name,
+            name: profile.userProfile.name,
             snapshot: AriaFirstHealthBriefing.snapshot(from: self),
-            goal: userProfile.fitnessGoals.first?.label,
+            goal: profile.userProfile.fitnessGoals.first?.label,
             cycleAvailable: AriaCoachAgentRouter.cycleAvailable()
         )
     }
@@ -459,7 +459,7 @@ extension AppStore {
     private func beginAriaFirstBond() {
         let turn = AriaFirstBond.start(bondContext())
         ariaFirstBondBeat = turn.next
-        isInAriaFirstBond = true
+        session.isInAriaFirstBond = true
         let msg = ChatMessage(
             id: AriaFirstBond.openingID,
             role: .trainer,
@@ -469,12 +469,12 @@ extension AppStore {
             suggestedActions: turn.replies,
             coachAgent: AriaCoachAgent.aria.rawValue
         )
-        if chatMessages.contains(where: { $0.role == .user }) {
-            chatMessages.append(msg)
+        if chat.chatMessages.contains(where: { $0.role == .user }) {
+            chat.chatMessages.append(msg)
         } else {
-            chatMessages = [msg]
+            chat.chatMessages = [msg]
         }
-        lastSuggestedActions = AriaFirstBond.repliesForDisplay(turn.replies)
+        chat.lastSuggestedActions = AriaFirstBond.repliesForDisplay(turn.replies)
         beginStreamingReveal(for: msg.id, fullLength: msg.content.count)
         persistChatHistory()
     }
@@ -491,7 +491,7 @@ extension AppStore {
 
     /// Required user-facing Skip for the first-time tutorial. Not the DEBUG Skip All.
     func skipAriaFirstBond() {
-        guard isInAriaFirstBond, !hasCompletedAriaUseOnboarding else { return }
+        guard session.isInAriaFirstBond, !session.hasCompletedAriaUseOnboarding else { return }
         let turn = AriaFirstBond.skip(bondContext())
         if !turn.message.isEmpty {
             let reply = ChatMessage(
@@ -503,18 +503,18 @@ extension AppStore {
                 suggestedActions: [],
                 coachAgent: AriaCoachAgent.aria.rawValue
             )
-            chatMessages.append(reply)
+            chat.chatMessages.append(reply)
             beginStreamingReveal(for: reply.id, fullLength: reply.content.count)
         }
-        lastSuggestedActions = []
+        chat.lastSuggestedActions = []
         completeAriaFirstBond()
         persistChatHistory()
     }
 
     /// Send a message through ARIA (remote when available, local fallback).
     func sendMessage(_ text: String, ariaPayload: String? = nil) async {
-        guard !isGeneratingResponse else { return }
-        if isInAriaFirstBond, !hasCompletedAriaUseOnboarding {
+        guard !chat.isGeneratingResponse else { return }
+        if session.isInAriaFirstBond, !session.hasCompletedAriaUseOnboarding {
             let turn = AriaFirstBond.advance(
                 beat: ariaFirstBondBeat,
                 userText: text,
@@ -527,8 +527,8 @@ extension AppStore {
                     content: text,
                     timestamp: Date()
                 )
-                chatMessages.append(userMessage)
-                isGeneratingResponse = true
+                chat.chatMessages.append(userMessage)
+                chat.isGeneratingResponse = true
                 try? await Task.sleep(nanoseconds: 380_000_000)
                 let reply = ChatMessage(
                     id: AriaFirstBond.replyIDPrefix + UUID().uuidString,
@@ -539,10 +539,10 @@ extension AppStore {
                     suggestedActions: turn.replies,
                     coachAgent: AriaCoachAgent.aria.rawValue
                 )
-                chatMessages.append(reply)
-                lastSuggestedActions = AriaFirstBond.repliesForDisplay(turn.replies)
+                chat.chatMessages.append(reply)
+                chat.lastSuggestedActions = AriaFirstBond.repliesForDisplay(turn.replies)
                 ariaFirstBondBeat = turn.next
-                isGeneratingResponse = false
+                chat.isGeneratingResponse = false
                 beginStreamingReveal(for: reply.id, fullLength: reply.content.count)
                 persistChatHistory()
                 if turn.finishes {
@@ -559,8 +559,8 @@ extension AppStore {
             content: text,
             timestamp: Date()
         )
-        chatMessages.append(userMessage)
-        isGeneratingResponse = true
+        chat.chatMessages.append(userMessage)
+        chat.isGeneratingResponse = true
         AriaContextStore.shared.noteUserTurn(text)
         let outbound = ariaPayload ?? text
 
@@ -574,24 +574,24 @@ extension AppStore {
 
             let plan = AriaCoachAgentRouter.plan(
                 message: outbound,
-                context: AriaCoachAgentRouter.context(pinned: pinnedCoachAgent, activeTab: activeTab),
+                context: AriaCoachAgentRouter.context(pinned: chat.pinnedCoachAgent, activeTab: navigation.activeTab),
                 signals: intentSignals(for: outbound)
             )
-            lastRoutedCoachAgent = plan.primary.kind
-            lastCoachWorkers = plan.workers
+            chat.lastRoutedCoachAgent = plan.primary.kind
+            chat.lastCoachWorkers = plan.workers
 
             var aria = try await AriaService.shared.sendMessage(
                 outbound,
                 store: self,
                 localGenerator: responseGenerator,
-                voiceMode: ariaVoiceMode,
+                voiceMode: chat.ariaVoiceMode,
                 agent: plan.primary.kind,
                 agents: plan.backendIds
             )
             // Voice-first safety: a triage question stays open for exactly one
             // answer; anything else closes it.
             let safety = aria.safety
-            ariaSafetySession = safety
+            chat.ariaSafetySession = safety
             pendingTriageTopic = safety?.isTriage == true ? safety?.replyTopic : nil
             let safetyTurn = safety != nil
                 || (aria.guidanceBand.map { $0 != AriaSafetyBand.coach } ?? false)
@@ -613,7 +613,7 @@ extension AppStore {
             if !safetyTurn {
                 aria.message = AriaSoulStore.shared.speak(aria.message)
             }
-            lastSuggestedActions = aria.suggestedActions ?? []
+            chat.lastSuggestedActions = aria.suggestedActions ?? []
             AriaContextStore.shared.noteAriaUsedContext()
 
             // If ARIA built a session, surface it as today's plan.
@@ -652,7 +652,7 @@ extension AppStore {
                 replyShapeHeadline: shaped.chipLabel,
                 replyShapeDetail: shaped.detail
             )
-            chatMessages.append(trainerMessage)
+            chat.chatMessages.append(trainerMessage)
             beginStreamingReveal(for: trainerMessage.id, fullLength: trainerMessage.content.count)
             // Relationship check-in: right after a responsible resolution, or
             // held until escalation is achieved (see safetyEscalationAchieved).
@@ -672,11 +672,11 @@ extension AppStore {
                     ?? "Forge couldn't complete that request. Try again in a moment.",
                 timestamp: Date()
             )
-            chatMessages.append(errorMessage)
+            chat.chatMessages.append(errorMessage)
             print("Error generating ARIA response: \(error)")
         }
 
-        isGeneratingResponse = false
+        chat.isGeneratingResponse = false
         persistChatHistory()
     }
 
@@ -691,9 +691,9 @@ extension AppStore {
     /// Escalation achieved (the 911 / 988 / Poison Control call was placed):
     /// ARIA's voice turns off and the relationship check-in is posted.
     func safetyEscalationAchieved() {
-        ariaVoiceMode = false
+        chat.ariaVoiceMode = false
         AriaVoiceSession.shared.stop()
-        ariaSafetySession = nil
+        chat.ariaSafetySession = nil
         pendingTriageTopic = nil
         if let message = pendingSafetyCheckIn {
             pendingSafetyCheckIn = nil
@@ -708,8 +708,8 @@ extension AppStore {
             content: message,
             timestamp: Date()
         )
-        chatMessages.append(checkIn)
-        lastSuggestedActions = []
+        chat.chatMessages.append(checkIn)
+        chat.lastSuggestedActions = []
         persistChatHistory()
     }
 
@@ -757,10 +757,10 @@ extension AppStore {
             break
         }
         let learned = ForgeExerciseDiscovery.learnEquipment(
-            notes: userProfile.equipmentNotes,
+            notes: profile.userProfile.equipmentNotes,
             from: userText
         )
-        if learned != userProfile.equipmentNotes {
+        if learned != profile.userProfile.equipmentNotes {
             updateProfile(equipmentNotes: learned)
         }
         // Confidence tags from ARIA that look like standing truths.
@@ -799,15 +799,15 @@ extension AppStore {
         // Always pin live biometrics so sleep/readiness/training stay tight.
         anchors.append(CrossZoneConsistency.memoryAnchorLine(for: CrossZoneConsistency.snapshot(from: self)))
 
-        if !durableMemoryAnchors.isEmpty {
+        if !chat.durableMemoryAnchors.isEmpty {
             anchors.append(
-                "Durable memory: " + durableMemoryAnchors.prefix(6).joined(separator: " | ")
+                "Durable memory: " + chat.durableMemoryAnchors.prefix(6).joined(separator: " | ")
             )
         }
 
-        let olderCount = max(0, chatMessages.count - Self.recentTurnWindow)
+        let olderCount = max(0, chat.chatMessages.count - Self.recentTurnWindow)
         if olderCount > 0 {
-            let older = chatMessages.prefix(olderCount)
+            let older = chat.chatMessages.prefix(olderCount)
             let userThemes = older
                 .filter { $0.role == .user }
                 .suffix(3)
@@ -829,7 +829,7 @@ extension AppStore {
     /// The conversational slice that rides along with every remote ARIA call:
     /// recent turns verbatim, everything older compressed into anchors.
     func conversationContextPayload() -> ARIAContextPayload.ConversationDomain {
-        let recent = chatMessages.suffix(Self.recentTurnWindow).map {
+        let recent = chat.chatMessages.suffix(Self.recentTurnWindow).map {
             ARIAContextPayload.ConversationDomain.Turn(
                 role: $0.role.rawValue,
                 content: String($0.content.prefix(600))
@@ -838,7 +838,7 @@ extension AppStore {
         return .init(
             recentTurns: Array(recent),
             summary: conversationMemoryAnchors(),
-            totalTurns: chatMessages.count
+            totalTurns: chat.chatMessages.count
         )
     }
 
@@ -851,12 +851,12 @@ extension AppStore {
         if plan.shouldPersistTheme {
             setTrainingTheme(plan.theme, source: "library")
         }
-        todayWorkout = plan.workoutPlan
+        workout.todayWorkout = plan.workoutPlan
     }
 
     func adoptCalisthenicsSession() {
-        todayWorkout = ExerciseLibrary.calisthenicsPlan(
-            keepLight: readiness.overall > 0 && readiness.overall < 55,
+        workout.todayWorkout = ExerciseLibrary.calisthenicsPlan(
+            keepLight: health.readiness.overall > 0 && health.readiness.overall < 55,
             skipLegs: false
         )
     }
@@ -864,17 +864,17 @@ extension AppStore {
     /// Log a sport as part of today's session. Completed play also lands in history.
     func recordSportSession(name: String, minutes: Int, completed: Bool) {
         let slice = ExerciseLibrary.sportSession(named: name, minutes: minutes, completed: completed)
-        if var today = todayWorkout {
+        if var today = workout.todayWorkout {
             let newMoves = slice.exercises.filter { move in
                 !today.exercises.contains { $0.name.compare(move.name, options: .caseInsensitive) == .orderedSame }
             }
             if !newMoves.isEmpty {
                 today.exercises.append(contentsOf: newMoves)
                 today.duration += minutes
-                todayWorkout = today
+                workout.todayWorkout = today
             }
         } else {
-            todayWorkout = slice
+            workout.todayWorkout = slice
         }
         if completed {
             let history = WorkoutHistory(
@@ -886,7 +886,7 @@ extension AppStore {
                 volume: 0,
                 intensity: slice.intensity
             )
-            workoutHistory.insert(history, at: 0)
+            health.workoutHistory.insert(history, at: 0)
         }
         rememberDurable("Sport: \(slice.name) · \(minutes) min")
         AriaContextStore.shared.addInsight(
@@ -933,21 +933,21 @@ extension AppStore {
             )
         }()
         return TrainerContext(
-            userProfile: userProfile,
-            readiness: readiness,
-            dailyMetrics: dailyMetrics,
-            sleepData: sleepData,
-            workoutHistory: workoutHistory,
+            userProfile: profile.userProfile,
+            readiness: health.readiness,
+            dailyMetrics: health.dailyMetrics,
+            sleepData: health.sleepData,
+            workoutHistory: health.workoutHistory,
             currentTime: Date(),
-            conversationHistory: Array(chatMessages.suffix(Self.recentTurnWindow)),
-            totalMessageCount: chatMessages.count,
+            conversationHistory: Array(chat.chatMessages.suffix(Self.recentTurnWindow)),
+            totalMessageCount: chat.chatMessages.count,
             conversationSummary: conversationMemoryAnchors(),
             lifestyleTags: ctx.lifestyleTags,
             constraints: ctx.constraints
                 + [AriaSoulStore.shared.liveDirective(
-                    experience: userProfile.experienceLevel.rawValue,
-                    goals: userProfile.fitnessGoals.map(\.rawValue) + userProfile.fitnessGoals.map(\.label),
-                    engagement: min(1, Double(chatMessages.count) / 40.0)
+                    experience: profile.userProfile.experienceLevel.rawValue,
+                    goals: profile.userProfile.fitnessGoals.map(\.rawValue) + profile.userProfile.fitnessGoals.map(\.label),
+                    engagement: min(1, Double(chat.chatMessages.count) / 40.0)
                 )]
                 + clinicalConstraintLinesForAria(),
             cycleSnapshot: cycle,

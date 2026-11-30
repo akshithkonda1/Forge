@@ -57,27 +57,27 @@ struct AriaLiveGroundingSnapshot: Equatable, Sendable {
 
     @MainActor
     static func from(store: AppStore) -> AriaLiveGroundingSnapshot {
-        let night = SleepData.lastNight(in: store.sleepData)
+        let night = SleepData.lastNight(in: store.health.sleepData)
         let sleepHours: Double? = {
             if let night, night.totalHours > 0 { return night.totalHours }
-            if store.dailyMetrics.totalSleep > 0 {
-                return Double(store.dailyMetrics.totalSleep) / 60.0
+            if store.health.dailyMetrics.totalSleep > 0 {
+                return Double(store.health.dailyMetrics.totalSleep) / 60.0
             }
             return nil
         }()
-        let hrv = store.dailyMetrics.hrv > 0 ? store.dailyMetrics.hrv : nil
-        let rhr = store.dailyMetrics.restingHR > 0 ? store.dailyMetrics.restingHR : nil
-        let steps = store.dailyMetrics.steps > 0 ? store.dailyMetrics.steps : nil
-        let cal = store.dailyMetrics.activeCalories > 0 ? store.dailyMetrics.activeCalories : nil
+        let hrv = store.health.dailyMetrics.hrv > 0 ? store.health.dailyMetrics.hrv : nil
+        let rhr = store.health.dailyMetrics.restingHR > 0 ? store.health.dailyMetrics.restingHR : nil
+        let steps = store.health.dailyMetrics.steps > 0 ? store.health.dailyMetrics.steps : nil
+        let cal = store.health.dailyMetrics.activeCalories > 0 ? store.health.dailyMetrics.activeCalories : nil
         let deep = night.map(\.deepMinutes).flatMap { $0 > 0 ? $0 : nil }
-            ?? (store.dailyMetrics.deepSleep > 0 ? store.dailyMetrics.deepSleep : nil)
+            ?? (store.health.dailyMetrics.deepSleep > 0 ? store.health.dailyMetrics.deepSleep : nil)
 
         let source: GroundSource = {
             let hasSignal = (sleepHours ?? 0) > 0 || hrv != nil || steps != nil || cal != nil
-                || store.readiness.overall > 0
+                || store.health.readiness.overall > 0
             guard hasSignal else { return .empty }
-            if store.healthKitLive, !store.usingTestReadyHealthPack { return .healthKit }
-            if store.usingTestReadyHealthPack { return .testReadyPack }
+            if store.health.healthKitLive, !store.health.usingTestReadyHealthPack { return .healthKit }
+            if store.health.usingTestReadyHealthPack { return .testReadyPack }
             return .store
         }()
 
@@ -89,7 +89,7 @@ struct AriaLiveGroundingSnapshot: Equatable, Sendable {
             restingHR: rhr,
             steps: steps,
             activeCalories: cal,
-            readiness: store.readiness.overall,
+            readiness: store.health.readiness.overall,
             source: source
         )
     }

@@ -121,7 +121,7 @@ struct WorkoutRichCardView: View {
 
     private func startWorkout() {
         store.adoptWorkoutFromRichCard(card)
-        if store.todayWorkout != nil {
+        if store.workout.todayWorkout != nil {
             store.startExistingWorkout()
         } else {
             store.openChat(with: HomeInsightFlow.todayPlanPrompt, voice: false)

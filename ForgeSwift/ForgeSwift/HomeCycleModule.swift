@@ -10,8 +10,8 @@ struct HomeCycleModule: View {
     /// Same rule `CycleHealthLaunch` uses so the tile and the opened pane match.
     private var preferPartner: Bool {
         !cycleStore.settings.enabled
-            && store.userProfile.gender != .female
-            && store.userProfile.biologicalSex?.cycleAutoEnabled != true
+            && store.profile.userProfile.gender != .female
+            && store.profile.userProfile.biologicalSex?.cycleAutoEnabled != true
     }
 
     private var phase: MenstrualPhase {

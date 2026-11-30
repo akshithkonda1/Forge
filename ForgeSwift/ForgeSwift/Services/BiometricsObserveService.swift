@@ -103,7 +103,7 @@ final class BiometricsObserveService {
 
     @discardableResult
     func ingestLocally(store: AppStore, incoming: [HealthIngestSample]) -> HealthCanonicalBatch {
-        let connected = store.metricSources + ["apple-health"]
+        let connected = store.health.metricSources + ["apple-health"]
         var learner = HealthIngestLearner.load()
         let expected = HealthScout.expectedMetrics(
             connectedSources: connected,
@@ -171,7 +171,7 @@ final class BiometricsObserveService {
                 incoming.append(HealthIngestSample(metric: .sleep, value: day.sleepHours * 60, unit: "min", start: day.date, source: "apple-health"))
             }
         }
-        for night in store.sleepData where night.totalHours > 0 {
+        for night in store.health.sleepData where night.totalHours > 0 {
             let start = ISO8601DateFormatter().date(from: night.date) ?? Date()
             incoming.append(HealthIngestSample(
                 metric: .sleep, value: night.totalHours * 60, unit: "min",
@@ -180,23 +180,23 @@ final class BiometricsObserveService {
         }
         if HealthKitManager.shared.weeklyTrends.isEmpty {
             let now = Date()
-            if store.dailyMetrics.hrv > 0 {
-                incoming.append(HealthIngestSample(metric: .hrv, value: Double(store.dailyMetrics.hrv), unit: "ms", start: now, source: "apple-health"))
+            if store.health.dailyMetrics.hrv > 0 {
+                incoming.append(HealthIngestSample(metric: .hrv, value: Double(store.health.dailyMetrics.hrv), unit: "ms", start: now, source: "apple-health"))
             }
-            if store.dailyMetrics.steps > 0 {
-                incoming.append(HealthIngestSample(metric: .steps, value: Double(store.dailyMetrics.steps), unit: "count", start: now, source: "apple-health"))
+            if store.health.dailyMetrics.steps > 0 {
+                incoming.append(HealthIngestSample(metric: .steps, value: Double(store.health.dailyMetrics.steps), unit: "count", start: now, source: "apple-health"))
             }
         }
-        if store.dailyMetrics.restingHR > 0 {
+        if store.health.dailyMetrics.restingHR > 0 {
             incoming.append(HealthIngestSample(
-                metric: .restingHR, value: Double(store.dailyMetrics.restingHR),
+                metric: .restingHR, value: Double(store.health.dailyMetrics.restingHR),
                 unit: "bpm", start: Date(), source: "apple-health"
             ))
         }
         if let rmssd = BodyModelHRVBaselineStore.load().rmssd.last, rmssd > 0 {
             incoming.append(HealthIngestSample(metric: .hrv, value: rmssd, unit: "ms", start: Date(), source: "apple-health"))
         }
-        for workout in store.workoutHistory.prefix(7) {
+        for workout in store.health.workoutHistory.prefix(7) {
             if let start = WorkoutHistoryWindow.parseDate(workout.date) {
                 incoming.append(HealthIngestSample(
                     metric: .workout,
@@ -221,11 +221,11 @@ final class BiometricsObserveService {
             if let day = hk.weeklyTrends.first(where: { $0.avgHRV > 0 }) {
                 return [HealthIngestSample(metric: .hrv, value: day.avgHRV, unit: "ms", start: day.date, source: "apple-health")]
             }
-            if store.dailyMetrics.hrv > 0 {
-                return [HealthIngestSample(metric: .hrv, value: Double(store.dailyMetrics.hrv), unit: "ms", start: Date(), source: "apple-health")]
+            if store.health.dailyMetrics.hrv > 0 {
+                return [HealthIngestSample(metric: .hrv, value: Double(store.health.dailyMetrics.hrv), unit: "ms", start: Date(), source: "apple-health")]
             }
         case "sleep":
-            if let night = store.sleepData.first(where: { $0.totalHours > 0 }) {
+            if let night = store.health.sleepData.first(where: { $0.totalHours > 0 }) {
                 let start = ISO8601DateFormatter().date(from: night.date) ?? Date()
                 return [HealthIngestSample(metric: .sleep, value: night.totalHours * 60, unit: "min", start: start, source: "apple-health")]
             }
@@ -233,15 +233,15 @@ final class BiometricsObserveService {
                 return [HealthIngestSample(metric: .sleep, value: day.sleepHours * 60, unit: "min", start: day.date, source: "apple-health")]
             }
         case "restingHR":
-            if store.dailyMetrics.restingHR > 0 {
-                return [HealthIngestSample(metric: .restingHR, value: Double(store.dailyMetrics.restingHR), unit: "bpm", start: Date(), source: "apple-health")]
+            if store.health.dailyMetrics.restingHR > 0 {
+                return [HealthIngestSample(metric: .restingHR, value: Double(store.health.dailyMetrics.restingHR), unit: "bpm", start: Date(), source: "apple-health")]
             }
         case "steps":
             if let day = hk.weeklyTrends.first(where: { $0.steps > 0 }) {
                 return [HealthIngestSample(metric: .steps, value: Double(day.steps), unit: "count", start: day.date, source: "apple-health")]
             }
         case "workout":
-            if let workout = store.workoutHistory.first,
+            if let workout = store.health.workoutHistory.first,
                let start = WorkoutHistoryWindow.parseDate(workout.date) {
                 return [HealthIngestSample(
                     metric: .workout,

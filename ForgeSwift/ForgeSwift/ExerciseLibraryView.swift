@@ -451,7 +451,7 @@ struct ExerciseDetailSheet: View {
 
     private var addTitle: String {
         if added { return "Added to today" }
-        return store.todayWorkout == nil ? "Start a plan with this" : "Add to today's workout"
+        return store.workout.todayWorkout == nil ? "Start a plan with this" : "Add to today's workout"
     }
 
     private var addDock: some View {
@@ -474,16 +474,16 @@ struct ExerciseDetailSheet: View {
                           reps: def.repRangeLabel.replacingOccurrences(of: "–", with: "-"),
                           weight: def.mechanic == .compound && def.equipment != .bodyweight ? 95 : (def.equipment == .bodyweight ? nil : 25),
                           restSeconds: def.restSeconds, notes: def.cues.first, videoURL: nil, has3DModel: false)
-        if store.todayWorkout == nil, let muscle = def.primary.first {
+        if store.workout.todayWorkout == nil, let muscle = def.primary.first {
             store.adoptLibrarySession(for: muscle)
-            if store.todayWorkout?.exercises.contains(where: { $0.name == def.name }) != true {
-                store.todayWorkout?.exercises.insert(ex, at: 0)
+            if store.workout.todayWorkout?.exercises.contains(where: { $0.name == def.name }) != true {
+                store.workout.todayWorkout?.exercises.insert(ex, at: 0)
             }
-        } else if store.todayWorkout == nil {
-            store.todayWorkout = WorkoutPlan(id: UUID().uuidString, name: def.name, type: .strength,
+        } else if store.workout.todayWorkout == nil {
+            store.workout.todayWorkout = WorkoutPlan(id: UUID().uuidString, name: def.name, type: .strength,
                                              duration: 45, intensity: .moderate, exercises: [ex])
         } else {
-            store.todayWorkout?.exercises.append(ex)
+            store.workout.todayWorkout?.exercises.append(ex)
         }
         if reduceMotion {
             added = true

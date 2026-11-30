@@ -158,7 +158,7 @@ struct StreakCalendarSection: View {
         // Parse each workout date once. This used to build a new
         // ISO8601DateFormatter per workout per day (7 × history) on every
         // body pass. ISO first, then yyyy-MM-dd, exactly as before.
-        let workoutDays = Set(store.workoutHistory.compactMap { history -> Date? in
+        let workoutDays = Set(store.health.workoutHistory.compactMap { history -> Date? in
             let parsed = Self.isoFormatter.date(from: history.date)
                 ?? DateFormatter.cachedYMD.date(from: history.date)
             return parsed.map { cal.startOfDay(for: $0) }
