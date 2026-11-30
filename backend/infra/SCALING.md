@@ -140,17 +140,22 @@ python3 backend/tools/deploy_lambda.py --function <backend_lambda_name> --rollba
 The next apply moves the alias forward again, so fix or revert the code before applying.
 
 **Staged (`enable_staged_deploys = true`).** Terraform publishes the version and leaves the
-alias alone. Start the rollout after apply:
+alias alone. `.github/workflows/lambda-rollout.yml` starts the rollout after every successful
+apply on main (behind the same `terraform-prod` approval as apply). By hand:
 
 ```bash
 python3 backend/tools/deploy_lambda.py --from-terraform backend/infra
 ```
 
+The workflow can also be run manually, to roll out the newest version or, with
+`rollback_to`, to move the alias straight back. While staged deploys are off it runs and
+does nothing.
+
 CodeDeploy sends 10% of traffic to the new version for five minutes, then the rest
 (`staged_deploy_config_name`). If the Lambda-errors or API-5xx alarm fires meanwhile it
 moves all traffic back and the script exits non-zero. This needs `enable_alarms = true` to
-have anything to watch, and the apply pipeline has to run the script: until it does, new
-code is published but not live. CodeDeploy has no charge for Lambda deployments.
+have anything to watch. If the rollout workflow is not approved, new code is published but
+not live until it is. CodeDeploy has no charge for Lambda deployments.
 
 Covers the API function only. The ARIA and streaming functions, when enabled, follow the
 latest version on apply.

@@ -7,7 +7,9 @@ import json
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import _bootstrap  # noqa: F401
@@ -114,6 +116,42 @@ class DeployToolTests(unittest.TestCase):
         deploy_lambda.start_rollout(codedeploy, app="a", group="g", appspec="{}", description="x" * 300)
         self.assertEqual(codedeploy.created["revision"]["revisionType"], "AppSpecContent")
         self.assertLessEqual(len(codedeploy.created["description"]), 100)
+
+    def test_terraform_outputs_are_read_by_name_only(self):
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            name = cmd[-1]
+            if name == "codedeploy_app_name":
+                return subprocess.CompletedProcess(cmd, 0, stdout='""', stderr="")
+            if name == "codedeploy_deployment_group_name":
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="Output not found")
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(f"value-of-{name}"), stderr="")
+
+        with mock.patch.object(deploy_lambda.subprocess, "run", side_effect=fake_run):
+            outputs = deploy_lambda.terraform_outputs("backend/infra")
+        # Every call names one output; a bare `terraform output -json` would
+        # print the identity-provider secrets in state.
+        self.assertEqual([cmd[-1] for cmd in calls], list(deploy_lambda.TERRAFORM_OUTPUTS))
+        for cmd in calls:
+            self.assertEqual(cmd[:4], ["terraform", "-chdir=backend/infra", "output", "-json"])
+            self.assertEqual(len(cmd), 5)
+        self.assertEqual(outputs["backend_lambda_name"], "value-of-backend_lambda_name")
+        self.assertIsNone(outputs["codedeploy_app_name"])
+        self.assertIsNone(outputs["codedeploy_deployment_group_name"])
+
+    def test_ci_skip_flag_is_a_no_op_while_staged_deploys_are_off(self):
+        outputs = {name: None for name in deploy_lambda.TERRAFORM_OUTPUTS}
+        outputs["backend_lambda_name"] = "forge-dev-api"
+        fake_boto3 = types.SimpleNamespace(session=types.SimpleNamespace(
+            Session=lambda **_: types.SimpleNamespace(client=lambda *_a, **_k: object())
+        ))
+        with mock.patch.object(deploy_lambda, "terraform_outputs", return_value=outputs), \
+                mock.patch.dict(sys.modules, {"boto3": fake_boto3}):
+            self.assertEqual(deploy_lambda.main(["--from-terraform", "x", "--skip-if-unstaged"]), 0)
+            with self.assertRaises(SystemExit):
+                deploy_lambda.main(["--from-terraform", "x"])
 
 
 class BuildPackageTests(unittest.TestCase):

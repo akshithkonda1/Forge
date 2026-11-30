@@ -364,9 +364,17 @@ route and not a container deploy.
   (heart rate, weight, sleep, workout, connection, unknown type)
 - `backend/tests/test_open_wearables_adapter.py`
 
-Not wired into `handler.py` yet. A later PR adds
-`POST /integrations/open-wearables/webhook` (HMAC, mapping lookup, then the
-existing handlers).
+Not wired into `handler.py` yet, and Terraform creates no webhook route
+(an earlier version did, pointing at a path the Lambda could not serve;
+`backend/tests/test_route_table.py` now fails on that).
+
+Before a route is added, decide where cloud-wearable data may live. The
+backend today stores no health metrics: `POST /health/batch` rejects every
+metric ("Health data always stays on device"), and
+`services/health_leak_guard` flags `samples` / `heart_rate` / `sleep`
+bodies. A webhook that writes Oura or Garmin samples would contradict both.
+Once that is settled, add `POST /integrations/open-wearables/webhook` (Svix
+HMAC, mapping lookup, then the handlers) and its Terraform route together.
 
 ---
 
