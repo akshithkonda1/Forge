@@ -81,6 +81,10 @@ doubled write cost). You can store:
 - `variables.tf`: stack inputs (`environment` has no default; `aria_bedrock_enabled` stays false)
 - `locals.tf`: shared naming, tagging, Cognito/SSM paths, JWT audiences, dev allowlist
 - `main.tf`: Lambda, HTTP API, DynamoDB, uploads, spend guard
+- `deploy.tf`: the `live` alias API Gateway invokes; optional CodeDeploy staged rollout with alarm rollback (`enable_staged_deploys`)
+- `aria.tf`: optional second Lambda for the ARIA routes (`split_aria_lambda`)
+- `chat_stream.tf`: optional streaming front for `POST /ai/chat/stream` (`enable_chat_streaming`; not yet applied to AWS)
+- `observability.tf`: saved Logs Insights queries over the request log
 - `alarms.tf`: SNS + 8 standard CloudWatch alarms + HTTP API 429 metric filter
 - `cognito.tf`: prefix domain, Kotlin + localhost clients, Apple/Google IdPs
 - `ssm.tf`: `ARIA_PAUSED` String kill switch
@@ -94,7 +98,7 @@ doubled write cost). You can store:
 - `bootstrap/`: SSE-KMS (`alias/aws/s3`) state bucket (TLS-only, GetObject limited to the GitHub OIDC deploy role + account root, 30-day noncurrent expiry) plus that OIDC role. IdP secrets land in state. **Local state** — it creates the bucket
 - `backend.tf`: partial S3 backend (`region`, `encrypt`, `use_lockfile`). Bucket and key are not in this file
 - `backend/dev.s3.tfbackend` / `backend/prod.s3.tfbackend`: per-env state keys so dev and prod never share a state file
-- `lambda/handler.py`: shared backend handler (iOS, web, Android)
+- `lambda/handler.py`: shared backend dispatcher (iOS, web, Android); routes are declared in `lambda/route_table.py`
 - `ROADMAP_IAC_READINESS.md`: indie cost / Bedrock / roadmap gates
 
 ## Usage
