@@ -341,7 +341,7 @@ struct HomeDayPreviewStrip: View {
                     Text("DAY PREVIEW")
                         .forgeSectionLabel()
                     Button("Sleep") { store.activeTab = .sleep }
-                        .font(ForgeFont.sans(12, weight: .medium))
+                        .font(ForgeFont.sans(12, weight: .medium, relativeTo: .caption))
                         .foregroundColor(.ember)
                         .forgeTapOutset(vertical: 14, horizontal: 8)
                 }
@@ -351,7 +351,7 @@ struct HomeDayPreviewStrip: View {
                         .forgeSectionLabel()
                     Spacer()
                     Button("Sleep") { store.activeTab = .sleep }
-                        .font(ForgeFont.sans(12, weight: .medium))
+                        .font(ForgeFont.sans(12, weight: .medium, relativeTo: .caption))
                         .foregroundColor(.ember)
                         .forgeTapOutset(vertical: 14, horizontal: 8)
                 }
