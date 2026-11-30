@@ -293,6 +293,9 @@ class IngestionRouteTests(unittest.TestCase):
 class IntegrationSyncTests(unittest.TestCase):
     def setUp(self):
         dynamodb_store.clear_local_store()
+        # Set here rather than inherited from whichever class ran before.
+        os.environ["ENVIRONMENT"] = "test"
+        os.environ["FORGE_ALLOW_ANON_TEST_USER"] = "true"
 
     def test_sync_known_provider_finishes_terminal(self):
         response = handler(event("POST", "/integrations/oura/sync", {}), None)
