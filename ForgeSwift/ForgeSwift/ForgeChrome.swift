@@ -489,6 +489,33 @@ private struct ForgeContentCard: ViewModifier {
     }
 }
 
+/// Cards ease back slightly as they leave or enter the scroll viewport, so a
+/// long screen reads as layered rather than flat. Tracks the scroll position
+/// continuously (`phase.value`, -1…1) instead of snapping. Compositor-only
+/// (scale + opacity, no blur, no per-frame redraw). Outside a vertical
+/// ScrollView it does nothing. Reduce Motion turns it off entirely.
+/// Opt-in per section (`.forgeScrollDepth()`), not on every card: a card
+/// taller than the viewport would otherwise never reach full opacity.
+struct ForgeScrollDepth: ViewModifier {
+    static let edgeScale: CGFloat = 0.98
+    static let edgeOpacity: Double = 0.9
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+        } else {
+            content.scrollTransition(.interactive, axis: .vertical) { view, phase in
+                let t = min(abs(phase.value), 1)
+                return view
+                    .scaleEffect(1 - (1 - Self.edgeScale) * t)
+                    .opacity(1 - (1 - Self.edgeOpacity) * t)
+            }
+        }
+    }
+}
+
 private struct ForgeBarChrome: ViewModifier {
     var edge: VerticalEdge
     var visible: Bool
@@ -546,6 +573,11 @@ extension View {
     /// The one card anatomy: `ForgeLayout.cardPadding` plus a flat tessera at
     /// radius xl. Screens do not call `forgeGlassCard` or a second plate API.
     /// `accent` / `tint` stay for call-site color in the content, not a wash.
+    /// Opt-in scroll depth for a card section. See `ForgeScrollDepth`.
+    func forgeScrollDepth() -> some View {
+        modifier(ForgeScrollDepth())
+    }
+
     func forgeContentCard(
         accent: Color? = nil,
         tint: Color? = nil,

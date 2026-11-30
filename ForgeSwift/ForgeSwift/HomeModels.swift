@@ -91,6 +91,8 @@ extension View {
     /// `delay` encodes the section's position down the page.
     func homeEntrance(delay: Double) -> some View {
         modifier(HomeEntrance(delay: delay))
+            // Home sections layer as they scroll. Off under Reduce Motion.
+            .forgeScrollDepth()
     }
 }
 

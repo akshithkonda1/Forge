@@ -631,6 +631,8 @@ struct HomeTrendSection: View {
     @Binding var isExpanded: Bool
     /// Drives the chart grow-from-zero only; the card enters via `.homeEntrance`.
     @State private var chartGrown = false
+    /// Scrub: drag across the chart to read any night. Snaps to whole days.
+    @State private var scrubDate: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var trend: HomeTrendSnapshot {
@@ -652,6 +654,7 @@ struct HomeTrendSection: View {
                 withAnimation(reduceMotion ? .easeOut(duration: 0.15) : ForgeMotion.smooth) {
                     isExpanded.toggle()
                 }
+                if !isExpanded { scrubDate = nil }
             } label: {
                 HStack {
                     Text(HomeTrendSeries.headerTitle)
@@ -722,8 +725,16 @@ struct HomeTrendSection: View {
         .homeEntrance(delay: 0.35)
     }
 
+    /// The night under the finger, matched by calendar day.
+    private var scrubbedPoint: HomeTrendPoint? {
+        guard let scrubDate else { return nil }
+        let calendar = Calendar.current
+        return trendData.first { calendar.isDate($0.date, inSameDayAs: scrubDate) }
+    }
+
     private var chart: some View {
         let latest = trendData.last?.score ?? 0
+        let scrubbed = scrubbedPoint
         return Chart {
             if let avg = HomeTrendSeries.ruleMarkY(trendData) {
                 RuleMark(y: .value("Average", avg))
@@ -761,10 +772,44 @@ struct HomeTrendSection: View {
                     y: .value("Sleep", plottedScore(point.score))
                 )
                 .foregroundStyle(HomeReadiness.color(point.score))
-                .symbolSize(i == trendData.count - 1 ? 56 : 28)
+                .symbolSize(scrubbed?.id == point.id ? 90 : (i == trendData.count - 1 ? 56 : 28))
                 .accessibilityLabel(HomeTrendSeries.pointAccessibilityLabel(point))
             }
+
+            if let scrubbed {
+                RuleMark(x: .value("Night", scrubbed.date, unit: .day))
+                    .foregroundStyle(Color.textMuted.opacity(0.5))
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                    .accessibilityHidden(true)
+                    .annotation(
+                        position: .top,
+                        spacing: 4,
+                        overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
+                    ) {
+                        VStack(spacing: 1) {
+                            // Real score, not the 30–100 plotted clamp.
+                            Text("\(scrubbed.rawScore)")
+                                .font(HomeType.status)
+                                .monospacedDigit()
+                                .foregroundColor(HomeReadiness.color(scrubbed.rawScore))
+                            Text(scrubbed.date, format: .dateTime.weekday(.wide))
+                                .font(HomeType.micro)
+                                .foregroundColor(.textTertiary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.white.opacity(0.08))
+                        )
+                    }
+            }
         }
+        // Scrub only when expanded, so a swipe on the compact chart still
+        // scrolls Home.
+        .chartXSelection(value: isExpanded ? $scrubDate : .constant(nil))
+        // One light tick per night crossed — not per pixel.
+        .sensoryFeedback(.selection, trigger: scrubbed?.id)
         .chartYScale(domain: 0...100)
         .chartXAxis {
             AxisMarks(values: .stride(by: .day)) { _ in
