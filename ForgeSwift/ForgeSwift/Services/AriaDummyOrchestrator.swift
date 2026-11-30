@@ -1389,7 +1389,7 @@ enum AriaDummyOrchestrator {
     /// chat message itself — never just the card. Names come from the Train
     /// library through the plan engine, so the list can only name moves the
     /// library actually has. Built from the *constrained* plan so the ledger
-    /// always matches what `store.todayWorkout` holds.
+    /// always matches what `store.workout.todayWorkout` holds.
     private static func exerciseLedger(_ workout: WorkoutPlan) -> String {
         guard !workout.exercises.isEmpty else { return "" }
         let rows = workout.exercises.map { ex in

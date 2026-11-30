@@ -43,7 +43,7 @@ enum HomeType {
     static let metric = FDS.TypeScale.Dynamic.metric
 }
 
-/// `MainTabView` sets `.id(store.activeTab)` (ContentView.swift), so `HomeView`
+/// `MainTabView` sets `.id(store.navigation.activeTab)` (ContentView.swift), so `HomeView`
 /// is destroyed and rebuilt on every tab switch. Without a gate the entire
 /// entrance cascade replayed each time you came back to Home. This survives the
 /// rebuild and resets on process launch, so the choreography plays once per

@@ -10,9 +10,9 @@ import ForgeCore
 // grouped by domain. SwiftUI tracks each property a view actually reads, so a
 // view re-renders only when something it shows changes.
 //
-// AppStore owns one instance of each store and forwards the old property
-// names to them (AppStore.swift), so existing call sites keep working while
-// views and logic move onto the stores domain by domain.
+// AppStore owns one instance of each store (AppStore.swift). Call sites reach
+// state through it by domain: `store.health.readiness`,
+// `store.navigation.activeTab`; inside AppStore, `health.readiness`.
 //
 // Persisted properties use a private tracked backing value behind a computed
 // accessor, so the side effect runs on every write — including in-place
