@@ -28,6 +28,9 @@ struct ContentView: View {
     /// this it was built only after the splash lifted, so the first Home
     /// build landed on a frozen ember square.
     @State private var mountHome = Self.didFinishSplash
+    /// Set by MainTabView's first `onAppear` under the curtain — the real
+    /// "Home is up" signal the splash waits on before it lifts.
+    @State private var homeAppeared = Self.didFinishSplash
     private static var didFinishSplash = false
 
     var body: some View {
@@ -116,10 +119,21 @@ struct ContentView: View {
                 reduceMotion: reduceMotion,
                 signedIn: store.isAuthenticated
             )
+            let started = ContinuousClock.now
             let mountAt = min(ForgeSplashTiming.mountDelay, total / 2)
             try? await Task.sleep(nanoseconds: UInt64(mountAt * 1_000_000_000))
             mountHome = true
-            try? await Task.sleep(nanoseconds: UInt64((total - mountAt) * 1_000_000_000))
+            // Lift on readiness: wait for Home's first appear under the
+            // curtain (capped by freezeCeiling so it can never wedge), then
+            // only what is left of the beat.
+            while !homeAppeared,
+                  (ContinuousClock.now - started) / .seconds(1) < ForgeSplashTiming.freezeCeiling {
+                try? await Task.sleep(nanoseconds: 16_000_000)
+            }
+            let remaining = total - (ContinuousClock.now - started) / .seconds(1)
+            if remaining > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+            }
             dismissSplash()
             attachVoiceGates(presentKokoroPrompt: false)
             if store.isAuthenticated, !store.isOnboarded {
@@ -149,6 +163,7 @@ struct ContentView: View {
             case .home:
                 if mountHome {
                     MainTabView()
+                        .onAppear { homeAppeared = true }
                 } else {
                     LaunchBrandField()
                 }
@@ -301,8 +316,9 @@ struct ForgeSplashScreen: View {
         .onTapGesture { onSkip?() }
         .accessibilityAction(.escape) { onSkip?() }
         .task {
-            // One rigid tap as the nest ignites. Off under Reduce Motion.
-            guard !reduceMotion else { return }
+            // One rigid tap as the nest ignites — first meeting only. Off
+            // under Reduce Motion and for returning users (no tap per launch).
+            guard !reduceMotion, !signedIn else { return }
             try? await Task.sleep(nanoseconds: 450_000_000)
             guard !Task.isCancelled else { return }
             ForgeHaptics.playStrike()

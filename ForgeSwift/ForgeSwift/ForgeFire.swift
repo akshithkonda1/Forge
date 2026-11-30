@@ -9,8 +9,10 @@ enum ForgeSplashTiming: Sendable {
     /// the curtain lifts.
     static let hold: TimeInterval = 3.15
     static let reduceMotionHold: TimeInterval = 0.40
-    /// Same beat for returning users: it is the product's front door.
-    static let signedInHold: TimeInterval = hold
+    /// Returning users already know the brand. A short beat: enough for Home
+    /// to mount (`mountDelay`) and paint underneath, then the curtain lifts.
+    /// The full beat is for the first meeting, not every launch.
+    static let signedInHold: TimeInterval = 0.90
     static let fadeOut: TimeInterval = 0.35
     /// Home mounts under the splash this long after the first splash frame,
     /// so the nest and progress line get a clean opening before the build.

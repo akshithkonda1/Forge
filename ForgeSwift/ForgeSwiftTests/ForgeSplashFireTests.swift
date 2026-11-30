@@ -21,7 +21,11 @@ final class ForgeSplashFireTests: XCTestCase {
             ForgeSplashTiming.pauseNanoseconds(reduceMotion: true),
             400_000_000
         )
-        XCTAssertEqual(ForgeSplashTiming.signedInHold, ForgeSplashTiming.hold, accuracy: 0.001)
+        // Returning users get a short beat, never the full first-launch hold.
+        XCTAssertEqual(ForgeSplashTiming.signedInHold, 0.90, accuracy: 0.001)
+        XCTAssertLessThan(ForgeSplashTiming.signedInHold, ForgeSplashTiming.hold)
+        XCTAssertGreaterThanOrEqual(ForgeSplashTiming.signedInHold, ForgeSplashTiming.brandFloor)
+        XCTAssertGreaterThan(ForgeSplashTiming.signedInHold, ForgeSplashTiming.mountDelay)
         XCTAssertLessThanOrEqual(
             ForgeSplashTiming.signedInHold + ForgeSplashTiming.fadeOut,
             ForgeSplashTiming.freezeCeiling
@@ -34,7 +38,7 @@ final class ForgeSplashFireTests: XCTestCase {
         )
         XCTAssertEqual(
             ForgeSplashTiming.pauseNanoseconds(reduceMotion: false, signedIn: true),
-            3_150_000_000
+            900_000_000
         )
         XCTAssertEqual(
             ForgeSplashTiming.pauseNanoseconds(reduceMotion: true, signedIn: true),
