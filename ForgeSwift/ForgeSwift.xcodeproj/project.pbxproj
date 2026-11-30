@@ -249,6 +249,7 @@
 		AA0001000000000000000002 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0002000000000000000002 /* Theme.swift */; };
 		AA0001000000000000000003 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0002000000000000000003 /* Models.swift */; };
 		AA0001000000000000000004 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0002000000000000000004 /* AppStore.swift */; };
+		B2A39B4455390CA4A304F49A /* AppDomainStores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 698260B3E1373B79E2AC680D /* AppDomainStores.swift */; };
 		8CB0ADBC701D60630E70D45D /* AppStore+Chat.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCAEF23050E6FCDBAF318A66 /* AppStore+Chat.swift */; };
 		E39C337B25CE65266160AE34 /* AppStore+Auth.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF8B2B64DCDEDA8E028DEE31 /* AppStore+Auth.swift */; };
 		07F70A6DEC2285F5EA968022 /* AppStore+Workout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0080F92CDBCD10A6089E5748 /* AppStore+Workout.swift */; };
@@ -796,6 +797,7 @@
 		AA0002000000000000000002 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		AA0002000000000000000003 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		AA0002000000000000000004 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
+		698260B3E1373B79E2AC680D /* AppDomainStores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDomainStores.swift; sourceTree = "<group>"; };
 		FCAEF23050E6FCDBAF318A66 /* AppStore+Chat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+Chat.swift"; sourceTree = "<group>"; };
 		AF8B2B64DCDEDA8E028DEE31 /* AppStore+Auth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+Auth.swift"; sourceTree = "<group>"; };
 		0080F92CDBCD10A6089E5748 /* AppStore+Workout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+Workout.swift"; sourceTree = "<group>"; };
@@ -1198,6 +1200,7 @@
 				AA0002000000000000000002 /* Theme.swift */,
 				AA0002000000000000000003 /* Models.swift */,
 				AA0002000000000000000004 /* AppStore.swift */,
+				698260B3E1373B79E2AC680D /* AppDomainStores.swift */,
 				FCAEF23050E6FCDBAF318A66 /* AppStore+Chat.swift */,
 				AF8B2B64DCDEDA8E028DEE31 /* AppStore+Auth.swift */,
 				0080F92CDBCD10A6089E5748 /* AppStore+Workout.swift */,
@@ -2071,6 +2074,7 @@
 				1E9C57142F915DB900F365E3 /* VoiceCoachViews.swift in Sources */,
 				AA0001000000000000000003 /* Models.swift in Sources */,
 				AA0001000000000000000004 /* AppStore.swift in Sources */,
+				B2A39B4455390CA4A304F49A /* AppDomainStores.swift in Sources */,
 				8CB0ADBC701D60630E70D45D /* AppStore+Chat.swift in Sources */,
 				E39C337B25CE65266160AE34 /* AppStore+Auth.swift in Sources */,
 				07F70A6DEC2285F5EA968022 /* AppStore+Workout.swift in Sources */,
