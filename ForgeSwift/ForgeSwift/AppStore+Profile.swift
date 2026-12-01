@@ -186,8 +186,8 @@ extension AppStore {
     func reconnectHealthKit() async {
         let hk = HealthKitManager.shared
         let action = HealthKitLiveEvidence.reconnectAction(
-            isLive: self.health.healthKitLive || hk.canWriteAnyRequestedType,
-            canPresentSheet: hk.canPresentAuthorizationSheet
+            isLive: self.health.healthKitLive || await hk.canWriteAnyRequestedType(),
+            canPresentSheet: await hk.canPresentAuthorizationSheet()
         )
         switch action {
         case .resync:
