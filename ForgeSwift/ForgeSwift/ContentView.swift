@@ -196,16 +196,23 @@ struct ContentView: View {
 /// Cheap launch canvas. Matches `LaunchScreen.storyboard` so the storyboard
 /// → first SwiftUI commit is two consecutive non-blank frames. No Metal,
 /// no blur, no speech.
+///
+/// The mark is ARIA's nest in its still pose (`AriaNestCanvas` over
+/// `AriaNestGeometry`, the frame Reduce Motion shows). The storyboard cannot
+/// run that painter, so both show the same static export, rendered by
+/// `scripts/render_launch_aria_mark.py`. Same pixels in both frames means the
+/// hand-off cannot jump; the live nest stays procedural everywhere else.
 struct LaunchBrandField: View {
     static let markSide: CGFloat = 220
     static let background = Color(red: 8 / 255, green: 8 / 255, blue: 12 / 255)
+    /// Forge orange anvil under the splash strike (`ForgeSplashScreen`).
     static let ember = Color(red: 1, green: 77 / 255, blue: 0)
+    static let ariaMarkAsset = "LaunchAriaMark"
 
     var body: some View {
         ZStack {
             Self.background
-            RoundedRectangle(cornerRadius: 36, style: .continuous)
-                .fill(Self.ember)
+            Image(Self.ariaMarkAsset)
                 .frame(width: Self.markSide, height: Self.markSide)
         }
         .ignoresSafeArea()
@@ -236,9 +243,10 @@ struct ForgeSplashScreen: View {
             Color(hex: Self.backdropHex)
                 .ignoresSafeArea()
 
-            // Same 220 pt ember as LaunchScreen.storyboard. Without this mark
-            // the first SwiftUI commit is a blank field and the launch gate
-            // resets its streak.
+            // 220 pt ember anvil under the strike. Without this mark the
+            // first SwiftUI commit is a blank field and the launch gate resets
+            // its streak. The storyboard and `LaunchBrandField` show ARIA's
+            // nest instead, so the hand-off to this frame changes the mark.
             RoundedRectangle(cornerRadius: 36, style: .continuous)
                 .fill(LaunchBrandField.ember)
                 .frame(width: side, height: side)
