@@ -31,6 +31,12 @@ struct ContentView: View {
     /// Set by MainTabView's first `onAppear` under the curtain — the real
     /// "Home is up" signal the splash waits on before it lifts.
     @State private var homeAppeared = Self.didFinishSplash
+    /// The launch-time notification ask, kept so finishing onboarding can wait
+    /// for an answer that is still on screen instead of stacking on it.
+    @State private var notificationAsk: Task<Void, Never>?
+    /// Holds ARIA's voice-download sheet while onboarding hands off to Home:
+    /// notifications are asked first, then the sheet after `voicePromptSettle`.
+    @State private var holdVoicePrompt = false
     private static var didFinishSplash = false
 
     var body: some View {
@@ -59,6 +65,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: kokoroPromptBinding(
             blocked: LaunchPromptGate.blocksPresentation(leftoverPrep: leftoverPrep, splashVisible: showSplash)
+                || holdVoicePrompt
         )) {
             if let kokoroVoiceGate {
                 AriaKokoroVoiceSheet(gate: kokoroVoiceGate)
@@ -137,13 +144,26 @@ struct ContentView: View {
             dismissSplash()
             attachVoiceGates(presentKokoroPrompt: false)
             if store.session.isAuthenticated, !store.session.isOnboarded {
-                await presentDeferredNotifications()
+                let ask = Task { await presentDeferredNotifications() }
+                notificationAsk = ask
+                await ask.value
             }
         }
         .onChange(of: store.session.isOnboarded) { _, onboarded in
             if onboarded, !store.needsForgePrep {
+                // One ask at a time. The voice sheet used to open in the same
+                // beat as Home's first build and the notification alert, so
+                // the alert, the sheet and the Home tutorial stacked on screen.
+                // Presenting the sheet was 58% of the main-thread window that
+                // went over budget (2.49s) in the launch gate's cold run.
+                holdVoicePrompt = true
                 attachVoiceGates(presentKokoroPrompt: true)
-                Task { await presentDeferredNotifications() }
+                Task {
+                    await notificationAsk?.value
+                    await presentDeferredNotifications()
+                    try? await Task.sleep(for: .seconds(LaunchPromptGate.voicePromptSettle))
+                    holdVoicePrompt = false
+                }
             }
         }
     }
