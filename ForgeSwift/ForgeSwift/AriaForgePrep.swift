@@ -892,6 +892,10 @@ enum LaunchFirstCommit: Equatable {
 
 enum LaunchPromptGate {
     static let firstFrameSettle: TimeInterval = 8
+    /// After onboarding hands off to Home and the notification ask is
+    /// answered (or skipped), wait this long before ARIA's voice-download
+    /// sheet, so it never lands on top of another prompt or Home's first build.
+    static let voicePromptSettle: TimeInterval = 1.5
     static func blocksPresentation(leftoverPrep: Bool, splashVisible: Bool) -> Bool {
         leftoverPrep || splashVisible
     }

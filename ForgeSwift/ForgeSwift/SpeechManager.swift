@@ -16,6 +16,12 @@ final class SpeechManager: ObservableObject {
     /// Built on first listen. Constructing these in `init` pinned the
     /// interview first commit (AVAudioEngine + speech framework).
     private lazy var audioEngine = AVAudioEngine()
+    /// True from a successful tap install until `hardStop` removes it.
+    /// Teardown touches the engine only when this is set: on an engine that
+    /// never listened, reading `inputNode` builds the microphone I/O unit (a
+    /// synchronous audio-server round trip on the main thread) just to remove
+    /// a tap that isn't there. Leaving the onboarding interview paid that.
+    private var inputTapInstalled = false
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private lazy var speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -209,6 +215,7 @@ final class SpeechManager: ObservableObject {
                     self?.updateAmplitude(from: buffer)
                 }
             }
+            inputTapInstalled = true
             audioEngine.prepare()
             try audioEngine.start()
             voiceState = .listening
@@ -348,10 +355,13 @@ final class SpeechManager: ObservableObject {
         noSpeechTimer?.invalidate()
         noSpeechTimer = nil
 
-        if audioEngine.isRunning {
-            audioEngine.stop()
+        if inputTapInstalled {
+            if audioEngine.isRunning {
+                audioEngine.stop()
+            }
+            audioEngine.inputNode.removeTap(onBus: 0)
+            inputTapInstalled = false
         }
-        audioEngine.inputNode.removeTap(onBus: 0)
         recognitionRequest?.endAudio()
         recognitionTask?.cancel()
         recognitionRequest = nil
