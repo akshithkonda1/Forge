@@ -882,6 +882,17 @@ resource "aws_apigatewayv2_stage" "default" {
     }
   }
 
+  # Open Wearables webhook (open_wearables.tf) — HMAC, not JWT.
+  dynamic "route_settings" {
+    for_each = local.open_wearables_enabled ? [local.open_wearables_route_key] : []
+
+    content {
+      route_key              = route_settings.value
+      throttling_burst_limit = var.open_wearables_throttling_burst_limit
+      throttling_rate_limit  = var.open_wearables_throttling_rate_limit
+    }
+  }
+
   depends_on = [aws_cloudwatch_log_resource_policy.api_access]
 
   tags = local.common_tags

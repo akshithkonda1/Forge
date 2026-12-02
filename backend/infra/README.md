@@ -42,7 +42,7 @@ Apply-failure catalog (also plan-only): [`TERRAFORM_PLAN.md`](TERRAFORM_PLAN.md)
 - Cognito user-pool deletion protection on (`ACTIVE`); teardown is two applies (see [`SCALING.md`](SCALING.md))
 - S3 uploads bucket
 - Parameter Store String `ARIA_PAUSED` (ARIA-only kill switch, default `"false"`)
-- Open Wearables (off by default): one ARM EC2 running the official compose stack, SSM SecureString secrets. No Forge webhook route yet: it would carry health samples the backend refuses to store (see `open_wearables.tf`). Voice is on-device (Kokoro); leftover ElevenLabs / Fish SSM parameters are not created.
+- Open Wearables (off by default): one ARM EC2 running the official compose stack, SSM SecureString secrets, and `POST /integrations/open-wearables/webhook` (Svix HMAC, no JWT, throttled at the gateway). The webhook stores sleep summaries, workout logs and connection status like the app does and drops raw samples (see `open_wearables.tf`). Voice is on-device (Kokoro); leftover ElevenLabs / Fish SSM parameters are not created.
 - CloudWatch log groups with retention (14 prod / 7 dev)
 - Optional free-tier CloudWatch alarms (8 standard) + one SNS topic (`enable_alarms`, default true)
 - Optional CloudTrail management-event trail (`create_cloudtrail`, default

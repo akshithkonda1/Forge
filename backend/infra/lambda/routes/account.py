@@ -160,6 +160,11 @@ def handle_delete_me(
     user_pool_id: str | None = None,
 ) -> dict:
     """``DELETE /me`` — erase the account. Safe to call again after a failure."""
+    # The Open Wearables lookup row lives outside the user's partition. Drop
+    # it first, while the user's own row still says which one it is.
+    from services.open_wearables.webhook import unlink_user
+
+    unlink_user(user_id)
     removed_rows = dynamodb.delete_partition(keys.user_pk(user_id))
 
     try:

@@ -211,6 +211,15 @@ ROUTES: tuple[Route, ...] = (
         group=GROUP_WRITE, rate_limit=_WRITE("health-batch", 120),
         body=(("metrics", "array"),),
     ),
+    # Open Wearables (our own box) -> Forge. No JWT: the request carries a
+    # Svix HMAC signature instead, checked before anything is read, and the
+    # user comes from a server-written link row, never the body. Throttled at
+    # API Gateway (open_wearables.tf). Raw samples are dropped.
+    _route(
+        "POST", "/integrations/open-wearables/webhook", "routes.open_wearables",
+        lambda m, r: m.handle_post_webhook(r.event),
+        group=GROUP_WRITE, auth=AUTH_PUBLIC,
+    ),
     _route(
         "POST", "/integrations/{provider}/sync", "routes.integrations",
         lambda m, r: m.handle_post_integration_sync(r.user_id, r.params["provider"], r.body),

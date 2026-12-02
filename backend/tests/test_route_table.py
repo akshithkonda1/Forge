@@ -86,9 +86,10 @@ class AriaSplitSyncTests(unittest.TestCase):
                     self.assertFalse(sent_to_aria, f"{route.method} {path} would move to the ARIA function")
 
 
-def _terraform_backend_route_keys() -> list[tuple[str, str]]:
-    """``(resource name, route key)`` for every API Gateway route that targets
-    a Forge Lambda integration with a literal or ``local.`` route key."""
+def _terraform_backend_route_keys() -> list[tuple[str, str, bool]]:
+    """``(resource name, route key, public)`` for every API Gateway route that
+    targets a Forge Lambda integration with a literal or ``local.`` route key.
+    ``public`` is ``authorization_type = "NONE"``."""
     text = "\n".join(path.read_text(encoding="utf-8") for path in sorted(INFRA.glob("*.tf")))
     locals_ = dict(re.findall(r'^\s*(\w+)\s*=\s*"([A-Z]+ /[^"]*)"', text, re.M))
     found = []
@@ -98,10 +99,12 @@ def _terraform_backend_route_keys() -> list[tuple[str, str]]:
         if not target or not re.search(r"aws_apigatewayv2_integration\.(backend|aria)\b", target.group(1)):
             continue
         key = re.search(r"route_key\s*=\s*(.+)", block).group(1).strip()
+        auth = re.search(r'authorization_type\s*=\s*"(\w+)"', block)
+        public = bool(auth and auth.group(1) == "NONE")
         if key.startswith('"'):
-            found.append((name, key.strip('"')))
+            found.append((name, key.strip('"'), public))
         elif key.startswith("local."):
-            found.append((name, locals_[key[len("local."):]]))
+            found.append((name, locals_[key[len("local."):]], public))
         # each.value keys (aria.tf) are checked by AriaSplitSyncTests.
     return found
 
@@ -114,20 +117,26 @@ class TerraformRouteTests(unittest.TestCase):
     def test_every_lambda_route_in_terraform_has_a_handler(self):
         keys = _terraform_backend_route_keys()
         self.assertTrue(keys, "no aws_apigatewayv2_route blocks found in backend/infra")
-        for name, key in keys:
+        for name, key, _public in keys:
             if key in self.CATCH_ALL:
                 continue
             method, path = key.split(" ", 1)
             route, _params = route_table.match(method, path)
             self.assertIsNotNone(route, f"aws_apigatewayv2_route.{name} sends {key} to the Lambda, which has no route for it")
 
-    def test_open_wearables_has_no_webhook_route_until_it_has_a_handler(self):
-        # Removing the route was deliberate (see open_wearables.tf): the
-        # webhook would carry health samples the backend refuses to store.
-        text = (INFRA / "open_wearables.tf").read_text(encoding="utf-8")
-        self.assertNotIn('resource "aws_apigatewayv2_route"', text)
+    def test_terraform_skips_the_jwt_only_for_routes_the_lambda_treats_as_public(self):
+        # A route API Gateway lets through unauthenticated must be one the
+        # Lambda runs without a user, and the reverse: otherwise one side is
+        # either open by mistake or unreachable.
+        terraform_public = {key for _, key, public in _terraform_backend_route_keys() if public}
+        lambda_public = {route.key for route in route_table.ROUTES if route.auth == route_table.AUTH_PUBLIC}
+        self.assertEqual(terraform_public, lambda_public)
+
+    def test_open_wearables_webhook_is_served_and_unauthenticated_at_the_gateway(self):
+        keys = {key: public for _, key, public in _terraform_backend_route_keys()}
+        self.assertIs(keys.get("POST /integrations/open-wearables/webhook"), True)
         route, _ = route_table.match("POST", "/integrations/open-wearables/webhook")
-        self.assertIsNone(route)
+        self.assertEqual(route.module, "routes.open_wearables")
 
 
 class RouteTableShapeTests(unittest.TestCase):
@@ -141,13 +150,18 @@ class RouteTableShapeTests(unittest.TestCase):
             self.assertTrue(callable(getattr(module, handlers[0], None)), f"{route.key} -> {handlers[0]}")
         self.assertIsNotNone(request)
 
-    def test_only_the_two_documented_routes_are_public(self):
+    def test_only_the_documented_routes_are_public(self):
+        # The webhook has no JWT; it is signed (services/open_wearables/webhook.py).
         public = sorted(route.key for route in route_table.ROUTES if route.auth == route_table.AUTH_PUBLIC)
-        self.assertEqual(public, ["GET /devices/catalog", "GET /health"])
+        self.assertEqual(
+            public, ["GET /devices/catalog", "GET /health", "POST /integrations/open-wearables/webhook"]
+        )
 
     def test_every_write_route_has_a_per_user_limit_or_a_stated_reason(self):
         # /cycle/report-upload must leave no row in the table, counters included.
-        exempt = {"POST /cycle/report-upload"}
+        # The Open Wearables webhook has no user until the signature checks out;
+        # API Gateway throttles it instead (open_wearables.tf).
+        exempt = {"POST /cycle/report-upload", "POST /integrations/open-wearables/webhook"}
         unlimited = sorted(
             route.key
             for route in route_table.ROUTES
