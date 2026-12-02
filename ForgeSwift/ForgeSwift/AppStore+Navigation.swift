@@ -165,9 +165,15 @@ extension AppStore {
     }
 
     func logGlassFromWidget() async {
-        try? await HealthKitManager.shared.logWater(
-            milliliters: HydrationEngine.glassMilliliters
-        )
+        do {
+            try await HealthKitManager.shared.logWater(
+                milliliters: HydrationEngine.glassMilliliters
+            )
+        } catch {
+            // The widget cannot show an error. Record it so Settings →
+            // Reliability explains a glass that never landed.
+            ReliabilityLog.noteFailure(.healthKit, .healthWrite, error: error)
+        }
         await HealthKitManager.shared.refreshHydration()
         publishHomeWidgets()
     }

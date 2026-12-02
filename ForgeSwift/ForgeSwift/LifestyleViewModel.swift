@@ -435,7 +435,13 @@ final class LifestyleViewModel: ObservableObject {
     }
     
     func logMindfulSession(minutes: Int) async {
-        try? await healthManager.logMindfulSession(minutes: Double(minutes))
+        do {
+            try await healthManager.logMindfulSession(minutes: Double(minutes))
+            ForgeHaptics.play(.success)
+        } catch {
+            ForgeHaptics.play(.warning)
+            ReliabilityLog.noteFailure(.healthKit, .healthWrite, error: error)
+        }
         await refresh()
     }
 

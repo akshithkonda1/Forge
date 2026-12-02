@@ -1113,9 +1113,20 @@ enum AriaDummyOrchestrator {
             case .rememberFact(let fact):
                 store.rememberDurable(fact)
             case .logWater(let milliliters):
-                store.rememberDurable("Logged \(Int(milliliters)) ml of water")
-                AriaContextStore.shared.addInsight("Logged water — \(Int(milliliters)) ml")
-                Task { try? await HealthKitManager.shared.logWater(milliliters: milliliters) }
+                // Remember what the person said right away, worded so it is
+                // true either way. "Logged" only once Apple Health has it.
+                store.rememberDurable("Drank about \(Int(milliliters)) ml of water")
+                Task { @MainActor in
+                    do {
+                        try await HealthKitManager.shared.logWater(milliliters: milliliters)
+                        AriaContextStore.shared.addInsight("Logged water — \(Int(milliliters)) ml")
+                    } catch {
+                        ReliabilityLog.noteFailure(.healthKit, .healthWrite, error: error)
+                        AriaContextStore.shared.addInsight(
+                            "Tried to log \(Int(milliliters)) ml of water — Apple Health didn't accept it"
+                        )
+                    }
+                }
             case .writeNote(let note):
                 store.rememberDurable(note)
                 AriaContextStore.shared.addInsight(note)
