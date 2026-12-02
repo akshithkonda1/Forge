@@ -52,6 +52,15 @@ final class ForgeSplashFireTests: XCTestCase {
         XCTAssertNotEqual(ForgeHaptics.strikeToken, ForgeHaptic.press.token)
     }
 
+    /// Only Home sets the splash's readiness signal. Sign-in and onboarding
+    /// must not wait for it, or every first launch runs to `freezeCeiling`.
+    @MainActor
+    func testSplashWaitsForHomeOnlyWhenHomeIsTheRoot() {
+        XCTAssertTrue(ForgeSplashTiming.waitsForHomeAppear(root: .home))
+        XCTAssertFalse(ForgeSplashTiming.waitsForHomeAppear(root: .authWelcome))
+        XCTAssertFalse(ForgeSplashTiming.waitsForHomeAppear(root: .onboarding))
+    }
+
     func testLaunchScreenMatchesSplashField() {
         XCTAssertEqual(ForgeSplashScreen.backdropHex, "09090B")
         XCTAssertEqual(ForgeSplashScreen.launchColorName, "LaunchBackground")

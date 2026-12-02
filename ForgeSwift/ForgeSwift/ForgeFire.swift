@@ -32,6 +32,15 @@ enum ForgeSplashTiming: Sendable {
     static func pauseNanoseconds(reduceMotion: Bool, signedIn: Bool = false) -> UInt64 {
         UInt64(hold(reduceMotion: reduceMotion, signedIn: signedIn) * 1_000_000_000)
     }
+
+    /// The splash lifts on Home's first appear, but only Home sets that
+    /// signal. Waiting for it under sign-in or onboarding ran every first
+    /// launch to `freezeCeiling` (3.6s), overriding the hold, including
+    /// Reduce Motion's 0.4s.
+    @MainActor
+    static func waitsForHomeAppear(root: AppStore.LaunchRootDestination) -> Bool {
+        root == .home
+    }
 }
 
 /// Extra life on the ARIA ring-field. Draw-time only — does not change

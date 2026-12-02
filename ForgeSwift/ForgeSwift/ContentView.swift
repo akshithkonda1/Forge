@@ -132,8 +132,10 @@ struct ContentView: View {
             mountHome = true
             // Lift on readiness: wait for Home's first appear under the
             // curtain (capped by freezeCeiling so it can never wedge), then
-            // only what is left of the beat.
+            // only what is left of the beat. Sign-in and onboarding never
+            // mount Home, so they skip the wait and keep their own hold.
             while !homeAppeared,
+                  ForgeSplashTiming.waitsForHomeAppear(root: store.launchRootDestination),
                   (ContinuousClock.now - started) / .seconds(1) < ForgeSplashTiming.freezeCeiling {
                 try? await Task.sleep(nanoseconds: 16_000_000)
             }
