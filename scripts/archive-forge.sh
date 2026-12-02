@@ -3,7 +3,9 @@
 # Archive ForgeSwift and export an App Store Connect IPA.
 #
 # Uses ForgeSwift/ExportOptions.plist (method app-store-connect, team
-# L85K85Q7MB, automatic signing). Signing uses the Apple account on this Mac.
+# L85K85Q7MB, automatic signing). Signing uses the Apple account on this Mac;
+# -allowProvisioningUpdates lets Xcode create or download the profiles the
+# archive and export need instead of failing on a Mac that has none cached.
 # CI does not run this script. Output lands in build/, which is gitignored.
 #
 # The repo entitlement aps-environment stays "development" so local debug push
@@ -28,13 +30,15 @@ xcodebuild \
     -configuration Release \
     -destination 'generic/platform=iOS' \
     -archivePath "$archive" \
+    -allowProvisioningUpdates \
     archive
 
 xcodebuild \
     -exportArchive \
     -archivePath "$archive" \
     -exportPath "$export_dir" \
-    -exportOptionsPlist "$plist"
+    -exportOptionsPlist "$plist" \
+    -allowProvisioningUpdates
 
 ipa=$(find "$export_dir" -name '*.ipa' -print -quit)
 if [[ -z "$ipa" ]]; then
