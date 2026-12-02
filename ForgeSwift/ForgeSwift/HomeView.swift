@@ -3,6 +3,8 @@ import ForgeCore
 
 struct HomeView: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so cycle details redraw when the cycle store refreshes.
+    @ObservedObject private var cycle = MenstrualHealthStore.shared
     @ObservedObject private var ariaContext = AriaContextStore.shared
     @State private var showHeaderBlur = false
     @State private var showTrend = false
@@ -33,7 +35,7 @@ struct HomeView: View {
                         }
                         HomeMorningCard()
 
-                        if !MenstrualHealthStore.shared.consentedPeople.isEmpty {
+                        if !cycle.consentedPeople.isEmpty {
                             HomeSupportPulseCard {
                                 store.openCycleHealth(pane: "partner")
                             }
@@ -126,7 +128,7 @@ struct HomeView: View {
             AriaPersonalPatternStore.shared.refresh(store: store)
             speakMorningCardIfNeeded()
             proactiveInsight = await AriaService.shared.fetchProactiveMessage(store: store)
-            MenstrualHealthStore.shared.refresh(from: store)
+            cycle.refresh(from: store)
         }
         .sheet(isPresented: Bindable(store.chat).showContextInspector) {
             ContextInspectorSheet()
@@ -150,6 +152,8 @@ struct HomeView: View {
 
 struct HomeHeaderView: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so ARIA's context (habits, life tags) redraws when it changes.
+    @ObservedObject private var ariaContext = AriaContextStore.shared
     @ObservedObject private var calendar = CalendarManager.shared
     @ObservedObject private var health = HealthKitManager.shared
 
@@ -219,13 +223,13 @@ struct HomeHeaderView: View {
                         .lineLimit(1)
                 }
                 if store.health.usingTestReadyHealthPack {
-                    let life = AriaLifeRead.from(tags: AriaContextStore.shared.context.lifestyleTags)
+                    let life = AriaLifeRead.from(tags: ariaContext.context.lifestyleTags)
                     Text(life.story ?? "ARIA already has this month.")
                         .font(HomeType.body)
                         .foregroundColor(.textSecondary)
                         .lineLimit(2)
                         .padding(.top, 2)
-                } else if let habit = AriaContextStore.shared.context.deepHabits.first {
+                } else if let habit = ariaContext.context.deepHabits.first {
                     Text("\(habit.category.rawValue.capitalized) · \(habit.evidence)")
                         .font(HomeType.micro)
                         .foregroundColor(.textTertiary)

@@ -66,6 +66,8 @@ struct HomeWinCard: View {
 
 struct HomeAgendaCard: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so cycle details redraw when the cycle store refreshes.
+    @ObservedObject private var cycle = MenstrualHealthStore.shared
 
     private var items: [(icon: String, title: String, sub: String, color: Color, action: () -> Void)] {
         var rows: [(icon: String, title: String, sub: String, color: Color, action: () -> Void)] = []
@@ -133,8 +135,8 @@ struct HomeAgendaCard: View {
             { store.navigation.activeTab = .lifestyle }
         ))
 
-        if MenstrualHealthStore.shared.settings.enabled {
-            let snap = MenstrualHealthStore.shared.snapshot
+        if cycle.settings.enabled {
+            let snap = cycle.snapshot
             rows.append((
                 snap.phase.icon,
                 "Cycle · \(snap.phase.shortLabel)",
@@ -204,6 +206,8 @@ struct HomeAgendaCard: View {
 
 struct HomeLifestylePreviewCard: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so today's stats (water) redraw when Health refreshes.
+    @ObservedObject private var healthKit = HealthKitManager.shared
 
     var body: some View {
         Button {
@@ -248,7 +252,7 @@ struct HomeLifestylePreviewCard: View {
                     lifestyleChip(
                         icon: "drop.fill",
                         value: {
-                            let glasses = HealthKitManager.shared.todayStats?.water ?? 0
+                            let glasses = healthKit.todayStats?.water ?? 0
                             return glasses > 0 ? String(format: "%.1f", glasses) : "—"
                         }(),
                         label: "Water",

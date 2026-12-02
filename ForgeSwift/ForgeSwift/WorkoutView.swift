@@ -48,6 +48,8 @@ struct WorkoutView: View {
 
 struct WorkoutIdleView: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so today's Health stats redraw when Health refreshes.
+    @ObservedObject private var healthKit = HealthKitManager.shared
     @StateObject private var music = MusicControllerFactory.make(for: .appleMusic)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -76,7 +78,7 @@ struct WorkoutIdleView: View {
             age: store.profile.userProfile.age,
             sexFemale: store.profile.userProfile.biologicalSex == .female ? true
                 : store.profile.userProfile.biologicalSex == .male ? false : nil,
-            stats: HealthKitManager.shared.todayStats
+            stats: healthKit.todayStats
         )
     }
 
@@ -707,6 +709,8 @@ struct WeekSessionPicker: View {
 
 struct WorkoutEmptyState: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so today's Health stats redraw when Health refreshes.
+    @ObservedObject private var healthKit = HealthKitManager.shared
     @State private var showLibrary = false
     @State private var agingStamp = 0
 
@@ -715,7 +719,7 @@ struct WorkoutEmptyState: View {
             age: store.profile.userProfile.age,
             sexFemale: store.profile.userProfile.biologicalSex == .female ? true
                 : store.profile.userProfile.biologicalSex == .male ? false : nil,
-            stats: HealthKitManager.shared.todayStats
+            stats: healthKit.todayStats
         )
     }
 

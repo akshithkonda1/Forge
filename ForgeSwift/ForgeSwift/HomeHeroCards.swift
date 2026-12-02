@@ -65,6 +65,11 @@ enum HomeLifeSentence {
 /// One card: today's progress ring, readiness vibe, the session, the one thing to do.
 struct HomeTodayHero: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so today's stats (water) redraw when Health refreshes.
+    @ObservedObject private var healthKit = HealthKitManager.shared
+    /// Not read directly: `HomeLifeSentence` reads it for the chips.
+    /// Observed so the cycle chip redraws when the cycle store refreshes.
+    @ObservedObject private var cycle = MenstrualHealthStore.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let action: HomePrimaryAction
     var onDayClosed: () -> Void = {}
@@ -82,7 +87,7 @@ struct HomeTodayHero: View {
 
     private var progress: TodayProgress.Snapshot {
         let habits = LifestyleWellbeingStore.loadHabits()
-        let water = HealthKitManager.shared.todayStats?.water ?? 0
+        let water = healthKit.todayStats?.water ?? 0
         return TodayProgress.snapshot(.from(store: store, waterGlasses: water, habits: habits))
     }
 

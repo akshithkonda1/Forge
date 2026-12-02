@@ -6,6 +6,8 @@ struct ChatEmptyStateView: View {
     let onQuickActionTap: (String) -> Void
     var onVoiceTap: (() -> Void)? = nil
     @EnvironmentObject var store: AppStore
+    /// Observed so ARIA's context (habits, life tags) redraws when it changes.
+    @ObservedObject private var ariaContext = AriaContextStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Greeting message varies by mood
@@ -21,7 +23,7 @@ struct ChatEmptyStateView: View {
     }
 
     private var subtext: String {
-        let life = AriaLifeRead.from(tags: AriaContextStore.shared.context.lifestyleTags)
+        let life = AriaLifeRead.from(tags: ariaContext.context.lifestyleTags)
         if let story = life.story, !story.isEmpty { return story }
         switch mood {
         case .energized: return "You've got a window. We can train if you want."
