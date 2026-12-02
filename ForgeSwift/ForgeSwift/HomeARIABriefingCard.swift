@@ -144,7 +144,7 @@ struct HomeARIABriefingCard: View {
                             .foregroundColor(.textTertiary)
                     }
                     Text(briefingKicker)
-                        .font(ForgeFont.sans(11))
+                        .font(ForgeFont.sans(11, relativeTo: .caption2))
                         .foregroundColor(.textTertiary)
                 }
 

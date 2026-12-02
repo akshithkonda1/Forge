@@ -136,6 +136,41 @@ struct ReadinessRingView: View {
     }
 }
 
+/// Data for Home's "THIS WEEK" strip: the last seven days, oldest first.
+///
+/// Home re-evaluates this on every render. Each workout date (an ISO 8601
+/// instant or `yyyy-MM-dd`) is parsed once with a shared parser; the old scan
+/// built 7 `DateFormatter`s plus an `ISO8601DateFormatter` per workout per day.
+enum HomeWeekStrip {
+    typealias Day = (label: String, hasWorkout: Bool, isToday: Bool)
+
+    private static let isoParser = ISO8601DateFormatter()
+
+    static func days(
+        workoutDates: [String],
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        locale: Locale = .autoupdatingCurrent
+    ) -> [Day] {
+        let trainedDays = Set(workoutDates.compactMap { raw -> Date? in
+            guard let date = isoParser.date(from: raw) ?? DateFormatter.cachedYMD.date(from: raw) else {
+                return nil
+            }
+            return calendar.startOfDay(for: date)
+        })
+        let weekday = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            .weekday(.abbreviated)
+        return (0..<7).reversed().map { offset in
+            let date = calendar.date(byAdding: .day, value: -offset, to: now) ?? now
+            return (
+                label: date.formatted(weekday),
+                hasWorkout: trainedDays.contains(calendar.startOfDay(for: date)),
+                isToday: offset == 0
+            )
+        }
+    }
+}
+
 struct StreakCalendarSection: View {
     @EnvironmentObject var store: AppStore
     /// Drives only the per-cell stagger; the card's own entrance is handled by
@@ -143,26 +178,8 @@ struct StreakCalendarSection: View {
     @State private var cellsAppeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var weekDays: [(label: String, hasWorkout: Bool, isToday: Bool)] {
-        let cal = Calendar.current
-        let today = Date()
-        return (0..<7).reversed().map { offset in
-            let date = cal.date(byAdding: .day, value: -offset, to: today) ?? today
-            let f = DateFormatter()
-            f.dateFormat = "EEE"
-            let label = f.string(from: date)
-            let isToday = offset == 0
-            let hasWorkout = store.workoutHistory.contains { history in
-                if let historyDate = ISO8601DateFormatter().date(from: history.date) {
-                    return cal.isDate(historyDate, inSameDayAs: date)
-                }
-                if let historyDate = DateFormatter.cachedYMD.date(from: history.date) {
-                    return cal.isDate(historyDate, inSameDayAs: date)
-                }
-                return false
-            }
-            return (label, hasWorkout, isToday)
-        }
+    private var weekDays: [HomeWeekStrip.Day] {
+        HomeWeekStrip.days(workoutDates: store.workoutHistory.map(\.date))
     }
 
     var body: some View {
