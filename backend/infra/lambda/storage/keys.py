@@ -38,6 +38,23 @@ def connection_key(user_id: str, provider: str) -> dict:
     return {"pk": f"USER#{user_id}", "sk": f"CONNECTION#{provider}"}
 
 
+def open_wearables_link_key(open_wearables_user_id: str) -> dict:
+    """Open Wearables user id -> Forge user. Written only by server code
+    (``services.open_wearables.webhook.link_user``), never from a request body."""
+    return {"pk": f"OWUSER#{open_wearables_user_id}", "sk": "LINK"}
+
+
+def open_wearables_user_link_key(user_id: str) -> dict:
+    """The user's side of that link. In the user's partition, so account
+    deletion removes it; not ``CONNECTION#``, so no client lists it."""
+    return {"pk": f"USER#{user_id}", "sk": "LINK#open-wearables"}
+
+
+def open_wearables_event_key(event_id: str) -> dict:
+    """A webhook event already applied. Expires by TTL after the retry window."""
+    return {"pk": f"OWEVENT#{event_id}", "sk": "SEEN"}
+
+
 def metric_key(user_id: str, metric_type: str, started_at: str) -> dict:
     """Key shape of the retired health-metric rows.
 

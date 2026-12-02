@@ -1,8 +1,10 @@
 """Turn an Open Wearables webhook (or pull-API sample) into Forge ingest payloads.
 
-This module does not call DynamoDB, Cognito, or Open Wearables. A later route
-can take ``AdaptedIngest`` and POST it through the existing ``/health/batch``,
-``/ai/observe``, ``/sleep/sessions``, and ``/workouts/logs`` handlers.
+This module does not call DynamoDB, Cognito, or Open Wearables.
+``webhook.py`` takes the ``AdaptedIngest`` and stores the sleep session,
+workout and connection through the existing handlers; the sample payloads
+(``health_batch``, ``observe``) are built but never sent, because Forge does
+not keep raw health samples.
 """
 
 from __future__ import annotations

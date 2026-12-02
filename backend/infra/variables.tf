@@ -644,8 +644,9 @@ variable "scout_throttling_rate_limit" {
 variable "enable_open_wearables" {
   description = <<-EOT
     Create Open Wearables on AWS: one small ARM EC2 running the official
-    compose stack (FastAPI, Celery, Postgres 18, Redis 8) plus SSM secrets.
-    No Forge webhook route is created (see open_wearables.tf). Off by default — nothing
+    compose stack (FastAPI, Celery, Postgres 18, Redis 8) plus SSM secrets
+    and POST /integrations/open-wearables/webhook (Svix-signed; stores sleep
+    summaries, workouts and connection status, drops raw samples). Off by default — nothing
     is created or billed while false. This is AWS-hosted open source, not a
     third-party SaaS and not on-prem. HealthKit / on-device health data
     still never leaves the phone.
@@ -698,6 +699,18 @@ variable "open_wearables_volume_gb" {
     condition     = var.open_wearables_volume_gb >= 16 && var.open_wearables_volume_gb <= 80
     error_message = "open_wearables_volume_gb must be 16–80. Raise only when retention requires it."
   }
+}
+
+variable "open_wearables_throttling_burst_limit" {
+  description = "API Gateway burst limit for POST /integrations/open-wearables/webhook."
+  type        = number
+  default     = 20
+}
+
+variable "open_wearables_throttling_rate_limit" {
+  description = "API Gateway steady-state requests/second for the Open Wearables webhook."
+  type        = number
+  default     = 5
 }
 
 # --- Deploys, ARIA split, streaming, retention -------------------------------

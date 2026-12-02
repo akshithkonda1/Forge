@@ -1,7 +1,8 @@
 # Open Wearables integration (WS4 / issue #366)
 
-**Status:** design + adapter scaffold. Draft only. No Terraform apply, no AWS
-changes, no Swift or ARIA-engine edits.
+**Status:** adapter and signed webhook route built (off by default behind
+`enable_open_wearables`). Not applied to AWS. The connect flow that links a
+Forge user to an Open Wearables user is not built yet (§10).
 
 This is the scoping document for integrating the project Akshith calls
 "OpenWearable" into Forge as **self-hosted AWS infrastructure**, so wearable
@@ -237,12 +238,15 @@ aggressive we are about dropping raw HR samples.
 4. Celery syncs. Open Wearables POSTs Svix-signed webhooks to a new
    unauthenticated API Gateway route (same precedent as today's
    `GET /health` unauthenticated route — HMAC, not a public write).
-5. Lambda adapter (`services.open_wearables.adapt_webhook`) maps the
-   envelope to:
-   - `POST /health/batch` metrics (durable `METRIC#` rows)
-   - `POST /ai/observe` samples (classify → BodyModel → ARIA context)
-   - `POST /sleep/sessions` / `POST /workouts/logs` when the event is a session
-   - `CONNECTION#` status on `connection.created` / `connection.revoked`
+5. The webhook (`services/open_wearables/webhook.py`) verifies the Svix
+   signature, finds the Forge user from the link row, maps the envelope with
+   `adapt_webhook`, and keeps what the app already keeps for the same event:
+   - sleep session → the `/sleep/sessions` handler (`SLEEP#` row, no heart data)
+   - workout → the `/workouts/logs` handler (`WORKOUT#` row; heart rate,
+     calories and distance are not in its field list and are dropped)
+   - `connection.created` / `connection.revoked` → `CONNECTION#{provider}`
+   - raw samples (heart rate, HRV, weight, steps, …) → **dropped**, as
+     `POST /health/batch` drops them. Health data stays on the device.
 6. `/ai/observe` already fuses incoming samples with stored `METRIC#` rows
    (`routes/biometrics.py`) and projects onto ARIA. iOS
    (`BiometricsObserveService`, dashboard, Today's Story) and the web
@@ -283,7 +287,7 @@ tests. Unmapped types (`nike_fuel`, …) are rejected, not coerced.
 
 | Surface | How it sees the data | Change in this PR |
 |---|---|---|
-| DynamoDB | `USER#{sub}` / `METRIC#…`, `SLEEP#`, `WORKOUT#`, `CONNECTION#` | none yet — adapter only builds payloads |
+| DynamoDB | `USER#{sub}` / `SLEEP#`, `WORKOUT#`, `CONNECTION#{provider}`, `LINK#open-wearables`; `OWUSER#{id}` lookup; `OWEVENT#{id}` replay rows (3-day TTL). Never `METRIC#` | webhook writes sessions, workouts, connection status |
 | ARIA orchestration | `/ai/observe` → `fusion.fuse_turn` → `ARIA#CONTEXT` / body snapshot | none (do not touch `aria_core`) |
 | iOS | HealthKit now; later Connect uses OW link. Labels still say "via Terra" (`CloudSourceLabel`) — rename in a later client PR | none (Swift out of scope) |
 | Web | Same API as iOS | none |
@@ -296,9 +300,18 @@ tests. Unmapped types (`nike_fuel`, …) are rejected, not coerced.
 - **User key:** Cognito `sub` only. `auth.extract_user_id` already reads
   `requestContext.authorizer.jwt.claims.sub`. The adapter requires
   `cognito_sub` and stores the Open Wearables UUID as `external_user_id`.
-- **Webhook route** (later): HMAC via Svix (`svix-id`, `svix-timestamp`,
-  `svix-signature`). Reject stale timestamps. Look up `sub` from the stored
-  mapping; never take `user_id` from the body as a Forge identity.
+- **Webhook route:** `POST /integrations/open-wearables/webhook`, no JWT.
+  Svix HMAC-SHA256 (`svix-*` or `webhook-*` headers) over the raw body,
+  constant-time compare, ±5 minute timestamp window, secret from the
+  `WEBHOOK_SECRET` SSM parameter (unset → 503, so the box retries). Each
+  event id is recorded for three days and a resend is acknowledged without
+  being applied. The body's `user_id` only selects a link row
+  (`OWUSER#{id}`) written by server code via `link_user`; the user's own
+  `LINK#open-wearables` row must agree, so a deleted account (which
+  also removes the link row) receives nothing. Bad signatures get one
+  generic 401. The quarantine block (`health_leak_guard`) returns 423.
+  Throttled at API Gateway (`open_wearables_throttling_*`) because there is
+  no user to rate-limit until the signature checks out.
 - **Tokens:** Garmin / Oura / WHOOP / Strava client secrets, Open Wearables
   admin password, API keys, and the Svix signing secret live in **SSM
   Parameter Store SecureString** (e.g. `/forge/{env}/open-wearables/...`).
@@ -364,17 +377,17 @@ route and not a container deploy.
   (heart rate, weight, sleep, workout, connection, unknown type)
 - `backend/tests/test_open_wearables_adapter.py`
 
-Not wired into `handler.py` yet, and Terraform creates no webhook route
-(an earlier version did, pointing at a path the Lambda could not serve;
-`backend/tests/test_route_table.py` now fails on that).
+The webhook route is live behind `enable_open_wearables`
+(`routes/open_wearables.py`, `services/open_wearables/webhook.py`, tests in
+`backend/tests/test_open_wearables_webhook.py`). `test_route_table.py` fails
+if Terraform sends a path to the Lambda that it does not serve, or if the
+routes API Gateway leaves unauthenticated differ from the Lambda's public
+routes.
 
-Before a route is added, decide where cloud-wearable data may live. The
-backend today stores no health metrics: `POST /health/batch` rejects every
-metric ("Health data always stays on device"), and
-`services/health_leak_guard` flags `samples` / `heart_rate` / `sleep`
-bodies. A webhook that writes Oura or Garmin samples would contradict both.
-Once that is settled, add `POST /integrations/open-wearables/webhook` (Svix
-HMAC, mapping lookup, then the handlers) and its Terraform route together.
+**Still missing: the connect flow.** Nothing calls `link_user` yet. Until a
+signed-in "Connect Oura" request creates the Open Wearables user (server to
+server, with the Cognito `sub` as its external id) and links it, every
+webhook is acknowledged and stored for no one.
 
 ---
 
