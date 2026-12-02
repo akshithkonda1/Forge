@@ -225,57 +225,130 @@ struct ForgeIconButton: View {
 }
 
 /// The one primary CTA per screen, built on the Home hero recipe: solid fill,
-/// radius md, chevron, a light impact on touch-down and a 0.98 press. The fill is ember; `accent: .steel` gives the steel
-/// fill for recovery and Sleep. Any other accent still renders ember: white
-/// text on amber, vitality, aurora or a phase color fails contrast, and the
-/// primary must read as one recognisable control. Domain color belongs on
-/// the hero plate's energy, not the CTA. Place it at the bottom of the hero.
+/// radius md, a Home hairline, chevron, a light impact on touch-down and a
+/// 0.98 press. The fill is ember; `accent: .steel` gives the steel fill for
+/// recovery and Sleep. Any other accent still renders ember: white text on
+/// amber, vitality, aurora or a phase color fails contrast, and the primary
+/// must read as one recognisable control. Domain color belongs on the hero
+/// plate's energy, not the CTA. Place it at the bottom of the hero.
+///
+/// `variant: .paper` is the Day-0 form for auth and onboarding, which have no
+/// hero: a paper capsule with ink text and the icon trailing.
+///
+/// States: `.disabled(true)` from the caller gives the one disabled look (a
+/// surfaceElevated fill and faint text). `isLoading` swaps the trailing glyph
+/// for a spinner and ignores taps without dimming, so a title such as
+/// "Signing in…" stays readable. Neither changes the button's size.
 struct ForgePrimaryButton: View {
+    enum Variant: Sendable {
+        /// Ember (or steel) fill: every screen with a hero.
+        case energy
+        /// Paper capsule: auth, splash and onboarding.
+        case paper
+    }
+
     let title: String
     var icon: String? = nil
     var accent: Color = .ember
     var subtitle: String? = nil
+    var variant: Variant = .energy
+    var isLoading: Bool = false
     var action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
 
     private var usesSteel: Bool { accent == Color.steel }
     private var fill: LinearGradient { usesSteel ? FDS.Gradient.steel : FDS.Gradient.ember }
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: FDS.Spacing.md) {
-                if let icon {
-                    Image(systemName: icon)
-                        .font(.system(size: ForgeUX.icon, weight: .semibold))
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(HomeType.cta)
-                        .lineLimit(1)
-                        .minimumScaleFactor(ForgeLayout.labelMinScale)
-                    if let subtitle, !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(HomeType.micro)
-                            .foregroundStyle(Color.white.opacity(0.85))
-                            .lineLimit(2)
-                    }
-                }
-                Spacer(minLength: FDS.Spacing.sm)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .bold))
-                    .accessibilityHidden(true)
+            switch variant {
+            case .energy: energyLabel
+            case .paper: paperLabel
             }
-            .foregroundColor(.white)
-            .padding(.vertical, FDS.Spacing.md)
-            .padding(.horizontal, FDS.Spacing.lg)
-            .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap + 8, alignment: .leading)
-            .background { fill }
-            .clipShape(RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous))
         }
-        .buttonStyle(ForgePressStyle(pressHaptic: true))
+        .buttonStyle(ForgePressStyle(
+            scale: variant == .paper ? 0.97 : 0.98,
+            pressHaptic: true,
+            dimsWhenDisabled: false
+        ))
+        .disabled(isLoading)
         .accessibilityLabel(title)
         .accessibilityHint(subtitle ?? "")
+        .accessibilityValue(isLoading ? "Loading" : "")
     }
+
+    private var energyLabel: some View {
+        HStack(spacing: FDS.Spacing.md) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: ForgeUX.icon, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {
+                Text(title)
+                    .font(HomeType.cta)
+                    .lineLimit(1)
+                    .minimumScaleFactor(ForgeLayout.labelMinScale)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(HomeType.micro)
+                        .foregroundStyle(isEnabled ? Color.white.opacity(0.85) : Self.disabledText)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: FDS.Spacing.sm)
+            if isLoading {
+                ProgressView()
+                    .tint(.white)
+            } else {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: FDS.Icon.sm, weight: .bold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .foregroundColor(isEnabled ? .white : Self.disabledText)
+        .padding(.vertical, FDS.Spacing.md)
+        .padding(.horizontal, FDS.Spacing.lg)
+        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap + 8, alignment: .leading)
+        .background {
+            if isEnabled { fill } else { Color.surfaceElevated }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
+                .stroke(Color.white.opacity(isEnabled ? 0.20 : 0.06), lineWidth: ForgeUX.hairline)
+        )
+    }
+
+    private var paperLabel: some View {
+        HStack(spacing: FDS.Spacing.md) {
+            if isLoading {
+                ProgressView()
+                    .tint(Color.ink)
+            }
+            Text(title)
+                .font(HomeType.cta)
+            Spacer(minLength: 0)
+            if let icon, !isLoading {
+                Image(systemName: icon)
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .foregroundColor(isEnabled ? Color.ink : Self.disabledText)
+        .padding(.horizontal, FDS.Spacing.xl)
+        .padding(.vertical, FDS.Spacing.lg)
+        .background(isEnabled ? Color.paper : Color.surfaceElevated)
+        .clipShape(RoundedRectangle(cornerRadius: FDS.Radius.pill, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: FDS.Radius.pill, style: .continuous)
+                .strokeBorder(Color.white.opacity(isEnabled ? 0 : 0.06), lineWidth: 0.5)
+        )
+    }
+
+    /// Text on a disabled primary, in both variants.
+    private static let disabledText = Color.white.opacity(0.35)
 }
 
 /// Empty state for tabs that have no data yet: serif title, one sentence, one CTA.

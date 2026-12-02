@@ -294,3 +294,18 @@ jobs:
       # the moment a deleted identifier is named in Swift or the web app.
       - name: Scan for resurrected HUD / pre-rewrite UI
         run: python3 scripts/check-legacy-ui.py
+
+  design-literals:
+    name: Hardcoded design values only go down
+    needs: health-leak
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Counts hardcoded colors, font sizes and Tailwind arbitrary sizes per
+      # file and fails when any file gains one over
+      # scripts/design-literals-baseline.json. Use a token instead (see the
+      # script). After removing literals, lower the baseline with --update.
+      - name: Compare design literals with the baseline
+        run: python3 scripts/check-design-literals.py

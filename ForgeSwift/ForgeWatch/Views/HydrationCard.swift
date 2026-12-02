@@ -61,7 +61,7 @@ struct HydrationCard: View {
                     }
                 }
 
-                HStack(spacing: 4) {
+                HStack(spacing: ForgeDS.Spacing.xs) {
                     Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
                         .font(.system(size: 8))
                         .foregroundStyle(ForgePalette.textTertiary.opacity(crownFocused ? 1 : 0.45))
@@ -75,7 +75,7 @@ struct HydrationCard: View {
                     Spacer(minLength: 0)
                     Button { showingSizes = true } label: {
                         Image(systemName: "ellipsis.circle")
-                            .font(.system(size: 12))
+                            .font(.system(size: ForgeDS.Icon.xs))
                             .foregroundStyle(ForgePalette.textTertiary)
                     }
                     .buttonStyle(.plain)
@@ -147,7 +147,7 @@ struct HydrationCard: View {
         switch hydration.status {
         case .behind: return ForgePalette.textTertiary
         case .onTrack: return ForgePalette.steel
-        case .met, .over: return ForgePalette.jade
+        case .met, .over: return ForgePalette.success
         }
     }
 

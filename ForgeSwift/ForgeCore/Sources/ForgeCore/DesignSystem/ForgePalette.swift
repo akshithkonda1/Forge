@@ -2,7 +2,8 @@ import SwiftUI
 
 // MARK: - Forge Palette (shared iOS + watchOS)
 //
-// Lockstep with `shared/design-tokens.json` / Home Theme.
+// Lockstep with `shared/design-tokens.json`. The app's `Theme.swift` colors
+// read from here, so this is the only place a token color becomes a `Color`.
 // The initializer is `forgeHex` so linking ForgeCore into the iOS app
 // never collides with the app's `Color(hex:)`.
 //
@@ -35,10 +36,12 @@ public enum ForgePalette {
     public static let surfaceElevated = Color(forgeHex: ForgeDesignTokens.ColorHex.surfaceElevated)
     public static let surfaceHover    = Color(forgeHex: ForgeDesignTokens.ColorHex.surfaceHover)
     public static let cardBackground  = Color(forgeHex: ForgeDesignTokens.ColorHex.cardBackground)
+    public static let border          = Color(forgeHex: ForgeDesignTokens.ColorHex.border)
+    public static let borderLight     = Color(forgeHex: ForgeDesignTokens.ColorHex.borderLight)
 
     public static let ember      = Color(forgeHex: ForgeDesignTokens.ColorHex.ember)
     public static let emberLight = Color(forgeHex: ForgeDesignTokens.ColorHex.emberLight)
-    public static let emberCore  = Color(forgeHex: "FFE28A")
+    public static let emberCore  = Color(forgeHex: ForgeDesignTokens.ColorHex.emberCore)
     public static let emberDark  = Color(forgeHex: ForgeDesignTokens.ColorHex.emberDark)
 
     public static let steel      = Color(forgeHex: ForgeDesignTokens.ColorHex.steel)
@@ -48,10 +51,8 @@ public enum ForgePalette {
     public static let plate      = Color(forgeHex: ForgeDesignTokens.ColorHex.plate)
 
     public static let aurora = Color(forgeHex: ForgeDesignTokens.ColorHex.aurora)
-    public static let violet = Color(forgeHex: ForgeDesignTokens.ColorHex.aurora)
     public static let indigo = Color(forgeHex: ForgeDesignTokens.ColorHex.indigo)
-    public static let jade   = Color(forgeHex: ForgeDesignTokens.ColorHex.success)
-    public static let teal   = Color(forgeHex: "2DD4BF")
+    public static let teal   = Color(forgeHex: ForgeDesignTokens.ColorHex.teal)
     public static let amber  = Color(forgeHex: ForgeDesignTokens.ColorHex.amber)
     public static let vitality = Color(forgeHex: ForgeDesignTokens.ColorHex.vitality)
     public static let alert  = Color(forgeHex: ForgeDesignTokens.ColorHex.alert)
@@ -60,6 +61,8 @@ public enum ForgePalette {
     public static let textSecondary = Color(forgeHex: ForgeDesignTokens.ColorHex.textSecondary)
     public static let textTertiary  = Color(forgeHex: ForgeDesignTokens.ColorHex.textTertiary)
     public static let textMuted     = Color(forgeHex: ForgeDesignTokens.ColorHex.textMuted)
+    public static let paper         = Color(forgeHex: ForgeDesignTokens.ColorHex.paper)
+    public static let ink           = Color(forgeHex: ForgeDesignTokens.ColorHex.ink)
 
     public static let success = Color(forgeHex: ForgeDesignTokens.ColorHex.success)
     public static let warning = Color(forgeHex: ForgeDesignTokens.ColorHex.warning)
@@ -69,6 +72,6 @@ public enum ForgePalette {
     public static let ariaListening  = teal
     public static let ariaProcessing = steel
     public static let ariaSpeaking   = emberLight
-    public static let ariaRecover    = jade
+    public static let ariaRecover    = success
     public static let ariaWindDown   = indigo
 }

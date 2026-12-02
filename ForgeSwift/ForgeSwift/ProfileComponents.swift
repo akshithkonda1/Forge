@@ -19,25 +19,6 @@ struct ForgeSkeletonBlock: View {
     }
 }
 
-struct ForgeEmptyState: View {
-    var icon: String
-    var title: String
-    var message: String
-    var cta: String? = nil
-    var action: (() -> Void)? = nil
-
-    var body: some View {
-        ForgeEmptyStateCard(
-            icon: icon,
-            title: title,
-            message: message,
-            accent: .ember,
-            cta: cta,
-            action: action
-        )
-    }
-}
-
 /// Grouped settings list as one tessera. Rows pad themselves; the card does not.
 struct SectionCard<Content: View>: View {
     @ViewBuilder let content: () -> Content

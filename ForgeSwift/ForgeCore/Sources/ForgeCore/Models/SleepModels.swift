@@ -26,7 +26,7 @@ public enum SleepStage: String, Codable, CaseIterable, Sendable {
     public var color: Color {
         switch self {
         case .deep:  return ForgePalette.indigo
-        case .rem:   return ForgePalette.violet
+        case .rem:   return ForgePalette.aurora
         case .core:  return ForgePalette.steel
         case .awake: return ForgePalette.amber
         }

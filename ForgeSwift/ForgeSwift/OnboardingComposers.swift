@@ -131,7 +131,7 @@ private struct OnboardingOptionRow: View {
                 .accessibilityHidden(true)
         } else if showsChevron {
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
         }
@@ -193,12 +193,13 @@ struct NameComposer: View {
             preferredBlock
             lastNameBlock
 
-            PrimaryCTA(
+            ForgePrimaryButton(
                 title: coordinator.profile.trimmedName.isEmpty ? "Continue" : "Continue as \(coordinator.profile.firstName)",
                 icon: "arrow.right",
-                enabled: coordinator.profile.isPreferredNameValid,
+                variant: .paper,
                 action: submit
             )
+            .disabled(!coordinator.profile.isPreferredNameValid)
         }
         // Leave unfocused until a tap. Focusing here loads the keyboard on
         // the main thread during launch, under the notification alert.
@@ -309,14 +310,12 @@ struct DetailsComposer: View {
                 bodyBlock
             }
 
-            PrimaryCTA(
+            ForgePrimaryButton(
                 title: coordinator.isUnderage
                     ? "Must be 13 or older"
                     : (coordinator.isReviewingBirthday ? "Confirm birthday" : "Confirm details"),
                 icon: "arrow.right",
-                enabled: coordinator.isReviewingBirthday
-                    ? coordinator.profile.hasBirthday && !coordinator.isUnderage
-                    : coordinator.profile.hasConfirmedDetails && !coordinator.isUnderage,
+                variant: .paper,
                 action: {
                     if coordinator.isReviewingBirthday {
                         coordinator.confirmBirthdayReview()
@@ -325,6 +324,7 @@ struct DetailsComposer: View {
                     }
                 }
             )
+            .disabled(!(coordinator.isReviewingBirthday ? coordinator.profile.hasBirthday && !coordinator.isUnderage : coordinator.profile.hasConfirmedDetails && !coordinator.isUnderage))
         }
         .onAppear { hydrateBodyFields() }
         .onChange(of: coordinator.profile.heightCm) { _, _ in hydrateBodyFields() }
@@ -358,7 +358,7 @@ struct DetailsComposer: View {
                         .foregroundStyle(Color.textPrimary)
                     Spacer()
                     Image(systemName: "calendar")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: FDS.Icon.md, weight: .semibold))
                         .foregroundStyle(Color.ember)
                         .accessibilityHidden(true)
                 }
@@ -648,10 +648,10 @@ struct HealthComposer: View {
                     .accessibilityLabel(hint)
             }
 
-            PrimaryCTA(
+            ForgePrimaryButton(
                 title: healthContinueTitle,
                 icon: "arrow.right",
-                enabled: true,
+                variant: .paper,
                 action: {
                     if healthHasConnection {
                         coordinator.continueFromHealth()
@@ -859,7 +859,8 @@ struct MultiChipComposer: View {
                 }
             }
 
-            PrimaryCTA(title: continueTitle, icon: "arrow.right", enabled: canContinue, action: onContinue)
+            ForgePrimaryButton(title: continueTitle, icon: "arrow.right", variant: .paper, action: onContinue)
+            .disabled(!canContinue)
         }
     }
 }
@@ -927,10 +928,10 @@ struct ConditionsComposer: View {
                 )
             }
 
-            PrimaryCTA(
+            ForgePrimaryButton(
                 title: coordinator.profile.reportedConditions.isEmpty ? "Skip" : "Continue",
                 icon: "arrow.right",
-                enabled: true,
+                variant: .paper,
                 action: {
                     dictation.cancel()
                     coordinator.confirmConditions()
@@ -956,10 +957,10 @@ struct HabitsComposer: View {
                 }
             }
 
-            PrimaryCTA(
+            ForgePrimaryButton(
                 title: coordinator.profile.friendHabits.isEmpty ? "Skip" : "Continue",
                 icon: "arrow.right",
-                enabled: true,
+                variant: .paper,
                 action: coordinator.confirmInterests
             )
         }
@@ -1050,12 +1051,12 @@ struct CoachingComposer: View {
                 .buttonStyle(ForgePressStyle())
             }
 
-            PrimaryCTA(
+            ForgePrimaryButton(
                 title: coordinator.profile.adaptiveTrainingModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     ? "Skip"
                     : "Continue",
                 icon: "arrow.right",
-                enabled: true,
+                variant: .paper,
                 action: coordinator.confirmAdaptiveTrainingModel
             )
         }
@@ -1107,15 +1108,16 @@ struct ReadyComposer: View {
             // Liability disclaimer — must be agreed at the very end
             termsRow
 
-            PrimaryCTA(
+            ForgePrimaryButton(
                 title: coordinator.isPrepping
                     ? "Prepping Forge…"
                     : (coordinator.isCompleting ? "Starting…" : "Start with ARIA"),
                 icon: "arrow.right",
-                enabled: !coordinator.isCompleting && coordinator.canFinish,
-                busy: coordinator.isPrepping || coordinator.isCompleting,
+                variant: .paper,
+                isLoading: coordinator.isPrepping || coordinator.isCompleting,
                 action: onFinish
             )
+            .disabled(coordinator.isCompleting || !coordinator.canFinish)
             if !coordinator.hasAgreedToTerms {
                 Text("Please agree to the Terms to continue.")
                     .font(HomeType.body)
@@ -1137,7 +1139,7 @@ struct ReadyComposer: View {
         } label: {
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: agreed ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 22, weight: .regular))
+                    .font(.system(size: FDS.Icon.xl, weight: .regular))
                     .foregroundStyle(agreed ? Color.ember : Color.textTertiary)
                     .accessibilityHidden(true)
                 Text(onboardingTermsCopy)
@@ -1162,24 +1164,6 @@ struct ReadyComposer: View {
         .accessibilityLabel("Agree to the Terms of Use. \(onboardingTermsCopy)")
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(agreed ? "Checked" : "Unchecked")
-    }
-}
-
-struct PrimaryCTA: View {
-    let title: String
-    let icon: String
-    let enabled: Bool
-    var busy: Bool = false
-    let action: () -> Void
-
-    var body: some View {
-        PremiumPrimaryButton(
-            title: title,
-            icon: icon,
-            enabled: enabled,
-            busy: busy,
-            action: action
-        )
     }
 }
 
@@ -1271,10 +1255,10 @@ struct ScheduleComposer: View {
                 )
             }
 
-            PrimaryCTA(
+            ForgePrimaryButton(
                 title: "That’s the week",
                 icon: "arrow.right",
-                enabled: true,
+                variant: .paper,
                 action: { coordinator.confirmSchedule() }
             )
         }
@@ -1373,7 +1357,7 @@ struct ScheduleComposer: View {
             ))
         } label: {
             Image(systemName: systemImage)
-                .font(.system(size: 22, weight: .regular))
+                .font(.system(size: FDS.Icon.xl, weight: .regular))
                 .foregroundStyle(tint)
                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                 .contentShape(Rectangle())

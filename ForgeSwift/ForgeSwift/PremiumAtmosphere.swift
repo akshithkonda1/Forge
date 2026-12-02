@@ -58,44 +58,6 @@ struct ForgeBrandMark: View {
     }
 }
 
-/// Primary CTA for Day-0 flows — solid paper fill, ink text, no shimmer.
-struct PremiumPrimaryButton: View {
-    let title: String
-    var icon: String? = "arrow.right"
-    var enabled: Bool = true
-    var busy: Bool = false
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: FDS.Spacing.md) {
-                if busy {
-                    ProgressView().tint(Color(hex: "0A0A0A"))
-                }
-                Text(title)
-                    .font(FDS.TypeScale.Dynamic.headline)
-                Spacer(minLength: 0)
-                if let icon, !busy {
-                    Image(systemName: icon)
-                        .font(.system(size: 14, weight: .semibold))
-                }
-            }
-            .foregroundColor(enabled ? Color(hex: "0A0A0A") : Color.white.opacity(0.35))
-            .padding(.horizontal, FDS.Spacing.xl)
-            .padding(.vertical, FDS.Spacing.lg)
-            .background(enabled ? Color.paper : Color.surfaceElevated)
-            .clipShape(RoundedRectangle(cornerRadius: 999, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 999, style: .continuous)
-                    .strokeBorder(Color.white.opacity(enabled ? 0 : 0.06), lineWidth: 0.5)
-            )
-        }
-        .buttonStyle(ForgePressStyle(scale: 0.97, pressHaptic: true))
-        .disabled(!enabled || busy)
-        .accessibilityLabel(title)
-    }
-}
-
 /// Staggered entrance for Day-0 copy blocks.
 struct PremiumEntrance: ViewModifier {
     let index: Int

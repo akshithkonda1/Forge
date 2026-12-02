@@ -137,7 +137,7 @@ struct AuthWelcomeView: View {
 
     private var ctaBlock: some View {
         VStack(spacing: ForgeLayout.tileGap) {
-            PremiumPrimaryButton(title: "Get started") {
+            ForgePrimaryButton(title: "Get started", icon: "arrow.right", variant: .paper) {
                 showSignUp = true
             }
 

@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #08080C;
-  --color-surface: #101014;
-  --color-surface-elevated: #17171C;
-  --color-surface-hover: #1C1C22;
+  --color-background: #09090B;
+  --color-surface: #111113;
+  --color-surface-elevated: #18181B;
+  --color-surface-hover: #1F1F23;
   --color-border: #2A2A32;
   --color-border-light: #3A3A44;
   --color-miss: #7BA6F7;

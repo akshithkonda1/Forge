@@ -34,7 +34,7 @@ struct HydrationWidgetView: View {
     }
 
     private var small: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
             WidgetChrome.eyebrow("Hydration", color: tint)
             Text(format(snap.hydrationMl))
                 .font(ForgeFont.sans(28, weight: .bold))
@@ -53,11 +53,11 @@ struct HydrationWidgetView: View {
             }
             .tint(tint)
         }
-        .padding(16)
+        .padding(ForgeDS.Spacing.lg)
     }
 
     private var medium: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: ForgeDS.Spacing.lg) {
             VStack(alignment: .leading, spacing: 6) {
                 WidgetChrome.eyebrow("Hydration", color: tint)
                 Text(format(snap.hydrationMl))
@@ -86,7 +86,7 @@ struct HydrationWidgetView: View {
                 .buttonStyle(.borderedProminent)
             }
         }
-        .padding(16)
+        .padding(ForgeDS.Spacing.lg)
     }
 
     private func format(_ ml: Double) -> String {

@@ -532,7 +532,7 @@ public enum QualityOfLifeBand: String, Codable, CaseIterable, Sendable {
         case .thriving: return ForgePalette.success
         case .steady:   return ForgePalette.steel
         case .strained: return ForgePalette.amber
-        case .depleted: return ForgePalette.violet
+        case .depleted: return ForgePalette.aurora
         }
     }
 }

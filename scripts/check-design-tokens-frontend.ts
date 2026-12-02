@@ -25,7 +25,7 @@ const ts = readFileSync("src/lib/design-tokens.ts", "utf8");
 
 assert(file.kind === "forge-design-tokens", "kind is forge-design-tokens");
 assert(file.mixLock === "home-is-source", "Home is the source of truth");
-assert(file.color.background === "08080C", "background is Home 08080C");
+assert(file.color.background === "09090B", "background is Home 09090B");
 assert(file.color.steel === "5B8DEF", "steel is Home 5B8DEF");
 assert(file.color.miss === "7BA6F7", "miss is steel, not alert");
 assert(file.color.miss !== "EF4444", "miss is not alert red");
@@ -43,7 +43,20 @@ assert(file.copy.ariaRole === "lifestyle coach", "ARIA is a lifestyle coach");
 assert(file.copy.bannedPhrases.includes("Adaptive Recovery"), "banned Adaptive Recovery");
 assert(file.copy.bannedPhrases.includes("recovery week"), "banned recovery week");
 
-assert(css.includes("#08080C"), "web CSS uses Home background");
+assert(css.includes("#09090B"), "web CSS uses Home background");
+
+// Every --color-<token> the CSS declares must equal that token, so a token
+// change that skips globals.css (or the reverse) fails here.
+const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+for (const [name, hex] of Object.entries(file.color)) {
+  const match = css.match(new RegExp(`--color-${kebab(name)}:\\s*#([0-9A-Fa-f]{6})\\b`));
+  if (match) {
+    assert(match[1].toUpperCase() === hex.toUpperCase(), `--color-${kebab(name)} is #${match[1]}, token is #${hex}`);
+  }
+}
+for (const name of ["background", "surface", "surfaceElevated", "surfaceHover", "border", "ember", "steel", "textPrimary"]) {
+  assert(css.includes(`--color-${kebab(name)}:`), `web CSS declares --color-${kebab(name)}`);
+}
 assert(css.includes("#5B8DEF"), "web CSS uses Home steel");
 assert(css.includes("#7BA6F7"), "web CSS uses miss steel");
 assert(css.includes("--text-display"), "web CSS names display");

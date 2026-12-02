@@ -29,10 +29,10 @@ struct SleepWidgetView: View {
                     .lineLimit(1)
             }
         default:
-            VStack(alignment: .leading, spacing: 8) {
-                WidgetChrome.eyebrow("Sleep", color: ForgePalette.violet)
+            VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
+                WidgetChrome.eyebrow("Sleep", color: ForgePalette.aurora)
                 if HomeWidgetSleepDisplay.hasHoursToShow(snap.sleepHours) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: ForgeDS.Spacing.xs) {
                         Text(HomeWidgetSleepDisplay.hoursText(snap, style: .number))
                             .font(ForgeType.Compact.metric)
                             .foregroundStyle(ForgePalette.textPrimary)
@@ -46,7 +46,7 @@ struct SleepWidgetView: View {
                 if let score = snap.sleepScore {
                     Text("Score \(score) · \(HomeWidgetSleepDisplay.estimateLabel)")
                         .font(ForgeType.Compact.caption)
-                        .foregroundStyle(ForgePalette.violet)
+                        .foregroundStyle(ForgePalette.aurora)
                 }
                 if HomeWidgetSleepDisplay.hasHoursToShow(snap.sleepHours),
                    let window = snap.sleepWindowTitle, family != .systemSmall {
@@ -56,7 +56,7 @@ struct SleepWidgetView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(16)
+            .padding(ForgeDS.Spacing.lg)
         }
     }
 }
@@ -68,7 +68,7 @@ struct SleepWidget: Widget {
         StaticConfiguration(kind: kind, provider: HomeWidgetProvider()) { entry in
             SleepWidgetView(entry: entry)
                 .containerBackground(for: .widget) {
-                    WidgetChrome.background(accent: ForgePalette.violet)
+                    WidgetChrome.background(accent: ForgePalette.aurora)
                 }
                 .widgetURL(ForgeWidgetLink.sleep)
         }
