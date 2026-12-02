@@ -64,6 +64,65 @@ class ThresholdPins(unittest.TestCase):
         self.assertEqual(lg.T["PREP_WATCHDOG_S"], 60.0)
         self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 2.0)
 
+    def test_fresh_install_hold_outlasts_prep_watchdog(self):
+        raw = THRESHOLDS.read_text(encoding="utf-8")
+        self.assertIn("FRESH_INSTALL_HOLD_S=75\n", raw)
+        self.assertGreater(lg.T["FRESH_INSTALL_HOLD_S"], lg.T["PREP_WATCHDOG_S"])
+        prep = PREP.read_text(encoding="utf-8")
+        self.assertIn("static let watchdog: TimeInterval = 60", prep)
+
+
+class FreshInstallHold(unittest.TestCase):
+    """Cold, no input: the app must still be in the interview past the 60s
+    prep watchdog (run 46490507866 reached Home on its own)."""
+
+    def _run(self, onboarded, alive=True, start=30.0):
+        now = [start]
+        read_at = []
+
+        def sleep(_):
+            now[0] += 1
+
+        def read(_udid, key):
+            self.assertEqual(key, "forge.onboarding.completed")
+            read_at.append(now[0])
+            return onboarded
+
+        with mock.patch.object(lg, "pid_alive", return_value=alive), \
+             mock.patch.object(lg, "defaults_read", side_effect=read), \
+             mock.patch.object(lg.time, "sleep", side_effect=sleep):
+            ok, measured = lg.wait_fresh_install_held("udid", 1, lambda: now[0])
+        return ok, measured, read_at
+
+    def test_reads_flag_only_after_hold(self):
+        ok, _, read_at = self._run(onboarded=None)
+        self.assertTrue(ok)
+        self.assertEqual(len(read_at), 1)
+        self.assertGreaterEqual(read_at[0], lg.T["FRESH_INSTALL_HOLD_S"])
+
+    def test_onboarded_on_its_own_fails(self):
+        for value in ("1", "true", "YES"):
+            ok, measured, _ = self._run(onboarded=value)
+            self.assertFalse(ok, value)
+            self.assertIn(f"forge.onboarding.completed={value}", measured)
+
+    def test_still_in_interview_passes(self):
+        for value in (None, "0", "false"):
+            ok, _, _ = self._run(onboarded=value)
+            self.assertTrue(ok, value)
+
+    def test_dead_app_fails(self):
+        ok, measured, read_at = self._run(onboarded=None, alive=False)
+        self.assertFalse(ok)
+        self.assertIn("alive=False", measured)
+        self.assertLess(read_at[0], lg.T["FRESH_INSTALL_HOLD_S"])
+
+    def test_cold_scenario_runs_the_check(self):
+        src = SCRIPT.read_text(encoding="utf-8")
+        cold = src.split('    if name == "cold":\n', 1)[1].split("\n    simctl(", 1)[0]
+        self.assertIn("wait_fresh_install_held(udid, pid, el)", cold)
+        self.assertIn('check("interview_held"', cold)
+
 
 class HealthKitShortCircuit(unittest.TestCase):
     def test_await_is_not_an_or_autoclosure(self):
