@@ -281,6 +281,12 @@ jobs:
       - name: Check ARIA mark assets
         run: python3 scripts/check-aria-mark.py
 
+      # LaunchScreen.storyboard shows a static export of the live nest (it
+      # cannot run AriaNestCanvas). Fail when AriaNestGeometry changes and the
+      # export was not re-rendered.
+      - name: Check launch-screen ARIA nest export is current
+        run: python3 scripts/render_launch_aria_mark.py --check
+
   legacy-ui:
     name: Deleted legacy UI stays gone
     needs: health-leak
