@@ -430,7 +430,7 @@ struct AIMealSuggestionsCard: View {
     private func ariaNote(_ note: String) -> some View {
         HStack(alignment: .top, spacing: FDS.Spacing.sm) {
             Image(systemName: "text.bubble")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: FDS.Icon.xs, weight: .semibold))
                 .foregroundStyle(Color.amber)
                 .accessibilityHidden(true)
             Text(note)
@@ -486,7 +486,7 @@ struct AIMealRow: View {
                 .foregroundStyle(Color.textSecondary)
                 .lineLimit(1)
             Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
         }
@@ -664,7 +664,7 @@ struct WaterIntakeCard: View {
                     .foregroundStyle(FoodMacroPalette.water)
                     .lineLimit(1)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }
@@ -700,7 +700,7 @@ struct WaterIntakeCard: View {
     private func dropGlyph(_ index: Int) -> some View {
         let filled = index < consumed
         return Image(systemName: filled ? "drop.fill" : "drop")
-            .font(.system(size: 22))
+            .font(.system(size: FDS.Icon.xl))
             .foregroundStyle(filled ? FoodMacroPalette.water : Color.white.opacity(0.22))
             .scaleEffect(filled ? 1 : 0.85)
             .animation(reduceMotion ? nil : ForgeMotion.snappy, value: consumed)

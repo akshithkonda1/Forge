@@ -62,12 +62,20 @@ BANNED = [
     "CockpitChrome",
 ]
 
-# `forgeGlassCard` is the drawing primitive inside `forgeContentCard`. It is
-# not a public screen API. Call sites outside these two files are a regression.
-GLASS_ALLOW = {
-    ROOT / "ForgeSwift" / "ForgeSwift" / "ForgeChrome.swift",
-    ROOT / "ForgeSwift" / "ForgeSwift" / "View+ForgeCardShadow.swift",
-}
+# Swift duplicates merged into one component each (design-system
+# consolidation): card styling lives in ForgeContentCard, buttons in
+# ForgePrimaryButton (.energy / .paper) and ForgeSecondaryButton, loading in
+# ForgeSkeletonWell / ForgeSkeletonBlock, empty states in ForgeEmptyStateCard /
+# ForgeEmptyNote. Swift only: the web app's PremiumPrimaryButton is its one
+# primary button.
+SWIFT_BANNED = [
+    "forgeGlassCard",
+    "ForgeGlassCard",
+    "ForgeLoadingState",
+    "PremiumPrimaryButton",
+    "PrimaryCTA",
+    "ForgeEmptyState",
+]
 
 SCAN_GLOBS = [
     "ForgeSwift/**/*.swift",
@@ -103,14 +111,13 @@ def tracked_files() -> list[Path]:
 def main() -> int:
     status = 0
     banned_re = re.compile(r"\b(" + "|".join(re.escape(name) for name in BANNED) + r")\b")
-    glass_re = re.compile(r"\bforgeGlassCard\b")
+    swift_banned_re = re.compile(r"\b(" + "|".join(re.escape(name) for name in SWIFT_BANNED) + r")\b")
     forge_card_re = re.compile(r"\bforgeCard\s*\(")
     # Leftover from replacing `.forgePlate(energy: x ? a : b)` with
     # `.forgeContentCard() : b)` — that does not compile.
     leftover_ternary_re = re.compile(r"forgeContentCard\([^)]*\)\s*:")
 
     hits: list[str] = []
-    glass_hits: list[str] = []
     leftover_hits: list[str] = []
 
     for path in tracked_files():
@@ -122,14 +129,11 @@ def main() -> int:
         body = strip_comments(raw, path.suffix)
         rel = path.relative_to(ROOT)
 
-        for match in banned_re.finditer(body):
-            line = body[: match.start()].count("\n") + 1
-            hits.append(f"{rel}:{line}: {match.group(1)}")
-
-        if glass_re.search(body) and path.resolve() not in {p.resolve() for p in GLASS_ALLOW}:
-            for match in glass_re.finditer(body):
+        patterns = [banned_re, swift_banned_re] if path.suffix == ".swift" else [banned_re]
+        for pattern in patterns:
+            for match in pattern.finditer(body):
                 line = body[: match.start()].count("\n") + 1
-                glass_hits.append(f"{rel}:{line}: forgeGlassCard")
+                hits.append(f"{rel}:{line}: {match.group(1)}")
 
         # Dead duplicate of forgeContentCard. Do not match ForgeCardHeader.
         if forge_card_re.search(body):
@@ -148,20 +152,12 @@ def main() -> int:
             print(f"    {hit}")
         print(
             "  Use forgeContentCard + ForgeCardHeader + ForgePageHeader / "
-            "ForgeScreenStack. Do not resurrect HUD chrome, AriaOrb, "
-            "HomeAuroraBackground, or a second card API."
+            "ForgeScreenStack, and ForgePrimaryButton / ForgeSecondaryButton. "
+            "Do not resurrect HUD chrome, AriaOrb, HomeAuroraBackground, a second "
+            "card API, or a second primary button."
         )
     else:
         print("✓ No deleted HUD / pre-rewrite UI identifiers in product code")
-
-    if glass_hits:
-        status = 1
-        print("✗ forgeGlassCard used outside the one card primitive:")
-        for hit in glass_hits:
-            print(f"    {hit}")
-        print("  Screens take forgeContentCard. Only ForgeChrome and View+ForgeCardShadow may name forgeGlassCard.")
-    else:
-        print("✓ forgeGlassCard stays inside the one card primitive")
 
     if leftover_hits:
         status = 1
@@ -171,11 +167,6 @@ def main() -> int:
         print("  Use `.forgeContentCard()` only. Do not keep ` : color)` from the old plate API.")
     else:
         print("✓ No leftover forgePlate ternary on forgeContentCard")
-
-    for allowed in GLASS_ALLOW:
-        if not allowed.is_file():
-            status = 1
-            print(f"✗ Expected card primitive file missing: {allowed.relative_to(ROOT)}")
 
     return status
 

@@ -120,7 +120,7 @@ struct HomeTodayHero: View {
                 almostThere: snap.almostThere,
                 eventGlow: eventGlow
             ) {
-                VStack(spacing: 2) {
+                VStack(spacing: FDS.Spacing.xxs) {
                     Text("\(snap.percent)")
                         .font(HomeType.heroScore)
                         .foregroundStyle(Color.textPrimary)
@@ -297,7 +297,7 @@ private struct HomeReadinessDetailStrip: View {
 
     /// A nil value (nothing measured) shows "—" rather than a fallback number.
     private func readinessFact(_ label: String, _ value: Int?, unit: String = "") -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {
             Text(label.uppercased())
                 .font(HomeType.micro)
                 .foregroundColor(.textTertiary)
@@ -340,46 +340,12 @@ private struct HomePrimaryCTA: View {
                 .tracking(1.2)
                 .accessibilityAddTraits(.isHeader)
 
-            Button(action: perform) {
-                HStack(spacing: FDS.Spacing.md) {
-                    Image(systemName: action.icon)
-                        .font(.system(size: 16, weight: .semibold))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(action.title)
-                            .font(HomeType.cta)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                        if let subtitle = action.subtitle(store: store) {
-                            Text(subtitle)
-                                .font(HomeType.micro)
-                                .foregroundColor(.white.opacity(0.85))
-                                .lineLimit(2)
-                        }
-                    }
-                    Spacer(minLength: FDS.Spacing.sm)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .bold))
-                        .accessibilityHidden(true)
-                }
-                .foregroundColor(.white)
-                .padding(.vertical, FDS.Spacing.md)
-                .padding(.horizontal, FDS.Spacing.lg)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    ZStack {
-                        FDS.Gradient.ember
-                        LinearGradient.premiumChrome
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
-                        .stroke(Color.white.opacity(0.20), lineWidth: 0.8)
-                )
-            }
-            .buttonStyle(ForgePressStyle(pressHaptic: true))
-            .accessibilityLabel(action.title)
-            .accessibilityHint(action.subtitle(store: store) ?? "Opens today's session")
+            ForgePrimaryButton(
+                title: action.title,
+                icon: action.icon,
+                subtitle: action.subtitle(store: store),
+                action: perform
+            )
 
             ForgeAdaptiveStack(spacing: FDS.Spacing.sm, threshold: .accessibility3) {
                 Button {
@@ -417,7 +383,7 @@ private struct HomePrimaryCTA: View {
                 } label: {
                     HStack(spacing: FDS.Spacing.xs) {
                         Image(systemName: "leaf.fill")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: FDS.Icon.xs, weight: .semibold))
                         Text("Lifestyle")
                             .font(HomeType.label)
                     }

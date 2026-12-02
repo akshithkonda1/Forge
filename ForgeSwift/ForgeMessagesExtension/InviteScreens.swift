@@ -358,7 +358,7 @@ private struct InviteLayout<Detail: View, Primary: View, Secondary: View>: View 
 /// legible at the moment it matters.
 private struct DisclosureLists: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.lg) {
             DisclosureColumn(
                 title: "They'll see",
                 tint: Brand.ember,
@@ -404,7 +404,7 @@ private struct DisclosureColumn: View {
     let items: [String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
             Label(title, systemImage: icon)
                 .font(.caption.weight(.bold))
                 .foregroundStyle(tint)
@@ -412,7 +412,7 @@ private struct DisclosureColumn: View {
                 .tracking(0.6)
 
             ForEach(items, id: \.self) { item in
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: ForgeDS.Spacing.sm) {
                     Circle()
                         .fill(tint.opacity(0.5))
                         .frame(width: 4, height: 4)
@@ -462,7 +462,7 @@ private struct InviteButton: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
                         .fill(Brand.ember)
                 )
         }

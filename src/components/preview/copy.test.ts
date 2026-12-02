@@ -92,7 +92,7 @@ describe("PR #472 preview gallery", () => {
   it("uses FDS tessera radius, hairline, and Home palette", () => {
     expect(DESIGN.radius.lg).toBe(18);
     expect(DESIGN.stroke.hairline).toBe(0.8);
-    expect(tokenHex("background")).toBe("#08080C");
+    expect(tokenHex("background")).toBe("#09090B");
     expect(DESIGN.type.displayFamily).toBe("instrument-serif");
     expect(DESIGN.type.bodyFamily).toBe("geist");
   });

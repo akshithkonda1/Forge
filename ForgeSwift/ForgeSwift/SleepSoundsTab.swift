@@ -198,14 +198,14 @@ struct SleepSoundsTab: View {
 
             HStack(spacing: ForgeLayout.rowGap) {
                 Image(systemName: "speaker.fill")
-                    .font(.system(size: 12))
+                    .font(.system(size: FDS.Icon.xs))
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
                 Slider(value: $player.volume, in: 0...1)
                     .tint(player.kind.color)
                     .accessibilityLabel("Volume")
                 Image(systemName: "speaker.wave.3.fill")
-                    .font(.system(size: 12))
+                    .font(.system(size: FDS.Icon.xs))
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
             }
@@ -313,7 +313,7 @@ struct SoundLibraryRow: View {
                 Spacer(minLength: ForgeLayout.pairGap)
                 if isActive {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: FDS.Icon.xs, weight: .bold))
                         .foregroundStyle(sound.color)
                         .accessibilityHidden(true)
                 }
@@ -354,7 +354,7 @@ struct SoundWaveformBadge: View {
             paused: reduceMotion || scenePhase != .active || !playing
         )) { tl in
             let t = reduceMotion ? 0 : tl.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 2) {
+            HStack(spacing: FDS.Spacing.xxs) {
                 ForEach(0..<6, id: \.self) { i in
                     let h = reduceMotion ? 8.0 : 4 + 8 * abs(sin(t * 3 + Double(i) * 0.7))
                     RoundedRectangle(cornerRadius: 1, style: .continuous)

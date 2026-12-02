@@ -39,7 +39,7 @@ struct SleepSummaryView: View {
                     systemImage: "moon.stars.fill",
                     title: "Tonight's plan",
                     body_: tonightPlan,
-                    accent: ForgePalette.violet
+                    accent: ForgePalette.aurora
                 )
 
                 if let plan = health.windDownPlan {
@@ -118,7 +118,7 @@ struct SleepSummaryView: View {
         ForgeActionButton(
             title: reminderScheduled ? "Reminder set ✓" : "Remind me at wind-down",
             systemImage: reminderScheduled ? "bell.fill" : "bell",
-            tint: ForgePalette.violet,
+            tint: ForgePalette.aurora,
             accessibilityHint: "Schedules one gentle reminder at tonight's suggested wind-down time."
         ) {
             Task {

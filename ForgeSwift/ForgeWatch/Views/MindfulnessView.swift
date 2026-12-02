@@ -142,7 +142,7 @@ struct MindfulnessView: View {
 
     private var durationPicker: some View {
         let durations = selectedPractice.offeredDurations
-        return VStack(spacing: 4) {
+        return VStack(spacing: ForgeDS.Spacing.xs) {
             HStack(spacing: ForgeDS.Spacing.sm) {
                 ForEach(Array(durations.enumerated()), id: \.offset) { idx, duration in
                     let selected = duration == selectedDuration
@@ -195,7 +195,7 @@ struct MindfulnessView: View {
             }
             .onAppear { durationCrownFocused = true }
 
-            HStack(spacing: 4) {
+            HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "digitalcrown.horizontal.press.fill")
                     .font(.system(size: 8))
                     .foregroundStyle(ForgePalette.textTertiary.opacity(0.6))
@@ -348,7 +348,7 @@ private struct ActiveSessionView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                .tint(ForgePalette.jade)
+                .tint(ForgePalette.success)
                 .accessibilityLabel("End session now")
                 .accessibilityHint("Anything over thirty seconds still counts as a reset.")
             }
@@ -390,7 +390,7 @@ private struct DebriefView: View {
                     if let line = debrief.biofeedbackLine {
                         Label(line, systemImage: "waveform.path.ecg")
                             .font(ForgeFont.sans(11.5))
-                            .foregroundStyle(ForgePalette.jade)
+                            .foregroundStyle(ForgePalette.success)
                             .accessibilityLabel(line)
                     }
 

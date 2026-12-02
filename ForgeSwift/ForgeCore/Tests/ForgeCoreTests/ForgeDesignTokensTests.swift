@@ -6,19 +6,8 @@ import XCTest
 final class ForgeDesignTokensTests: XCTestCase {
 
     private struct File: Decodable {
-        struct Color: Decodable {
-            let background: String
-            let ember: String
-            let steel: String
-            let steelLight: String
-            let miss: String
-            let plate: String
-            let vitality: String
-            let alert: String
-            let textPrimary: String
-        }
-
         struct Spacing: Decodable {
+            let xxs: Double
             let xs: Double
             let sm: Double
             let md: Double
@@ -38,21 +27,44 @@ final class ForgeDesignTokensTests: XCTestCase {
             let pill: Double
         }
 
+        struct Icon: Decodable {
+            let xxs: Double
+            let xs: Double
+            let sm: Double
+            let md: Double
+            let lg: Double
+            let xl: Double
+        }
+
         struct TypeFile: Decodable {
             struct Role: Decodable {
-                let textStyle: String
+                let family: String
+                let size: Double
                 let weight: String
-                let design: String
+                let textStyle: String
                 let tracking: Double
                 let lineHeight: Double
                 let tabular: Bool
                 let compactSize: Double
+                let compactWeight: String
+            }
+
+            struct Extra: Decodable {
+                let family: String
+                let size: Double
+                let weight: String
+                let textStyle: String
+                let tabular: Bool
+                let tracking: Double
+                let compactSize: Double?
+                let compactWeight: String?
             }
 
             let displayFamily: String
             let bodyFamily: String
             let metricFamily: String
             let roles: [String: Role]
+            let extras: [String: Extra]
         }
 
         struct Motion: Decodable {
@@ -74,6 +86,8 @@ final class ForgeDesignTokensTests: XCTestCase {
 
         struct UX: Decodable {
             let minTap: Double
+            let iconSize: Double
+            let disabledOpacity: Double
             let onePrimaryCTA: Bool
             let permissionSkip: String
             let darkAppearance: String
@@ -90,9 +104,10 @@ final class ForgeDesignTokensTests: XCTestCase {
         let kind: String
         let surface: String
         let mixLock: String
-        let color: Color
+        let color: [String: String]
         let spacing: Spacing
         let radius: Radius
+        let icon: Icon
         let type: TypeFile
         let motion: Motion
         let ux: UX
@@ -116,21 +131,54 @@ final class ForgeDesignTokensTests: XCTestCase {
         XCTAssertEqual(file.kind, ForgeDesignTokens.kind)
         XCTAssertEqual(file.surface, ForgeDesignTokens.surface)
         XCTAssertEqual(file.mixLock, ForgeDesignTokens.mixLock)
-        XCTAssertEqual(file.color.background, ForgeDesignTokens.ColorHex.background)
-        XCTAssertEqual(file.color.ember, ForgeDesignTokens.ColorHex.ember)
-        XCTAssertEqual(file.color.steel, ForgeDesignTokens.ColorHex.steel)
-        XCTAssertEqual(file.color.steelLight, ForgeDesignTokens.ColorHex.steelLight)
-        XCTAssertEqual(file.color.miss, ForgeDesignTokens.ColorHex.miss)
-        XCTAssertEqual(file.color.plate, ForgeDesignTokens.ColorHex.plate)
-        XCTAssertEqual(file.color.vitality, ForgeDesignTokens.ColorHex.vitality)
-        XCTAssertEqual(file.color.alert, ForgeDesignTokens.ColorHex.alert)
-        XCTAssertEqual(file.color.miss, HomeReadinessTokens.missHex)
-        XCTAssertNotEqual(file.color.miss, file.color.alert)
+        // Every color, both directions: a token added to one side only fails.
+        XCTAssertEqual(file.color, ForgeDesignTokens.ColorHex.all)
+        XCTAssertEqual(file.color["miss"], HomeReadinessTokens.missHex)
+        XCTAssertNotEqual(file.color["miss"], file.color["alert"])
+        XCTAssertEqual(file.spacing.xxs, ForgeDesignTokens.Spacing.xxs)
+        XCTAssertEqual(file.spacing.xs, ForgeDesignTokens.Spacing.xs)
         XCTAssertEqual(file.spacing.lg, ForgeDesignTokens.Spacing.lg)
         XCTAssertEqual(file.spacing.xxxl, ForgeDesignTokens.Spacing.xxxl)
         XCTAssertEqual(file.radius.xl, ForgeDesignTokens.Radius.xl)
         XCTAssertEqual(CGFloat(file.spacing.lg), ForgeDS.Spacing.lg)
         XCTAssertEqual(CGFloat(file.radius.xl), ForgeDS.Radius.xl)
+        XCTAssertEqual(CGFloat(file.spacing.xxs), ForgeDS.Spacing.xxs)
+    }
+
+    func testIconScale() throws {
+        let file = try Self.loadFile()
+        XCTAssertEqual(file.icon.xxs, ForgeDesignTokens.Icon.xxs)
+        XCTAssertEqual(file.icon.xs, ForgeDesignTokens.Icon.xs)
+        XCTAssertEqual(file.icon.sm, ForgeDesignTokens.Icon.sm)
+        XCTAssertEqual(file.icon.md, ForgeDesignTokens.Icon.md)
+        XCTAssertEqual(file.icon.lg, ForgeDesignTokens.Icon.lg)
+        XCTAssertEqual(file.icon.xl, ForgeDesignTokens.Icon.xl)
+        XCTAssertEqual(file.icon.md, file.ux.iconSize, "ux.iconSize is the md icon")
+        XCTAssertEqual(ForgeDS.Icon.md, ForgeDS.iconSize)
+        let steps = [file.icon.xxs, file.icon.xs, file.icon.sm, file.icon.md, file.icon.lg, file.icon.xl]
+        XCTAssertEqual(steps, steps.sorted(), "icon steps ascend")
+    }
+
+    func testPaletteReadsEveryTokenColor() {
+        // The Color statics are built from these hex strings; a palette entry
+        // that is not a token would show up here as a literal.
+        XCTAssertEqual(ForgeDesignTokens.ColorHex.paper, "F7F4F0")
+        XCTAssertEqual(ForgeDesignTokens.ColorHex.ink, "0A0A0A")
+        XCTAssertEqual(ForgeDesignTokens.ColorHex.background, "09090B")
+        let source = try? String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Sources/ForgeCore/DesignSystem/ForgePalette.swift"),
+            encoding: .utf8
+        )
+        let palette = try? XCTUnwrap(source)
+        XCTAssertNotNil(palette)
+        XCTAssertFalse(
+            palette?.contains("forgeHex: \"") ?? true,
+            "ForgePalette builds every color from ForgeDesignTokens.ColorHex, never a literal"
+        )
     }
 
     func testNamedTypeScale() throws {
@@ -139,14 +187,41 @@ final class ForgeDesignTokensTests: XCTestCase {
         XCTAssertEqual(names, ["display", "title", "headline", "body", "caption", "metric"])
         for role in ForgeDesignTokens.TypeRole.allCases {
             let json = file.type.roles[role.rawValue]
-            XCTAssertEqual(json?.textStyle, role.textStyle, role.rawValue)
+            XCTAssertEqual(json?.family, role.family, role.rawValue)
+            XCTAssertEqual(json?.size ?? -99, role.size, accuracy: 0.0001, role.rawValue)
             XCTAssertEqual(json?.weight, role.weight, role.rawValue)
-            XCTAssertEqual(json?.design, role.design, role.rawValue)
+            XCTAssertEqual(json?.textStyle, role.textStyle, role.rawValue)
+            XCTAssertEqual(json?.compactWeight, role.compactWeight, role.rawValue)
             XCTAssertEqual(json?.tracking ?? -99, role.tracking, accuracy: 0.0001)
             XCTAssertEqual(json?.lineHeight ?? -99, role.lineHeight, accuracy: 0.0001)
             XCTAssertEqual(json?.tabular, role.tabular)
             XCTAssertEqual(json?.compactSize ?? -99, role.compactSize, accuracy: 0.0001)
         }
+        XCTAssertEqual(Set(file.type.roles.keys), Set(names))
+        XCTAssertEqual(Set(file.type.extras.keys), Set(ForgeDesignTokens.TypeExtra.allCases.map(\.rawValue)))
+        for extra in ForgeDesignTokens.TypeExtra.allCases {
+            let json = file.type.extras[extra.rawValue]
+            XCTAssertEqual(json?.family, extra.family, extra.rawValue)
+            XCTAssertEqual(json?.size ?? -99, extra.size, accuracy: 0.0001, extra.rawValue)
+            XCTAssertEqual(json?.weight, extra.weight, extra.rawValue)
+            XCTAssertEqual(json?.textStyle, extra.textStyle, extra.rawValue)
+            XCTAssertEqual(json?.tabular, extra.tabular, extra.rawValue)
+            XCTAssertEqual(json?.tracking ?? -99, extra.tracking, accuracy: 0.0001, extra.rawValue)
+            XCTAssertEqual(json?.compactSize, extra.compactSize, extra.rawValue)
+            XCTAssertEqual(json?.compactWeight, extra.compactWeight, extra.rawValue)
+        }
+        // The serif ships one weight; a role that asks for another would
+        // silently render regular.
+        for role in ForgeDesignTokens.TypeRole.allCases where role.family == "serif" {
+            XCTAssertEqual(role.weight, "regular", role.rawValue)
+        }
+        for extra in ForgeDesignTokens.TypeExtra.allCases where extra.family == "serif" {
+            XCTAssertEqual(extra.weight, "regular", extra.rawValue)
+        }
+        XCTAssertEqual(ForgeType.weight(named: "light"), .light)
+        XCTAssertEqual(ForgeType.weight(named: "semibold"), .semibold)
+        XCTAssertEqual(ForgeType.textStyle(named: "title2"), .title2)
+        XCTAssertEqual(ForgeType.textStyle(named: "caption2"), .caption2)
         XCTAssertTrue(ForgeDesignTokens.TypeRole.metric.tabular)
         XCTAssertFalse(ForgeDesignTokens.TypeRole.body.tabular)
         XCTAssertEqual(file.type.displayFamily, ForgeDesignTokens.displayFamily)
@@ -190,6 +265,7 @@ final class ForgeDesignTokensTests: XCTestCase {
     func testUXAndCopyVoice() throws {
         let file = try Self.loadFile()
         XCTAssertEqual(file.ux.minTap, 44)
+        XCTAssertEqual(file.ux.disabledOpacity, ForgeDesignTokens.UX.disabledOpacity, accuracy: 0.0001)
         XCTAssertTrue(file.ux.onePrimaryCTA)
         XCTAssertEqual(file.ux.permissionSkip, "always-visible")
         XCTAssertEqual(file.ux.darkAppearance, "required")

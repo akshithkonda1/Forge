@@ -165,12 +165,12 @@ private struct SessionControlsPage: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .tint(ForgePalette.jade.opacity(0.85))
+            .tint(ForgePalette.success.opacity(0.85))
             .foregroundStyle(.black)
             .accessibilityLabel("End workout")
             .accessibilityHint("Saves the session to Health and shows your summary.")
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, ForgeDS.Spacing.xs)
     }
 }
 
@@ -234,7 +234,7 @@ private struct SessionMetricsPage: View {
             }
 
             // Hint row
-            HStack(spacing: 4) {
+            HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "hand.tap.fill")
                     .font(.system(size: 7))
                     .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
@@ -246,7 +246,7 @@ private struct SessionMetricsPage: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, ForgeDS.Spacing.xs)
         .animation(.easeInOut(duration: 0.2), value: metricMode)
     }
 
@@ -349,7 +349,7 @@ private struct SessionExercisePage: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, ForgeDS.Spacing.xs)
     }
 
     private func exerciseView(_ exercise: WorkoutExercise) -> some View {
@@ -418,7 +418,7 @@ private struct SessionExercisePage: View {
             }
             .buttonStyle(.bordered)
             .accessibilityHint("Ends the rest early. Or turn the Digital Crown.")
-            HStack(spacing: 4) {
+            HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
                     .font(.system(size: 8))
                     .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
@@ -473,7 +473,7 @@ private struct WorkoutSummaryView: View {
                     ForgeActionButton(
                         title: "3-min Body Scan reset",
                         systemImage: "figure.mind.and.body",
-                        tint: ForgePalette.violet,
+                        tint: ForgePalette.aurora,
                         haptic: .start,
                         accessibilityHint: "Starts a short recovery reset. Skipping is completely fine too."
                     ) {

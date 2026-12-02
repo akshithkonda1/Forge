@@ -417,7 +417,7 @@ struct MenuItemCard: View {
             HStack(spacing: ForgeLayout.chipGap) {
                 if item.isHealthy {
                     Image(systemName: "leaf.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
                         .foregroundStyle(Color.vitality)
                         .accessibilityLabel("Healthy choice")
                 }

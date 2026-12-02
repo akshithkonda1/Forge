@@ -69,7 +69,7 @@ enum CycleReportPDF {
                 cursor += bound.height + spacing
             }
 
-            draw(title, attrs: titleAttrs, spacing: 16)
+            draw(title, attrs: titleAttrs, spacing: ForgeDS.Spacing.lg)
             draw(body, attrs: bodyAttrs, spacing: 0)
         }
         #else

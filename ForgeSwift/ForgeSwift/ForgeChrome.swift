@@ -55,14 +55,21 @@ struct ForgeSecondaryButton: View {
     var title: String
     var icon: String? = nil
     var accent: Color = .steel
+    /// Shows a spinner in place of the icon and ignores taps, without dimming.
+    var isLoading: Bool = false
     var action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button {
             action()
         } label: {
             HStack(spacing: FDS.Spacing.sm) {
-                if let icon {
+                if isLoading {
+                    ProgressView()
+                        .tint(accent)
+                } else if let icon {
                     Image(systemName: icon)
                         .font(.system(size: ForgeUX.icon, weight: .semibold))
                 }
@@ -81,9 +88,12 @@ struct ForgeSecondaryButton: View {
                 RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
                     .stroke(accent.opacity(0.28), lineWidth: ForgeUX.hairline)
             )
+            .opacity(isEnabled ? 1 : ForgeDS.disabledOpacity)
         }
         .buttonStyle(.plain)
+        .disabled(isLoading)
         .accessibilityLabel(title)
+        .accessibilityValue(isLoading ? "Loading" : "")
     }
 }
 
@@ -296,22 +306,6 @@ struct ForgePermissionPrompt: View {
     }
 }
 
-struct ForgeLoadingState: View {
-    var label: String = "Loading"
-
-    var body: some View {
-        VStack(spacing: FDS.Spacing.md) {
-            ProgressView()
-                .tint(Color.ember)
-            Text(label)
-                .font(ForgeType.caption)
-                .foregroundStyle(Color.textTertiary)
-        }
-        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 struct ForgeErrorState: View {
     var title: String = "Couldn’t load that"
     var message: String = ForgeReinforcement.errorLine
@@ -468,11 +462,17 @@ private struct ForgeContentCard: ViewModifier {
     // draws every card as the same flat surface + hairline; domain color lives
     // in the content (icons, numbers, charts), not in washes behind it.
 
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: FDS.Radius.xl, style: .continuous)
+    }
+
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: alignment)
             .padding(padding)
-            .forgeGlassCard(accent: accent)
+            .background { shape.fill(Color.surface) }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Color.borderHairline, lineWidth: 0.5) }
     }
 }
 
@@ -531,7 +531,7 @@ extension View {
     }
 
     /// The one card anatomy: `ForgeLayout.cardPadding` plus a flat tessera at
-    /// radius xl. Screens do not call `forgeGlassCard` or a second plate API.
+    /// radius xl. There is no second plate API.
     /// `accent` / `tint` stay for call-site color in the content, not a wash.
     func forgeContentCard(
         accent: Color? = nil,
@@ -1488,9 +1488,17 @@ struct ForgeProgressBar: View {
 struct ForgePressStyle: ButtonStyle {
     var scale: CGFloat = 0.98
     var pressHaptic = false
+    /// Dim the label when the button is disabled. `ForgePrimaryButton` passes
+    /// false because it draws its own disabled look.
+    var dimsWhenDisabled = true
 
     func makeBody(configuration: Configuration) -> some View {
-        ForgePressBody(configuration: configuration, scale: scale, pressHaptic: pressHaptic)
+        ForgePressBody(
+            configuration: configuration,
+            scale: scale,
+            pressHaptic: pressHaptic,
+            dimsWhenDisabled: dimsWhenDisabled
+        )
     }
 }
 
@@ -1498,11 +1506,14 @@ private struct ForgePressBody: View {
     let configuration: ButtonStyleConfiguration
     let scale: CGFloat
     let pressHaptic: Bool
+    let dimsWhenDisabled: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         configuration.label
+            .opacity(dimsWhenDisabled && !isEnabled ? ForgeDS.disabledOpacity : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .animation(reduceMotion ? nil : ForgeMotion.snappy, value: configuration.isPressed)
             .forgeHaptic(.press, trigger: configuration.isPressed) { _, pressed in

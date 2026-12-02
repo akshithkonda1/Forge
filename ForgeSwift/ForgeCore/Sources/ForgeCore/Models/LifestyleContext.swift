@@ -48,9 +48,9 @@ public enum LifestyleMode: String, Codable, CaseIterable, Identifiable, Sendable
         case .deepFocus:    return ForgePalette.indigo
         case .gym:          return ForgePalette.ember
         case .commute:      return ForgePalette.amber
-        case .homeRecovery: return ForgePalette.jade
+        case .homeRecovery: return ForgePalette.success
         case .outdoor:      return ForgePalette.success
-        case .windDown:     return ForgePalette.violet
+        case .windDown:     return ForgePalette.aurora
         }
     }
 

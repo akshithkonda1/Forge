@@ -192,7 +192,7 @@ struct HydrationView: View {
                 Text("of \(formatMl(targetMl))")
                     .forgeGlanceText()
                 Image(systemName: "pencil")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .accessibilityHidden(true)
             }
             .font(HomeType.label)
@@ -323,7 +323,7 @@ struct HydrationView: View {
         } label: {
             VStack(spacing: ForgeLayout.pairGap) {
                 Image(systemName: preset.symbolName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: FDS.Icon.md, weight: .semibold))
                     .foregroundStyle(Color.steel)
                     .accessibilityHidden(true)
                 Text(preset.title)
@@ -480,7 +480,7 @@ struct HydrationView: View {
             Task { await delete(entry) }
         } label: {
             Image(systemName: "trash")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: FDS.Icon.sm, weight: .semibold))
                 .foregroundStyle(Color.textTertiary)
                 .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                 .contentShape(Rectangle())

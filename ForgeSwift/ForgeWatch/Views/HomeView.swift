@@ -121,7 +121,7 @@ struct HomeView: View {
                                     .foregroundStyle(readiness.band.color)
                             } else {
                                 Image(systemName: "circle.dashed")
-                                    .font(.system(size: 16))
+                                    .font(.system(size: ForgeDS.Icon.md))
                                     .foregroundStyle(ForgePalette.textTertiary)
                             }
                         }
@@ -205,7 +205,7 @@ struct HomeView: View {
             ForgeActionButton(
                 title: "Reset now",
                 systemImage: "leaf.fill",
-                tint: ForgePalette.jade,
+                tint: ForgePalette.success,
                 accessibilityHint: "Starts the recommended breathing practice."
             ) {
                 path.append(.mindfulness)
@@ -237,7 +237,7 @@ struct HomeView: View {
         } label: {
             HStack(spacing: ForgeDS.Spacing.sm) {
                 Image(systemName: "bed.double.fill")
-                    .font(.system(size: 12))
+                    .font(.system(size: ForgeDS.Icon.xs))
                     .foregroundStyle(ForgePalette.indigo)
                 Text(health.sleepSummary.map(sleepLine) ?? "Sleep summary")
                     .font(ForgeFont.sans(11.5))
@@ -267,7 +267,7 @@ struct HomeView: View {
         } label: {
             HStack(spacing: ForgeDS.Spacing.sm) {
                 Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: 11))
+                    .font(.system(size: ForgeDS.Icon.xxs))
                     .foregroundStyle(ForgePalette.textTertiary)
                 Text("This week")
                     .font(ForgeFont.sans(11.5))

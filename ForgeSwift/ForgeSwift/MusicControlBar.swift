@@ -92,7 +92,7 @@ struct MusicControlBar: View {
 
     /// Runs only while a track is playing, and sits still under Reduce Motion.
     private var equalizer: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: FDS.Spacing.xxs) {
             ForEach(0..<4, id: \.self) { i in
                 equalizerBar(i)
             }
