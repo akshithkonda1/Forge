@@ -831,8 +831,14 @@ struct HomeTrendSection: View {
 }
 
 extension DateFormatter {
+    /// Machine day key. Fixed Gregorian calendar and POSIX locale: on a phone
+    /// set to the Buddhist or Japanese calendar, "yyyy" would otherwise read
+    /// "2026-12-01" as a different era and the week strip would go empty.
     static let cachedYMD: DateFormatter = {
         let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
