@@ -242,20 +242,26 @@ struct ContentView: View {
 
 // MARK: - First-commit brand field
 
-/// Cheap launch canvas. Matches `LaunchScreen.storyboard` (an ember square on
-/// the dark field) so storyboard → first SwiftUI commit is two consecutive
-/// non-blank frames. No Metal, no blur, no speech. (Launch storyboards cannot
-/// carry runtime attributes, so the rounding lives here, not in the storyboard.)
+/// Cheap launch canvas. Matches `LaunchScreen.storyboard` so the storyboard
+/// → first SwiftUI commit is two consecutive non-blank frames. No Metal,
+/// no blur, no speech.
+///
+/// The mark is ARIA's nest in its still pose (`AriaNestCanvas` over
+/// `AriaNestGeometry`, the frame Reduce Motion shows). The storyboard cannot
+/// run that painter, so both show the same static export, rendered by
+/// `scripts/render_launch_aria_mark.py`. Same pixels in both frames means the
+/// hand-off cannot jump; the live nest stays procedural everywhere else.
 struct LaunchBrandField: View {
     static let markSide: CGFloat = 220
     static let background = Color(red: 8 / 255, green: 8 / 255, blue: 12 / 255)
+    /// Forge orange: the splash progress hairline (`ForgeSplashScreen`).
     static let ember = Color(red: 1, green: 77 / 255, blue: 0)
+    static let ariaMarkAsset = "LaunchAriaMark"
 
     var body: some View {
         ZStack {
             Self.background
-            RoundedRectangle(cornerRadius: 36, style: .continuous)
-                .fill(Self.ember)
+            Image(Self.ariaMarkAsset)
                 .frame(width: Self.markSide, height: Self.markSide)
         }
         .ignoresSafeArea()
@@ -265,10 +271,10 @@ struct LaunchBrandField: View {
 
 // MARK: - Splash Screen
 
-/// The launch beat: the ember square from the launch screen rounds into a disc and resolves into the
-/// living ARIA nest (`AriaNestSplashMark`: the app's nest without its chime or
-/// presence hooks), the FORGE
-/// wordmark settles in, and a hairline fills over the hold. Everything that
+/// The launch beat: the launch screen's still nest gives way to the living
+/// ARIA nest (`AriaNestSplashMark`: the app's nest without its chime or
+/// presence hooks), the FORGE wordmark settles in, and a hairline fills over
+/// the hold. Everything that
 /// moves is a cheap property animation or the nest's own 5 Hz timeline —
 /// no per-frame Canvas of its own.
 struct ForgeSplashScreen: View {
@@ -279,8 +285,8 @@ struct ForgeSplashScreen: View {
     var signedIn: Bool = false
     var onSkip: (() -> Void)? = nil
 
-    // The first commit shows the ember square only (as in the launch screen);
-    // everything else animates in from there.
+    // The first commit shows the launch screen's still nest only; everything
+    // else animates in from there.
     @State private var ignited = false
     @State private var progress: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -292,22 +298,25 @@ struct ForgeSplashScreen: View {
             Color(hex: Self.backdropHex)
                 .ignoresSafeArea()
 
-            VStack(spacing: FDS.Spacing.xl) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: ignited ? side / 2 : 36, style: .continuous)
-                        .fill(LaunchBrandField.ember)
-                        .frame(width: side, height: side)
-                        .opacity(ignited ? 0 : 1)
-                        .scaleEffect(ignited ? 0.82 : 1)
-
-                    // Not `AuroraOrbView`: its on-appear welcome chime and
-                    // presence reads would run inside the launch window.
-                    AriaNestSplashMark(size: Self.orbSide)
-                        .opacity(ignited ? 1 : 0)
-                        .scaleEffect(ignited ? 1 : 0.88)
-                }
+            // First commit = the launch screen: the same still nest export at
+            // the same size, centred on the full screen like the storyboard
+            // and `LaunchBrandField`, so the hand-off cannot jump. It fades
+            // as the live nest and the wordmark come in.
+            Image(LaunchBrandField.ariaMarkAsset)
                 .frame(width: side, height: side)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
+                .opacity(ignited ? 0 : 1)
                 .accessibilityHidden(true)
+
+            VStack(spacing: FDS.Spacing.xl) {
+                // Not `AuroraOrbView`: its on-appear welcome chime and
+                // presence reads would run inside the launch window.
+                AriaNestSplashMark(size: Self.orbSide)
+                    .frame(width: side, height: side)
+                    .opacity(ignited ? 1 : 0)
+                    .scaleEffect(ignited ? 1 : 0.88)
+                    .accessibilityHidden(true)
 
                 VStack(spacing: FDS.Spacing.md) {
                     Text("FORGE")

@@ -1,6 +1,9 @@
 import XCTest
 import ForgeCore
 @testable import ForgeSwift
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Locks the splash as a beat, not a wait, and the strike on the splash only.
 final class ForgeSplashFireTests: XCTestCase {
@@ -52,6 +55,23 @@ final class ForgeSplashFireTests: XCTestCase {
     func testLaunchScreenMatchesSplashField() {
         XCTAssertEqual(ForgeSplashScreen.backdropHex, "09090B")
         XCTAssertEqual(ForgeSplashScreen.launchColorName, "LaunchBackground")
+    }
+
+    /// LaunchScreen.storyboard and the first SwiftUI commit share one asset:
+    /// ARIA's nest in its still pose. If the catalog lost it, both frames
+    /// would be a bare dark field, which the launch gate counts as blank.
+    func testLaunchFieldShipsTheAriaNestExport() {
+        XCTAssertEqual(LaunchBrandField.ariaMarkAsset, "LaunchAriaMark")
+        #if canImport(UIKit)
+        let image = UIImage(
+            named: LaunchBrandField.ariaMarkAsset,
+            in: Bundle(for: AppStore.self),
+            compatibleWith: nil
+        )
+        XCTAssertNotNil(image)
+        XCTAssertEqual(image?.size.width ?? 0, LaunchBrandField.markSide, accuracy: 0.5)
+        XCTAssertEqual(image?.size.height ?? 0, LaunchBrandField.markSide, accuracy: 0.5)
+        #endif
     }
 
     func testNotificationPromptWaitsForOnboarding() {
