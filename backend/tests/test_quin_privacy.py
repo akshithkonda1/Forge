@@ -25,14 +25,35 @@ CANARY_SLEEP_H = 11.7
 CANARY_READINESS = 27
 
 
+# ISO-8601 timestamps are masked in a matching-only copy so day, minute, and
+# seconds values (e.g. 27 in 2026-12-27T10:27:27.270000Z) cannot be mistaken
+# for a canary. The original blob is left unchanged, so a real canary sitting
+# next to a timestamp field is still visible to the boundary matcher.
+_ISO_8601_TIMESTAMP = re.compile(
+    r"\d{4}-\d{2}-\d{2}"
+    r"(?:[T ]\d{2}:\d{2}"
+    r"(?::\d{2}(?:\.\d+)?)?"
+    r"(?:Z|[+-]\d{2}(?::?\d{2})?)?"
+    r")?"
+)
+
+
+def _mask_iso_timestamps(blob: str) -> str:
+    """Replace full ISO-8601 timestamps with a non-digit placeholder."""
+    return _ISO_8601_TIMESTAMP.sub("<ts>", blob)
+
+
 def _contains_canary_number(blob: str, value) -> bool:
     """True when `value` appears as its own number, not inside another number.
 
     Substring checks like assertNotIn("188", blob) false-positive on timestamps
     such as last_promoted_at 2026-12-03T02:55:22.801884 (PR #587 job 143970767214).
+    The readiness canary 27 can also appear as a day or seconds value inside an
+    ISO-8601 timestamp; those timestamps are masked before the boundary check.
     """
+    masked = _mask_iso_timestamps(blob)
     token = re.escape(str(value))
-    return re.search(rf"(?<![\d.]){token}(?!\d)", blob) is not None
+    return re.search(rf"(?<![\d.]){token}(?!\d)", masked) is not None
 
 
 def _event(method, path, body, user):
@@ -61,6 +82,43 @@ class CanaryNumberBoundaryTests(unittest.TestCase):
         stamp = "last_promoted_at 2026-12-03T02:55:22.801884"
         self.assertIn("188", stamp)
         self.assertFalse(_contains_canary_number(stamp, CANARY_HRV))
+
+    def test_sleep_canary_matches_number_boundaries(self):
+        self.assertTrue(_contains_canary_number("sleep: 11.7", CANARY_SLEEP_H))
+        self.assertTrue(_contains_canary_number('"11.7"', CANARY_SLEEP_H))
+        self.assertTrue(_contains_canary_number("11.7", CANARY_SLEEP_H))
+        self.assertTrue(_contains_canary_number("11.7 trailing", CANARY_SLEEP_H))
+        self.assertTrue(_contains_canary_number("leading 11.7", CANARY_SLEEP_H))
+        stamp = "last_promoted_at 2026-12-03T02:55:22.801884"
+        self.assertFalse(_contains_canary_number(stamp, CANARY_SLEEP_H))
+
+    def test_readiness_canary_ignores_iso_timestamp_components(self):
+        self.assertTrue(_contains_canary_number('"readiness":27', CANARY_READINESS))
+        self.assertTrue(_contains_canary_number('"readiness": 27', CANARY_READINESS))
+        self.assertTrue(_contains_canary_number('"27"', CANARY_READINESS))
+        self.assertTrue(_contains_canary_number("readiness: 27", CANARY_READINESS))
+        self.assertTrue(_contains_canary_number("[1.5,27]", CANARY_READINESS))
+        self.assertTrue(_contains_canary_number("27", CANARY_READINESS))
+        self.assertTrue(_contains_canary_number("27 trailing", CANARY_READINESS))
+        self.assertTrue(_contains_canary_number("leading 27", CANARY_READINESS))
+        self.assertTrue(
+            _contains_canary_number(
+                '{"readiness":27,"ts":"2026-12-27T10:27:27Z"}',
+                CANARY_READINESS,
+            )
+        )
+        self.assertTrue(
+            _contains_canary_number(
+                '{"ts":"2026-12-27T10:27:27Z","readiness":27}',
+                CANARY_READINESS,
+            )
+        )
+        z_stamp = "2026-12-27T10:27:27.270000Z"
+        self.assertIn("27", z_stamp)
+        self.assertFalse(_contains_canary_number(z_stamp, CANARY_READINESS))
+        offset_stamp = "2026-12-27T10:27:27.270000+00:00"
+        self.assertIn("27", offset_stamp)
+        self.assertFalse(_contains_canary_number(offset_stamp, CANARY_READINESS))
 
 
 class QuinPersonaPrivacyTests(unittest.TestCase):
