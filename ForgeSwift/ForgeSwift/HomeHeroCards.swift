@@ -22,8 +22,8 @@ enum HomeLifeSentence {
     static func chips(store: AppStore) -> [Chip] {
         var chips: [Chip] = []
 
-        let hours = SleepData.lastNight(in: store.sleepData)?.totalHours
-            ?? (store.dailyMetrics.totalSleep > 0 ? Double(store.dailyMetrics.totalSleep) / 60.0 : nil)
+        let hours = SleepData.lastNight(in: store.health.sleepData)?.totalHours
+            ?? (store.health.dailyMetrics.totalSleep > 0 ? Double(store.health.dailyMetrics.totalSleep) / 60.0 : nil)
         if let hours {
             chips.append(.init(id: "sleep", icon: "moon.fill", label: String(format: "%.1fh sleep", hours)))
         }
@@ -36,7 +36,7 @@ enum HomeLifeSentence {
         }
 
         let gear: String = {
-            switch store.userProfile.trainingEquipment {
+            switch store.profile.userProfile.trainingEquipment {
             case .commercialGym: return "Gym"
             case .homeGym: return "Home"
             case .industrialGym: return "Industrial"
@@ -46,14 +46,14 @@ enum HomeLifeSentence {
             case .other: return "Other"
             }
         }()
-        chips.append(.init(id: "gear", icon: store.userProfile.trainingEquipment.icon, label: gear))
+        chips.append(.init(id: "gear", icon: store.profile.userProfile.trainingEquipment.icon, label: gear))
         return chips
     }
 
     static func build(store: AppStore) -> Line {
         let text = chips(store: store).map(\.label).joined(separator: " · ")
         let detail: String?
-        if let session = store.todayWorkout {
+        if let session = store.workout.todayWorkout {
             detail = "\(session.name) · \(session.duration) min · \(session.intensity.label)"
         } else {
             detail = "Today’s session will be written from this — not a catalog."
@@ -65,6 +65,11 @@ enum HomeLifeSentence {
 /// One card: today's progress ring, readiness vibe, the session, the one thing to do.
 struct HomeTodayHero: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so today's stats (water) redraw when Health refreshes.
+    @ObservedObject private var healthKit = HealthKitManager.shared
+    /// Not read directly: `HomeLifeSentence` reads it for the chips.
+    /// Observed so the cycle chip redraws when the cycle store refreshes.
+    @ObservedObject private var cycle = MenstrualHealthStore.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let action: HomePrimaryAction
     var onDayClosed: () -> Void = {}
@@ -82,7 +87,7 @@ struct HomeTodayHero: View {
 
     private var progress: TodayProgress.Snapshot {
         let habits = LifestyleWellbeingStore.loadHabits()
-        let water = HealthKitManager.shared.todayStats?.water ?? 0
+        let water = healthKit.todayStats?.water ?? 0
         return TodayProgress.snapshot(.from(store: store, waterGlasses: water, habits: habits))
     }
 
@@ -161,11 +166,11 @@ struct HomeTodayHero: View {
                 .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if store.hasMeaningfulLifeSignal || store.readiness.overall > 0 {
+            if store.hasMeaningfulLifeSignal || store.health.readiness.overall > 0 {
                 HomeVitalsRow(
-                    sleep: store.readiness.sleepQuality,
-                    recovery: store.readiness.recoveryScore,
-                    load: store.readiness.stressLevel
+                    sleep: store.health.readiness.sleepQuality,
+                    recovery: store.health.readiness.recoveryScore,
+                    load: store.health.readiness.stressLevel
                 ) {
                     withForgeMotion(ForgeMotion.smooth) { showScore.toggle() }
                 }
@@ -173,7 +178,7 @@ struct HomeTodayHero: View {
 
             HomeLifeChipRow(chips: HomeLifeSentence.chips(store: store))
 
-            if let session = store.todayWorkout {
+            if let session = store.workout.todayWorkout {
                 VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
                     Text(displaySessionName(session.name))
                         .font(HomeType.sessionTitle)
@@ -191,8 +196,8 @@ struct HomeTodayHero: View {
 
             if !aging.oneBreathLine.isEmpty {
                 Button {
-                    store.activeTab = .lifestyle
-                    store.pendingLifestyleSegment = "lifetime"
+                    store.navigation.activeTab = .lifestyle
+                    store.navigation.pendingLifestyleSegment = "lifetime"
                 } label: {
                     Text(aging.oneBreathLine)
                         .font(HomeType.status)
@@ -283,9 +288,9 @@ private struct HomeReadinessDetailStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             HStack(spacing: FDS.Spacing.sm) {
-                readinessFact("Sleep", lastNightSleepMeasured(store: store) ? store.readiness.sleepQuality : nil)
-                readinessFact("Readiness", store.readiness.recoveryScore)
-                readinessFact("HRV", store.dailyMetrics.hrv, unit: "ms")
+                readinessFact("Sleep", lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil)
+                readinessFact("Readiness", store.health.readiness.recoveryScore)
+                readinessFact("HRV", store.health.dailyMetrics.hrv, unit: "ms")
             }
             Text(readinessWhyCopy(store: store))
                 .font(HomeType.body)
@@ -413,7 +418,7 @@ private struct HomePrimaryCTA: View {
                 .accessibilityHint("Asks ARIA why today's session looks like this")
 
                 Button {
-                    store.activeTab = .lifestyle
+                    store.navigation.activeTab = .lifestyle
                 } label: {
                     HStack(spacing: FDS.Spacing.xs) {
                         Image(systemName: "leaf.fill")

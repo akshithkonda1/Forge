@@ -10,10 +10,10 @@ struct HomeMorningCard: View {
         patterns.lastCard ?? AriaMorningCardBuilder.build(
             .init(
                 numbers: .init(
-                    sleepHours: SleepData.lastNight(in: store.sleepData)?.totalHours,
-                    readiness: store.readiness.hasScore ? store.readiness.overall : nil
+                    sleepHours: SleepData.lastNight(in: store.health.sleepData)?.totalHours,
+                    readiness: store.health.readiness.hasScore ? store.health.readiness.overall : nil
                 ),
-                gymLabel: AriaPersonalPatternStore.gymLabel(store.userProfile.trainingEquipment),
+                gymLabel: AriaPersonalPatternStore.gymLabel(store.profile.userProfile.trainingEquipment),
                 hasLifeSignal: store.hasMeaningfulLifeSignal
             )
         )
@@ -21,7 +21,7 @@ struct HomeMorningCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Today", meta: AriaPersonalPatternStore.gymLabel(store.userProfile.trainingEquipment))
+            ForgeCardHeader("Today", meta: AriaPersonalPatternStore.gymLabel(store.profile.userProfile.trainingEquipment))
 
             if card.empty {
                 ForgeEmptyState(

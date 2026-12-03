@@ -49,8 +49,8 @@ struct StatsMosaicCard: View {
         if let logged = manual.sleepHours {
             sleepHours = logged
             sleepManual = true
-        } else if store.dailyMetrics.totalSleep > 0 {
-            sleepHours = Double(store.dailyMetrics.totalSleep) / 60
+        } else if store.health.dailyMetrics.totalSleep > 0 {
+            sleepHours = Double(store.health.dailyMetrics.totalSleep) / 60
             sleepManual = false
         } else if let hours = health.todayStats?.sleepHours, hours > 0 {
             sleepHours = hours
@@ -78,8 +78,8 @@ struct StatsMosaicCard: View {
         if let logged = manual.steps {
             steps = logged
             stepsManual = true
-        } else if store.dailyMetrics.steps > 0 {
-            steps = store.dailyMetrics.steps
+        } else if store.health.dailyMetrics.steps > 0 {
+            steps = store.health.dailyMetrics.steps
             stepsManual = false
         } else if let healthSteps = health.todayStats?.steps, healthSteps > 0 {
             steps = healthSteps
@@ -97,7 +97,7 @@ struct StatsMosaicCard: View {
             return f.string(from: Date())
         }()
         let contribution = HobbyFit.dayContribution(
-            hobbies: store.userProfile.lifestyleProfile.hobbies,
+            hobbies: store.profile.userProfile.lifestyleProfile.hobbies,
             todayISO: today
         )
         let input = HobbyFit.applyToMosaic(
@@ -116,13 +116,13 @@ struct StatsMosaicCard: View {
             contribution: contribution
         )
         let live = StatsMosaic.snapshot(input)
-        return ForgeTutorial.mosaic(for: store.mosaicTutorial, live: live)
+        return ForgeTutorial.mosaic(for: store.session.mosaicTutorial, live: live)
     }
 
     private var workoutsThisWeek: Int {
         let calendar = Calendar.current
         let start = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: Date())) ?? Date()
-        return store.workoutHistory.filter { workout in
+        return store.health.workoutHistory.filter { workout in
             guard let date = ForgeDates.parse(workout.date) else { return false }
             return date >= start
         }.count
@@ -135,7 +135,7 @@ struct StatsMosaicCard: View {
             mosaicHeader(snap)
             mosaicTiles(snap.tiles)
             ForgeSecondaryButton(title: "Ask ARIA about this picture", accent: .ember) {
-                if store.mosaicTutorial.isComplete {
+                if store.session.mosaicTutorial.isComplete {
                     store.openChat(with: snap.mosaicLine, voice: false)
                 } else {
                     store.recordTutorial(.askedAria)
@@ -331,7 +331,7 @@ struct QuickStatsOverviewView: View {
         case .year: days = 365
         }
         let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
-        return store.workoutHistory.filter { workout in
+        return store.health.workoutHistory.filter { workout in
             guard let date = ForgeDates.parse(workout.date) else { return false }
             return date >= cutoff
         }
@@ -448,7 +448,7 @@ struct StreaksAndMilestonesView: View {
     // Longest run of consecutive workout days in the loaded history.
     private var longestStreak: Int {
         let calendar = Calendar.current
-        let days = Set(store.workoutHistory.compactMap { workout in
+        let days = Set(store.health.workoutHistory.compactMap { workout in
             ForgeDates.parse(workout.date).map { calendar.startOfDay(for: $0) }
         })
         var longest = 0
@@ -463,11 +463,11 @@ struct StreaksAndMilestonesView: View {
             }
             longest = max(longest, length)
         }
-        return max(longest, store.currentStreak)
+        return max(longest, store.health.currentStreak)
     }
 
     private var streakMessage: String {
-        let current = store.currentStreak
+        let current = store.health.currentStreak
         let best = longestStreak
         if current == 0 {
             return "No session logged today. That’s fine — the stretch stays open."
@@ -501,12 +501,12 @@ struct StreaksAndMilestonesView: View {
 
     private var streakCount: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text("\(store.currentStreak)")
+            Text("\(store.health.currentStreak)")
                 .font(HomeType.metric)
                 .foregroundStyle(Color.textPrimary)
                 .forgeSingleLine()
                 .contentTransition(.numericText())
-            Text(store.currentStreak == 1 ? "day" : "days")
+            Text(store.health.currentStreak == 1 ? "day" : "days")
                 .font(HomeType.micro)
                 .foregroundStyle(Color.textTertiary)
                 .lineLimit(1)
@@ -534,16 +534,16 @@ struct StreaksAndMilestonesView: View {
         }
         .padding(.vertical, ForgeLayout.rowVerticalPadding)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Days trained in a row: \(store.currentStreak). \(streakMessage)")
+        .accessibilityLabel("Days trained in a row: \(store.health.currentStreak). \(streakMessage)")
     }
 
     // Milestones — next goal scales with actual progress
     private var milestoneRows: some View {
-        let workoutCount = store.workoutHistory.count
+        let workoutCount = store.health.workoutHistory.count
         let workoutTarget = nextTarget(above: workoutCount, ladder: [10, 25, 50, 100, 250, 500])
-        let totalVolume = store.workoutHistory.reduce(0) { $0 + $1.volume }
+        let totalVolume = store.health.workoutHistory.reduce(0) { $0 + $1.volume }
         let volumeTarget = nextTarget(above: totalVolume, ladder: [50_000, 100_000, 250_000, 500_000, 1_000_000])
-        let prCount = store.personalRecords.count
+        let prCount = store.health.personalRecords.count
         let prTarget = nextTarget(above: prCount, ladder: [3, 5, 10, 25, 50])
         let streakTarget = nextTarget(above: longestStreak, ladder: [7, 14, 30, 60, 90])
 
@@ -639,14 +639,14 @@ struct ShareProgressView: View {
 
     private var summaryText: String {
         var lines = ["My Forge progress 🔥"]
-        let workouts = store.progressSummary?.workoutsCompleted ?? store.workoutHistory.count
+        let workouts = store.progressSummary?.workoutsCompleted ?? store.health.workoutHistory.count
         if workouts > 0 {
             lines.append("• \(workouts) workouts this month")
         }
-        if store.currentStreak > 0 {
-            lines.append("• \(store.currentStreak)-day streak")
+        if store.health.currentStreak > 0 {
+            lines.append("• \(store.health.currentStreak)-day streak")
         }
-        for pr in store.personalRecords.prefix(3) {
+        for pr in store.health.personalRecords.prefix(3) {
             lines.append("• \(pr.exercise) PR: \(pr.formattedValue) \(pr.unit)")
         }
         return lines.joined(separator: "\n")

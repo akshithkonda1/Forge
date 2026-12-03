@@ -24,6 +24,25 @@ CANARY_SLEEP_H = 11.7
 CANARY_READINESS = 27
 
 
+def _without_timestamps(value):
+    """Drop timestamp fields so canary substring checks cannot match their digits.
+
+    Stored docs carry ISO timestamps with microseconds (``...:06.611883+00:00``).
+    ``"188"`` or ``"27"`` appear in those digits by chance (or on every
+    timestamp dated the 27th), which made ``assertNotIn(str(canary), blob)``
+    fail at random. The canaries are about health values, never about times.
+    """
+    if isinstance(value, dict):
+        return {
+            k: _without_timestamps(v)
+            for k, v in value.items()
+            if not (k.endswith("_at") or k in {"last_updated", "timestamp", "updated_at"})
+        }
+    if isinstance(value, list):
+        return [_without_timestamps(v) for v in value]
+    return value
+
+
 def _event(method, path, body, user):
     return {
         "requestContext": {
@@ -46,7 +65,7 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
 
     def _persona_blob(self, uid: str) -> str:
         item = dynamodb.get_item(**keys.aria_persona_key(uid))
-        return json.dumps(item or {})
+        return json.dumps(_without_timestamps(item or {}))
 
     def test_silent_observe_does_not_write_persona(self):
         uid = "quin-observe-silent"
@@ -102,7 +121,7 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertEqual(status, 200)
         persona = contextual_learner.load(uid)
         plan = persona.last_plan if isinstance(persona.last_plan, dict) else {}
-        blob = json.dumps(persona.as_dict())
+        blob = json.dumps(_without_timestamps(persona.as_dict()))
         self.assertNotIn(str(CANARY_HRV), blob)
         self.assertNotIn("11.7", blob)
         factors = plan.get("signals") or plan.get("factors") or []
@@ -138,7 +157,7 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertIsNone(dynamodb.get_item(**keys.aria_body_snapshot_key(uid)))
         self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "METRIC#"), [])
         persona = contextual_learner.load(uid)
-        blob = json.dumps(persona.as_dict())
+        blob = json.dumps(_without_timestamps(persona.as_dict()))
         self.assertNotIn(str(CANARY_HRV), blob)
         self.assertNotIn("11.7", blob)
         plan = persona.last_plan if isinstance(persona.last_plan, dict) else {}
@@ -147,7 +166,7 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertNotIn("recovery is thin", factor_blob)
         self.assertNotIn("last night ran short", factor_blob)
         living = dynamodb.get_item(**keys.aria_context_key(uid)) or {}
-        living_blob = json.dumps(living)
+        living_blob = json.dumps(_without_timestamps(living))
         self.assertNotIn(str(CANARY_HRV), living_blob)
         self.assertNotIn("11.7", living_blob)
         self.assertNotIn("low_readiness_streak", living_blob)
@@ -176,14 +195,16 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertEqual(status, 200)
         living = dynamodb.get_item(**keys.aria_context_key(uid)) or {}
         living_blob = json.dumps(
-            {
-                "recent_patterns": living.get("recent_patterns")
-                or (living.get("payload") or {}).get("recent_patterns"),
-                "last_insights": living.get("last_insights")
-                or (living.get("payload") or {}).get("last_insights"),
-                "supervision_plan": living.get("supervision_plan")
-                or (living.get("payload") or {}).get("supervision_plan"),
-            }
+            _without_timestamps(
+                {
+                    "recent_patterns": living.get("recent_patterns")
+                    or (living.get("payload") or {}).get("recent_patterns"),
+                    "last_insights": living.get("last_insights")
+                    or (living.get("payload") or {}).get("last_insights"),
+                    "supervision_plan": living.get("supervision_plan")
+                    or (living.get("payload") or {}).get("supervision_plan"),
+                }
+            )
         )
         self.assertNotIn("low_readiness_streak", living_blob)
         self.assertNotIn(str(CANARY_READINESS), living_blob)

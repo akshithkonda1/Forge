@@ -27,8 +27,8 @@ final class LaunchBootstrapTests: XCTestCase {
 
     func testKillDuringPrepResumesIntoVisiblePrepNotBlank() {
         let store = AppStore()
-        store.isAuthenticated = true
-        store.isOnboarded = false
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
 
         XCTAssertTrue(store.needsForgePrep)
@@ -49,8 +49,8 @@ final class LaunchBootstrapTests: XCTestCase {
 
     func testDebugSimulatorResumePrepLeavesWithoutWaitingOnIngest() async {
         let store = AppStore()
-        store.isAuthenticated = true
-        store.isOnboarded = false
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
         let coordinator = OnboardingCoordinator()
         coordinator.prepClock = AriaForgePrepInstantClock()
@@ -63,17 +63,17 @@ final class LaunchBootstrapTests: XCTestCase {
             AriaForgePrepHandoff.isInterviewComplete,
             "DEBUG skipHold resume must clear the handoff flag without Health ingest"
         )
-        XCTAssertTrue(store.isOnboarded)
+        XCTAssertTrue(store.session.isOnboarded)
     }
 
     func testUnauthenticatedLeftoverFlagDoesNotForcePrep() {
         let store = AppStore()
-        store.isAuthenticated = false
-        store.isOnboarded = false
+        store.session.isAuthenticated = false
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
         AriaForgePrepHandoff.validateFlag(
-            isOnboarded: store.isOnboarded,
-            isAuthenticated: store.isAuthenticated
+            isOnboarded: store.session.isOnboarded,
+            isAuthenticated: store.session.isAuthenticated
         )
         XCTAssertFalse(store.needsForgePrep)
         XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
@@ -81,8 +81,8 @@ final class LaunchBootstrapTests: XCTestCase {
 
     func testStartIfNeededResumesPrepWhenFlagAppearsLater() {
         let store = AppStore()
-        store.isAuthenticated = true
-        store.isOnboarded = false
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
 
         let coordinator = OnboardingCoordinator()
         coordinator.prepClock = AriaForgePrepInstantClock()

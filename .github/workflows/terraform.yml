@@ -226,7 +226,10 @@ jobs:
     # Checks can stay green without AWS secrets. Environment terraform-prod
     # remains the approval gate when this job runs. The credentials step
     # still fails closed when AWS_ROLE_ARN / access keys are unset.
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.run_apply == true)
+    # Push-to-main apply also needs the repo variable TF_APPLY_ENABLED=true,
+    # set once the remote state backend and AWS credentials exist. Until then
+    # main skips apply instead of failing every merge on missing setup.
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.TF_APPLY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_apply == true)
     environment: terraform-prod
     runs-on: ubuntu-latest
     # Two applies must not overlap. Never cancel an apply that has started.
