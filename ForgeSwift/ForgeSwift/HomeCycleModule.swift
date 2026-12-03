@@ -245,7 +245,7 @@ struct HomeSupportPulseCard: View {
                         .font(ForgeType.bodyStrong)
                         .foregroundColor(.textPrimary)
                     Text(pulseBriefLine)
-                        .font(ForgeFont.sans(12))
+                        .font(ForgeFont.sans(12, relativeTo: .caption))
                         .foregroundColor(.textTertiary)
                         .lineLimit(1)
                 }
