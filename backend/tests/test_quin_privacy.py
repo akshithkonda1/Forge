@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import unittest
 from datetime import datetime, timezone
 
@@ -24,6 +25,16 @@ CANARY_SLEEP_H = 11.7
 CANARY_READINESS = 27
 
 
+def _contains_canary_number(blob: str, value) -> bool:
+    """True when `value` appears as its own number, not inside another number.
+
+    Substring checks like assertNotIn("188", blob) false-positive on timestamps
+    such as last_promoted_at 2026-12-03T02:55:22.801884 (PR #587 job 143970767214).
+    """
+    token = re.escape(str(value))
+    return re.search(rf"(?<![\d.]){token}(?!\d)", blob) is not None
+
+
 def _event(method, path, body, user):
     return {
         "requestContext": {
@@ -37,6 +48,19 @@ def _event(method, path, body, user):
 def _post(path, body, user):
     resp = handler(_event("POST", path, body, user), None)
     return resp["statusCode"], json.loads(resp["body"])
+
+
+class CanaryNumberBoundaryTests(unittest.TestCase):
+    def test_hrv_canary_matches_number_boundaries_not_timestamp_digits(self):
+        self.assertTrue(_contains_canary_number("hrv: 188", CANARY_HRV))
+        self.assertTrue(_contains_canary_number('"188"', CANARY_HRV))
+        self.assertTrue(_contains_canary_number("188", CANARY_HRV))
+        self.assertTrue(_contains_canary_number("188 trailing", CANARY_HRV))
+        self.assertTrue(_contains_canary_number("leading 188", CANARY_HRV))
+        self.assertTrue(_contains_canary_number("188.5", CANARY_HRV))
+        stamp = "last_promoted_at 2026-12-03T02:55:22.801884"
+        self.assertIn("188", stamp)
+        self.assertFalse(_contains_canary_number(stamp, CANARY_HRV))
 
 
 class QuinPersonaPrivacyTests(unittest.TestCase):
@@ -79,9 +103,9 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertIsNone(dynamodb.get_item(**keys.aria_persona_key(uid)))
         self.assertEqual(contextual_learner.load(uid).as_dict(), before)
         blob = self._persona_blob(uid)
-        self.assertNotIn(str(CANARY_HRV), blob)
-        self.assertNotIn(str(CANARY_READINESS), blob)
-        self.assertNotIn(str(CANARY_SLEEP_H), blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_HRV), blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_READINESS), blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_SLEEP_H), blob)
 
     def test_observe_message_strips_health_from_persona_plan(self):
         uid = "quin-observe-msg"
@@ -103,8 +127,8 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         persona = contextual_learner.load(uid)
         plan = persona.last_plan if isinstance(persona.last_plan, dict) else {}
         blob = json.dumps(persona.as_dict())
-        self.assertNotIn(str(CANARY_HRV), blob)
-        self.assertNotIn("11.7", blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_HRV), blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_SLEEP_H), blob)
         factors = plan.get("signals") or plan.get("factors") or []
         factor_blob = json.dumps(factors).lower()
         self.assertNotIn("hrv", factor_blob)
@@ -139,8 +163,8 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "METRIC#"), [])
         persona = contextual_learner.load(uid)
         blob = json.dumps(persona.as_dict())
-        self.assertNotIn(str(CANARY_HRV), blob)
-        self.assertNotIn("11.7", blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_HRV), blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_SLEEP_H), blob)
         plan = persona.last_plan if isinstance(persona.last_plan, dict) else {}
         factor_blob = json.dumps(plan.get("factors") or plan.get("signals") or []).lower()
         self.assertNotIn("hrv", factor_blob)
@@ -148,8 +172,8 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertNotIn("last night ran short", factor_blob)
         living = dynamodb.get_item(**keys.aria_context_key(uid)) or {}
         living_blob = json.dumps(living)
-        self.assertNotIn(str(CANARY_HRV), living_blob)
-        self.assertNotIn("11.7", living_blob)
+        self.assertFalse(_contains_canary_number(living_blob, CANARY_HRV), living_blob)
+        self.assertFalse(_contains_canary_number(living_blob, CANARY_SLEEP_H), living_blob)
         self.assertNotIn("low_readiness_streak", living_blob)
         self.assertNotIn("strong_sleep_recovery", living_blob)
         self.assertIsNone(persona.last_stance)
@@ -186,7 +210,7 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
             }
         )
         self.assertNotIn("low_readiness_streak", living_blob)
-        self.assertNotIn(str(CANARY_READINESS), living_blob)
+        self.assertFalse(_contains_canary_number(living_blob, CANARY_READINESS), living_blob)
         persona = contextual_learner.load(uid)
         self.assertIsNone(persona.last_stance)
 
