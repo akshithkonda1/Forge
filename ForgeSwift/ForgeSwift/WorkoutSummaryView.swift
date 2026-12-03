@@ -144,7 +144,7 @@ struct WorkoutSummaryView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader(title: "Personal Records", tint: .amber) {
                 Image(systemName: "crown.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(Color.amber)
                     .accessibilityHidden(true)
             }

@@ -4,7 +4,7 @@ import copy
 import re
 from typing import Any
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from security import (
     MAX_ARCHETYPE_DESCRIPTION_CHARS,
     MAX_CHAT_MESSAGE_CHARS,

@@ -92,7 +92,7 @@ struct ReadinessForecastCard: View {
                         .font(FDS.TypeScale.Dynamic.caption)
                     Spacer()
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 }
                 .foregroundStyle(ForgeProgressChrome.plate)
                 .padding(.vertical, FDS.Spacing.md)
@@ -150,7 +150,7 @@ struct ReadinessForecastCard: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(driver.impact < 0 ? ForgeProgressChrome.miss : Color.success)
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {
                 Text(driver.title)
                     .font(FDS.TypeScale.Dynamic.caption)
                     .foregroundColor(.textPrimary)

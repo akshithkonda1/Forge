@@ -116,7 +116,21 @@ class PackagingGuardTests(unittest.TestCase):
             r'data\s+"archive_file"\s+"backend_lambda"\s*\{(.*?)\n\}', text, re.S
         )
         self.assertIsNotNone(block, "archive_file.backend_lambda not found")
-        self.assertRegex(block.group(1), r'source_dir\s*=\s*"\$\{path\.module\}/lambda"')
+        # The archive takes its directory from one local, and that local is the
+        # lambda directory unless an operator points it at a built copy of it.
+        self.assertRegex(block.group(1), r"source_dir\s*=\s*local\.lambda_package_dir\b")
+        self.assertRegex(
+            text,
+            r'lambda_package_dir\s*=\s*var\.lambda_package_dir == null \? "\$\{path\.module\}/lambda" :',
+        )
+
+    def test_built_package_is_a_copy_of_the_lambda_directory_only(self):
+        # backend/tools/build_lambda_package.py is the only thing that produces
+        # an alternative package directory; it must copy from infra/lambda alone.
+        tool = MAIN_TF.parents[1] / "tools" / "build_lambda_package.py"
+        source = tool.read_text(encoding="utf-8")
+        self.assertIn('SOURCE = BACKEND / "infra" / "lambda"', source)
+        self.assertIn("shutil.copytree(source, output, ignore=_IGNORED)", source)
 
 
 class DeletedDummyRunsTests(unittest.TestCase):

@@ -506,7 +506,7 @@ struct BehavioralInsightView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .foregroundStyle(Color.textMuted)
                     .frame(height: ForgeLayout.iconWell)
                     .accessibilityHidden(true)

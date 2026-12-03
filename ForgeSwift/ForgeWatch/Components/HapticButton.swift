@@ -36,7 +36,7 @@ struct ForgeActionButton: View {
         HapticButton(haptic: haptic, action: action) {
             HStack(spacing: ForgeDS.Spacing.sm) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
                     .foregroundStyle(tint)
                 Text(title)
                     .font(ForgeType.caption(14))

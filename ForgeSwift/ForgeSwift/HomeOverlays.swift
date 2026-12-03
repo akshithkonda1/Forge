@@ -87,7 +87,7 @@ struct VoiceQuickLaunchOrb: View {
                     .overlay { Circle().stroke(Color.white.opacity(0.16), lineWidth: 1) }
 
                 Image(systemName: "mic.fill")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
                     .foregroundStyle(.white)
             }
             .scaleEffect(pressed ? 0.94 : (appeared ? 1.0 : 0.9))

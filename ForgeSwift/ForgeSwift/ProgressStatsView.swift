@@ -393,7 +393,7 @@ struct QuickStatCard: View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             HStack(alignment: .top, spacing: FDS.Spacing.xs) {
                 Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(Color.ember)
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
@@ -596,7 +596,7 @@ struct MilestoneCard: View {
             ForgeAdaptiveStack(spacing: FDS.Spacing.sm, alignment: .firstTextBaseline) {
                 HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
                     Image(systemName: icon)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: FDS.Icon.sm, weight: .semibold))
                         .foregroundStyle(color)
                         .accessibilityHidden(true)
                     Text(title)

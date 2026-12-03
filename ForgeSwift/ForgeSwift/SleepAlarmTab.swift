@@ -477,7 +477,7 @@ struct WakeReliabilityBanner: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: iconName)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(Color.warning)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
@@ -938,7 +938,7 @@ struct AlarmEditorSheet: View {
                 Spacer(minLength: ForgeLayout.pairGap)
                 if selected {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: FDS.Icon.xs, weight: .bold))
                         .foregroundStyle(Color.steel)
                         .accessibilityHidden(true)
                 }

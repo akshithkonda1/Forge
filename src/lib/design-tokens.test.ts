@@ -29,12 +29,14 @@ describe("shared design tokens", () => {
       "metric",
     ]);
     expect(TYPE_ROLES.metric.tabular).toBe(true);
-    expect(TYPE_ROLES.display.design).toBe("rounded");
-    expect(TYPE_ROLES.body.design).toBe("default");
+    // Native type: Instrument Serif for display, Geist for the rest.
+    expect(TYPE_ROLES.display.family).toBe("serif");
+    expect(TYPE_ROLES.body.family).toBe("sans");
+    expect(TYPE_ROLES.metric.family).toBe("sans");
   });
 
   it("keeps Home palette and steel miss states", () => {
-    expect(tokenHex("background")).toBe("#08080C");
+    expect(tokenHex("background")).toBe("#09090B");
     expect(tokenHex("ember")).toBe("#FF4D00");
     expect(tokenHex("steel")).toBe("#5B8DEF");
     expect(tokenHex("miss")).toBe("#7BA6F7");

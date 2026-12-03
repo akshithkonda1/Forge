@@ -593,7 +593,7 @@ struct NextWakePlanCard: View {
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
             }
@@ -718,7 +718,7 @@ struct SmartWakeCard: View {
             .frame(height: 8)
             VStack(spacing: ForgeLayout.labelValueGap) {
                 Image(systemName: "alarm.fill")
-                    .font(.system(size: 12))
+                    .font(.system(size: FDS.Icon.xs))
                     .foregroundStyle(Color.steel)
                 Text("Alarm")
                     .font(HomeType.micro)
@@ -779,7 +779,7 @@ struct VolumeRampCard: View {
                 Spacer(minLength: FDS.Spacing.xs)
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18))
+                        .font(.system(size: FDS.Icon.lg))
                         .foregroundStyle(Color.steel)
                         .accessibilityHidden(true)
                 }
@@ -1060,7 +1060,7 @@ struct ChronotypeBadge: View {
         Button(action: onTap) {
             HStack(spacing: ForgeLayout.rowGap) {
                 Image(systemName: hkService.userProfile.chronotype.icon)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(Color.steel)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
@@ -1076,7 +1076,7 @@ struct ChronotypeBadge: View {
                 .layoutPriority(1)
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
             }

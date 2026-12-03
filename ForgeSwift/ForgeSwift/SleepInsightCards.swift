@@ -12,7 +12,7 @@ private struct SleepAriaNote: View {
     var body: some View {
         HStack(alignment: .top, spacing: FDS.Spacing.sm) {
             Image(systemName: "text.bubble")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: FDS.Icon.xs, weight: .semibold))
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             Text(text)
@@ -284,7 +284,7 @@ struct AISleepEnvironmentView: View {
         } else if let error = hkService.environmentCheckError {
             HStack(alignment: .top, spacing: FDS.Spacing.sm) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
                     .foregroundStyle(Color.warning)
                     .accessibilityHidden(true)
                 Text(error)

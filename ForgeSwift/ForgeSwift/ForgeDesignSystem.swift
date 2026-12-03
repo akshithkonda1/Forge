@@ -10,6 +10,7 @@ enum FDS {
     // MARK: - Spacing
     
     enum Spacing {
+        static let xxs: CGFloat = ForgeDS.Spacing.xxs
         static let xs:  CGFloat = ForgeDS.Spacing.xs
         static let sm:  CGFloat = ForgeDS.Spacing.sm
         static let md:  CGFloat = ForgeDS.Spacing.md
@@ -31,6 +32,18 @@ enum FDS {
         static let pill: CGFloat = ForgeDS.Radius.pill
     }
 
+    // MARK: - Icon
+
+    /// SF Symbol sizes: `.font(.system(size: FDS.Icon.sm, weight: .semibold))`.
+    enum Icon {
+        static let xxs: CGFloat = ForgeDS.Icon.xxs
+        static let xs:  CGFloat = ForgeDS.Icon.xs
+        static let sm:  CGFloat = ForgeDS.Icon.sm
+        static let md:  CGFloat = ForgeDS.Icon.md
+        static let lg:  CGFloat = ForgeDS.Icon.lg
+        static let xl:  CGFloat = ForgeDS.Icon.xl
+    }
+
     // MARK: - Type
 
     enum TypeScale {
@@ -43,26 +56,6 @@ enum FDS {
         static let pageTitle = ForgeType.pageTitle
         static let heroScore = ForgeType.heroScore
         static let micro = ForgeType.micro
-
-        /// Legacy size helpers — prefer the named roles.
-        static func pageTitle(_ size: CGFloat = 34) -> Font {
-            ForgeType.title(size)
-        }
-        static func display(_ size: CGFloat = 32) -> Font {
-            ForgeType.title(size)
-        }
-        static func title(_ size: CGFloat = 22) -> Font {
-            ForgeType.title(size)
-        }
-        static func body(_ size: CGFloat = 15) -> Font {
-            ForgeType.body(size)
-        }
-        static func label(_ size: CGFloat = 12) -> Font {
-            ForgeType.caption(size)
-        }
-        static func micro(_ size: CGFloat = 10) -> Font {
-            ForgeType.caption(size)
-        }
 
         /// Dynamic Type–aware tokens. Same named scale as `ForgeType`.
         enum Dynamic {
@@ -79,19 +72,15 @@ enum FDS {
         }
     }
     
-    // MARK: - Gradients
+    // MARK: - Fills
     //
-    // Retired for the premium refresh: each name now resolves to a flat fill
-    // (one accent, no sheen) so existing call sites keep compiling.
+    // Gradients were retired in the premium refresh. These two stay as flat
+    // fills typed `LinearGradient`, for the primary button and the places that
+    // pass a fill as a gradient. Each name says the color it draws.
 
     enum Gradient {
         static let ember = LinearGradient.flat(Color.ember)
-        static let emberDeep = LinearGradient.flat(Color.ember)
         static let steel = LinearGradient.flat(Color.steel)
-        static let aurora = LinearGradient.flat(Color.ember)
-        static let chrome = LinearGradient.flat(Color.clear)
-        static let neon = LinearGradient.flat(Color.ember)
-        static let glass = LinearGradient.flat(Color.clear)
     }
 }
 
