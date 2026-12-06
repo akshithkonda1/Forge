@@ -13,6 +13,14 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    # One production PR and one development PR per week, instead of a stack
+    # of single-package PRs that merge-conflict inside pnpm-lock.yaml and
+    # duplicate mapping keys (#552 / #554 / #555, then #558).
+    groups:
+      npm-production:
+        dependency-type: production
+      npm-development:
+        dependency-type: development
 
   - package-ecosystem: terraform
     directory: "/backend/infra"
