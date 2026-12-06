@@ -19,6 +19,7 @@ HEALTHKIT = ROOT / "ForgeSwift" / "ForgeSwift" / "HealthKitManager.swift"
 CONTENT = ROOT / "ForgeSwift" / "ForgeSwift" / "ContentView.swift"
 APP = ROOT / "ForgeSwift" / "ForgeSwift" / "ForgeSwiftApp.swift"
 AUTH = ROOT / "ForgeSwift" / "ForgeSwift" / "AppStore+Auth.swift"
+WELCOME = ROOT / "ForgeSwift" / "ForgeSwift" / "AuthWelcomeView.swift"
 PREP = ROOT / "ForgeSwift" / "ForgeSwift" / "AriaForgePrep.swift"
 ALARMS = ROOT / "ForgeSwift" / "ForgeSwift" / "SleepAlarmTab.swift"
 PBXPROJ = ROOT / "ForgeSwift" / "ForgeSwift.xcodeproj" / "project.pbxproj"
@@ -138,6 +139,29 @@ class HarnessDoesNotHideTheApp(unittest.TestCase):
             "if !revealRoot {\n                    Color(red: 8 / 255, green: 8 / 255, blue: 12 / 255)",
             src,
         )
+
+    def test_splash_keeps_the_cheap_field_under_auth_and_home(self):
+        src = CONTENT.read_text(encoding="utf-8")
+        root = src.split("private func launchRoot", 1)[1].split(
+            "private func dismissSplash", 1
+        )[0]
+        self.assertEqual(root.count("LaunchBrandField()"), 4)
+        self.assertIn("AuthWelcomeView()", root)
+        self.assertIn("MainTabView()", root)
+        welcome = WELCOME.read_text(encoding="utf-8")
+        aria = welcome.split("private var ariaVisual", 1)[1].split(
+            "private var iconVisual", 1
+        )[0]
+        self.assertIn("Image(LaunchBrandField.ariaMarkAsset)", aria)
+        self.assertNotIn("AuroraOrbView(", aria)
+
+    def test_unsigned_launch_does_not_attach_voice_gates(self):
+        src = CONTENT.read_text(encoding="utf-8")
+        task = src.split(".task {", 1)[1].split(".onChange(of: store.isOnboarded)", 1)[0]
+        self.assertEqual(task.count("attachVoiceGates("), 2)
+        self.assertEqual(task.count("if store.isAuthenticated {"), 2)
+        for block in task.split("if store.isAuthenticated {")[1:]:
+            self.assertIn("attachVoiceGates(", block.split("}", 1)[0])
 
     def test_app_embeds_but_does_not_link_kokoro_at_process_start(self):
         pbx = PBXPROJ.read_text(encoding="utf-8")

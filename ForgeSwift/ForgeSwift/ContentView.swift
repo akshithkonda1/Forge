@@ -98,7 +98,9 @@ struct ContentView: View {
                 AriaForgePrep.refreshInterviewOffMainActor(store: store)
             }
             guard showSplash else {
-                attachVoiceGates(presentKokoroPrompt: false)
+                if store.isAuthenticated {
+                    attachVoiceGates(presentKokoroPrompt: false)
+                }
                 return
             }
             try? await Task.sleep(
@@ -108,7 +110,11 @@ struct ContentView: View {
                 )
             )
             dismissSplash()
-            attachVoiceGates(presentKokoroPrompt: false)
+            // Unsigned welcome is a static nest. Kokoro / neural catalog XPC
+            // on this hop pinned kill_relaunch sample 0 at 3.00s after SIGKILL.
+            if store.isAuthenticated {
+                attachVoiceGates(presentKokoroPrompt: false)
+            }
             if store.isAuthenticated, !store.isOnboarded {
                 await presentDeferredNotifications()
             }
@@ -130,9 +136,17 @@ struct ContentView: View {
         } else {
             switch store.launchRootDestination {
             case .authWelcome:
-                AuthWelcomeView()
+                if showSplash {
+                    LaunchBrandField()
+                } else {
+                    AuthWelcomeView()
+                }
             case .onboarding:
-                OnboardingView()
+                if showSplash {
+                    LaunchBrandField()
+                } else {
+                    OnboardingView()
+                }
             case .home:
                 if showSplash {
                     LaunchBrandField()

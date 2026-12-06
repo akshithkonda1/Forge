@@ -340,13 +340,13 @@ private struct AuthHookPageView: View {
             VStack(spacing: FDS.Spacing.sm) {
                 ZStack {
                     PremiumPresenceBloom(size: 170, accent: page.accent, frost: page.frost, live: false)
-                    AuroraOrbView(
-                        state: .idle,
-                        amplitude: 0.55,
-                        mood: .energized,
-                        size: 120,
-                        followPresence: true
-                    )
+                    // Same still nest as the launch field. AuroraOrbView is a
+                    // TimelineView Canvas; compiling that Metal pipeline on
+                    // this hop pinned kill_relaunch sample 0 at 3.00s.
+                    Image(LaunchBrandField.ariaMarkAsset)
+                        .resizable()
+                        .frame(width: 120, height: 120)
+                        .accessibilityHidden(true)
                 }
                 .frame(width: 190, height: 190)
 
