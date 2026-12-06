@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Brand beat on the launch splash. The splash curtains an already-rendered
 /// first frame — Home is right behind it — so every second of hold is a
-/// second of waiting. One strike, then the curtain lifts. Lockstep comment
+/// second of waiting. Nest field, then the curtain lifts. Lockstep comment
 /// with `src/lib/forge-splash.ts`.
 enum ForgeSplashTiming: Sendable {
     /// Cinematic cold launch. Hold + fade stay under 2.5s.
@@ -244,6 +244,8 @@ enum ForgeStrikeBudget: Sendable {
 }
 
 /// Hammer, anvil, and flame. Plays once, then holds the last pose.
+/// Not mounted on `ForgeSplashScreen`: a 60 Hz Canvas compiles a Metal
+/// pipeline on the main thread and pinned cold sample 0 at 2.03s.
 struct ForgeStrikeMark: View {
     var duration: TimeInterval = ForgeStrikeGeometry.splashDuration
     var playback: ForgeStrikePlayback = .full
