@@ -119,7 +119,7 @@ jobs:
       - name: Terraform Init (read state)
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-        run: terraform init -input=false -no-color -backend-config=backend/dev.s3.tfbackend -backend-config=bucket=${TF_STATE_BUCKET}
+        run: terraform init -input=false -no-color -backend-config=backend/dev.s3.tfbackend -backend-config="bucket=${TF_STATE_BUCKET}"
 
       # deploy_lambda.py reads five named outputs, one at a time. It never runs
       # a bare `terraform output`, which would print state secrets.
