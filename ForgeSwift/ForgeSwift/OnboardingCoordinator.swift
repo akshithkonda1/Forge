@@ -1106,11 +1106,15 @@ final class OnboardingCoordinator {
 
         let healthConnected = prepHealthConnected || store.health.healthKitLive || healthKitState == .authorized
         prepHealthConnected = healthConnected
-        let cycleTracking = profile.biologicalSex?.cycleAutoEnabled == true
+        var cycleTracking = profile.biologicalSex?.cycleAutoEnabled == true
             || profile.educationalCycleMode
             || store.profile.userProfile.biologicalSex?.cycleAutoEnabled == true
             || store.profile.userProfile.educationalCycleMode
-            || MenstrualHealthStore.shared.settings.enabled
+        // Leftover first-access of MenstrualHealthStore constructs HK
+        // objects whose MainActor callbacks pinned sample 3.
+        if !leftoverResume {
+            cycleTracking = cycleTracking || MenstrualHealthStore.shared.settings.enabled
+        }
         let initial = AriaForgePrep.Load.estimated(
             healthConnected: healthConnected,
             cycleTracking: cycleTracking,

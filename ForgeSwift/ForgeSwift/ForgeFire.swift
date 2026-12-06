@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Brand beat on the launch splash: the living ARIA nest, the wordmark and a
+/// Brand beat on the launch splash: the still nest, the wordmark and a
 /// progress hairline. Web (`src/lib/forge-splash.ts`) keeps its own timing.
 enum ForgeSplashTiming: Sendable {
     /// Brand beat: hold + fade = 3.5s, then the app is interactive. The splash
@@ -259,6 +259,8 @@ enum ForgeStrikeBudget: Sendable {
 }
 
 /// Hammer, anvil, and flame. Plays once, then holds the last pose.
+/// Not mounted on `ForgeSplashScreen`: a 60 Hz Canvas compiles a Metal
+/// pipeline on the main thread and pinned cold sample 0 at 2.03s.
 struct ForgeStrikeMark: View {
     var duration: TimeInterval = ForgeStrikeGeometry.splashDuration
     var playback: ForgeStrikePlayback = .full
