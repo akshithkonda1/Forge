@@ -104,6 +104,7 @@ enum AriaPlanEngine {
         }
 
         session = applyDeclaredSafety(session, context: context, input: input)
+        session = applyCycleLoad(session, cycle: context.cycleSnapshot)
 
         let narrative = buildNarrative(
             theme: theme,
@@ -293,6 +294,40 @@ enum AriaPlanEngine {
         return SessionBlueprint(
             title: session.title,
             duration: session.duration,
+            intensity: intensity,
+            workoutType: session.workoutType,
+            moves: moves,
+            flavorLine: flavor
+        )
+    }
+
+    /// Cycle confidence changes sets and duration. The title stays generic.
+    private static func applyCycleLoad(
+        _ session: SessionBlueprint,
+        cycle: MenstrualCycleSnapshot?
+    ) -> SessionBlueprint {
+        guard let cycle, cycle.trackingEnabled else { return session }
+        let scale = MenstrualCycleEngine.coachingScale(for: cycle)
+        guard scale.volumeMultiplier != 1 || !scale.boardNote.isEmpty else { return session }
+        let moves = session.moves.map { move in
+            Move(
+                name: move.name,
+                sets: scale.scaledCount(move.sets),
+                reps: move.reps,
+                restSeconds: move.restSeconds,
+                note: move.note
+            )
+        }
+        var intensity = session.intensity
+        if scale.intensityMultiplier <= 0.9, intensity == .max || intensity == .high {
+            intensity = .moderate
+        }
+        let flavor = [session.flavorLine, scale.boardNote]
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return SessionBlueprint(
+            title: session.title,
+            duration: max(12, scale.scaledCount(session.duration)),
             intensity: intensity,
             workoutType: session.workoutType,
             moves: moves,

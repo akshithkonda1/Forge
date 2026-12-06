@@ -7,12 +7,16 @@ import ForgeCore
 extension MenstrualHealthStore {
 
     func recompute(readinessHRV: Int? = nil, baselineHRV: Int? = nil, restingHR: Int? = nil) {
+        if readinessHRV != nil { lastReadinessHRV = readinessHRV }
+        if baselineHRV != nil { lastBaselineHRV = baselineHRV }
+        if restingHR != nil { lastRestingHR = restingHR }
         var snap = MenstrualCycleEngine.evaluate(
             logs: logs,
             settings: settings,
-            recentHRV: readinessHRV,
-            baselineHRV: baselineHRV,
-            restingHR: restingHR
+            recentHRV: lastReadinessHRV,
+            baselineHRV: lastBaselineHRV,
+            restingHR: lastRestingHR,
+            physiology: physiologySamples
         )
         let report = CycleAccuracyReport.compute(
             from: predictionFeedback,
@@ -293,6 +297,22 @@ extension MenstrualHealthStore {
         )
         recomputePartner()
         pushAriaTags()
+        Task { await refreshPhysiologyFromHealth() }
+    }
+
+    /// Pulls wrist/skin temperature, resting heart rate, and HRV already in Health.
+    /// The samples stay in memory. They are not written into the vault.
+    func refreshPhysiologyFromHealth() async {
+        guard settings.enabled else { return }
+        let samples = await ForgeHealthQueries.recentCyclePhysiology(
+            store: HealthKitManager.shared.healthStore
+        )
+        physiologySamples = samples
+        recompute(
+            readinessHRV: lastReadinessHRV,
+            baselineHRV: lastBaselineHRV,
+            restingHR: lastRestingHR
+        )
     }
 
     // MARK: HealthKit

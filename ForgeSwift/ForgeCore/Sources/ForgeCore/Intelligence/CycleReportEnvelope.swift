@@ -33,6 +33,9 @@ public struct CycleReportEnvelope: Equatable, Sendable {
 
 public enum CycleReportCrypto: Sendable {
     public static let contentType = "application/octet-stream"
+    /// Same cipher as `CycleVault`: AES-256-GCM, 12-byte nonce, 16-byte tag.
+    public static let algorithm = "AES-256-GCM"
+    public static let keyBits = 256
 
     public static func encrypt(_ plaintext: Data) throws -> CycleReportEnvelope {
         #if canImport(CryptoKit)

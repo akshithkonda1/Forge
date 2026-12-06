@@ -45,7 +45,7 @@ final class CycleVaultAppTests: XCTestCase {
         let settings = try JSONDecoder().decode(MenstrualTrackingSettings.self, from: json)
         XCTAssertEqual(settings.lifestyleGoal, .none)
         XCTAssertEqual(settings.periodTrainingStyle, .easy)
-        XCTAssertEqual(settings.discretionMode, .clinical)
+        XCTAssertEqual(settings.discretionMode, .kind)
         XCTAssertTrue(settings.highAccuracyMode)
     }
 

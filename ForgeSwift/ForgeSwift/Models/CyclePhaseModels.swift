@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import ForgeCore
 
 /// Physiological bounds the whole engine agrees on.
 ///
@@ -192,6 +193,58 @@ enum CycleGoal: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Owner-stated tracking state. Not a diagnosis and not prenatal or menopause care.
+enum CycleLifeStage: String, Codable, CaseIterable, Identifiable {
+    case cycling
+    case pregnant
+    case postpartum
+    case menopause
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .cycling: return "Cycling"
+        case .pregnant: return "Pregnancy"
+        case .postpartum: return "Postpartum"
+        case .menopause: return "Menopause"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .cycling: return "circle.hexagongrid"
+        case .pregnant: return "heart.fill"
+        case .postpartum: return "heart.text.square"
+        case .menopause: return "thermometer.sun"
+        }
+    }
+
+    /// Shown on the cycle page. Lifestyle tracking copy, not medical advice.
+    var trackingNote: String {
+        switch self {
+        case .cycling:
+            return ""
+        case .pregnant:
+            return "Pregnancy tracking pauses period and ovulation estimates. Forge is not prenatal care. How you feel leads training."
+        case .postpartum:
+            return "Postpartum tracking keeps bleeding you log and withholds fertile-window labels. Switch back to cycling when you want period estimates again. This is not medical advice."
+        case .menopause:
+            return "Menopause tracking keeps symptoms and turns cycle-date predictions off. This is not a diagnosis."
+        }
+    }
+}
+
+struct CycleSymptomPattern: Codable, Equatable, Identifiable {
+    var symptom: String
+    var window: String
+    var hits: Int
+    var windows: Int
+    var line: String
+
+    var id: String { "\(symptom)-\(window)" }
+}
+
 enum CycleCondition: String, Codable, CaseIterable, Identifiable {
     case none, pcos, endometriosis, perimenopause, thyroid, other
 
@@ -354,6 +407,32 @@ struct MenstrualCycleSnapshot: Codable, Equatable {
     var daysUntilNextPeriod: Int? = nil
     /// Owner requested extra thoughtfulness without sharing details.
     var extraCareRequested: Bool = false
+    /// Owner-stated life stage. Stays on this phone. Supporters do not receive it.
+    var lifeStage: CycleLifeStage = .cycling
+    /// Bleeding-day training style copied from settings so the workout scaler can obey it.
+    var periodTrainingStyle: CyclePeriodTrainingStyle = .easy
+    /// `none`, `thin`, `wrist_temperature`, `skin_temperature`, or `heart`.
+    var physiologySignal: String = "none"
+    /// Distinct days that carried any wrist, skin, heart-rate, or HRV sample.
+    var physiologyNights: Int = 0
+    /// A thick heart-rate or HRV stream says ease off. A thin stream never sets this.
+    var physiologyPullsLoad: Bool = false
+    /// Log clusters such as cramps across recent late-luteal windows.
+    var symptomPatterns: [CycleSymptomPattern] = []
+
+    /// Hero title. Life stage replaces a phase name that would be a guess.
+    var displayTitle: String {
+        switch lifeStage {
+        case .cycling:
+            return phase.label
+        case .pregnant:
+            return isCurrentlyBleeding ? "Pregnancy · bleeding logged" : "Pregnancy"
+        case .postpartum:
+            return isCurrentlyBleeding ? "Postpartum · bleeding logged" : "Postpartum"
+        case .menopause:
+            return isCurrentlyBleeding ? "Menopause · bleeding logged" : "Menopause"
+        }
+    }
 
     static let empty = MenstrualCycleSnapshot(
         asOfDayKey: "",

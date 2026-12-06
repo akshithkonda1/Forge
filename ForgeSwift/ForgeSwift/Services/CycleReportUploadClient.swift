@@ -31,6 +31,8 @@ enum CycleReportUploadClient {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "contentType": CycleReportCrypto.contentType,
             "encrypted": true,
+            "cipher": CycleReportCrypto.algorithm,
+            "keyBits": CycleReportCrypto.keyBits,
             "byteLength": byteLength,
             "windowMonths": windowMonths,
         ])

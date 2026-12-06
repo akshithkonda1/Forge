@@ -78,6 +78,7 @@ struct MenstrualHealthView: View {
     @State private var didApplyLaunchPane = false
     @State private var coldStartDate = Date()
     @State private var showRhythmReport = false
+    @State private var calendarMonth = Date()
     @State private var supportCardDraft = ""
 
     private var accent: Color {
@@ -295,6 +296,7 @@ struct MenstrualHealthView: View {
 
     private var isColdStart: Bool {
         cycleStore.settings.enabled
+            && cycleStore.settings.lifeStage == .cycling
             && cycleStore.snapshot.lastPeriodStartDayKey == nil
             && cycleStore.snapshot.cyclesObserved == 0
     }
@@ -327,11 +329,15 @@ struct MenstrualHealthView: View {
         phaseOrbitCard
         cycleStageCard
         quickLogCard
-        if cycleStore.snapshot.cyclesObserved > 0 {
+        if cycleStore.snapshot.lifeStage == .cycling, cycleStore.snapshot.cyclesObserved > 0 {
             predictionGrid
             fertileScoreSection
         }
-        dayStrip
+        Group {
+            dayStrip
+            monthCalendarCard
+            symptomPatternCard
+        }
         trainingPrescriptionCard
         if let condition = cycleStore.settings.condition.activeCase {
             conditionCard(condition)
@@ -1344,7 +1350,7 @@ struct MenstrualHealthView: View {
         let ringSize = ForgeLayout.scaledCap(orbitRingSize, base: 168)
         let percent = Int((cycleProgress(snap) * 100).rounded())
         return VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
-            ForgeCardHeader(title: snap.phase.label, tint: heroColor) {
+            ForgeCardHeader(title: snap.displayTitle, tint: heroColor) {
                 if cycleStore.isSyncing {
                     ProgressView()
                         .controlSize(.mini)
@@ -1358,29 +1364,40 @@ struct MenstrualHealthView: View {
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(orbitAccessibilityLabel(snap))
-            .accessibilityValue("\(percent) percent through the cycle")
+            .accessibilityValue(
+                snap.lifeStage == .cycling
+                    ? "\(percent) percent through the cycle"
+                    : snap.lifeStage.trackingNote
+            )
 
             if snap.isCurrentlyBleeding {
                 ForgeVibeChip(label: "Bleeding logged today", energy: periodColor)
                     .frame(maxWidth: .infinity)
             }
 
-            ForgeStatGrid(columns: 3) {
-                ForgeStatTile(
-                    label: "CONFIDENCE",
-                    value: "\(Int(snap.confidence * 100))%",
-                    energy: heroColor
-                )
-                ForgeStatTile(
-                    label: "CYCLE",
-                    value: "\(Int(snap.cycleLengthMedian.rounded()))d",
-                    energy: Color.steel
-                )
-                ForgeStatTile(
-                    label: "PERIOD",
-                    value: "~\(Int(snap.periodLengthMedian.rounded()))d",
-                    energy: periodColor
-                )
+            if snap.lifeStage == .cycling {
+                ForgeStatGrid(columns: 3) {
+                    ForgeStatTile(
+                        label: "CONFIDENCE",
+                        value: "\(Int(snap.confidence * 100))%",
+                        energy: heroColor
+                    )
+                    ForgeStatTile(
+                        label: "CYCLE",
+                        value: "\(Int(snap.cycleLengthMedian.rounded()))d",
+                        energy: Color.steel
+                    )
+                    ForgeStatTile(
+                        label: "PERIOD",
+                        value: "~\(Int(snap.periodLengthMedian.rounded()))d",
+                        energy: periodColor
+                    )
+                }
+            } else {
+                Text(snap.lifeStage.trackingNote)
+                    .font(HomeType.body)
+                    .foregroundColor(.textSecondary)
+                    .forgeWrapping()
             }
 
             Text(snap.trainingNote)
@@ -1426,7 +1443,7 @@ struct MenstrualHealthView: View {
 
     private func orbitAccessibilityLabel(_ snap: MenstrualCycleSnapshot) -> String {
         let day = snap.dayInCycle.map { "Day \($0)" } ?? "Day not known yet"
-        return "\(day), \(snap.phase.label), confidence \(Int(snap.confidence * 100)) percent"
+        return "\(day), \(snap.displayTitle), confidence \(Int(snap.confidence * 100)) percent"
     }
 
     private func cycleProgress(_ snap: MenstrualCycleSnapshot) -> CGFloat {
@@ -1456,6 +1473,135 @@ struct MenstrualHealthView: View {
             .accessibilityLabel("Last 14 days of cycle logs")
         }
         .forgeContentCard(tint: accent)
+    }
+
+    private var monthCalendarCard: some View {
+        let calendar = Calendar.current
+        let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: calendarMonth)) ?? calendarMonth
+        let title = monthStart.formatted(.dateTime.month(.wide).year())
+        let cells = monthCells(for: monthStart, calendar: calendar)
+        let symbols = calendar.shortWeekdaySymbols
+        let shift = calendar.firstWeekday - 1
+        let weekdayLabels = Array(symbols[shift...] + symbols[..<shift])
+        let rows = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<min($0 + 7, cells.count)]) }
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            HStack(spacing: ForgeLayout.rowGap) {
+                ForgeCardHeader("MONTH", meta: title)
+                Spacer(minLength: ForgeLayout.pairGap)
+                Button { shiftCalendarMonth(-1) } label: {
+                    Image(systemName: "chevron.left")
+                        .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Previous month")
+                Button { shiftCalendarMonth(1) } label: {
+                    Image(systemName: "chevron.right")
+                        .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Next month")
+            }
+            HStack {
+                ForEach(weekdayLabels, id: \.self) { label in
+                    Text(label)
+                        .font(HomeType.micro)
+                        .foregroundColor(.textTertiary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .accessibilityHidden(true)
+            VStack(spacing: FDS.Spacing.xs) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: FDS.Spacing.xs) {
+                        ForEach(0..<7, id: \.self) { index in
+                            if index < row.count, let key = row[index] {
+                                monthDay(key)
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
+                            }
+                        }
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Month calendar")
+        }
+        .forgeContentCard(tint: accent)
+    }
+
+    private var symptomPatternCard: some View {
+        let patterns = cycleStore.snapshot.symptomPatterns
+        return Group {
+            if !patterns.isEmpty {
+                VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                    ForgeCardHeader("PATTERNS", meta: "From your logs")
+                    ForEach(patterns) { pattern in
+                        Text(pattern.line)
+                            .font(HomeType.body)
+                            .foregroundColor(.textPrimary)
+                            .forgeWrapping()
+                            .accessibilityLabel(pattern.line)
+                    }
+                    Text("A count of what you logged. Not a diagnosis.")
+                        .font(HomeType.body)
+                        .foregroundColor(.textTertiary)
+                        .forgeWrapping()
+                }
+                .forgeContentCard(tint: accent)
+            }
+        }
+    }
+
+    private func monthDay(_ key: String) -> some View {
+        let log = cycleStore.logs.first { $0.dayKey == key }
+        let flow = log?.flow ?? .none
+        let isToday = key == CycleDayKey.key()
+        let hasSymptoms = !(log?.symptoms.isEmpty ?? true)
+        let dayNum = CycleDayKey.date(from: key).map { Calendar.current.component(.day, from: $0) } ?? 0
+        return Button {
+            openDayEditor(key: key)
+        } label: {
+            VStack(spacing: 2) {
+                Text("\(dayNum)")
+                    .font(HomeType.micro)
+                    .monospacedDigit()
+                    .foregroundColor(isToday ? accent : .textSecondary)
+                Circle()
+                    .fill(flowDotColor(flow))
+                    .frame(width: flow.isBleeding ? 8 : 5, height: flow.isBleeding ? 8 : 5)
+                Circle()
+                    .fill(hasSymptoms ? Color.ember.opacity(0.7) : Color.clear)
+                    .frame(width: 4, height: 4)
+            }
+            .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(dayCellAccessibilityLabel(key: key, dayNum: "\(dayNum)", isToday: isToday))
+        .accessibilityValue(dayCellAccessibilityValue(flow: flow, symptoms: log?.symptoms ?? []))
+        .accessibilityHint("Opens the day editor")
+    }
+
+    private func shiftCalendarMonth(_ delta: Int) {
+        if let next = Calendar.current.date(byAdding: .month, value: delta, to: calendarMonth) {
+            calendarMonth = next
+        }
+    }
+
+    private func monthCells(for monthStart: Date, calendar: Calendar) -> [String?] {
+        guard let interval = calendar.dateInterval(of: .month, for: monthStart),
+              let dayCount = calendar.dateComponents([.day], from: interval.start, to: interval.end).day else {
+            return []
+        }
+        let weekday = calendar.component(.weekday, from: interval.start)
+        let leading = (weekday - calendar.firstWeekday + 7) % 7
+        var cells: [String?] = Array(repeating: nil, count: leading)
+        for offset in 0..<dayCount {
+            if let date = calendar.date(byAdding: .day, value: offset, to: interval.start) {
+                cells.append(CycleDayKey.key(for: date))
+            }
+        }
+        return cells
     }
 
     private func recentDayKeys() -> [String] {
@@ -1586,6 +1732,9 @@ struct MenstrualHealthView: View {
         case "lh_surge": return "LH surge"
         case "bbt_shift": return "Temperature shift"
         case "peak_mucus", "mucus": return "Cervical mucus"
+        case "wrist_temperature": return "Wrist temperature"
+        case "skin_temperature": return "Skin temperature"
+        case "population_fallback": return "Not enough personal data"
         default: return method.replacingOccurrences(of: "_", with: " ").capitalized
         }
     }
@@ -1969,6 +2118,13 @@ struct MenstrualHealthView: View {
             privacyShieldBanner
 
             CycleNotificationSettingsCard(cycleStore: cycleStore)
+
+            CycleLifeStageSelectorCard(
+                lifeStage: Binding(
+                    get: { cycleStore.settings.lifeStage },
+                    set: { stage in cycleStore.updateSettings { $0.lifeStage = stage } }
+                )
+            )
 
             CycleConditionSelectorCard(
                 condition: Binding(

@@ -39,6 +39,7 @@ let package = Package(
                 "DesignSystem/ForgeMotion.swift",
                 "DesignSystem/ForgePalette.swift",
                 "DesignSystem/StandByNestFaceView.swift",
+                "HealthKit/CyclePhysiology.swift",
                 "HealthKit/HealthKitQueryHelpers.swift",
                 "HealthKit/HealthKitObserverGate.swift",
                 "HealthKit/HealthKitOnboardingAuthorization.swift",

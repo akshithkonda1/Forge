@@ -1,4 +1,5 @@
 import Foundation
+import ForgeCore
 
 /// Multi-signal menstrual cycle inference.
 ///
@@ -30,14 +31,25 @@ enum MenstrualCycleEngine {
         asOf: Date = Date(),
         recentHRV: Int? = nil,
         baselineHRV: Int? = nil,
-        restingHR: Int? = nil
+        restingHR: Int? = nil,
+        physiology: [CyclePhysiologySample] = []
     ) -> MenstrualCycleSnapshot {
         let dayKey = CycleDayKey.key(for: asOf)
         guard settings.enabled else {
             var s = MenstrualCycleSnapshot.empty
             s.asOfDayKey = dayKey
             s.disclaimer = disclaimer
+            s.lifeStage = settings.lifeStage
             return s
+        }
+
+        if settings.lifeStage != .cycling {
+            return lifeStageSnapshot(
+                logs: logs.sorted { $0.dayKey < $1.dayKey },
+                settings: settings,
+                asOfDayKey: dayKey,
+                physiology: physiology
+            )
         }
 
         let sorted = logs.sorted { $0.dayKey < $1.dayKey }
@@ -121,12 +133,19 @@ enum MenstrualCycleEngine {
             .flatMap { CycleDayKey.daysBetween($0, dayKey) }
             .flatMap { $0 >= 0 ? $0 : nil }
 
-        let ovulation = estimateOvulation(
+        let phys = readPhysiology(
+            samples: physiology,
+            periodStart: lastStart,
+            asOfDayKey: dayKey
+        )
+        var ovulation = estimateOvulation(
             logs: sorted,
             lastPeriodStart: lastStart,
             cycleLength: medianCycle,
             lutealDays: lutealDays,
-            asOfDayKey: dayKey
+            asOfDayKey: dayKey,
+            wrist: phys.wrist,
+            skin: phys.skin
         )
 
         // Today's own log — never a stale earlier day. Falling back to "the most recent
@@ -189,7 +208,7 @@ enum MenstrualCycleEngine {
             lastStart: lastStart,
             lengths: cycleLengths,
             median: ensemble.median,
-            mad: madCycle + Double(max(0, settings.overdueWidenDays)) + ensemble.extraSpread,
+            mad: madCycle + Double(max(0, settings.overdueWidenDays)) + ensemble.extraSpread + phys.extraSpread,
             calibrationOffsetDays: settings.calibrationOffsetDays
         )
 
@@ -264,6 +283,10 @@ enum MenstrualCycleEngine {
         if let rhr = restingHR, phase == .luteal, rhr >= 65 {
             insights.append("Resting HR often ticks up in luteal. Pair with how you feel before adding load.")
         }
+        if let physLine = phys.insight {
+            insights.append(physLine)
+        }
+        let patterns = symptomPatterns(logs: sorted)
 
         // Reuse suppressFertile from phase resolution above (already computed once).
         let fertileStart = fertileStartDay
@@ -359,7 +382,13 @@ enum MenstrualCycleEngine {
             currentPeriodEndDayKey: currentPeriodEnd,
             periodEndSource: periodEndSource,
             stageNarrative: stageNarrative,
-            daysUntilNextPeriod: daysUntilNextPeriod
+            daysUntilNextPeriod: daysUntilNextPeriod,
+            lifeStage: settings.lifeStage,
+            periodTrainingStyle: settings.periodTrainingStyle,
+            physiologySignal: phys.signal,
+            physiologyNights: phys.nights,
+            physiologyPullsLoad: phys.pullsLoad,
+            symptomPatterns: patterns
         )
     }
 
@@ -400,6 +429,8 @@ enum MenstrualCycleEngine {
             switch ovulationMethod {
             case "lh_surge": return 1.0
             case "bbt_shift": return 0.88
+            case "wrist_temperature": return 0.8
+            case "skin_temperature": return 0.68
             case "peak_mucus", "mucus": return 0.72
             default: return 0.55
             }
@@ -500,7 +531,9 @@ enum MenstrualCycleEngine {
         lastPeriodStart: String?,
         cycleLength: Double,
         lutealDays: Int,
-        asOfDayKey: String
+        asOfDayKey: String,
+        wrist: OvulationEstimate? = nil,
+        skin: OvulationEstimate? = nil
     ) -> OvulationEstimate? {
         guard let start = lastPeriodStart else {
             let fallback = max(10, Int(cycleLength.rounded()) - lutealDays)
@@ -529,7 +562,16 @@ enum MenstrualCycleEngine {
             return OvulationEstimate(dayInCycle: clampDay(bbtDay), method: "bbt_shift", confidence: 0.8)
         }
 
-        // 3) Peak egg-white / watery mucus
+        // 3) Sleeping wrist temperature, then skin/body temperature.
+        //    Both sit under a dedicated BBT sample. A thin series never arrives here.
+        if let wrist {
+            return OvulationEstimate(dayInCycle: clampDay(wrist.dayInCycle), method: wrist.method, confidence: wrist.confidence)
+        }
+        if let skin {
+            return OvulationEstimate(dayInCycle: clampDay(skin.dayInCycle), method: skin.method, confidence: skin.confidence)
+        }
+
+        // 4) Peak egg-white / watery mucus
         if let mucusDay = cycleLogs
             .filter({ ($0.mucus?.fertilityScore ?? 0) >= 4 })
             .max(by: { ($0.mucus?.fertilityScore ?? 0) < ($1.mucus?.fertilityScore ?? 0) }),
@@ -537,7 +579,7 @@ enum MenstrualCycleEngine {
             return OvulationEstimate(dayInCycle: clampDay(day + 1), method: "peak_mucus", confidence: 0.65)
         }
 
-        // 4) Personalized calendar: cycle − luteal
+        // 5) Personalized calendar: cycle − luteal
         let calc = max(10, min(Int(cycleLength.rounded()) - max(10, min(16, lutealDays)), Int(cycleLength.rounded()) - 10))
         return OvulationEstimate(dayInCycle: calc, method: "calendar_minus_luteal", confidence: 0.45)
     }
@@ -818,7 +860,9 @@ enum MenstrualCycleEngine {
             parts.append("robust median")
         }
         // High-signal: if ovulation observed this cycle and we're still pre-period, project luteal end
-        if let ovu = ovulation, ovu.method == "lh_surge" || ovu.method == "bbt_shift",
+        if let ovu = ovulation,
+           ovu.method == "lh_surge" || ovu.method == "bbt_shift"
+            || ovu.method == "wrist_temperature" || ovu.method == "skin_temperature",
            let dic = dayInCycle, dic >= ovu.dayInCycle {
             let projected = Double(ovu.dayInCycle + lutealDays - 1)
             if plausibleRange.contains(Int(projected)) {
@@ -946,6 +990,241 @@ enum MenstrualCycleEngine {
         return lines
     }
 
+    // MARK: Physiology
+
+    private struct PhysRead {
+        var wrist: OvulationEstimate?
+        var skin: OvulationEstimate?
+        var signal: String
+        var nights: Int
+        var pullsLoad: Bool
+        var extraSpread: Double
+        var insight: String?
+    }
+
+    /// Wrist and skin temperature can place ovulation only when the series is thick
+    /// enough for a 3-over-6 rise. Heart rate and HRV never place ovulation. A short
+    /// series is marked thin and widens the period window instead of inventing a day.
+    private static func readPhysiology(
+        samples: [CyclePhysiologySample],
+        periodStart: String?,
+        asOfDayKey: String
+    ) -> PhysRead {
+        let nights = samples.filter { $0.hasAnySignal && $0.dayKey <= asOfDayKey }
+        let empty = PhysRead(wrist: nil, skin: nil, signal: "none", nights: 0, pullsLoad: false, extraSpread: 0, insight: nil)
+        guard !nights.isEmpty else { return empty }
+
+        let wristSeries = temperatureSeries(nights, periodStart: periodStart) { $0.wristTemperatureDeltaC }
+        let skinAbsolute = temperatureSeries(nights, periodStart: periodStart) { sample in
+            guard let t = sample.bodyTemperatureC, t > 35.0, t < 38.5 else { return nil }
+            return t
+        }
+        let skinSeries = deltasFromEarlyBaseline(skinAbsolute)
+
+        let wristShift = wristSeries.count >= 9 ? detectTemperatureShift(series: wristSeries) : nil
+        let skinShift = skinSeries.count >= 9 ? detectTemperatureShift(series: skinSeries) : nil
+        let wristNights = nights.filter { $0.wristTemperatureDeltaC != nil }.count
+        let skinNights = nights.filter { $0.bodyTemperatureC != nil }.count
+        let heart = heartLoad(nights)
+
+        let wristEstimate: OvulationEstimate? = wristShift.map { day in
+            let confidence = wristNights >= 10 ? 0.70 : 0.62
+            return OvulationEstimate(dayInCycle: day, method: "wrist_temperature", confidence: confidence)
+        }
+        let skinEstimate: OvulationEstimate? = skinShift.map { day in
+            OvulationEstimate(dayInCycle: day, method: "skin_temperature", confidence: 0.60)
+        }
+
+        let signal: String
+        if wristEstimate != nil {
+            signal = "wrist_temperature"
+        } else if skinEstimate != nil {
+            signal = "skin_temperature"
+        } else if heart.thick {
+            signal = "heart"
+        } else {
+            signal = "thin"
+        }
+
+        let insight: String
+        switch signal {
+        case "wrist_temperature":
+            insight = "Sleeping wrist temperature shows a sustained rise, so the timing window uses it. It is a weaker signal than a morning temperature or an ovulation test, and it is not birth control."
+        case "skin_temperature":
+            insight = "Skin temperature shows a sustained rise, so the timing window uses it at lower confidence than a morning temperature. It is not birth control."
+        case "heart":
+            insight = "Resting heart rate or HRV has moved enough to ease training load. It does not set an ovulation day."
+        default:
+            insight = "Wrist temperature, skin temperature, resting heart rate, or HRV is too sparse to move the prediction. The window stays on your logs."
+        }
+
+        return PhysRead(
+            wrist: wristEstimate,
+            skin: skinEstimate,
+            signal: signal,
+            nights: Set(nights.map(\.dayKey)).count,
+            pullsLoad: heart.pulls,
+            extraSpread: signal == "thin" ? 1 : 0,
+            insight: insight
+        )
+    }
+
+    private static func temperatureSeries(
+        _ samples: [CyclePhysiologySample],
+        periodStart: String?,
+        value: (CyclePhysiologySample) -> Double?
+    ) -> [(day: Int, delta: Double)] {
+        guard let periodStart else { return [] }
+        return samples.compactMap { sample in
+            guard let reading = value(sample), reading > -2, reading < 42,
+                  let offset = CycleDayKey.daysBetween(periodStart, sample.dayKey) else { return nil }
+            return (offset + 1, reading)
+        }.sorted { $0.day < $1.day }
+    }
+
+    /// Subtract the median of the earliest readings so an absolute thermometer can use the same rise test.
+    private static func deltasFromEarlyBaseline(_ series: [(day: Int, delta: Double)]) -> [(day: Int, delta: Double)] {
+        guard series.count >= 9 else { return [] }
+        let base = series.prefix(6).map(\.delta).sorted()
+        let median = base[base.count / 2]
+        return series.map { ($0.day, $0.delta - median) }
+    }
+
+    /// 3 consecutive readings at least 0.10°C above the prior 6. Same shape as the BBT test.
+    static func detectTemperatureShift(series: [(day: Int, delta: Double)]) -> Int? {
+        guard series.count >= 9 else { return nil }
+        for i in 6..<(series.count - 2) {
+            let window = Array(series[(i - 6)..<(i + 3)])
+            guard areCalendarConsecutive(window.map(\.day), maxGap: 1) else { continue }
+            let coverMax = window.prefix(6).map(\.delta).max() ?? 0
+            let rise = window.suffix(3)
+            if rise.allSatisfy({ $0.delta >= coverMax + 0.10 }), let firstRise = rise.first {
+                return max(1, firstRise.day - 1)
+            }
+        }
+        return nil
+    }
+
+    private static func heartLoad(_ samples: [CyclePhysiologySample]) -> (thick: Bool, pulls: Bool) {
+        let rhr = samples.compactMap { sample -> (String, Double)? in
+            guard let value = sample.restingHeartRate, value > 30, value < 220 else { return nil }
+            return (sample.dayKey, value)
+        }.sorted { $0.0 < $1.0 }
+        let hrv = samples.compactMap { sample -> (String, Double)? in
+            guard let value = sample.hrvMilliseconds, value > 0, value < 400 else { return nil }
+            return (sample.dayKey, value)
+        }.sorted { $0.0 < $1.0 }
+        let rhrUp = sustainedRise(rhr.map(\.1), minimumDelta: 4)
+        let hrvDown = sustainedDrop(hrv.map(\.1), ratio: 0.88)
+        let thick = rhr.count >= 6 || hrv.count >= 6
+        return (thick, thick && (rhrUp || hrvDown))
+    }
+
+    /// Recent 3 readings sit at least `minimumDelta` above the earlier ones. Needs 6 points.
+    private static func sustainedRise(_ values: [Double], minimumDelta: Double) -> Bool {
+        guard values.count >= 6 else { return false }
+        let earlier = values.dropLast(3)
+        let recent = values.suffix(3)
+        let base = earlier.reduce(0, +) / Double(earlier.count)
+        let now = recent.reduce(0, +) / Double(recent.count)
+        return now >= base + minimumDelta
+    }
+
+    private static func sustainedDrop(_ values: [Double], ratio: Double) -> Bool {
+        guard values.count >= 6 else { return false }
+        let earlier = values.dropLast(3)
+        let recent = values.suffix(3)
+        let base = earlier.reduce(0, +) / Double(earlier.count)
+        guard base > 0 else { return false }
+        let now = recent.reduce(0, +) / Double(recent.count)
+        return now <= base * ratio
+    }
+
+    // MARK: Symptom patterns
+
+    /// Clusters a symptom across the last few completed late-luteal windows.
+    /// A window is the five days before the next period start. Needs at least
+    /// three windows and three hits before it is worth showing.
+    static func symptomPatterns(logs: [CycleDayLog], limit: Int = 5) -> [CycleSymptomPattern] {
+        let episodes = buildPeriodEpisodes(from: logs)
+        guard episodes.count >= 2 else { return [] }
+        var windows: [(start: String, end: String)] = []
+        for index in 0..<(episodes.count - 1) {
+            let next = episodes[index + 1].startDayKey
+            guard let span = CycleDayKey.daysBetween(episodes[index].startDayKey, next), span >= 18,
+                  let lateEnd = CycleDayKey.addDays(next, -1),
+                  let lateStart = CycleDayKey.addDays(next, -5) else { continue }
+            windows.append((lateStart, lateEnd))
+        }
+        let recent = Array(windows.suffix(max(1, limit)))
+        guard recent.count >= 3 else { return [] }
+        var patterns: [CycleSymptomPattern] = []
+        for symptom in CycleSymptom.allCases {
+            let hits = recent.filter { window in
+                logs.contains { log in
+                    log.dayKey >= window.start && log.dayKey <= window.end && log.symptoms.contains(symptom)
+                }
+            }.count
+            guard hits >= 3 else { continue }
+            patterns.append(CycleSymptomPattern(
+                symptom: symptom.rawValue,
+                window: "late luteal",
+                hits: hits,
+                windows: recent.count,
+                line: "\(symptom.label) in \(hits) of the last \(recent.count) late-luteal windows."
+            ))
+        }
+        return patterns.sorted { $0.hits > $1.hits }
+    }
+
+    // MARK: Life stage
+
+    /// Pregnancy, postpartum, and menopause are tracking states. They do not
+    /// produce a fertile window, a due date, or a birth-control claim.
+    private static func lifeStageSnapshot(
+        logs: [CycleDayLog],
+        settings: MenstrualTrackingSettings,
+        asOfDayKey: String,
+        physiology: [CyclePhysiologySample]
+    ) -> MenstrualCycleSnapshot {
+        let today = logs.last { $0.dayKey == asOfDayKey }
+        let bleeding = today?.flow.isBleeding == true
+        let phys = readPhysiology(samples: physiology, periodStart: nil, asOfDayKey: asOfDayKey)
+        var insights = [settings.lifeStage.trackingNote]
+        if let physLine = phys.insight, phys.signal == "thin" || phys.signal == "heart" {
+            insights.append(physLine)
+        }
+        let patterns = symptomPatterns(logs: logs)
+        let pain = (today?.painScale ?? 0) >= 5
+            || today?.symptoms.contains(.cramps) == true
+            || today?.symptoms.contains(.fatigue) == true
+        let bias = settings.lifeStage == .pregnant || (settings.lifeStage == .postpartum && bleeding) || pain
+        var snap = MenstrualCycleSnapshot.empty
+        snap.asOfDayKey = asOfDayKey
+        snap.trackingEnabled = true
+        snap.phase = bleeding ? .menstruation : .unknown
+        snap.confidence = 0.4
+        snap.dataQuality = "life_stage"
+        snap.recommendRecoveryBias = bias
+        snap.trainingNote = settings.lifeStage.trackingNote
+        snap.readinessNote = "Readiness leads. This tracking state is not medical advice."
+        snap.insights = insights
+        snap.disclaimer = disclaimer
+        snap.isCurrentlyBleeding = bleeding
+        snap.periodTimingConfidence = 0.2
+        snap.ovulationConfidence = 0
+        snap.predictionMethodSummary = settings.lifeStage.label
+        snap.condition = settings.condition == .none ? nil : settings.condition
+        snap.lifeStage = settings.lifeStage
+        snap.periodTrainingStyle = settings.periodTrainingStyle
+        snap.physiologySignal = phys.nights == 0 ? "none" : (phys.signal == "wrist_temperature" || phys.signal == "skin_temperature" ? "thin" : phys.signal)
+        snap.physiologyNights = phys.nights
+        snap.physiologyPullsLoad = phys.pullsLoad
+        snap.symptomPatterns = patterns
+        snap.stageNarrative = settings.lifeStage.trackingNote
+        return snap
+    }
+
     // MARK: ARIA / plan helpers
 
     /// Intensity multiplier for plan engine (1.0 = neutral). Coaching bias only.
@@ -975,4 +1254,110 @@ enum MenstrualCycleEngine {
         default: return 0
         }
     }
+
+    /// What the workout builder should actually apply. Upward load requires a
+    /// confident read. A thin physiology stream, a calendar guess, or a
+    /// population fallback cannot make the session harder.
+    static func coachingScale(for snapshot: MenstrualCycleSnapshot) -> CycleCoachingScale {
+        guard snapshot.trackingEnabled else { return .neutral }
+        let raw = intensityMultiplier(for: snapshot)
+        let strong = ["lh_surge", "bbt_shift", "peak_mucus"].contains(snapshot.ovulationMethod ?? "")
+        let guess = snapshot.ovulationMethod == nil
+            || snapshot.ovulationMethod == "population_fallback"
+            || snapshot.ovulationMethod == "calendar_minus_luteal"
+        let thin = snapshot.physiologySignal == "thin"
+        var intensity = raw
+        var capped = false
+
+        switch snapshot.lifeStage {
+        case .pregnant:
+            intensity = min(intensity, 0.85)
+            capped = raw > 0.85
+        case .postpartum, .menopause:
+            if intensity > 1 {
+                capped = true
+                intensity = 1
+            }
+        case .cycling:
+            let blockBoost = !strong && (
+                snapshot.confidence < CyclePhaseCoachingDirective.lowConfidenceCeiling || guess || thin
+            )
+            if blockBoost && intensity > 1 {
+                capped = true
+                intensity = 1
+            }
+            if snapshot.ovulationMethod == "wrist_temperature" {
+                intensity = min(intensity, 1.03)
+            } else if snapshot.ovulationMethod == "skin_temperature" {
+                intensity = min(intensity, 1.02)
+            }
+        }
+
+        if snapshot.isCurrentlyBleeding {
+            switch snapshot.periodTrainingStyle {
+            case .pause: intensity = min(intensity, 0.75)
+            case .easy: intensity = min(intensity, 0.82)
+            case .reduce: intensity = min(intensity, 0.88)
+            case .maintain: break
+            }
+        }
+
+        if snapshot.physiologyPullsLoad && snapshot.physiologySignal != "thin" {
+            intensity = min(intensity, 0.92)
+        }
+
+        let volume: Double
+        if intensity <= 0.78 {
+            volume = 0.75
+        } else if intensity <= 0.90 {
+            volume = 0.85
+        } else if intensity >= 1.04 {
+            volume = intensity
+        } else {
+            volume = 1
+        }
+
+        let note: String
+        if snapshot.lifeStage == .pregnant {
+            note = "Training stays easier while you track a pregnancy. Readiness leads. This is not prenatal care."
+        } else if snapshot.lifeStage == .postpartum {
+            note = "Postpartum tracking keeps the session from getting harder on a guess. Readiness leads."
+        } else if snapshot.lifeStage == .menopause {
+            note = "Menopause tracking does not add work from a cycle phase. Readiness leads."
+        } else if capped {
+            note = "This cycle read is too uncertain to make the session harder."
+        } else if volume < 0.98 {
+            note = "The session is a bit lighter so it matches readiness."
+        } else if volume > 1.02 {
+            note = "A little more work is on the plan because this cycle read is confident."
+        } else {
+            note = ""
+        }
+
+        return CycleCoachingScale(
+            intensityMultiplier: intensity,
+            volumeMultiplier: volume,
+            cappedForLowConfidence: capped,
+            boardNote: note
+        )
+    }
+}
+
+struct CycleCoachingScale: Equatable {
+    var intensityMultiplier: Double
+    var volumeMultiplier: Double
+    var cappedForLowConfidence: Bool
+    var boardNote: String
+
+    func scaledCount(_ count: Int) -> Int {
+        guard abs(volumeMultiplier - 1) > 0.02 else { return max(1, count) }
+        return max(1, Int((Double(count) * volumeMultiplier).rounded()))
+    }
+
+    static let neutral = CycleCoachingScale(
+        intensityMultiplier: 1,
+        volumeMultiplier: 1,
+        cappedForLowConfidence: false,
+        boardNote: ""
+    )
 }
