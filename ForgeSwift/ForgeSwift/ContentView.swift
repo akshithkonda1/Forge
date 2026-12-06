@@ -123,6 +123,8 @@ struct ContentView: View {
             }
             guard showSplash else {
                 mountHome = true
+                // Unsigned welcome is a static nest. Kokoro / neural catalog
+                // XPC on this hop pinned kill_relaunch sample 0.
                 if store.session.isAuthenticated {
                     attachVoiceGates(presentKokoroPrompt: false)
                 }
@@ -290,24 +292,20 @@ struct LaunchBrandField: View {
 
 // MARK: - Splash Screen
 
-/// The launch beat: the launch screen's still nest gives way to the living
-/// ARIA nest (`AriaNestSplashMark`: the app's nest without its chime or
-/// presence hooks), the FORGE wordmark settles in, and a hairline fills over
-/// the hold. Everything that
-/// moves is a cheap property animation or the nest's own 5 Hz timeline —
-/// no per-frame Canvas of its own.
+/// The launch beat: the storyboard's still nest, the FORGE wordmark, and a
+/// hairline over the hold. The living nest stays off this screen. A Canvas
+/// here compiles Metal on the main thread and pinned cold sample 0.
 struct ForgeSplashScreen: View {
     /// Same field as `LaunchScreen.storyboard` and `LaunchBrandField`.
     static let backdropHex = LaunchBrandField.backgroundHex
     static let launchColorName = "LaunchBackground"
     static let markAsset = LaunchBrandField.ariaMarkAsset
-    static let orbSide: CGFloat = 200
 
     var signedIn: Bool = false
     var onSkip: (() -> Void)? = nil
 
-    // The first commit shows the launch screen's still nest only; everything
-    // else animates in from there.
+    // The first commit shows the launch screen's still nest. Wordmark and
+    // hairline ease in. Starting the nest at opacity 0 made the field blank.
     @State private var ignited = false
     @State private var progress: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -319,24 +317,12 @@ struct ForgeSplashScreen: View {
             LaunchBrandField.background
                 .ignoresSafeArea()
 
-            // First commit = the launch screen: the same still nest export at
-            // the same size, centred on the full screen like the storyboard
-            // and `LaunchBrandField`, so the hand-off cannot jump. It fades
-            // as the live nest and the wordmark come in.
-            Image(Self.markAsset)
-                .frame(width: side, height: side)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .ignoresSafeArea()
-                .opacity(ignited ? 0 : 1)
-                .accessibilityHidden(true)
-
             VStack(spacing: FDS.Spacing.xl) {
-                // Not `AuroraOrbView`: its on-appear welcome chime and
-                // presence reads would run inside the launch window.
-                AriaNestSplashMark(size: Self.orbSide)
+                // Same static nest as the storyboard. A live Canvas
+                // (`ForgeStrikeMark` or `AriaNestSplashMark`) compiles Metal
+                // on this hop and pinned cold sample 0 at 2.03s.
+                Image(Self.markAsset)
                     .frame(width: side, height: side)
-                    .opacity(ignited ? 1 : 0)
-                    .scaleEffect(ignited ? 1 : 0.88)
                     .accessibilityHidden(true)
 
                 VStack(spacing: FDS.Spacing.md) {
@@ -369,7 +355,7 @@ struct ForgeSplashScreen: View {
         .onTapGesture { onSkip?() }
         .accessibilityAction(.escape) { onSkip?() }
         .task {
-            // One rigid tap as the nest ignites — first meeting only. Off
+            // One rigid tap as the wordmark arrives — first meeting only. Off
             // under Reduce Motion and for returning users (no tap per launch).
             guard !reduceMotion, !signedIn else { return }
             try? await Task.sleep(nanoseconds: 450_000_000)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Brand beat on the launch splash: the living ARIA nest, the wordmark and a
+/// Brand beat on the launch splash: the still nest, the wordmark and a
 /// progress hairline. Web (`src/lib/forge-splash.ts`) keeps its own timing.
 enum ForgeSplashTiming: Sendable {
     /// Brand beat: hold + fade = 3.5s, then the app is interactive. The splash
