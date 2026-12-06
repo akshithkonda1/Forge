@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import unittest
 from datetime import datetime, timezone
 
@@ -24,23 +25,35 @@ CANARY_SLEEP_H = 11.7
 CANARY_READINESS = 27
 
 
-def _without_timestamps(value):
-    """Drop timestamp fields so canary substring checks cannot match their digits.
+# ISO-8601 timestamps are masked in a matching-only copy so day, minute, and
+# seconds values (e.g. 27 in 2026-12-27T10:27:27.270000Z) cannot be mistaken
+# for a canary. The original blob is left unchanged, so a real canary sitting
+# next to a timestamp field is still visible to the boundary matcher.
+_ISO_8601_TIMESTAMP = re.compile(
+    r"\d{4}-\d{2}-\d{2}"
+    r"(?:[T ]\d{2}:\d{2}"
+    r"(?::\d{2}(?:\.\d+)?)?"
+    r"(?:Z|[+-]\d{2}(?::?\d{2})?)?"
+    r")?"
+)
 
-    Stored docs carry ISO timestamps with microseconds (``...:06.611883+00:00``).
-    ``"188"`` or ``"27"`` appear in those digits by chance (or on every
-    timestamp dated the 27th), which made ``assertNotIn(str(canary), blob)``
-    fail at random. The canaries are about health values, never about times.
+
+def _mask_iso_timestamps(blob: str) -> str:
+    """Replace full ISO-8601 timestamps with a non-digit placeholder."""
+    return _ISO_8601_TIMESTAMP.sub("<ts>", blob)
+
+
+def _contains_canary_number(blob: str, value) -> bool:
+    """True when `value` appears as its own number, not inside another number.
+
+    Substring checks like assertNotIn("188", blob) false-positive on timestamps
+    such as last_promoted_at 2026-12-03T02:55:22.801884 (PR #587 job 143970767214).
+    The readiness canary 27 can also appear as a day or seconds value inside an
+    ISO-8601 timestamp; those timestamps are masked before the boundary check.
     """
-    if isinstance(value, dict):
-        return {
-            k: _without_timestamps(v)
-            for k, v in value.items()
-            if not (k.endswith("_at") or k in {"last_updated", "timestamp", "updated_at"})
-        }
-    if isinstance(value, list):
-        return [_without_timestamps(v) for v in value]
-    return value
+    masked = _mask_iso_timestamps(blob)
+    token = re.escape(str(value))
+    return re.search(rf"(?<![\d.]){token}(?!\d)", masked) is not None
 
 
 def _event(method, path, body, user):
@@ -58,6 +71,56 @@ def _post(path, body, user):
     return resp["statusCode"], json.loads(resp["body"])
 
 
+class CanaryNumberBoundaryTests(unittest.TestCase):
+    def test_hrv_canary_matches_number_boundaries_not_timestamp_digits(self):
+        self.assertTrue(_contains_canary_number("hrv: 188", CANARY_HRV))
+        self.assertTrue(_contains_canary_number('"188"', CANARY_HRV))
+        self.assertTrue(_contains_canary_number("188", CANARY_HRV))
+        self.assertTrue(_contains_canary_number("188 trailing", CANARY_HRV))
+        self.assertTrue(_contains_canary_number("leading 188", CANARY_HRV))
+        self.assertTrue(_contains_canary_number("188.5", CANARY_HRV))
+        stamp = "last_promoted_at 2026-12-03T02:55:22.801884"
+        self.assertIn("188", stamp)
+        self.assertFalse(_contains_canary_number(stamp, CANARY_HRV))
+
+    def test_sleep_canary_matches_number_boundaries(self):
+        self.assertTrue(_contains_canary_number("sleep: 11.7", CANARY_SLEEP_H))
+        self.assertTrue(_contains_canary_number('"11.7"', CANARY_SLEEP_H))
+        self.assertTrue(_contains_canary_number("11.7", CANARY_SLEEP_H))
+        self.assertTrue(_contains_canary_number("11.7 trailing", CANARY_SLEEP_H))
+        self.assertTrue(_contains_canary_number("leading 11.7", CANARY_SLEEP_H))
+        stamp = "last_promoted_at 2026-12-03T02:55:22.801884"
+        self.assertFalse(_contains_canary_number(stamp, CANARY_SLEEP_H))
+
+    def test_readiness_canary_ignores_iso_timestamp_components(self):
+        self.assertTrue(_contains_canary_number('"readiness":27', CANARY_READINESS))
+        self.assertTrue(_contains_canary_number('"readiness": 27', CANARY_READINESS))
+        self.assertTrue(_contains_canary_number('"27"', CANARY_READINESS))
+        self.assertTrue(_contains_canary_number("readiness: 27", CANARY_READINESS))
+        self.assertTrue(_contains_canary_number("[1.5,27]", CANARY_READINESS))
+        self.assertTrue(_contains_canary_number("27", CANARY_READINESS))
+        self.assertTrue(_contains_canary_number("27 trailing", CANARY_READINESS))
+        self.assertTrue(_contains_canary_number("leading 27", CANARY_READINESS))
+        self.assertTrue(
+            _contains_canary_number(
+                '{"readiness":27,"ts":"2026-12-27T10:27:27Z"}',
+                CANARY_READINESS,
+            )
+        )
+        self.assertTrue(
+            _contains_canary_number(
+                '{"ts":"2026-12-27T10:27:27Z","readiness":27}',
+                CANARY_READINESS,
+            )
+        )
+        z_stamp = "2026-12-27T10:27:27.270000Z"
+        self.assertIn("27", z_stamp)
+        self.assertFalse(_contains_canary_number(z_stamp, CANARY_READINESS))
+        offset_stamp = "2026-12-27T10:27:27.270000+00:00"
+        self.assertIn("27", offset_stamp)
+        self.assertFalse(_contains_canary_number(offset_stamp, CANARY_READINESS))
+
+
 class QuinPersonaPrivacyTests(unittest.TestCase):
     def setUp(self):
         dynamodb.clear_local_store()
@@ -65,7 +128,7 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
 
     def _persona_blob(self, uid: str) -> str:
         item = dynamodb.get_item(**keys.aria_persona_key(uid))
-        return json.dumps(_without_timestamps(item or {}))
+        return json.dumps(item or {})
 
     def test_silent_observe_does_not_write_persona(self):
         uid = "quin-observe-silent"
@@ -98,9 +161,9 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertIsNone(dynamodb.get_item(**keys.aria_persona_key(uid)))
         self.assertEqual(contextual_learner.load(uid).as_dict(), before)
         blob = self._persona_blob(uid)
-        self.assertNotIn(str(CANARY_HRV), blob)
-        self.assertNotIn(str(CANARY_READINESS), blob)
-        self.assertNotIn(str(CANARY_SLEEP_H), blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_HRV), blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_READINESS), blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_SLEEP_H), blob)
 
     def test_observe_message_strips_health_from_persona_plan(self):
         uid = "quin-observe-msg"
@@ -121,9 +184,9 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertEqual(status, 200)
         persona = contextual_learner.load(uid)
         plan = persona.last_plan if isinstance(persona.last_plan, dict) else {}
-        blob = json.dumps(_without_timestamps(persona.as_dict()))
-        self.assertNotIn(str(CANARY_HRV), blob)
-        self.assertNotIn("11.7", blob)
+        blob = json.dumps(persona.as_dict())
+        self.assertFalse(_contains_canary_number(blob, CANARY_HRV), blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_SLEEP_H), blob)
         factors = plan.get("signals") or plan.get("factors") or []
         factor_blob = json.dumps(factors).lower()
         self.assertNotIn("hrv", factor_blob)
@@ -157,18 +220,18 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertIsNone(dynamodb.get_item(**keys.aria_body_snapshot_key(uid)))
         self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "METRIC#"), [])
         persona = contextual_learner.load(uid)
-        blob = json.dumps(_without_timestamps(persona.as_dict()))
-        self.assertNotIn(str(CANARY_HRV), blob)
-        self.assertNotIn("11.7", blob)
+        blob = json.dumps(persona.as_dict())
+        self.assertFalse(_contains_canary_number(blob, CANARY_HRV), blob)
+        self.assertFalse(_contains_canary_number(blob, CANARY_SLEEP_H), blob)
         plan = persona.last_plan if isinstance(persona.last_plan, dict) else {}
         factor_blob = json.dumps(plan.get("factors") or plan.get("signals") or []).lower()
         self.assertNotIn("hrv", factor_blob)
         self.assertNotIn("recovery is thin", factor_blob)
         self.assertNotIn("last night ran short", factor_blob)
         living = dynamodb.get_item(**keys.aria_context_key(uid)) or {}
-        living_blob = json.dumps(_without_timestamps(living))
-        self.assertNotIn(str(CANARY_HRV), living_blob)
-        self.assertNotIn("11.7", living_blob)
+        living_blob = json.dumps(living)
+        self.assertFalse(_contains_canary_number(living_blob, CANARY_HRV), living_blob)
+        self.assertFalse(_contains_canary_number(living_blob, CANARY_SLEEP_H), living_blob)
         self.assertNotIn("low_readiness_streak", living_blob)
         self.assertNotIn("strong_sleep_recovery", living_blob)
         self.assertIsNone(persona.last_stance)
@@ -195,19 +258,17 @@ class QuinPersonaPrivacyTests(unittest.TestCase):
         self.assertEqual(status, 200)
         living = dynamodb.get_item(**keys.aria_context_key(uid)) or {}
         living_blob = json.dumps(
-            _without_timestamps(
-                {
-                    "recent_patterns": living.get("recent_patterns")
-                    or (living.get("payload") or {}).get("recent_patterns"),
-                    "last_insights": living.get("last_insights")
-                    or (living.get("payload") or {}).get("last_insights"),
-                    "supervision_plan": living.get("supervision_plan")
-                    or (living.get("payload") or {}).get("supervision_plan"),
-                }
-            )
+            {
+                "recent_patterns": living.get("recent_patterns")
+                or (living.get("payload") or {}).get("recent_patterns"),
+                "last_insights": living.get("last_insights")
+                or (living.get("payload") or {}).get("last_insights"),
+                "supervision_plan": living.get("supervision_plan")
+                or (living.get("payload") or {}).get("supervision_plan"),
+            }
         )
         self.assertNotIn("low_readiness_streak", living_blob)
-        self.assertNotIn(str(CANARY_READINESS), living_blob)
+        self.assertFalse(_contains_canary_number(living_blob, CANARY_READINESS), living_blob)
         persona = contextual_learner.load(uid)
         self.assertIsNone(persona.last_stance)
 

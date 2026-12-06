@@ -38,3 +38,14 @@ if [ -f "$pbx_checker" ] && git diff --cached --name-only | grep -q 'project\.pb
         exit 1
     fi
 fi
+
+# pnpm-lock.yaml duplicate keys / specifier drift, but only when the commit
+# actually touches the lockfile or the manifest — the check reads both files.
+lockfile_checker="$repo_root/scripts/check-pnpm-lockfile.py"
+if [ -f "$lockfile_checker" ] && git diff --cached --name-only | grep -Eq '^(package\.json|pnpm-lock\.yaml)$'; then
+    if ! (cd "$repo_root" && python3 "$lockfile_checker"); then
+        echo
+        echo "Commit blocked: pnpm-lock.yaml would fail \`pnpm install --frozen-lockfile\`."
+        exit 1
+    fi
+fi
