@@ -16,7 +16,11 @@ name: 'Lambda Rollout'
 # Same gates as apply: GitHub Environment terraform-prod must approve, and a
 # missing credential or state bucket fails closed.
 on:
-  workflow_run:
+  # workflow_run is the trigger zizmor calls dangerous: a fork PR can start
+  # it. That fork can't get past the job's `if:`, which requires the
+  # triggering run to be a push (forks only produce pull_request runs) from
+  # this repository, and then the terraform-prod environment's approval.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ['Terraform']
     types: [completed]
     branches: [main]
@@ -50,7 +54,9 @@ jobs:
     name: 'Lambda Rollout (dev, approval-gated)'
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     environment: terraform-prod
     runs-on: ubuntu-latest
     permissions:
@@ -68,6 +74,7 @@ jobs:
         with:
           # The commit Terraform applied, not whatever main is now.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
@@ -88,7 +95,7 @@ jobs:
 
       - name: Configure AWS credentials
         id: aws-creds
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           aws-region: ${{ env.AWS_REGION }}
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
