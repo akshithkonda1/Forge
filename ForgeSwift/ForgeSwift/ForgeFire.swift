@@ -259,6 +259,8 @@ enum ForgeStrikeBudget: Sendable {
 }
 
 /// Hammer, anvil, and flame. Plays once, then holds the last pose.
+/// Not mounted on `ForgeSplashScreen`: a 60 Hz Canvas compiles a Metal
+/// pipeline on the main thread and pinned cold sample 0 at 2.03s.
 struct ForgeStrikeMark: View {
     var duration: TimeInterval = ForgeStrikeGeometry.splashDuration
     var playback: ForgeStrikePlayback = .full

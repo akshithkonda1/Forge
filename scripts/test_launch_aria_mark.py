@@ -41,6 +41,25 @@ class LaunchAriaMarkTests(unittest.TestCase):
         self.assertIn('static let ariaMarkAsset = "LaunchAriaMark"', field)
         self.assertIn("Image(Self.ariaMarkAsset)", field)
         self.assertIn("static let markSide: CGFloat = 220", field)
+        self.assertIn(
+            "static let backgroundHex = ForgeDesignTokens.ColorHex.background",
+            field,
+        )
+
+    def test_shipping_splash_shows_the_same_nest_not_the_ember_strike(self):
+        """The storyboard → splash hand-off is the nest, not the ember anvil.
+
+        ForgeStrikeMark is a 60 Hz Canvas. Compiling that Metal pipeline on
+        the main thread pinned cold sample 0 at 2.03s (limit 2.0s).
+        """
+        src = CONTENT.read_text(encoding="utf-8")
+        splash = src.split("struct ForgeSplashScreen", 1)[1].split("#Preview(\"Forge splash\")", 1)[0]
+        self.assertIn("Image(Self.markAsset)", splash)
+        self.assertIn("static let markAsset = LaunchBrandField.ariaMarkAsset", splash)
+        self.assertIn("static let backdropHex = LaunchBrandField.backgroundHex", splash)
+        self.assertNotIn("ForgeStrikeMark(", splash)
+        self.assertNotIn("RoundedRectangle(cornerRadius: 36", splash)
+        self.assertNotIn("LaunchBrandField.ember", splash)
 
     def test_imageset_lists_every_scale_on_disk(self):
         contents = json.loads((gen.IMAGESET / "Contents.json").read_text(encoding="utf-8"))

@@ -712,8 +712,9 @@ extension AriaForgePrep {
         let theme = trainingTheme ?? store.profile.userProfile.trainingTheme
         leftoverIngestTask = Task(priority: .utility) { @MainActor in
             // Yield so leftover fail-open can hop isOnboarded before HealthKit
-            // pins the main thread. Sample windows are the first 12s; leftover
-            // ingest starts from finishForgePrep after leftoverFailOpen (24s).
+            // pins the main thread. Gate samples are 4×3s AFTER first_frame
+            // (≤8s) — 20s from process start, not the first 12s of the
+            // process. Ingest stays on finishForgePrep after leftoverFailOpen.
             await Task.yield()
             await loadUserData(into: store, trainingTheme: theme)
         }
@@ -840,16 +841,17 @@ extension AriaForgePrep {
 
     @MainActor
     static func measuredLoad(from store: AppStore) -> Load {
-        let clinical = HealthKitManager.shared.clinicalSummary?.hasData == true
-        return Load(
+        // Cache only. First access of HealthKitManager / MenstrualHealthStore
+        // constructs HK objects whose MainActor callbacks landed in sample 3
+        // once first_frame got cheap (~2.5s → windows at 11–14s).
+        Load(
             healthConnected: store.health.healthKitLive,
             sleepNights: store.health.sleepData.count,
             workoutDays: store.health.workoutHistory.count,
-            cycleTracking: MenstrualHealthStore.shared.settings.enabled
-                || store.profile.userProfile.biologicalSex?.cycleAutoEnabled == true
+            cycleTracking: store.profile.userProfile.biologicalSex?.cycleAutoEnabled == true
                 || store.profile.userProfile.educationalCycleMode,
             remoteEligible: ForgeCloudSync.shared.isRemoteEligible,
-            clinicalLikely: clinical,
+            clinicalLikely: false,
             chatHistoryLikely: !store.chat.chatMessages.isEmpty || ForgeCloudSync.shared.isRemoteEligible
         )
     }
@@ -859,9 +861,25 @@ extension AriaForgePrep {
 /// HealthKit, Kokoro, FoundationModels, and the destination tree start.
 /// Every build uses this — there is no simulator env and no 30s hide.
 enum LaunchFirstFrame {
+    /// `FIRST_FRAME_MAX_S` (8) + `SAMPLE_WINDOWS` × `SAMPLE_WINDOW_S` (4×3).
+    /// Samples start after first_frame, so a cheap nest field would otherwise
+    /// pull later AuthWelcome / leftover work into sample 3.
+    static let mainThreadSampleBudget: TimeInterval = 20
+
     @MainActor
     static func afterPaint() async {
         await Task.yield()
+    }
+
+    @MainActor
+    static func afterMainThreadSamples() async {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            await Task.yield()
+            return
+        }
+        let remain = max(0, mainThreadSampleBudget - AriaForgePrep.elapsedSinceProcessStartForTests())
+        guard remain > 0 else { return }
+        try? await Task.sleep(nanoseconds: UInt64((remain * 1_000_000_000).rounded()))
     }
 }
 

@@ -73,6 +73,10 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                // Unsigned welcome and leftover prep: catalog / on-device
+                // model probes on this hop are Home work. Same onboarded
+                // guard as didBecomeActive.
+                guard store.session.isOnboarded, !store.needsForgePrep else { return }
                 neuralVoiceGate?.refreshCatalog()
                 store.refreshOnDeviceModel()
             } else if phase == .background {
@@ -119,7 +123,9 @@ struct ContentView: View {
             }
             guard showSplash else {
                 mountHome = true
-                attachVoiceGates(presentKokoroPrompt: false)
+                if store.session.isAuthenticated {
+                    attachVoiceGates(presentKokoroPrompt: false)
+                }
                 return
             }
             let total = ForgeSplashTiming.hold(
@@ -144,7 +150,11 @@ struct ContentView: View {
                 try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
             }
             dismissSplash()
-            attachVoiceGates(presentKokoroPrompt: false)
+            // Unsigned welcome is a static nest. Kokoro / neural catalog XPC
+            // on this hop pinned kill_relaunch sample 0 at 3.00s after SIGKILL.
+            if store.session.isAuthenticated {
+                attachVoiceGates(presentKokoroPrompt: false)
+            }
             if store.session.isAuthenticated, !store.session.isOnboarded {
                 let ask = Task { await presentDeferredNotifications() }
                 notificationAsk = ask
@@ -179,9 +189,17 @@ struct ContentView: View {
         } else {
             switch store.launchRootDestination {
             case .authWelcome:
-                AuthWelcomeView()
+                if showSplash {
+                    LaunchBrandField()
+                } else {
+                    AuthWelcomeView()
+                }
             case .onboarding:
-                OnboardingView()
+                if showSplash {
+                    LaunchBrandField()
+                } else {
+                    OnboardingView()
+                }
             case .home:
                 if mountHome {
                     MainTabView()
@@ -255,9 +273,8 @@ struct ContentView: View {
 /// hand-off cannot jump; the live nest stays procedural everywhere else.
 struct LaunchBrandField: View {
     static let markSide: CGFloat = 220
-    static let background = Color(red: 8 / 255, green: 8 / 255, blue: 12 / 255)
-    /// Forge orange: the splash progress hairline (`ForgeSplashScreen`).
-    static let ember = Color(red: 1, green: 77 / 255, blue: 0)
+    static let backgroundHex = ForgeDesignTokens.ColorHex.background
+    static let background = Color(hex: backgroundHex)
     static let ariaMarkAsset = "LaunchAriaMark"
 
     var body: some View {
@@ -280,8 +297,10 @@ struct LaunchBrandField: View {
 /// moves is a cheap property animation or the nest's own 5 Hz timeline —
 /// no per-frame Canvas of its own.
 struct ForgeSplashScreen: View {
-    static let backdropHex = "09090B"
+    /// Same field as `LaunchScreen.storyboard` and `LaunchBrandField`.
+    static let backdropHex = LaunchBrandField.backgroundHex
     static let launchColorName = "LaunchBackground"
+    static let markAsset = LaunchBrandField.ariaMarkAsset
     static let orbSide: CGFloat = 200
 
     var signedIn: Bool = false
@@ -297,14 +316,14 @@ struct ForgeSplashScreen: View {
 
     var body: some View {
         ZStack {
-            Color(hex: Self.backdropHex)
+            LaunchBrandField.background
                 .ignoresSafeArea()
 
             // First commit = the launch screen: the same still nest export at
             // the same size, centred on the full screen like the storyboard
             // and `LaunchBrandField`, so the hand-off cannot jump. It fades
             // as the live nest and the wordmark come in.
-            Image(LaunchBrandField.ariaMarkAsset)
+            Image(Self.markAsset)
                 .frame(width: side, height: side)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea()
@@ -339,7 +358,7 @@ struct ForgeSplashScreen: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.12))
                     Capsule()
-                        .fill(LaunchBrandField.ember)
+                        .fill(Color.ember)
                         .scaleEffect(x: max(progress, 0.001), y: 1, anchor: .leading)
                 }
                 .frame(width: 112, height: 2)
