@@ -2,13 +2,14 @@ name: 'Terraform'
 
 # pull_request is unfiltered so required checks always report.
 # Push keeps a path filter.
-# Apply runs only on push to main, or workflow_dispatch with
-# run_apply=true (plan-only dispatch stays plan-only). It never runs on
-# pull_request or merge_group, so Dependabot and other PRs do not fail
-# closed on missing AWS credentials. Plan and Checks still run on PRs.
-# Nothing reaches AWS until credentials exist and GitHub Environment
-# terraform-prod is approved. Missing credentials fail closed. This job
-# never auto-approves and never uses continue-on-error.
+# Apply runs only on workflow_dispatch when run_apply is true
+# (plan-only dispatch stays plan-only). It never runs on push,
+# pull_request, or merge_group, so a push to main cannot apply
+# production and PRs do not fail closed on missing AWS credentials.
+# Plan and Checks still run on PRs and on push.
+# Nothing reaches AWS until a manual apply is dispatched and credentials
+# exist. Missing credentials fail closed. This job never auto-approves
+# and never uses continue-on-error.
 on:
   push:
     paths:
@@ -221,15 +222,12 @@ jobs:
   terraform-apply:
     name: 'Terraform Apply (dev, approval-gated)'
     needs: [terraform-checks, terraform-prod-plan]
-    # Live apply is push to main, or workflow_dispatch with run_apply=true.
-    # pull_request / merge_group / other branches skip this job so Plan and
-    # Checks can stay green without AWS secrets. Environment terraform-prod
-    # remains the approval gate when this job runs. The credentials step
-    # still fails closed when AWS_ROLE_ARN / access keys are unset.
-    # Push-to-main apply also needs the repo variable TF_APPLY_ENABLED=true,
-    # set once the remote state backend and AWS credentials exist. Until then
-    # main skips apply instead of failing every merge on missing setup.
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.TF_APPLY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.run_apply == true)
+    # Live apply is workflow_dispatch with run_apply=true only.
+    # push, pull_request, and merge_group skip this job so a push to main
+    # cannot apply production, and Plan and Checks stay green without AWS
+    # secrets. The credentials step still fails closed when AWS_ROLE_ARN
+    # or access keys are unset.
+    if: github.event_name == 'workflow_dispatch' && inputs.run_apply == true
     environment: terraform-prod
     runs-on: ubuntu-latest
     # Two applies must not overlap. Never cancel an apply that has started.
