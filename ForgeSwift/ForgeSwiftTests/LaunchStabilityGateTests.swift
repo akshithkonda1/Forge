@@ -90,6 +90,17 @@ final class LaunchStabilityGateTests: XCTestCase {
         XCTAssertEqual(AriaForgePrepHandoff.onboardedKey, AppStore.onboardedDefaultsKey)
     }
 
+    func testMainThreadSampleBudgetCoversGateWindows() {
+        // FIRST_FRAME_MAX_S (8) + SAMPLE_WINDOWS × SAMPLE_WINDOW_S (4×3).
+        XCTAssertEqual(LaunchFirstFrame.mainThreadSampleBudget, 20)
+        XCTAssertEqual(LaunchPromptGate.firstFrameSettle, 8)
+        XCTAssertLessThan(
+            LaunchFirstFrame.mainThreadSampleBudget,
+            AriaForgePrep.leftoverFailOpen + 1,
+            "Leftover fail-open (24s) must stay after the sample budget"
+        )
+    }
+
     func testLeftoverCapUsesProcessRelativeClockNotMachineUptime() {
         AriaForgePrep.resetToProductionClockForTests()
         defer { AriaForgePrep.resetLeftoverSessionForTests() }

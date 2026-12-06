@@ -59,6 +59,10 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                // Unsigned welcome and leftover prep: catalog / on-device
+                // model probes on this hop are Home work. Same onboarded
+                // guard as didBecomeActive.
+                guard store.isOnboarded, !store.needsForgePrep else { return }
                 neuralVoiceGate?.refreshCatalog()
                 store.refreshOnDeviceModel()
             }

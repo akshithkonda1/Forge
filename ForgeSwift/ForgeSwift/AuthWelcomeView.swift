@@ -71,8 +71,14 @@ struct AuthWelcomeView: View {
         }
         .task {
             await Task.yield()
-            revealWelcomeChrome = true
             withAnimation(reduceMotion ? nil : ForgeMotion.gentle.delay(0.05)) { appeared = true }
+            // TabView / tessera pages / auto-advance compile Metal and
+            // layout under splash-dismiss. Cheap first_frame (~2.5s) put
+            // the second carousel hop in sample 3 at 2.41s. Header + Get
+            // started stay up; the carousel waits out the sample budget.
+            await LaunchFirstFrame.afterMainThreadSamples()
+            guard !Task.isCancelled else { return }
+            revealWelcomeChrome = true
             scheduleAutoAdvance()
         }
         .onDisappear {

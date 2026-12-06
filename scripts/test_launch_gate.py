@@ -21,6 +21,7 @@ APP = ROOT / "ForgeSwift" / "ForgeSwift" / "ForgeSwiftApp.swift"
 AUTH = ROOT / "ForgeSwift" / "ForgeSwift" / "AppStore+Auth.swift"
 WELCOME = ROOT / "ForgeSwift" / "ForgeSwift" / "AuthWelcomeView.swift"
 PREP = ROOT / "ForgeSwift" / "ForgeSwift" / "AriaForgePrep.swift"
+COORDINATOR = ROOT / "ForgeSwift" / "ForgeSwift" / "OnboardingCoordinator.swift"
 ALARMS = ROOT / "ForgeSwift" / "ForgeSwift" / "SleepAlarmTab.swift"
 PBXPROJ = ROOT / "ForgeSwift" / "ForgeSwift.xcodeproj" / "project.pbxproj"
 ENGINE = ROOT / "ForgeSwift" / "ForgeSwift" / "AriaKokoroEngine.swift"
@@ -154,6 +155,41 @@ class HarnessDoesNotHideTheApp(unittest.TestCase):
         )[0]
         self.assertIn("Image(LaunchBrandField.ariaMarkAsset)", aria)
         self.assertNotIn("AuroraOrbView(", aria)
+
+    def test_welcome_carousel_waits_out_sample_windows(self):
+        welcome = WELCOME.read_text(encoding="utf-8")
+        task = welcome.split(".task {", 1)[1].split(".onDisappear", 1)[0]
+        wait_at = task.find("await LaunchFirstFrame.afterMainThreadSamples()")
+        chrome_at = task.find("revealWelcomeChrome = true")
+        self.assertGreater(wait_at, -1)
+        self.assertGreater(chrome_at, wait_at)
+        self.assertIn("Get started", welcome)
+        self.assertIn("MainTabView()", CONTENT.read_text(encoding="utf-8"))
+
+    def test_sample_budget_covers_first_frame_plus_windows(self):
+        prep = PREP.read_text(encoding="utf-8")
+        self.assertIn("static let mainThreadSampleBudget: TimeInterval = 20", prep)
+        measured = prep.split("static func measuredLoad", 1)[1].split(
+            "enum LaunchFirstFrame", 1
+        )[0]
+        self.assertNotIn("MenstrualHealthStore.shared", measured)
+        self.assertNotIn("HealthKitManager.shared", measured)
+        coordinator = COORDINATOR.read_text(encoding="utf-8")
+        leftover = coordinator.split(
+            "private func runPrep(in store: AppStore, leftoverResume: Bool = false)",
+            1,
+        )[1].split("private func finishPrepWithoutHold", 1)[0]
+        self.assertIn("if !leftoverResume", leftover)
+        self.assertIn("MenstrualHealthStore.shared.settings.enabled", leftover)
+
+    def test_scene_phase_skips_catalog_until_onboarded(self):
+        hop = CONTENT.read_text(encoding="utf-8").split(
+            ".onChange(of: scenePhase)", 1
+        )[1].split(".onAppear", 1)[0]
+        guard = "guard store.isOnboarded, !store.needsForgePrep else { return }"
+        self.assertIn(guard, hop)
+        self.assertLess(hop.find(guard), hop.find("refreshOnDeviceModel"))
+        self.assertLess(hop.find(guard), hop.find("refreshCatalog"))
 
     def test_unsigned_launch_does_not_attach_voice_gates(self):
         src = CONTENT.read_text(encoding="utf-8")
