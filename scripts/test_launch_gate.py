@@ -98,6 +98,24 @@ class HarnessDoesNotHideTheApp(unittest.TestCase):
         self.assertNotIn("LaunchHarnessPolicy", app)
         self.assertNotIn("FORGE_LAUNCH_LIGHT_ROOT", app)
 
+    def test_become_active_skips_widget_work_until_onboarded(self):
+        app = APP.read_text(encoding="utf-8")
+        hop = app.split(
+            "UIApplication.didBecomeActiveNotification", 1
+        )[1].split(".onOpenURL", 1)[0]
+        self.assertIn(
+            "guard store.isOnboarded, !store.needsForgePrep else { return }",
+            hop,
+        )
+        guard_at = hop.find(
+            "guard store.isOnboarded, !store.needsForgePrep else { return }"
+        )
+        self.assertGreater(guard_at, -1)
+        self.assertLess(guard_at, hop.find("flushPendingWidgetWater"))
+        self.assertLess(guard_at, hop.find("publishHomeWidgets"))
+        self.assertLess(guard_at, hop.find("syncSharedPeriodFinished"))
+        self.assertLess(guard_at, hop.find("WatchAriaConfigBridge.sync"))
+
     def test_restore_does_not_finish_leftover_prep_on_simulator(self):
         prep = PREP.read_text(encoding="utf-8")
         auth = AUTH.read_text(encoding="utf-8")

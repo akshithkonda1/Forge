@@ -48,15 +48,20 @@ final class ForgeSplashFireTests: XCTestCase {
     }
 
     func testLaunchScreenMatchesSplashField() {
-        XCTAssertEqual(ForgeSplashScreen.backdropHex, "09090B")
+        XCTAssertEqual(ForgeSplashScreen.backdropHex, "08080C")
+        XCTAssertEqual(ForgeSplashScreen.backdropHex, LaunchBrandField.backgroundHex)
+        XCTAssertEqual(LaunchBrandField.backgroundHex, ForgeDesignTokens.ColorHex.background)
         XCTAssertEqual(ForgeSplashScreen.launchColorName, "LaunchBackground")
+        XCTAssertEqual(ForgeSplashScreen.markAsset, LaunchBrandField.ariaMarkAsset)
     }
 
-    /// LaunchScreen.storyboard and the first SwiftUI commit share one asset:
-    /// ARIA's nest in its still pose. If the catalog lost it, both frames
-    /// would be a bare dark field, which the launch gate counts as blank.
+    /// LaunchScreen.storyboard, LaunchBrandField, and ForgeSplashScreen share
+    /// one asset: ARIA's nest in its still pose. If the catalog lost it, the
+    /// first SwiftUI frame would be a bare dark field, which the launch gate
+    /// counts as blank.
     func testLaunchFieldShipsTheAriaNestExport() {
         XCTAssertEqual(LaunchBrandField.ariaMarkAsset, "LaunchAriaMark")
+        XCTAssertEqual(ForgeSplashScreen.markAsset, "LaunchAriaMark")
         #if canImport(UIKit)
         let image = UIImage(
             named: LaunchBrandField.ariaMarkAsset,

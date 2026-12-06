@@ -71,6 +71,11 @@ struct ForgeSwiftApp: App {
                     )
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                    // Leftover / first-run: widget, hydration, cycle, and
+                    // Watch sync on this hop pinned prep_wedge sample 3 at
+                    // 2.05s. Same onboarded guard as onAppear — shipping app,
+                    // not a harness skip.
+                    guard store.isOnboarded, !store.needsForgePrep else { return }
                     WatchAriaConfigBridge.sync(
                         firstName: store.userProfile.name
                             .split(separator: " ").first.map(String.init)
@@ -81,7 +86,6 @@ struct ForgeSwiftApp: App {
                         await store.flushPendingWidgetWater(openHydrationOnSuccess: true)
                         store.publishHomeWidgets()
                         await MenstrualHealthStore.shared.syncSharedPeriodFinished()
-                        guard store.isOnboarded, !store.needsForgePrep else { return }
                         await AriaHealthRiskBridge.evaluateFromHealthKit(quietMode: store.quietMode)
                     }
                 }

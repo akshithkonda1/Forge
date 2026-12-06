@@ -244,7 +244,7 @@ final class LaunchStabilityGateTests: XCTestCase {
         )
         XCTAssertFalse(
             LaunchFirstCommit.splashCoversFirstCommit(leftoverPrep: true),
-            "ForgeSplashScreen is Color.background #09090B — it must not cover prep"
+            "ForgeSplashScreen is the brand field — it must not cover leftover prep"
         )
         XCTAssertTrue(LaunchFirstCommit.splashCoversFirstCommit(leftoverPrep: false))
 

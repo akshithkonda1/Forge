@@ -204,9 +204,8 @@ struct ContentView: View {
 /// hand-off cannot jump; the live nest stays procedural everywhere else.
 struct LaunchBrandField: View {
     static let markSide: CGFloat = 220
-    static let background = Color(red: 8 / 255, green: 8 / 255, blue: 12 / 255)
-    /// Forge orange anvil under the splash strike (`ForgeSplashScreen`).
-    static let ember = Color(red: 1, green: 77 / 255, blue: 0)
+    static let backgroundHex = ForgeDesignTokens.ColorHex.background
+    static let background = Color(hex: backgroundHex)
     static let ariaMarkAsset = "LaunchAriaMark"
 
     var body: some View {
@@ -223,14 +222,16 @@ struct LaunchBrandField: View {
 // MARK: - Splash Screen
 
 struct ForgeSplashScreen: View {
-    static let backdropHex = "09090B"
+    /// Same field as `LaunchScreen.storyboard` and `LaunchBrandField`.
+    static let backdropHex = LaunchBrandField.backgroundHex
     static let launchColorName = "LaunchBackground"
+    static let markAsset = LaunchBrandField.ariaMarkAsset
 
     var signedIn: Bool = false
     var onSkip: (() -> Void)? = nil
 
     // Visible on the first commit. Starting at opacity 0 made the splash a
-    // uniform black frame, which the launch gate counts as blank.
+    // uniform black field, which the launch gate counts as blank.
     @State private var logoOpacity: Double = 1
     @State private var textOffset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -240,21 +241,17 @@ struct ForgeSplashScreen: View {
 
     var body: some View {
         ZStack {
-            Color(hex: Self.backdropHex)
+            LaunchBrandField.background
                 .ignoresSafeArea()
 
-            // 220 pt ember anvil under the strike. Without this mark the
-            // first SwiftUI commit is a blank field and the launch gate resets
-            // its streak. The storyboard and `LaunchBrandField` show ARIA's
-            // nest instead, so the hand-off to this frame changes the mark.
-            RoundedRectangle(cornerRadius: 36, style: .continuous)
-                .fill(LaunchBrandField.ember)
-                .frame(width: side, height: side)
-                .accessibilityHidden(true)
-
             VStack(spacing: FDS.Spacing.xl) {
-                ForgeStrikeMark(playback: settled ? .trimmed : .full)
+                // Same static nest as the storyboard. `ForgeStrikeMark` is a
+                // 60 Hz Canvas; compiling that Metal pipeline on the main
+                // thread pinned cold sample 0 at 2.03s (limit 2.0s). Prep
+                // already uses a static disc for the same reason.
+                Image(Self.markAsset)
                     .frame(width: side, height: side)
+                    .accessibilityHidden(true)
 
                 VStack(spacing: FDS.Spacing.md) {
                     HStack(spacing: FDS.Spacing.md) {
@@ -278,8 +275,8 @@ struct ForgeSplashScreen: View {
         .onTapGesture { onSkip?() }
         .accessibilityAction(.escape) { onSkip?() }
         .task {
-            // One rigid tap as the hammer lands. Off under Reduce Motion
-            // and on the signed-in trim (no swing).
+            // Rigid tap on the brand beat. Off under Reduce Motion
+            // and for signed-in users (short hold, no swing).
             guard !settled else { return }
             try? await Task.sleep(nanoseconds: UInt64(ForgeStrikeGeometry.splashImpactTime * 1_000_000_000))
             guard !Task.isCancelled else { return }
