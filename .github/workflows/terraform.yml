@@ -322,7 +322,7 @@ jobs:
       - name: Terraform Init (deploy)
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-        run: terraform init -input=false -no-color -backend-config=backend/dev.s3.tfbackend -backend-config=bucket=${TF_STATE_BUCKET}
+        run: terraform init -input=false -no-color -backend-config=backend/dev.s3.tfbackend -backend-config="bucket=${TF_STATE_BUCKET}"
 
       - name: Terraform Apply (deploy)
         env:
