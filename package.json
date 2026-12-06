@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "check:lockfile": "python3 scripts/check-pnpm-lockfile.py",
     "preview:shots": "node scripts/capture-preview.mjs"
   },
   "packageManager": "pnpm@10.29.2",
