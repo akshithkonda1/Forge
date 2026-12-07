@@ -20,6 +20,10 @@ from cycle_crypto import (  # noqa: E402
 )
 
 
+from responses import RouteError  # noqa: E402
+from routes import cycle as cycle_routes  # noqa: E402
+
+
 def _sealed_body():
     blob = seal(b"sealed-cycle-report", generate_key())
     return {
@@ -30,11 +34,12 @@ def _sealed_body():
         "byteLength": len(blob),
         "ciphertext": base64.b64encode(blob).decode(),
     }, blob
-from responses import RouteError  # noqa: E402
-from routes import cycle as cycle_routes  # noqa: E402
 
 
 class CycleCryptoTests(unittest.TestCase):
+    def setUp(self):
+        os.environ.pop("FORGE_CYCLE_VAULT_KEY", None)
+
     def test_round_trip_is_aes_256_gcm_and_key_is_not_constant(self):
         source = Path(__file__).resolve().parents[1].joinpath("infra/lambda/cycle_crypto.py").read_text()
         self.assertNotIn("bytes.fromhex", source)
@@ -121,6 +126,26 @@ class CycleCryptoTests(unittest.TestCase):
             )
         self.assertEqual(refused.exception.status_code, 400)
         self.assertNotIn("cramps", str(refused.exception))
+
+    def test_route_key_authenticates_the_gcm_tag(self):
+        key = os.urandom(32)
+        os.environ["FORGE_CYCLE_VAULT_KEY"] = base64.b64encode(key).decode()
+        blob = seal(b"sealed-with-route-key", key)
+        contract = upload_contract({
+            "cipher": CIPHER,
+            "keyBits": KEY_BITS,
+            "byteLength": len(blob),
+            "ciphertext": base64.b64encode(blob).decode(),
+        })
+        self.assertEqual(contract["byteLength"], len(blob))
+        forged = bytes([1]) + (b"\x00" * 64) + b"%PDF-1.4 readable cycle report"
+        with self.assertRaises(CycleCryptoError):
+            upload_contract({
+                "cipher": CIPHER,
+                "keyBits": KEY_BITS,
+                "byteLength": len(forged),
+                "ciphertext": base64.b64encode(forged).decode(),
+            })
 
 
 if __name__ == "__main__":

@@ -44,8 +44,11 @@ public enum CycleReportCrypto: Sendable {
         guard let combined = sealed.combined else {
             throw CycleReportCryptoError.sealFailed
         }
+        // Same versioned vault box the report route checks: version || nonce || ciphertext || tag.
+        var boxed = Data([CycleVault.boxVersion])
+        boxed.append(combined)
         return CycleReportEnvelope(
-            ciphertext: combined,
+            ciphertext: boxed,
             keyHex: hex(key.withUnsafeBytes { Data($0) }),
             nonceHex: hex(Data(sealed.nonce))
         )
@@ -60,7 +63,13 @@ public enum CycleReportCrypto: Sendable {
             throw CycleReportCryptoError.badKey
         }
         let key = SymmetricKey(data: keyData)
-        let box = try AES.GCM.SealedBox(combined: envelope.ciphertext)
+        let raw = envelope.ciphertext
+        if raw.first == CycleVault.boxVersion, raw.count > 1,
+           let versioned = try? AES.GCM.SealedBox(combined: Data(raw.dropFirst())),
+           let opened = try? AES.GCM.open(versioned, using: key) {
+            return opened
+        }
+        let box = try AES.GCM.SealedBox(combined: raw)
         return try AES.GCM.open(box, using: key)
         #else
         throw CycleReportCryptoError.cryptoUnavailable

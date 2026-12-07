@@ -97,29 +97,46 @@ def open_box(boxed: bytes, key: bytes) -> bytes:
         raise CycleCryptoError("AES-256-GCM open failed.") from exc
 
 
-def assert_box_structure(blob: bytes) -> None:
-    """Confirm a sealed AES-256-GCM box. Does not decrypt and does not log bytes.
+# Document signatures. Matched at any offset, not only the first 64 bytes.
+_DOCUMENT_MARKERS = (
+    b"%PDF",
+    b"\x1f\x8b",  # gzip
+    b"PK\x03\x04",  # zip local header
+    b"PK\x05\x06",  # zip end of central directory
+    b"PK\x07\x08",  # zip spanned archive
+)
 
-    Accepts the vault layout (version byte || nonce || ciphertext || tag) and
-    CryptoKit's combined layout (nonce || ciphertext || tag). A PDF or other
-    readable report is rejected.
+
+def assert_box_structure(blob: bytes, *, key: bytes | None = None) -> None:
+    """Accept only a versioned AES-256-GCM vault box.
+
+    When ``key`` is the route key, the GCM tag must authenticate. The opened
+    plaintext is discarded and never logged. Without that key, length is not
+    treated as ciphertext: a PDF, gzip, or zip at any offset is rejected.
     """
-    if not blob or _looks_like_plaintext(blob):
+    if not _is_versioned_vault_box(blob):
+        raise CycleCryptoError("Ciphertext is not an AES-256-GCM vault box.")
+    if key is not None:
+        opened = open_box(blob, key)
+        del opened
+        return
+    if _contains_document(blob):
         raise CycleCryptoError("Plaintext reports are not accepted.")
-    vault = len(blob) >= 1 + NONCE_BYTES + TAG_BYTES + 1 and blob[0] == BOX_VERSION
-    combined = len(blob) >= NONCE_BYTES + TAG_BYTES + 1
-    if not vault and not combined:
-        raise CycleCryptoError("Ciphertext is not an AES-256-GCM box.")
 
 
-def _looks_like_plaintext(blob: bytes) -> bool:
-    if blob.startswith((b"%PDF", b"{", b"<", b"PK", b"\xef\xbb\xbf")):
-        return True
-    sample = blob[:64]
-    if not sample:
-        return True
-    printable = sum(1 for byte in sample if 32 <= byte < 127 or byte in (9, 10, 13))
-    return printable > (len(sample) * 85) // 100
+def _is_versioned_vault_box(blob: bytes) -> bool:
+    return bool(blob) and len(blob) >= 1 + NONCE_BYTES + TAG_BYTES + 1 and blob[0] == BOX_VERSION
+
+
+def _contains_document(blob: bytes) -> bool:
+    return any(marker in blob for marker in _DOCUMENT_MARKERS)
+
+
+def _route_key() -> bytes | None:
+    """The vault key this process was given, or None when the device kept it."""
+    if not (os.environ.get("FORGE_CYCLE_VAULT_KEY") or "").strip():
+        return None
+    return key_from_env()
 
 
 def upload_contract(body: dict) -> dict:
@@ -144,7 +161,7 @@ def upload_contract(body: dict) -> dict:
     if raw in (None, ""):
         raise CycleCryptoError("A sealed AES-256-GCM box is required.")
     blob = _decode_ciphertext(raw)
-    assert_box_structure(blob)
+    assert_box_structure(blob, key=_route_key())
     try:
         claimed = int(body.get("byteLength") or 0)
     except (TypeError, ValueError) as exc:

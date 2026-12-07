@@ -1,4 +1,5 @@
 import base64
+import gzip
 import hashlib
 import json
 import os
@@ -45,6 +46,7 @@ class CycleReportUploadTests(unittest.TestCase):
         os.environ["ENVIRONMENT"] = "test"
         os.environ["FORGE_ALLOW_ANON_TEST_USER"] = "true"
         os.environ["UPLOADS_BUCKET_NAME"] = "forge-uploads-test"
+        os.environ.pop("FORGE_CYCLE_VAULT_KEY", None)
 
     def test_mints_expiring_urls_without_dynamo(self):
         fake = FakeS3()
@@ -150,6 +152,32 @@ class CycleReportUploadTests(unittest.TestCase):
         self.assertNotIn("putUrl", str(readable.exception))
         self.assertNotIn("readable cycle", str(readable.exception))
         self.assertEqual(fake.calls, [])
+
+    def test_rejects_prefixed_pdf_and_gzip_without_a_put_url(self):
+        fake = FakeS3()
+        prefixed = bytes([1]) + (b"\x00" * 64) + b"%PDF-1.4 readable cycle report"
+        gzipped = bytes([1]) + gzip.compress(b"%PDF-1.4 readable cycle report")
+        for blob in (prefixed, gzipped, b"\x00" * 64 + b"%PDF-1.4 readable cycle report"):
+            fake.calls.clear()
+            with self.assertRaises(RouteError) as rejected:
+                cycle_routes.handle_post_cycle_report_upload(
+                    "user-abc",
+                    {
+                        "contentType": "application/octet-stream",
+                        "encrypted": True,
+                        "cipher": "AES-256-GCM",
+                        "keyBits": 256,
+                        "byteLength": len(blob),
+                        "ciphertext": base64.b64encode(blob).decode(),
+                    },
+                    s3_client=fake,
+                    bucket_name="forge-uploads-test",
+                )
+            self.assertEqual(rejected.exception.status_code, 400)
+            self.assertNotIn("putUrl", str(rejected.exception))
+            self.assertNotIn("readable cycle", str(rejected.exception))
+            self.assertNotIn("cipher", str(rejected.exception))
+            self.assertEqual(fake.calls, [])
 
 
 if __name__ == "__main__":
