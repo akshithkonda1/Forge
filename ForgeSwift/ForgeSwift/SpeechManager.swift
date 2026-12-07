@@ -168,8 +168,12 @@ final class SpeechManager: ObservableObject {
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
         guard let recognitionRequest else { return }
+        guard let speechRecognizer, speechRecognizer.supportsOnDeviceRecognition else {
+            voiceState = .error("On-device speech isn't available")
+            return
+        }
         recognitionRequest.shouldReportPartialResults = true
-        recognitionRequest.requiresOnDeviceRecognition = false
+        recognitionRequest.requiresOnDeviceRecognition = true
 
         let inputNode = audioEngine.inputNode
         let format = inputNode.outputFormat(forBus: 0)
