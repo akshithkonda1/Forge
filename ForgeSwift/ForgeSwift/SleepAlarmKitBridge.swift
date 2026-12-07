@@ -69,9 +69,12 @@ enum SleepAlarmKitBridge: Sendable {
     /// `requestAuth` is for Wake save / Wake tab — never the launch splash.
     ///
     /// Rules:
-    /// - Never cancel existing AlarmKit wakes unless auth is `.authorized`
-    ///   (a denied / notDetermined probe must not wipe an already-armed morning).
-    /// - On authorized replace, any partial schedule failure rolls AlarmKit back
+    /// - Silent probe (`requestAuth == false`) never cancels — preserve an
+    ///   already-armed morning across launch.
+    /// - User-driven sync while denied/unavailable clears stale AlarmKit rows
+    ///   so the UN hard path can match the saved wake time (no skipped hard
+    ///   notice paired with an outdated system alarm).
+    /// - Authorized replace: any partial schedule failure rolls AlarmKit back
     ///   so UserNotifications can own the hard wake without a double ring.
     static func syncHardAlarms(_ alarms: [ForgeAlarm], requestAuth: Bool) async -> SyncResult {
         #if canImport(AlarmKit)
@@ -83,8 +86,13 @@ enum SleepAlarmKitBridge: Sendable {
         }
 
         guard auth == .authorized else {
-            // Leave whatever AlarmKit already has. Silent launch / denied probe
-            // must not clear a previously accepted hard wake.
+            if requestAuth, auth == .denied || auth == .unavailable {
+                // Wake save / Wake tab while system alarm is off: drop stale
+                // AlarmKit times so UN hard can schedule the saved clock.
+                cancelAllTracked(in: alarms)
+                return SyncResult(auth: auth, scheduled: 0, failures: 0, liveCount: 0)
+            }
+            // Silent launch or still-undetermined — keep standing system wakes.
             return SyncResult(
                 auth: auth,
                 scheduled: 0,

@@ -452,10 +452,16 @@ final class SleepWakeEngineTests: XCTestCase {
                 auth: .authorized, scheduled: 2, failures: 0, liveCount: 2
             ).isArmed
         )
-        // Preserved AlarmKit rows must still suppress UN hard duplicates.
+        // Preserved AlarmKit rows (silent probe) must still suppress UN hard duplicates.
         XCTAssertTrue(
             SleepAlarmKitBridge.SyncResult(
-                auth: .denied, scheduled: 0, failures: 0, liveCount: 1
+                auth: .notDetermined, scheduled: 0, failures: 0, liveCount: 1
+            ).hasStandingSystemAlarms
+        )
+        // User-driven denied path clears live rows so UN hard can match saved time.
+        XCTAssertFalse(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .denied, scheduled: 0, failures: 0, liveCount: 0
             ).hasStandingSystemAlarms
         )
     }
