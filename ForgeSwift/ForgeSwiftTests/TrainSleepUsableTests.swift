@@ -1,5 +1,6 @@
 import XCTest
 import HealthKit
+import SwiftUI
 import ForgeCore
 @testable import ForgeSwift
 
