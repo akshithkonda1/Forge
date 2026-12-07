@@ -444,30 +444,36 @@ final class SleepWakeEngineTests: XCTestCase {
         XCTAssertTrue(partial.isFailClosed)
         XCTAssertFalse(
             SleepAlarmKitBridge.SyncResult(
-                auth: .authorized, scheduled: 0, failures: 2, liveCount: 0
+                auth: .authorized, scheduled: 0, failures: 2, liveCount: 0, liveCountReliable: true
             ).isArmed
         )
         XCTAssertTrue(
             SleepAlarmKitBridge.SyncResult(
-                auth: .authorized, scheduled: 2, failures: 0, liveCount: 2
+                auth: .authorized, scheduled: 2, failures: 0, liveCount: 2, liveCountReliable: true
             ).isArmed
         )
         // Preserved AlarmKit rows (silent probe) must still suppress UN hard duplicates.
         XCTAssertTrue(
             SleepAlarmKitBridge.SyncResult(
-                auth: .notDetermined, scheduled: 0, failures: 0, liveCount: 1
+                auth: .notDetermined, scheduled: 0, failures: 0, liveCount: 1, liveCountReliable: true
             ).hasStandingSystemAlarms
         )
         // User-driven denied path: only skip UN hard when cancel left zero live rows.
         XCTAssertFalse(
             SleepAlarmKitBridge.SyncResult(
-                auth: .denied, scheduled: 0, failures: 0, liveCount: 0
+                auth: .denied, scheduled: 0, failures: 0, liveCount: 0, liveCountReliable: true
             ).hasStandingSystemAlarms
         )
         // Failed cancel must still suppress UN hard (liveCount re-read > 0).
         XCTAssertTrue(
             SleepAlarmKitBridge.SyncResult(
-                auth: .denied, scheduled: 0, failures: 0, liveCount: 1
+                auth: .denied, scheduled: 0, failures: 0, liveCount: 1, liveCountReliable: true
+            ).hasStandingSystemAlarms
+        )
+        // Failed AlarmManager.alarms read must not look like an empty live set.
+        XCTAssertTrue(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .denied, scheduled: 0, failures: 0, liveCount: 0, liveCountReliable: false
             ).hasStandingSystemAlarms
         )
     }

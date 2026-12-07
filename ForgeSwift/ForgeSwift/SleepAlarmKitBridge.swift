@@ -22,12 +22,23 @@ enum SleepAlarmKitBridge: Sendable {
         var failures: Int
         /// AlarmKit rows still on device after this sync (may be preserved).
         var liveCount: Int
+        /// False when `AlarmManager.alarms` threw — treat as standing to avoid
+        /// stacking a UN hard wake on an unknown live set.
+        var liveCountReliable: Bool
 
         /// True only when every enabled wake was accepted by AlarmKit.
         var isArmed: Bool { auth == .authorized && failures == 0 && scheduled > 0 }
 
-        /// Skip UN hard duplicates when AlarmKit still holds standing wakes.
-        var hasStandingSystemAlarms: Bool { isArmed || liveCount > 0 }
+        /// Skip UN hard duplicates when AlarmKit still holds standing wakes,
+        /// or when we could not reliably read the live set.
+        var hasStandingSystemAlarms: Bool {
+            isArmed || liveCount > 0 || !liveCountReliable
+        }
+    }
+
+    struct LiveProbe: Equatable, Sendable {
+        var count: Int
+        var reliable: Bool
     }
 
     static func authorization() -> Auth {
@@ -93,20 +104,10 @@ enum SleepAlarmKitBridge: Sendable {
                 // cancel must keep hasStandingSystemAlarms true so UN hard
                 // does not double-ring a wake that is still armed.
                 cancelAllTracked(in: alarms)
-                return SyncResult(
-                    auth: auth,
-                    scheduled: 0,
-                    failures: 0,
-                    liveCount: liveAlarmCount()
-                )
+                return result(auth: auth, scheduled: 0, failures: 0)
             }
             // Silent launch or still-undetermined — keep standing system wakes.
-            return SyncResult(
-                auth: auth,
-                scheduled: 0,
-                failures: 0,
-                liveCount: liveAlarmCount()
-            )
+            return result(auth: auth, scheduled: 0, failures: 0)
         }
 
         let enabled = alarms.filter(\.isEnabled)
@@ -128,39 +129,50 @@ enum SleepAlarmKitBridge: Sendable {
             // Partial success would leave some AlarmKit hard wakes while the
             // UN path also schedules hard notices — roll back so one path owns it.
             cancelAllTracked(in: alarms)
-            return SyncResult(
-                auth: .authorized,
-                scheduled: 0,
-                failures: failures,
-                liveCount: liveAlarmCount()
-            )
+            return result(auth: .authorized, scheduled: 0, failures: failures)
         }
 
         if enabled.isEmpty {
-            return SyncResult(
-                auth: .authorized,
-                scheduled: 0,
-                failures: 0,
-                liveCount: liveAlarmCount()
-            )
+            return result(auth: .authorized, scheduled: 0, failures: 0)
         }
-        return SyncResult(
-            auth: .authorized,
-            scheduled: scheduled,
-            failures: 0,
-            liveCount: liveAlarmCount()
-        )
+        return result(auth: .authorized, scheduled: scheduled, failures: 0)
         #else
-        return SyncResult(auth: .unavailable, scheduled: 0, failures: 0, liveCount: 0)
+        return SyncResult(
+            auth: .unavailable,
+            scheduled: 0,
+            failures: 0,
+            liveCount: 0,
+            liveCountReliable: true
+        )
+        #endif
+    }
+
+    private static func result(auth: Auth, scheduled: Int, failures: Int) -> SyncResult {
+        let probe = liveAlarmProbe()
+        return SyncResult(
+            auth: auth,
+            scheduled: scheduled,
+            failures: failures,
+            liveCount: probe.count,
+            liveCountReliable: probe.reliable
+        )
+    }
+
+    static func liveAlarmProbe() -> LiveProbe {
+        #if canImport(AlarmKit)
+        do {
+            return LiveProbe(count: try AlarmManager.shared.alarms.count, reliable: true)
+        } catch {
+            // Fail closed on the double-ring side: assume something may still stand.
+            return LiveProbe(count: 0, reliable: false)
+        }
+        #else
+        return LiveProbe(count: 0, reliable: true)
         #endif
     }
 
     static func liveAlarmCount() -> Int {
-        #if canImport(AlarmKit)
-        return (try? AlarmManager.shared.alarms)?.count ?? 0
-        #else
-        return 0
-        #endif
+        liveAlarmProbe().count
     }
 
     static func cancelAllTracked(in alarms: [ForgeAlarm]) {
