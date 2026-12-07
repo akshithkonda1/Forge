@@ -149,6 +149,18 @@ final class CycleCoachingCopyTests: XCTestCase {
         }
     }
 
+    func testOldClinicalSaveStillNeedsTheAsk() throws {
+        let json = """
+        {"enabled":true,"shareWithAria":false,"typicalLutealDays":14,"usesHormonalContraception":false,"notes":"","privacyAcknowledged":true,"calibrationOffsetDays":0,"highAccuracyMode":false,"overdueWidenDays":0,"bbtReminderEnabled":false,"bbtReminderHour":7,"fertileWindowAlertEnabled":false,"periodReminderEnabled":false,"cycleGoal":"general","lifestyleGoal":"none","periodTrainingStyle":"easy","discretionMode":"clinical","cycleLockEnabled":false,"condition":"none","lifeStage":"cycling","partnerShareTier":"supportCoach"}
+        """
+        let settings = try JSONDecoder().decode(MenstrualTrackingSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(settings.discretionMode, .clinical)
+        XCTAssertFalse(settings.discretionChosen)
+        XCTAssertFalse(settings.supportIntroSeen)
+        XCTAssertFalse(CycleVoice.discretionAskTitle.localizedCaseInsensitiveContains("CYCLE"))
+        XCTAssertTrue(CycleVoice.supporterLine(for: .romantic).localizedCaseInsensitiveContains("won't see a fertile"))
+    }
+
     func testPrivacyCopyMentionsARIAOptIn() {
         XCTAssertTrue(CyclePrivacy.policy.localizedCaseInsensitiveContains("ARIA reads cycle"))
         XCTAssertTrue(CyclePrivacy.bullets.contains { $0.text.localizedCaseInsensitiveContains("share with ARIA") })

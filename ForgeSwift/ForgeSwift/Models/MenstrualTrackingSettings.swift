@@ -37,6 +37,10 @@ struct MenstrualTrackingSettings: Codable, Equatable {
     var discretionMode: CycleDiscretionMode
     /// Face ID (or device passcode) before Cycle Health opens.
     var cycleLockEnabled: Bool
+    /// False until the owner answers the lock-screen ask. Old saves omit this.
+    var discretionChosen: Bool
+    /// False until the owner has seen what a supporter will and will not see.
+    var supportIntroSeen: Bool
     /// Owner tapped “need extra care” on this day; digest stays thoughtfulness-only.
     var needExtraCareDayKey: String?
     /// Active health condition for personalised engine behaviour and ARIA coaching.
@@ -59,6 +63,7 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         case learnedLutealDays
         case bbtReminderEnabled, bbtReminderHour, fertileWindowAlertEnabled, periodReminderEnabled
         case cycleGoal, lifestyleGoal, periodTrainingStyle, discretionMode, cycleLockEnabled, needExtraCareDayKey
+        case discretionChosen, supportIntroSeen
         case condition, lifeStage, confirmedPeriodEndDayKey, partnerShareTier, supportCardLine
     }
 
@@ -102,6 +107,8 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         periodTrainingStyle: CyclePeriodTrainingStyle = .easy,
         discretionMode: CycleDiscretionMode = .kind,
         cycleLockEnabled: Bool = false,
+        discretionChosen: Bool = false,
+        supportIntroSeen: Bool = false,
         needExtraCareDayKey: String? = nil,
         condition: CycleCondition = .none,
         lifeStage: CycleLifeStage = .cycling,
@@ -130,6 +137,8 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         self.periodTrainingStyle = periodTrainingStyle
         self.discretionMode = discretionMode
         self.cycleLockEnabled = cycleLockEnabled
+        self.discretionChosen = discretionChosen
+        self.supportIntroSeen = supportIntroSeen
         self.needExtraCareDayKey = needExtraCareDayKey
         self.condition = condition
         self.lifeStage = lifeStage
@@ -161,6 +170,8 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         periodTrainingStyle = try c.decodeIfPresent(CyclePeriodTrainingStyle.self, forKey: .periodTrainingStyle) ?? .easy
         discretionMode = try c.decodeIfPresent(CycleDiscretionMode.self, forKey: .discretionMode) ?? .kind
         cycleLockEnabled = try c.decodeIfPresent(Bool.self, forKey: .cycleLockEnabled) ?? false
+        discretionChosen = try c.decodeIfPresent(Bool.self, forKey: .discretionChosen) ?? false
+        supportIntroSeen = try c.decodeIfPresent(Bool.self, forKey: .supportIntroSeen) ?? false
         needExtraCareDayKey = try c.decodeIfPresent(String.self, forKey: .needExtraCareDayKey)
         condition = try c.decodeIfPresent(CycleCondition.self, forKey: .condition) ?? .none
         lifeStage = try c.decodeIfPresent(CycleLifeStage.self, forKey: .lifeStage) ?? .cycling
@@ -192,6 +203,8 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         try c.encode(periodTrainingStyle, forKey: .periodTrainingStyle)
         try c.encode(discretionMode, forKey: .discretionMode)
         try c.encode(cycleLockEnabled, forKey: .cycleLockEnabled)
+        try c.encode(discretionChosen, forKey: .discretionChosen)
+        try c.encode(supportIntroSeen, forKey: .supportIntroSeen)
         try c.encodeIfPresent(needExtraCareDayKey, forKey: .needExtraCareDayKey)
         try c.encode(condition, forKey: .condition)
         try c.encode(lifeStage, forKey: .lifeStage)

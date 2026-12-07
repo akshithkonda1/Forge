@@ -531,4 +531,27 @@ enum CycleVoice {
             return ""
         }
     }
+
+    /// Wave 2. A question, then a sentence someone could say out loud.
+    static let discretionAskTitle = "What should someone see if they glance at your phone?"
+    static let discretionKindTitle = "Just say take it easy"
+    static let discretionKindDetail = "No period. No day count. You can change this later."
+    static let discretionClinicalTitle = "Say the phase and the day"
+    static let discretionClinicalDetail = "Your lock screen can name a period. Pick this only if that's okay."
+    static let discretionLockTitle = "Ask for Face ID before opening your cycle"
+    static let supporterAskTitle = "Here's what they'll see, and what stays on this iPhone."
+    static let supporterWillSee = "Energy building, a short note you wrote, and whether you're on your period if you chose to share that."
+    static let supporterStaysHere = "How heavy the bleeding is, symptoms, temperature, notes, ovulation, and whether you're pregnant, postpartum, or not expecting a period."
+    static let supporterConfirm = "They can see that, and nothing more."
+
+    static func supporterLine(for role: CycleSupportRole) -> String {
+        switch role {
+        case .child:
+            return "They'll know if extra patience helps. They won't see a fertile window or a pregnancy."
+        case .romantic:
+            return "They'll know how to show up. They won't see a fertile window."
+        case .family, .friend, .other:
+            return "They'll get a simple picture, with the name you chose. They won't see a fertile window."
+        }
+    }
 }

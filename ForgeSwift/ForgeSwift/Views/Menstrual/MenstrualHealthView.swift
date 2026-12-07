@@ -80,6 +80,8 @@ struct MenstrualHealthView: View {
     @State private var showRhythmReport = false
     @State private var calendarMonth = Date()
     @State private var supportCardDraft = ""
+    @State private var showDiscretionAsk = false
+    @State private var discretionLockDraft = false
 
     private var accent: Color {
         let phase = pane == .me ? cycleStore.snapshot.phase : cycleStore.partnerSnapshot.phase
@@ -213,6 +215,9 @@ struct MenstrualHealthView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Logs, learned bias, prediction history, and period feedback are erased. Partner / support logs are kept. This cannot be undone.")
+            }
+            .sheet(isPresented: $showDiscretionAsk) {
+                discretionAskSheet
             }
             .alert("Check that entry", isPresented: saveErrorPresented) {
                 Button("OK", role: .cancel) { saveError = nil }
@@ -608,6 +613,68 @@ struct MenstrualHealthView: View {
         // arrive.
         Task { await cycleStore.syncSharedPeriodFinished() }
         unlockCycleIfNeeded()
+        if cycleStore.settings.enabled, !cycleStore.settings.discretionChosen {
+            discretionLockDraft = cycleStore.settings.cycleLockEnabled
+            showDiscretionAsk = true
+        }
+    }
+
+    private var discretionAskSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                    Text(CycleVoice.discretionAskTitle)
+                        .font(HomeType.sessionTitle)
+                        .foregroundStyle(Color.textPrimary)
+                        .forgeWrapping()
+                    Button {
+                        chooseDiscretion(.kind)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(CycleVoice.discretionKindTitle)
+                                .font(ForgeType.bodyStrong)
+                            Text(CycleVoice.discretionKindDetail)
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(Color.vitality.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        chooseDiscretion(.clinical)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(CycleVoice.discretionClinicalTitle)
+                                .font(ForgeType.bodyStrong)
+                            Text(CycleVoice.discretionClinicalDetail)
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                    Toggle(CycleVoice.discretionLockTitle, isOn: $discretionLockDraft)
+                        .font(HomeType.body)
+                }
+                .padding(ForgeLayout.screenInset)
+            }
+            .navigationTitle("Lock screen")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func chooseDiscretion(_ mode: CycleDiscretionMode) {
+        cycleStore.updateSettings {
+            $0.discretionMode = mode
+            $0.cycleLockEnabled = discretionLockDraft || mode == .stealth
+            $0.discretionChosen = true
+        }
+        showDiscretionAsk = false
     }
 
     /// The end-to-end arc of the current cycle: bleed → post-period → fertile → pre-menstrual.
