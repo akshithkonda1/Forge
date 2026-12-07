@@ -1,3 +1,4 @@
+import CloudKit
 import Foundation
 import ForgeCore
 
@@ -7,9 +8,9 @@ import ForgeCore
 
 /// Cycle support stays on this iPhone.
 ///
-/// Apple’s health rule forbids storing personal health information in
-/// the user's cloud database. The preview of what a supporter would see
-/// is rendered locally. Nothing here opens a cloud database.
+/// An older build may already have written a cycle card into the owner's
+/// private cloud zone. Stopping a share, and the first launch of this
+/// build, deletes that zone. This file never saves a new record.
 @MainActor
 final class PartnerCycleSharing: ObservableObject {
 
@@ -60,7 +61,7 @@ final class PartnerCycleSharing: ObservableObject {
         discardRemoteSharing()
     }
 
-    /// Drop any locally remembered CloudKit invite. Does not contact iCloud.
+    /// Drop the local invite and delete the old cloud zone. No new record is saved.
     func discardRemoteSharing() {
         if let url = currentInvite?.shareURL {
             PartnerInviteRevocation.record(shareURL: url)
@@ -72,6 +73,7 @@ final class PartnerCycleSharing: ObservableObject {
         UserDefaults.standard.removeObject(forKey: Self.inviteKey)
         PartnerSupportGlanceStore.clear()
         lastPublishError = nil
+        Task { await LegacyCycleSharePurge.deleteOwnerZoneIfPresent() }
     }
 
     @discardableResult
@@ -144,4 +146,28 @@ final class PartnerCycleSharing: ObservableObject {
     }
 
     func subscribeToUpdates() async {}
+}
+
+/// Deletes a cycle card an older Forge already stored. Never saves one.
+enum LegacyCycleSharePurge {
+    static let containerID = "iCloud.com.forge.ForgeSwift"
+    private static let zoneName = "PartnerCycleDigest"
+    private static let subscriptionID = "partner-digest-updates"
+
+    static func deleteOwnerZoneIfPresent() async {
+        // The container identifier aborts the process when the entitlement
+        // is missing. Test hosts do not carry it, so they skip the delete.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        let container = CKContainer(identifier: containerID)
+        let zoneID = CKRecordZone.ID(zoneName: zoneName, ownerName: CKCurrentUserDefaultName)
+        _ = try? await container.privateCloudDatabase.modifyRecordZones(saving: [], deleting: [zoneID])
+        _ = try? await container.privateCloudDatabase.modifySubscriptions(
+            saving: [],
+            deleting: [subscriptionID]
+        )
+        _ = try? await container.sharedCloudDatabase.modifySubscriptions(
+            saving: [],
+            deleting: [subscriptionID]
+        )
+    }
 }

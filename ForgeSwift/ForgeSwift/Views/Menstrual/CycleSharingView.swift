@@ -255,7 +255,7 @@ struct CycleSharingView: View {
                     .font(HomeType.status)
                     .foregroundStyle(Color.textPrimary)
                     .forgeWrapping()
-                Text("An older invite was saved on this iPhone. Stop sharing clears it. Cycle information is not sent through iCloud.")
+                Text("Stop sharing deletes the old card in iCloud. Until that delete finishes, someone on an older Forge can still open the last one. This phone does not save a new card.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textTertiary)
                     .forgeWrapping()
@@ -267,7 +267,7 @@ struct CycleSharingView: View {
         .forgeWell()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("iCloud sharing is off")
-        .accessibilityValue("Stop sharing clears an older invite. Cycle information is not sent through iCloud.")
+        .accessibilityValue("Stop sharing deletes the old card. This phone does not save a new one.")
     }
 
     private var stopSharingButton: some View {
@@ -282,7 +282,7 @@ struct CycleSharingView: View {
         } message: {
             // Says what revoking actually does, including the part people
             // most want to know: the copy on their device stops refreshing.
-            Text("They stop receiving updates immediately, and the copy on their device has nothing left to refresh from.")
+            Text("This deletes the old card. Someone on an older Forge loses it when that delete finishes. This phone does not save a new one.")
         }
     }
 

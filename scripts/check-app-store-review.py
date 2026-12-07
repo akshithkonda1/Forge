@@ -65,12 +65,16 @@ def main() -> None:
     if "at least 13" in blocked:
         problems.append("age block still says 13")
 
-    if "icloud" in entitlements.lower() or "aps-environment" in entitlements:
-        problems.append("ForgeSwift.entitlements still has iCloud or push")
+    if "aps-environment" in entitlements:
+        problems.append("ForgeSwift.entitlements still requests remote push")
+    if "iCloud.com.forge.ForgeSwift" not in entitlements:
+        problems.append("iCloud container is required so an upgrade can delete an old cycle card")
     if "CKSharingSupported" in info:
         problems.append("Info-Add.plist still turns on CloudKit sharing")
-    if "import CloudKit" in sharing or "CKRecord" in sharing or "CKContainer" in sharing:
-        problems.append("PartnerCycleSharing still talks to CloudKit")
+    if "import CloudKit" not in sharing or "modifyRecordZones" not in sharing:
+        problems.append("PartnerCycleSharing must delete the old cycle zone")
+    if "CKRecord(" in sharing or '["payload"]' in sharing or "modifyRecords(" in sharing:
+        problems.append("PartnerCycleSharing must not save a cycle record")
     if "import CloudKit" in acceptance:
         problems.append("CloudKitShareAcceptance still imports CloudKit")
 
