@@ -164,8 +164,8 @@ def _route(event, _context):
             },
         })
 
-    # Public product shelf — not user data. The phone merges this onto the
-    # bundled catalog so a new SKU can appear without an App Store release.
+    # Public product shelf — bundled catalog only. Seen reports stay on the
+    # caller's account and never change what other phones read.
     if method == "GET" and path == "/devices/catalog":
         from routes import devices
 
@@ -374,7 +374,7 @@ def _route(event, _context):
         if method == "POST" and path == "/devices/catalog/seen":
             from routes import devices
 
-            return devices.handle_post_devices_seen(body)
+            return devices.handle_post_devices_seen(body, user_id=user_id)
 
         if method == "POST" and path.startswith("/integrations/") and path.endswith("/sync"):
             from routes import integrations
