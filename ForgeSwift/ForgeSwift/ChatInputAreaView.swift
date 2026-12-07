@@ -56,7 +56,7 @@ private struct CoachAgentChipRow: View {
     @EnvironmentObject var store: AppStore
 
     private var context: AriaCoachAgentRouter.Context {
-        AriaCoachAgentRouter.context(pinned: store.pinnedCoachAgent, activeTab: store.activeTab)
+        AriaCoachAgentRouter.context(pinned: store.chat.pinnedCoachAgent, activeTab: store.navigation.activeTab)
     }
 
     var body: some View {
@@ -81,7 +81,7 @@ private struct CoachAgentChipRow: View {
     }
 
     private func pinChip(_ agent: AriaCoachAgent?, title: String, icon: String) -> some View {
-        let selected = store.pinnedCoachAgent == agent
+        let selected = store.chat.pinnedCoachAgent == agent
         let energy: Color = agent?.accent ?? Color.ember
         return ForgeChipButton(
             label: title,
@@ -89,8 +89,8 @@ private struct CoachAgentChipRow: View {
             energy: energy,
             selected: selected
         ) {
-            store.pinnedCoachAgent = agent
-            if let agent { store.lastRoutedCoachAgent = agent }
+            store.chat.pinnedCoachAgent = agent
+            if let agent { store.chat.lastRoutedCoachAgent = agent }
         }
     }
 }
@@ -118,7 +118,7 @@ struct ChatInputAreaView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !store.isInAriaFirstBond {
+            if !store.session.isInAriaFirstBond {
                 CoachAgentChipRow()
             }
 
@@ -133,17 +133,17 @@ struct ChatInputAreaView: View {
 
     @ViewBuilder
     private var suggestionRail: some View {
-        if !store.lastSuggestedActions.isEmpty {
+        if !store.chat.lastSuggestedActions.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: ForgeLayout.chipGap) {
-                    ForEach(store.lastSuggestedActions, id: \.self) { label in
+                    ForEach(store.chat.lastSuggestedActions, id: \.self) { label in
                         suggestedChip(label)
                     }
                 }
                 .padding(.horizontal, ForgeLayout.screenInset)
                 .padding(.vertical, FDS.Spacing.sm)
             }
-        } else if showQuickActions && !isInputFocused && !store.chatMessages.isEmpty {
+        } else if showQuickActions && !isInputFocused && !store.chat.chatMessages.isEmpty {
             // The empty state shows its own prompts, so the rail waits for a
             // first message instead of repeating them.
             quickActionRail
@@ -165,8 +165,8 @@ struct ChatInputAreaView: View {
     private var quickActionRail: some View {
         let chips = smartQuickActions(
             mood:         mood,
-            readiness:    store.readiness.overall,
-            messageCount: store.chatMessages.count
+            readiness:    store.health.readiness.overall,
+            messageCount: store.chat.chatMessages.count
         )
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: ForgeLayout.chipGap) {

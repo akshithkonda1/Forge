@@ -13,7 +13,7 @@ extension AppStore {
         guard let theme = AriaThemeResolver.detect(in: text) else { return }
         let lock = AriaThemeResolver.isThemePreferenceLock(text)
         // Always remember an explicit franchise ask; locks force persist even if already set.
-        if lock || userProfile.trainingTheme != theme {
+        if lock || profile.userProfile.trainingTheme != theme {
             setTrainingTheme(theme, source: "chat")
         }
     }
@@ -107,8 +107,8 @@ extension AppStore {
     }
 
     func setTrainingTheme(_ theme: AriaTrainingTheme, source: String = "settings") {
-        let changed = userProfile.trainingTheme != theme
-        userProfile.trainingTheme = theme
+        let changed = profile.userProfile.trainingTheme != theme
+        profile.userProfile.trainingTheme = theme
         AriaContextStore.shared.setTrainingTheme(theme)
         guard changed else {
             objectWillChange.send()

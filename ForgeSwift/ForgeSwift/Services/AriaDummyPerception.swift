@@ -25,19 +25,19 @@ enum AriaDummyPerception {
     ) -> AriaSituationInput {
         let sleepHours: Double? = {
             if let hours = grounding.sleepHours, hours > 0 { return hours }
-            if let night = SleepData.lastNight(in: store.sleepData, now: now), night.totalHours > 0 { return night.totalHours }
-            if store.dailyMetrics.totalSleep > 0 {
-                return Double(store.dailyMetrics.totalSleep) / 60.0
+            if let night = SleepData.lastNight(in: store.health.sleepData, now: now), night.totalHours > 0 { return night.totalHours }
+            if store.health.dailyMetrics.totalSleep > 0 {
+                return Double(store.health.dailyMetrics.totalSleep) / 60.0
             }
             return nil
         }()
         let readiness: Int? = {
             if grounding.readiness > 0 { return grounding.readiness }
-            return store.readiness.overall > 0 ? store.readiness.overall : nil
+            return store.health.readiness.overall > 0 ? store.health.readiness.overall : nil
         }()
         let daysSinceWorkout: Int? = {
-            if store.todayWorkout != nil, store.workoutHistory.isEmpty { return 0 }
-            guard let last = store.workoutHistory.first,
+            if store.workout.todayWorkout != nil, store.health.workoutHistory.isEmpty { return 0 }
+            guard let last = store.health.workoutHistory.first,
                   let date = WorkoutHistoryWindow.parseDate(last.date) else { return nil }
             return max(0, Calendar.current.dateComponents([.day], from: date, to: now).day ?? 0)
         }()
@@ -45,11 +45,11 @@ enum AriaDummyPerception {
         let cyclePhase = cycle.settings.enabled ? cycle.snapshot.phase.rawValue : nil
 
         var privateTerms: [String] = []
-        let name = store.userProfile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = store.profile.userProfile.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { privateTerms.append(name) }
         privateTerms.append(contentsOf: AriaPersonRegistry.shared.people.map(\.name))
 
-        var prior = store.chatMessages
+        var prior = store.chat.chatMessages
             .filter { $0.role == .user }
             .map(\.content)
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -62,7 +62,7 @@ enum AriaDummyPerception {
             sleepHours: sleepHours,
             readiness: readiness,
             isOvertrained: false,
-            trainingStreak: store.currentStreak,
+            trainingStreak: store.health.currentStreak,
             daysSinceWorkout: daysSinceWorkout,
             chronotype: HealthKitSleepService.shared.userProfile.chronotype.rawValue,
             localHour: Calendar.current.component(.hour, from: now),

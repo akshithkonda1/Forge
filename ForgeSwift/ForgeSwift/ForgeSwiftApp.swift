@@ -46,7 +46,7 @@ struct ForgeSwiftApp: App {
                         // Un-onboarded / leftover prep: do not probe HealthKit
                         // on the first sample window (kill-relaunch main-thread
                         // was a 3s busy HK source catalog after first frame).
-                        guard store.isOnboarded, !store.needsForgePrep else { return }
+                        guard store.session.isOnboarded, !store.needsForgePrep else { return }
                         WorkoutActivityCoordinator.shared.activate()
                         HealthDeviceCatalogSync.shared.loadCached()
                         guard !store.needsForgePrep else { return }
@@ -57,14 +57,14 @@ struct ForgeSwiftApp: App {
                         // After first paint. Background Assets / speech
                         // catalog work on appear pinned kill_relaunch samples.
                         try? await Task.sleep(for: .seconds(2))
-                        guard store.isOnboarded, !store.needsForgePrep else { return }
+                        guard store.session.isOnboarded, !store.needsForgePrep else { return }
                         await AriaKokoroModelStore.shared.discover()
                         if AriaKokoroModelStore.shared.hasVerifiedRuntime {
                             AriaKokoroEngine.noteRuntimeBecameAvailable()
                         }
                     }
                 }
-                .onChange(of: store.userProfile.name) { _, name in
+                .onChange(of: store.profile.userProfile.name) { _, name in
                     WatchAriaConfigBridge.sync(
                         firstName: name.split(separator: " ").first.map(String.init),
                         force: true
@@ -75,9 +75,9 @@ struct ForgeSwiftApp: App {
                     // Watch sync on this hop pinned prep_wedge sample 3 at
                     // 2.05s. Same onboarded guard as onAppear — shipping app,
                     // not a harness skip.
-                    guard store.isOnboarded, !store.needsForgePrep else { return }
+                    guard store.session.isOnboarded, !store.needsForgePrep else { return }
                     WatchAriaConfigBridge.sync(
-                        firstName: store.userProfile.name
+                        firstName: store.profile.userProfile.name
                             .split(separator: " ").first.map(String.init)
                     )
                     // Facts the Share extension sealed while Forge was closed.
@@ -86,7 +86,7 @@ struct ForgeSwiftApp: App {
                         await store.flushPendingWidgetWater(openHydrationOnSuccess: true)
                         store.publishHomeWidgets()
                         await MenstrualHealthStore.shared.syncSharedPeriodFinished()
-                        await AriaHealthRiskBridge.evaluateFromHealthKit(quietMode: store.quietMode)
+                        await AriaHealthRiskBridge.evaluateFromHealthKit(quietMode: store.profile.quietMode)
                     }
                 }
                 .onOpenURL { url in

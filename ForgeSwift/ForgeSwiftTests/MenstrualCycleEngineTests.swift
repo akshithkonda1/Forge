@@ -10,6 +10,20 @@ import XCTest
 /// reason it was untested except that the project had nowhere to put a test.
 final class PeriodEpisodeTests: XCTestCase {
 
+    /// Day keys are stored and shared, so they must be Gregorian whatever
+    /// calendar the phone displays (Buddhist would give 2569, Japanese 0008).
+    func testCycleDayKeysAreGregorian() {
+        XCTAssertEqual(CycleDayKey.calendar.identifier, .gregorian)
+        XCTAssertEqual(CycleDayKey.calendar.timeZone, TimeZone.current)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = .current
+        let date = gregorian.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 12))!
+        XCTAssertEqual(CycleDayKey.key(for: date), "2026-12-01")
+        XCTAssertEqual(CycleDayKey.date(from: "2026-12-01"), date)
+        XCTAssertEqual(CycleDayKey.addDays("2026-12-31", 1), "2027-01-01")
+        XCTAssertNil(CycleDayKey.date(from: "2026-02-31"))
+    }
+
     private func log(_ day: Int, _ flow: MenstrualFlowLevel) -> CycleDayLog {
         CycleDayLog(dayKey: key(day), flow: flow)
     }

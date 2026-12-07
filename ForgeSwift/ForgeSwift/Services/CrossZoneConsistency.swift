@@ -123,7 +123,7 @@ enum CrossZoneConsistency {
         let cycleSnap = cycle.snapshot
         let isCurrentlyBleeding = cycleEnabled && cycleSnap.isCurrentlyBleeding
         let cycleRecoveryBias = cycleEnabled && cycleSnap.recommendRecoveryBias
-        let lastWorkout = store.workoutHistory.first
+        let lastWorkout = store.health.workoutHistory.first
         let hoursSince: Double? = {
             guard let lastWorkout,
                   let date = ISO8601DateFormatter().date(from: lastWorkout.date) else { return nil }
@@ -137,17 +137,17 @@ enum CrossZoneConsistency {
             case .max: return 10
             }
         }
-        let lastNight = SleepData.lastNight(in: store.sleepData)
+        let lastNight = SleepData.lastNight(in: store.health.sleepData)
         return Snapshot(
-            readiness: store.readiness.overall,
-            recoveryScore: store.readiness.recoveryScore,
+            readiness: store.health.readiness.overall,
+            recoveryScore: store.health.readiness.recoveryScore,
             sleepScore: lastNight?.score,
             sleepHours: lastNight?.totalHours,
             hoursSinceLastWorkout: hoursSince,
             lastWorkoutIntensity: intensity,
             isCurrentlyBleeding: isCurrentlyBleeding,
             cycleRecoveryBias: cycleRecoveryBias,
-            quietMode: store.quietMode
+            quietMode: store.profile.quietMode
         )
     }
 }
