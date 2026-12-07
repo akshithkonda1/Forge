@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import ForgeCore
 
 /// 3 / 6 / 12-month clinician pack — templated on-device from Apple Cycle Tracking.
@@ -85,7 +86,7 @@ struct CycleRhythmReportView: View {
                 }
             }
             .onAppear { rebuildPDF() }
-            .sheet(isPresented: $showMove) { moveSheet }
+            .sheet(isPresented: $showMove, onDismiss: discardMoveFile) { moveSheet }
             .onChange(of: window) { _, _ in rebuildPDF() }
         }
         .preferredColorScheme(.dark)
@@ -131,11 +132,11 @@ struct CycleRhythmReportView: View {
                         .foregroundStyle(Color.alert)
                         .forgeWrapping()
                 }
-                if let moveFile {
-                    ShareLink(item: moveFile) {
-                        Text("Share the locked file")
-                            .font(HomeType.body)
+                if moveFile != nil {
+                    Button("Share the locked file") {
+                        shareMoveFile()
                     }
+                    .font(HomeType.body)
                 } else {
                     Button("Lock it with this passphrase") {
                         prepareMoveFile()
@@ -158,16 +159,53 @@ struct CycleRhythmReportView: View {
 
     private func prepareMoveFile() {
         moveError = nil
+        if let existing = moveFile {
+            CycleVaultTransfer.removeTransferFile(at: existing)
+        }
         moveFile = nil
         do {
             let plain = try cycleStore.cycleVault.readLive() ?? Data()
             let boxed = try CycleVaultTransfer.wrap(plain, passphrase: movePassphrase)
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("forge-cycle-transfer.bin")
-            try boxed.write(to: url, options: .atomic)
+            if FileManager.default.fileExists(atPath: url.path) {
+                CycleVaultTransfer.removeTransferFile(at: url)
+            }
+            try CycleVaultTransfer.writeTransferFile(boxed, to: url)
             moveFile = url
         } catch {
-            moveError = "That passphrase needs at least 8 characters, and the chart has to be on this iPhone."
+            moveError = "That passphrase needs at least \(CycleVaultTransfer.minimumPassphraseLength) characters, and the chart has to be on this iPhone."
         }
+    }
+
+    private func shareMoveFile() {
+        guard let url = moveFile else { return }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        guard let root = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
+                ?? scene?.windows.first?.rootViewController else { return }
+        var presenter = root
+        while let next = presenter.presentedViewController {
+            presenter = next
+        }
+        let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let popover = activity.popoverPresentationController {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+        }
+        activity.completionWithItemsHandler = { _, _, _, _ in
+            DispatchQueue.main.async {
+                CycleVaultTransfer.removeTransferFile(at: url)
+                if self.moveFile == url {
+                    self.moveFile = nil
+                }
+            }
+        }
+        presenter.present(activity, animated: true)
+    }
+
+    private func discardMoveFile() {
+        guard let url = moveFile else { return }
+        CycleVaultTransfer.removeTransferFile(at: url)
+        moveFile = nil
     }
 
     private var summaryHero: some View {

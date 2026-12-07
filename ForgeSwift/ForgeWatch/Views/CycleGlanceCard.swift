@@ -63,19 +63,21 @@ struct CycleGlanceCard: View {
                         .foregroundStyle(ForgePalette.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button {
-                    WatchSnapshotStore.update(reloadWidgets: false) { snapshot in
-                        snapshot.pendingBleedFlow = "medium"
-                        snapshot.pendingBleedDayKey = CycleDayStamp.key()
+                if CycleSurfacePolicy.allowsBleedMark(discretion: snapshot?.cycleDiscretion) {
+                    Button {
+                        WatchSnapshotStore.update(reloadWidgets: false) { snapshot in
+                            snapshot.pendingBleedFlow = "medium"
+                            snapshot.pendingBleedDayKey = CycleDayStamp.key()
+                        }
+                    } label: {
+                        Text(CycleHandoffCopy.watchBleed)
+                            .font(ForgeFont.sans(10.5))
+                            .foregroundStyle(ForgePalette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                } label: {
-                    Text(CycleHandoffCopy.watchBleed)
-                        .font(ForgeFont.sans(10.5))
-                        .foregroundStyle(ForgePalette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
                 // The phone owns the sync; this card only ever displays what it
                 // was last handed. Saying when makes that dependency visible
                 // instead of implying the watch itself just checked.

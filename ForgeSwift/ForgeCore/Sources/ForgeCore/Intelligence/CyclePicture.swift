@@ -234,6 +234,17 @@ public enum CycleSurfacePolicy {
         }
     }
 
+    /// Life stage is a clinical detail. Kind and Stealth, and a tracker that is off, do not carry it.
+    public static func sharedLifeStage(trackingEnabled: Bool, discretion raw: String?, lifeStage: String?) -> String? {
+        guard trackingEnabled, discretion(raw: raw) == "clinical" else { return nil }
+        return lifeStage
+    }
+
+    /// Naming a bleed is a clinical choice. Kind says “take it easy” and does not ask.
+    public static func allowsBleedMark(discretion raw: String?) -> Bool {
+        discretion(raw: raw) == "clinical"
+    }
+
     public static func allowsLiveActivity(discretion raw: String?, lifeStage: String?, phase: String?) -> Bool {
         let stage = lifeStage ?? "cycling"
         return discretion(raw: raw) == "clinical"

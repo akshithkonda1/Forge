@@ -104,7 +104,11 @@ extension MenstrualHealthStore {
                     ws.cycleNextPeriodDaysAway = fields.daysUntilNext
                     ws.cycleDiscretion = settings.discretionMode.rawValue
                     ws.cycleLockSafeLine = fields.lockLine
-                    ws.cycleLifeStage = settings.lifeStage.rawValue
+                    ws.cycleLifeStage = CycleSurfacePolicy.sharedLifeStage(
+                        trackingEnabled: true,
+                        discretion: settings.discretionMode.rawValue,
+                        lifeStage: settings.lifeStage.rawValue
+                    )
                     ws.cyclePhysiologySignal = snap.physiologySignal
                     ws.cycleStreamThick = snap.combinedStreamThick
                 }
@@ -115,6 +119,7 @@ extension MenstrualHealthStore {
                     ws.cycleNextPeriodDaysAway = nil
                     ws.cycleDiscretion = CycleDiscretionMode.stealth.rawValue
                     ws.cycleLockSafeLine = nil
+                    ws.cycleLifeStage = nil
                 }
             }
 
