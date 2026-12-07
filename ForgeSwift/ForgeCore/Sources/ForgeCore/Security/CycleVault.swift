@@ -200,3 +200,57 @@ public final class CycleVault {
         #endif
     }
 }
+
+/// Wave 4. The warmest voice: handing the chart to the owner, not to a server.
+public enum CycleHandoffCopy {
+    public static let moveChart = "This file is your chart, locked with a passphrase only you know. Type that same passphrase on the other iPhone. We never see the file, and we never see the passphrase."
+    public static let watchBleed = "Tap if you're bleeding. Your iPhone will remember it. This watch only marks bleeding."
+}
+
+/// A chart the owner carries to another iPhone. The passphrase never leaves their hands.
+public enum CycleVaultTransfer {
+    public static let info = Data("forge.cycle.transfer.v1".utf8)
+
+    public static func wrap(_ plaintext: Data, passphrase: String) throws -> Data {
+        let trimmed = passphrase.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 8 else { throw CycleVaultError.cryptoFailed }
+        let salt = SymmetricKey(size: .bits128).withUnsafeBytes { Data($0) }
+        let key = derivedKey(passphrase: trimmed, salt: salt)
+        let sealed: AES.GCM.SealedBox
+        do {
+            sealed = try AES.GCM.seal(plaintext, using: key)
+        } catch {
+            throw CycleVaultError.cryptoFailed
+        }
+        guard let combined = sealed.combined else { throw CycleVaultError.cryptoFailed }
+        var out = Data([CycleVault.boxVersion])
+        out.append(salt)
+        out.append(combined)
+        return out
+    }
+
+    public static func unwrap(_ boxed: Data, passphrase: String) throws -> Data {
+        let trimmed = passphrase.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard boxed.count > 17, boxed[0] == CycleVault.boxVersion else {
+            throw CycleVaultError.invalidBox
+        }
+        let salt = boxed.subdata(in: 1..<17)
+        let combined = boxed.subdata(in: 17..<boxed.count)
+        let key = derivedKey(passphrase: trimmed, salt: salt)
+        do {
+            let box = try AES.GCM.SealedBox(combined: combined)
+            return try AES.GCM.open(box, using: key)
+        } catch {
+            throw CycleVaultError.cryptoFailed
+        }
+    }
+
+    private static func derivedKey(passphrase: String, salt: Data) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: Data(passphrase.utf8)),
+            salt: salt,
+            info: info,
+            outputByteCount: 32
+        )
+    }
+}

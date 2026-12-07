@@ -612,6 +612,7 @@ struct MenstrualHealthView: View {
         // seeing a digest on their next visit, not whenever a push happens to
         // arrive.
         Task { await cycleStore.syncSharedPeriodFinished() }
+        cycleStore.applyPendingWatchBleed()
         unlockCycleIfNeeded()
         if cycleStore.settings.enabled, !cycleStore.settings.discretionChosen {
             discretionLockDraft = cycleStore.settings.cycleLockEnabled

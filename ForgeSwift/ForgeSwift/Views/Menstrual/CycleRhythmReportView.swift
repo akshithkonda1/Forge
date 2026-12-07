@@ -14,6 +14,10 @@ struct CycleRhythmReportView: View {
     @State private var linkError: String?
     @State private var linkExpires: String?
     @State private var showFullReport = false
+    @State private var showMove = false
+    @State private var movePassphrase = ""
+    @State private var moveFile: URL?
+    @State private var moveError: String?
 
     private static let monthParser: DateFormatter = {
         let formatter = DateFormatter()
@@ -52,6 +56,10 @@ struct CycleRhythmReportView: View {
 
                     summaryHero
 
+                    Button("Move to another iPhone") { showMove = true }
+                        .font(HomeType.body)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
                     actionButtons
 
                     if months.isEmpty {
@@ -77,6 +85,7 @@ struct CycleRhythmReportView: View {
                 }
             }
             .onAppear { rebuildPDF() }
+            .sheet(isPresented: $showMove) { moveSheet }
             .onChange(of: window) { _, _ in rebuildPDF() }
         }
         .preferredColorScheme(.dark)
@@ -102,6 +111,63 @@ struct CycleRhythmReportView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Rhythm report")
         .accessibilityValue("Forge reads Apple Cycle Tracking on this iPhone. Temporary private links are ciphertext only; the key stays in the URL fragment.")
+    }
+
+    private var moveSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                Text(CycleHandoffCopy.moveChart)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+                SecureField("A passphrase you'll remember", text: $movePassphrase)
+                    .textFieldStyle(.plain)
+                    .font(HomeType.body)
+                    .frame(minHeight: ForgeUX.minTap)
+                    .forgeWell()
+                if let moveError {
+                    Text(moveError)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.alert)
+                        .forgeWrapping()
+                }
+                if let moveFile {
+                    ShareLink(item: moveFile) {
+                        Text("Share the locked file")
+                            .font(HomeType.body)
+                    }
+                } else {
+                    Button("Lock it with this passphrase") {
+                        prepareMoveFile()
+                    }
+                    .font(HomeType.body)
+                }
+                Spacer()
+            }
+            .padding(ForgeLayout.screenInset)
+            .navigationTitle("Another iPhone")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { showMove = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func prepareMoveFile() {
+        moveError = nil
+        moveFile = nil
+        do {
+            let plain = try cycleStore.cycleVault.readLive() ?? Data()
+            let boxed = try CycleVaultTransfer.wrap(plain, passphrase: movePassphrase)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("forge-cycle-transfer.bin")
+            try boxed.write(to: url, options: .atomic)
+            moveFile = url
+        } catch {
+            moveError = "That passphrase needs at least 8 characters, and the chart has to be on this iPhone."
+        }
     }
 
     private var summaryHero: some View {

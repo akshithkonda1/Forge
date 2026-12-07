@@ -61,6 +61,10 @@ public struct WatchSnapshot: Codable, Sendable, Equatable {
     public var cyclePhysiologySignal: String?
     /// Merged picture is thick enough for a load increase. Optional for old snapshots.
     public var cycleStreamThick: Bool?
+    /// A bleed the watch marked. The phone vaults it, then clears these.
+    public var pendingBleedFlow: String?
+    public var pendingBleedSymptom: String?
+    public var pendingBleedDayKey: String?
     public var bodyTemperatureF: Double?
     public var wristTemperatureDeviationC: Double?
     public var updatedAt: Date
@@ -98,8 +102,21 @@ public struct WatchSnapshot: Codable, Sendable, Equatable {
             && cycleLifeStage == other.cycleLifeStage
             && cyclePhysiologySignal == other.cyclePhysiologySignal
             && cycleStreamThick == other.cycleStreamThick
+            && pendingBleedFlow == other.pendingBleedFlow
+            && pendingBleedSymptom == other.pendingBleedSymptom
+            && pendingBleedDayKey == other.pendingBleedDayKey
             && bodyTemperatureF == other.bodyTemperatureF
             && wristTemperatureDeviationC == other.wristTemperatureDeviationC
+    }
+}
+
+public enum CycleDayStamp {
+    /// Gregorian day key, same idea as the phone log, so a watch mark lands on the right day.
+    public static func key(for date: Date = Date()) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 }
 

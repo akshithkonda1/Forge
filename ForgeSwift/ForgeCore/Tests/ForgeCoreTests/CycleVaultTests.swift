@@ -304,6 +304,20 @@ final class CycleGoalCoachTests: XCTestCase {
     }
 }
 
+final class CycleVaultTransferTests: XCTestCase {
+    func testPassphraseWrapHidesTheChart() throws {
+        let plain = Data("cramps on Tuesday".utf8)
+        let boxed = try CycleVaultTransfer.wrap(plain, passphrase: "only-i-know")
+        XCTAssertNil(boxed.range(of: Data("cramps".utf8)))
+        XCTAssertEqual(try CycleVaultTransfer.unwrap(boxed, passphrase: "only-i-know"), plain)
+        XCTAssertThrowsError(try CycleVaultTransfer.unwrap(boxed, passphrase: "wrong-pass"))
+        XCTAssertThrowsError(try CycleVaultTransfer.wrap(plain, passphrase: "short"))
+        XCTAssertFalse(CycleHandoffCopy.watchBleed.localizedCaseInsensitiveContains("fertile"))
+        XCTAssertFalse(CycleHandoffCopy.watchBleed.localizedCaseInsensitiveContains("ovulation"))
+        XCTAssertTrue(CycleHandoffCopy.moveChart.localizedCaseInsensitiveContains("only you"))
+    }
+}
+
 final class CycleInviteChannelTests: XCTestCase {
 
     func testFallbackBodyDoesNotCarryAShareURL() {
