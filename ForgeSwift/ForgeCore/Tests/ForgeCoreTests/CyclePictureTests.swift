@@ -57,7 +57,7 @@ final class CyclePictureTests: XCTestCase {
         XCTAssertEqual(picture.physiologySignal, "thin")
         XCTAssertFalse(picture.combinedStreamThick)
         XCTAssertFalse(picture.canRaiseLoad)
-        XCTAssertTrue(picture.insight.localizedCaseInsensitiveContains("too sparse"))
+        XCTAssertTrue(picture.insight.localizedCaseInsensitiveContains("enough nights"))
     }
 
     func testKindIsTheDefaultSurfaceAndHidesFertileLanguage() {

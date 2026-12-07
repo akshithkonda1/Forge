@@ -1543,7 +1543,7 @@ struct MenstrualHealthView: View {
     }
 
     private var monthCalendarCard: some View {
-        let calendar = Calendar.current
+        let calendar = CycleDayKey.calendar
         let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: calendarMonth)) ?? calendarMonth
         let title = monthStart.formatted(.dateTime.month(.wide).year())
         let cells = monthCells(for: monthStart, calendar: calendar)
@@ -1592,6 +1592,12 @@ struct MenstrualHealthView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Month calendar")
+            if !cycleStore.snapshot.physiologyLine.isEmpty {
+                Text(cycleStore.snapshot.physiologyLine)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+            }
         }
         .forgeContentCard(tint: accent)
     }
@@ -1602,12 +1608,21 @@ struct MenstrualHealthView: View {
             if !patterns.isEmpty {
                 VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
                     ForgeCardHeader("PATTERNS", meta: "From your logs")
-                    ForEach(patterns) { pattern in
-                        Text(pattern.line)
-                            .font(HomeType.body)
-                            .foregroundColor(.textPrimary)
-                            .forgeWrapping()
-                            .accessibilityLabel(pattern.line)
+                    ForEach(patterns.prefix(3)) { pattern in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(pattern.line)
+                                .font(HomeType.body)
+                                .foregroundColor(.textPrimary)
+                                .forgeWrapping()
+                            if !pattern.spoken.isEmpty {
+                                Text(pattern.spoken)
+                                    .font(HomeType.body)
+                                    .foregroundColor(.textSecondary)
+                                    .forgeWrapping()
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(pattern.spoken.isEmpty ? pattern.line : pattern.spoken)
                     }
                     Text("A count of what you logged. Not a diagnosis.")
                         .font(HomeType.body)
@@ -1650,7 +1665,7 @@ struct MenstrualHealthView: View {
     }
 
     private func shiftCalendarMonth(_ delta: Int) {
-        if let next = Calendar.current.date(byAdding: .month, value: delta, to: calendarMonth) {
+        if let next = CycleDayKey.calendar.date(byAdding: .month, value: delta, to: calendarMonth) {
             calendarMonth = next
         }
     }

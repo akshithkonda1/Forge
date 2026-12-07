@@ -130,6 +130,13 @@ struct CycleRhythmReportView: View {
                 }
             }
 
+            if snap.recentCycleLengths.count >= 2 {
+                Text(CycleVoice.lengthBand(snap.recentCycleLengths))
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+            }
+
             if let pdfURL {
                 ShareLink(item: pdfURL) {
                     ReportActionLabel(
