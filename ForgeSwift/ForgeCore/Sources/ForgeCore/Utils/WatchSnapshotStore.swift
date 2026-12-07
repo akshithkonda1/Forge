@@ -55,6 +55,12 @@ public struct WatchSnapshot: Codable, Sendable, Equatable {
     public var cycleDiscretion: String?
     /// Lock-safe line when discretion is `.kind`. Never a phase name.
     public var cycleLockSafeLine: String?
+    /// cycling | pregnant | postpartum | menopause. Optional so older snapshots decode.
+    public var cycleLifeStage: String?
+    /// none | thin | thick | wrist_temperature | skin_temperature | heart.
+    public var cyclePhysiologySignal: String?
+    /// Merged picture is thick enough for a load increase. Optional for old snapshots.
+    public var cycleStreamThick: Bool?
     public var bodyTemperatureF: Double?
     public var wristTemperatureDeviationC: Double?
     public var updatedAt: Date
@@ -89,6 +95,9 @@ public struct WatchSnapshot: Codable, Sendable, Equatable {
             && cycleNextPeriodDaysAway == other.cycleNextPeriodDaysAway
             && cycleDiscretion == other.cycleDiscretion
             && cycleLockSafeLine == other.cycleLockSafeLine
+            && cycleLifeStage == other.cycleLifeStage
+            && cyclePhysiologySignal == other.cyclePhysiologySignal
+            && cycleStreamThick == other.cycleStreamThick
             && bodyTemperatureF == other.bodyTemperatureF
             && wristTemperatureDeviationC == other.wristTemperatureDeviationC
     }

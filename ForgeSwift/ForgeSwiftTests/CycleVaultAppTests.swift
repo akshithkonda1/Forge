@@ -45,7 +45,7 @@ final class CycleVaultAppTests: XCTestCase {
         let settings = try JSONDecoder().decode(MenstrualTrackingSettings.self, from: json)
         XCTAssertEqual(settings.lifestyleGoal, .none)
         XCTAssertEqual(settings.periodTrainingStyle, .easy)
-        XCTAssertEqual(settings.discretionMode, .clinical)
+        XCTAssertEqual(settings.discretionMode, .kind)
         XCTAssertTrue(settings.highAccuracyMode)
     }
 
@@ -231,6 +231,24 @@ final class CycleVaultAppTests: XCTestCase {
             totalTurns: 11
         )
         payload = AriaOnDeviceHealthPolicy.strippedForRemoteInference(payload)
+        XCTAssertEqual(payload.conversation?.totalTurns, 11)
+
+        payload.conversation = .init(
+            recentTurns: [.init(role: "user", content: "what should I train")],
+            summary: """
+            Standing insights: Cycle: Pregnancy tracking pauses period and ovulation estimates. Forge is not prenatal care. \
+            | Cycle: Postpartum tracking keeps bleeding you log. \
+            | Cycle: Menopause tracking keeps symptoms and turns cycle-date predictions off.
+            """,
+            totalTurns: 11
+        )
+        payload = AriaOnDeviceHealthPolicy.strippedForRemoteInference(payload)
+        let summary = payload.conversation?.summary ?? ""
+        XCTAssertFalse(summary.localizedCaseInsensitiveContains("pregnancy"))
+        XCTAssertFalse(summary.localizedCaseInsensitiveContains("postpartum"))
+        XCTAssertFalse(summary.localizedCaseInsensitiveContains("menopause"))
+        XCTAssertFalse(summary.localizedCaseInsensitiveContains("prenatal"))
+        XCTAssertEqual(payload.conversation?.recentTurns.first?.content, "what should I train")
         XCTAssertEqual(payload.conversation?.totalTurns, 11)
 
         let request = AriaChatRequest(

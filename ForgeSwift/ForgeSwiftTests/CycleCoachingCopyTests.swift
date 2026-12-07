@@ -79,11 +79,104 @@ final class CycleCoachingCopyTests: XCTestCase {
         XCTAssertFalse(luteal.contains("8–14") || luteal.contains("8-14"))
     }
 
+    func testWorkoutsScaleWithCycleConfidence() {
+        let baseline = AriaPlanEngine.evaluate(input: "what should I train today?", context: planContext(cycle: nil))
+        var harder = MenstrualCycleSnapshot.empty
+        harder.trackingEnabled = true
+        harder.phase = .follicular
+        harder.confidence = 0.9
+        harder.ovulationMethod = "lh_surge"
+        harder.lifeStage = .cycling
+        harder.combinedStreamThick = true
+        let up = AriaPlanEngine.evaluate(input: "what should I train today?", context: planContext(cycle: harder))
+        XCTAssertGreaterThan(up.workoutPlan.duration, baseline.workoutPlan.duration)
+        XCTAssertFalse(up.workoutPlan.name.localizedCaseInsensitiveContains("follicular"))
+        XCTAssertFalse(up.workoutPlan.name.localizedCaseInsensitiveContains("ovulation"))
+        XCTAssertTrue(MenstrualCycleEngine.coachingScale(for: harder).boardNote.localizedCaseInsensitiveContains("confident"))
+
+        var guess = harder
+        guess.confidence = 0.4
+        guess.ovulationMethod = "population_fallback"
+        let held = AriaPlanEngine.evaluate(input: "what should I train today?", context: planContext(cycle: guess))
+        XCTAssertLessThanOrEqual(held.workoutPlan.duration, baseline.workoutPlan.duration)
+        XCTAssertTrue(MenstrualCycleEngine.coachingScale(for: guess).boardNote.localizedCaseInsensitiveContains("not sure enough"))
+
+        var bleeding = harder
+        bleeding.phase = .menstruation
+        bleeding.isCurrentlyBleeding = true
+        bleeding.recommendRecoveryBias = false
+        bleeding.periodTrainingStyle = .easy
+        let lighter = AriaPlanEngine.evaluate(input: "what should I train today?", context: planContext(cycle: bleeding))
+        XCTAssertLessThan(lighter.workoutPlan.duration, baseline.workoutPlan.duration)
+        let scale = MenstrualCycleEngine.coachingScale(for: bleeding)
+        XCTAssertLessThan(scale.intensityMultiplier, 1)
+        XCTAssertLessThan(scale.volumeMultiplier, 1)
+    }
+
+    func testAdaptiveEngineAppliesCycleLoadToWeight() {
+        let readiness = ReadinessData(overall: 78, sleepQuality: 80, recoveryScore: 76, stressLevel: 30, energyBank: 70)
+        var follicular = MenstrualCycleSnapshot.empty
+        follicular.trackingEnabled = true
+        follicular.phase = .follicular
+        follicular.confidence = 0.9
+        follicular.ovulationMethod = "lh_surge"
+        follicular.combinedStreamThick = true
+        let up = AdaptiveEngine.scaling(readiness: readiness, experience: .intermediate, cycle: follicular)
+        let exercise = Exercise(id: "squat", name: "Squat", sets: 4, reps: "5", weight: 100, restSeconds: 120, notes: nil)
+        let scaled = AdaptiveEngine.scaled(exercise, by: up)
+        XCTAssertGreaterThan(scaled.weight ?? 0, 100)
+
+        var low = follicular
+        low.confidence = 0.4
+        low.ovulationMethod = "population_fallback"
+        let held = AdaptiveEngine.scaling(readiness: readiness, experience: .intermediate, cycle: low)
+        XCTAssertLessThanOrEqual(held.intensityMultiplier, 1)
+        XCTAssertEqual(AdaptiveEngine.scaled(exercise, by: held).weight, 100)
+    }
+
+    func testProductionWorkoutPathsUseTheCycleDoor() throws {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift")
+        let workout = try String(contentsOf: app.appendingPathComponent("AppStore+Workout.swift"), encoding: .utf8)
+        XCTAssertEqual(workout.components(separatedBy: "AdaptiveEngine.apply(").count - 1, 1)
+        XCTAssertTrue(workout.contains("func scaledWorkout"))
+        for name in ["AppStore+Readiness.swift", "WorkoutView.swift"] {
+            let source = try String(contentsOf: app.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertFalse(source.contains("AdaptiveEngine.apply("), name)
+            XCTAssertTrue(source.contains("scaledWorkout("), name)
+        }
+    }
+
     func testPrivacyCopyMentionsARIAOptIn() {
         XCTAssertTrue(CyclePrivacy.policy.localizedCaseInsensitiveContains("ARIA reads cycle"))
         XCTAssertTrue(CyclePrivacy.bullets.contains { $0.text.localizedCaseInsensitiveContains("share with ARIA") })
         XCTAssertTrue(CyclePrivacy.shortPromise.contains("on device")
                       || CyclePrivacy.shortPromise.contains("on-device")
                       || CyclePrivacy.shortPromise.localizedCaseInsensitiveContains("stays on device"))
+    }
+
+    private func planContext(cycle: MenstrualCycleSnapshot?) -> TrainerContext {
+        TrainerContext(
+            userProfile: UserProfile(
+                name: "Sam",
+                gender: .female,
+                fitnessGoals: [.buildMuscle],
+                experienceLevel: .intermediate,
+                preferredWorkouts: [.strength],
+                coachingStyle: .balanced,
+                connectedDevices: [],
+                weeklySchedule: [1, 3, 5],
+                trainingEquipment: .commercialGym
+            ),
+            readiness: ReadinessData(overall: 78, sleepQuality: 80, recoveryScore: 76, stressLevel: 30, energyBank: 70),
+            dailyMetrics: DailyMetrics(steps: 8000, activeCalories: 400, hrv: 52, restingHR: 58, deepSleep: 90, totalSleep: 430),
+            sleepData: [],
+            workoutHistory: [],
+            currentTime: Date(),
+            conversationHistory: [],
+            cycleSnapshot: cycle
+        )
     }
 }

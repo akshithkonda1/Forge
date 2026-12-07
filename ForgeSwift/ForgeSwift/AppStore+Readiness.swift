@@ -660,8 +660,8 @@ extension AppStore {
             return f.string(from: Date())
         }()
         workout.id = "life-\(dayKey)-\(workout.name)"
-        self.workout.todayWorkout = AdaptiveEngine.apply(
-            to: workout,
+        self.workout.todayWorkout = scaledWorkout(
+            workout,
             readiness: health.readiness,
             experience: profile.userProfile.experienceLevel
         )
@@ -689,8 +689,8 @@ extension AppStore {
             return f.string(from: Date())
         }()
         workout.id = "life-\(dayKey)-\(workout.name)"
-        self.workout.todayWorkout = AdaptiveEngine.apply(
-            to: workout,
+        self.workout.todayWorkout = scaledWorkout(
+            workout,
             readiness: health.readiness,
             experience: profile.userProfile.experienceLevel
         )
@@ -873,8 +873,8 @@ extension AppStore {
             intensity: WorkoutIntensity(rawValue: plan.intensity ?? "") ?? .moderate,
             exercises: exercises
         )
-        return AdaptiveEngine.apply(
-            to: mapped,
+        return scaledWorkout(
+            mapped,
             readiness: health.readiness,
             experience: profile.userProfile.experienceLevel
         )
