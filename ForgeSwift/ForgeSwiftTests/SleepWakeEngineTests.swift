@@ -458,10 +458,16 @@ final class SleepWakeEngineTests: XCTestCase {
                 auth: .notDetermined, scheduled: 0, failures: 0, liveCount: 1
             ).hasStandingSystemAlarms
         )
-        // User-driven denied path clears live rows so UN hard can match saved time.
+        // User-driven denied path: only skip UN hard when cancel left zero live rows.
         XCTAssertFalse(
             SleepAlarmKitBridge.SyncResult(
                 auth: .denied, scheduled: 0, failures: 0, liveCount: 0
+            ).hasStandingSystemAlarms
+        )
+        // Failed cancel must still suppress UN hard (liveCount re-read > 0).
+        XCTAssertTrue(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .denied, scheduled: 0, failures: 0, liveCount: 1
             ).hasStandingSystemAlarms
         )
     }

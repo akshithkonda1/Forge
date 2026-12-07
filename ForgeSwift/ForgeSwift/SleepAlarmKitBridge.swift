@@ -89,8 +89,16 @@ enum SleepAlarmKitBridge: Sendable {
             if requestAuth, auth == .denied || auth == .unavailable {
                 // Wake save / Wake tab while system alarm is off: drop stale
                 // AlarmKit times so UN hard can schedule the saved clock.
+                // Re-read liveCount — cancel is best-effort (`try?`); a failed
+                // cancel must keep hasStandingSystemAlarms true so UN hard
+                // does not double-ring a wake that is still armed.
                 cancelAllTracked(in: alarms)
-                return SyncResult(auth: auth, scheduled: 0, failures: 0, liveCount: 0)
+                return SyncResult(
+                    auth: auth,
+                    scheduled: 0,
+                    failures: 0,
+                    liveCount: liveAlarmCount()
+                )
             }
             // Silent launch or still-undetermined — keep standing system wakes.
             return SyncResult(
@@ -120,11 +128,21 @@ enum SleepAlarmKitBridge: Sendable {
             // Partial success would leave some AlarmKit hard wakes while the
             // UN path also schedules hard notices — roll back so one path owns it.
             cancelAllTracked(in: alarms)
-            return SyncResult(auth: .authorized, scheduled: 0, failures: failures, liveCount: 0)
+            return SyncResult(
+                auth: .authorized,
+                scheduled: 0,
+                failures: failures,
+                liveCount: liveAlarmCount()
+            )
         }
 
         if enabled.isEmpty {
-            return SyncResult(auth: .authorized, scheduled: 0, failures: 0, liveCount: 0)
+            return SyncResult(
+                auth: .authorized,
+                scheduled: 0,
+                failures: 0,
+                liveCount: liveAlarmCount()
+            )
         }
         return SyncResult(
             auth: .authorized,
