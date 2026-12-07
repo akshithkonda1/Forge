@@ -54,6 +54,9 @@ class CycleCryptoTests(unittest.TestCase):
             upload_contract({"cipher": "AES-128-GCM", "keyBits": 128})
         with self.assertRaises(CycleCryptoError):
             upload_contract({"keyHex": "aa" * 32})
+        with self.assertRaises(CycleCryptoError) as thin:
+            upload_contract({"wrist_temperature": 0.2, "lh_surge": 14})
+        self.assertNotIn("0.2", str(thin.exception))
         contract = upload_contract({})
         self.assertEqual(contract["cipher"], CIPHER)
         self.assertEqual(contract["keyBits"], KEY_BITS)

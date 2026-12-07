@@ -87,6 +87,7 @@ final class CycleCoachingCopyTests: XCTestCase {
         harder.confidence = 0.9
         harder.ovulationMethod = "lh_surge"
         harder.lifeStage = .cycling
+        harder.combinedStreamThick = true
         let up = AriaPlanEngine.evaluate(input: "what should I train today?", context: planContext(cycle: harder))
         XCTAssertGreaterThan(up.workoutPlan.duration, baseline.workoutPlan.duration)
         XCTAssertFalse(up.workoutPlan.name.localizedCaseInsensitiveContains("follicular"))
@@ -119,6 +120,7 @@ final class CycleCoachingCopyTests: XCTestCase {
         follicular.phase = .follicular
         follicular.confidence = 0.9
         follicular.ovulationMethod = "lh_surge"
+        follicular.combinedStreamThick = true
         let up = AdaptiveEngine.scaling(readiness: readiness, experience: .intermediate, cycle: follicular)
         let exercise = Exercise(id: "squat", name: "Squat", sets: 4, reps: "5", weight: 100, restSeconds: 120, notes: nil)
         let scaled = AdaptiveEngine.scaled(exercise, by: up)

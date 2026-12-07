@@ -415,6 +415,8 @@ struct MenstrualCycleSnapshot: Codable, Equatable {
     var physiologySignal: String = "none"
     /// Distinct days that carried any wrist, skin, heart-rate, or HRV sample.
     var physiologyNights: Int = 0
+    /// True when a timing or physiology source in the merged picture is thick.
+    var combinedStreamThick: Bool = false
     /// A thick heart-rate or HRV stream says ease off. A thin stream never sets this.
     var physiologyPullsLoad: Bool = false
     /// Log clusters such as cramps across recent late-luteal windows.

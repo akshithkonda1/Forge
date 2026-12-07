@@ -20,6 +20,8 @@ BOX_VERSION = 1
 NONCE_BYTES = 12
 TAG_BYTES = 16
 
+# The on-device CyclePictureMerger is the only place these sources are combined.
+# The server must not accept a vote that could override a thicker one.
 _FORBIDDEN_BODY_FIELDS = (
     "plaintext",
     "pdf",
@@ -28,6 +30,23 @@ _FORBIDDEN_BODY_FIELDS = (
     "keyHex",
     "nonce",
     "nonceHex",
+    "flow",
+    "spotting",
+    "lh",
+    "lh_surge",
+    "bbt",
+    "bbt_shift",
+    "mucus",
+    "peak_mucus",
+    "symptoms",
+    "wrist",
+    "wrist_temperature",
+    "skin",
+    "skin_temperature",
+    "resting_heart_rate",
+    "hrv",
+    "healthkit",
+    "sources",
 )
 
 

@@ -104,6 +104,9 @@ extension MenstrualHealthStore {
                     ws.cycleNextPeriodDaysAway = fields.daysUntilNext
                     ws.cycleDiscretion = settings.discretionMode.rawValue
                     ws.cycleLockSafeLine = fields.lockLine
+                    ws.cycleLifeStage = settings.lifeStage.rawValue
+                    ws.cyclePhysiologySignal = snap.physiologySignal
+                    ws.cycleStreamThick = snap.combinedStreamThick
                 }
             } else {
                 WatchSnapshotStore.update(reloadWidgets: false) { ws in
@@ -118,9 +121,12 @@ extension MenstrualHealthStore {
             // Manage cycle Live Activity for the fertile window (ActivityContent API —
             // matches WorkoutActivityCoordinator; avoids deprecated contentState:).
             if #available(iOS 16.2, *) {
-                let isInFertileWindow = snap.phase == .fertileWindow || snap.phase == .ovulation
-                let allowLive = settings.discretionMode == .clinical
-                if isInFertileWindow && snap.trackingEnabled && allowLive {
+                let allowLive = CycleSurfacePolicy.allowsLiveActivity(
+                    discretion: settings.discretionMode.rawValue,
+                    lifeStage: settings.lifeStage.rawValue,
+                    phase: snap.phase.rawValue
+                )
+                if snap.trackingEnabled && allowLive {
                     let state = CycleLiveActivityAttributes.ContentState(
                         phase: snap.phase.rawValue,
                         dayInCycle: snap.dayInCycle,

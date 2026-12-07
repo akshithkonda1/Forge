@@ -138,15 +138,16 @@ enum MenstrualCycleEngine {
             periodStart: lastStart,
             asOfDayKey: dayKey
         )
-        var ovulation = estimateOvulation(
+        let decision = decideOvulation(
             logs: sorted,
             lastPeriodStart: lastStart,
             cycleLength: medianCycle,
             lutealDays: lutealDays,
             asOfDayKey: dayKey,
-            wrist: phys.wrist,
-            skin: phys.skin
+            phys: phys
         )
+        let ovulation = decision.estimate
+        let picture = decision.picture
 
         // Today's own log — never a stale earlier day. Falling back to "the most recent
         // log at or before today" used to report bleeding (and force the menstruation
@@ -283,8 +284,8 @@ enum MenstrualCycleEngine {
         if let rhr = restingHR, phase == .luteal, rhr >= 65 {
             insights.append("Resting HR often ticks up in luteal. Pair with how you feel before adding load.")
         }
-        if let physLine = phys.insight {
-            insights.append(physLine)
+        if !picture.insight.isEmpty {
+            insights.append(picture.insight)
         }
         let patterns = symptomPatterns(logs: sorted)
 
@@ -385,9 +386,10 @@ enum MenstrualCycleEngine {
             daysUntilNextPeriod: daysUntilNextPeriod,
             lifeStage: settings.lifeStage,
             periodTrainingStyle: settings.periodTrainingStyle,
-            physiologySignal: phys.signal,
+            physiologySignal: picture.physiologySignal,
             physiologyNights: phys.nights,
-            physiologyPullsLoad: phys.pullsLoad,
+            physiologyPullsLoad: picture.pullsLoad,
+            combinedStreamThick: picture.combinedStreamThick,
             symptomPatterns: patterns
         )
     }
@@ -526,62 +528,95 @@ enum MenstrualCycleEngine {
         var confidence: Double
     }
 
-    private static func estimateOvulation(
+    private struct OvulationDecision {
+        var estimate: OvulationEstimate?
+        var picture: CycleMergedPicture
+    }
+
+    /// Every source becomes a vote. `CyclePictureMerger` is the only place that
+    /// picks the day, so a thin stream cannot override a thicker one.
+    private static func decideOvulation(
         logs: [CycleDayLog],
         lastPeriodStart: String?,
         cycleLength: Double,
         lutealDays: Int,
         asOfDayKey: String,
-        wrist: OvulationEstimate? = nil,
-        skin: OvulationEstimate? = nil
-    ) -> OvulationEstimate? {
-        guard let start = lastPeriodStart else {
-            let fallback = max(10, Int(cycleLength.rounded()) - lutealDays)
-            return OvulationEstimate(dayInCycle: fallback, method: "population_fallback", confidence: 0.25)
-        }
-
-        let cycleLogs = logs.filter { $0.dayKey >= start && $0.dayKey <= asOfDayKey }
-
-        // Ovulation on day 60 of a cycle is not a signal, it is a mislogged test. Every
-        // branch below clamps into a physiologically sane band before it is trusted.
+        phys: PhysRead
+    ) -> OvulationDecision {
+        var votes: [CycleSourceVote] = []
+        let cycleLogs = lastPeriodStart.map { start in
+            logs.filter { $0.dayKey >= start && $0.dayKey <= asOfDayKey }
+        } ?? []
         let maxOvulationDay = max(21, Int(cycleLength.rounded()) + 7)
         func clampDay(_ day: Int) -> Int { max(6, min(maxOvulationDay, day)) }
 
-        // 1) LH / OPK — first positive of the latest consecutive run, not the last
-        // positive. A 2–3 day surge must not slide ovulation later.
-        if let lh = firstPositiveOfLatestLHRun(in: cycleLogs, periodStart: start, asOfDayKey: asOfDayKey),
+        if logs.contains(where: { $0.flow.isBleeding }) {
+            votes.append(CycleSourceVote(kind: "flow", confidence: 0.8, thick: true, placesDay: false))
+        }
+        let spottingDays = logs.filter { $0.flow == .spotting }.count
+        if spottingDays > 0 {
+            votes.append(CycleSourceVote(
+                kind: "spotting",
+                confidence: spottingDays >= 2 ? 0.6 : 0.3,
+                thick: spottingDays >= 2,
+                placesDay: false
+            ))
+        }
+        if logs.contains(where: { !$0.symptoms.isEmpty }) {
+            let thickSymptoms = symptomPatterns(logs: logs).contains { $0.hits >= 3 }
+            votes.append(CycleSourceVote(kind: "symptoms", confidence: thickSymptoms ? 0.7 : 0.35, thick: thickSymptoms, placesDay: false))
+        }
+        if phys.nights > 0 || logs.contains(where: { $0.source == "healthkit" }) {
+            let nights = phys.nights
+            votes.append(CycleSourceVote(
+                kind: "healthkit",
+                confidence: nights >= 6 ? 0.7 : 0.3,
+                thick: nights >= 6,
+                placesDay: false
+            ))
+        }
+
+        if let start = lastPeriodStart,
+           let lh = firstPositiveOfLatestLHRun(in: cycleLogs, periodStart: start, asOfDayKey: asOfDayKey),
            let day = CycleDayKey.daysBetween(start, lh.dayKey) {
-            // `day` is the 0-based offset from period start (`daysBetween`).
-            // Day-in-cycle is `day + 1`; ovulation is ~24h after the surge, so
-            // `day + 2` == surge day-in-cycle + 1.
-            return OvulationEstimate(dayInCycle: clampDay(day + 2), method: "lh_surge", confidence: 0.9)
+            votes.append(CycleSourceVote(kind: "lh_surge", dayInCycle: clampDay(day + 2), confidence: 0.9, thick: true, placesDay: true))
         }
-
-        // 2) BBT 3-over-6 shift
-        if let bbtDay = detectBBTShift(cycleLogs: cycleLogs, start: start) {
-            return OvulationEstimate(dayInCycle: clampDay(bbtDay), method: "bbt_shift", confidence: 0.8)
+        if let start = lastPeriodStart, let bbtDay = detectBBTShift(cycleLogs: cycleLogs, start: start) {
+            votes.append(CycleSourceVote(kind: "bbt_shift", dayInCycle: clampDay(bbtDay), confidence: 0.8, thick: true, placesDay: true))
         }
-
-        // 3) Sleeping wrist temperature, then skin/body temperature.
-        //    Both sit under a dedicated BBT sample. A thin series never arrives here.
-        if let wrist {
-            return OvulationEstimate(dayInCycle: clampDay(wrist.dayInCycle), method: wrist.method, confidence: wrist.confidence)
+        if let wrist = phys.wrist {
+            votes.append(CycleSourceVote(kind: wrist.method, dayInCycle: clampDay(wrist.dayInCycle), confidence: wrist.confidence, thick: true, placesDay: true))
+        } else if phys.signal == "thin" {
+            votes.append(CycleSourceVote(kind: "wrist_temperature", confidence: 0.2, thick: false, placesDay: false))
         }
-        if let skin {
-            return OvulationEstimate(dayInCycle: clampDay(skin.dayInCycle), method: skin.method, confidence: skin.confidence)
+        if let skin = phys.skin {
+            votes.append(CycleSourceVote(kind: skin.method, dayInCycle: clampDay(skin.dayInCycle), confidence: skin.confidence, thick: true, placesDay: true))
         }
-
-        // 4) Peak egg-white / watery mucus
-        if let mucusDay = cycleLogs
+        if let start = lastPeriodStart,
+           let mucusDay = cycleLogs
             .filter({ ($0.mucus?.fertilityScore ?? 0) >= 4 })
             .max(by: { ($0.mucus?.fertilityScore ?? 0) < ($1.mucus?.fertilityScore ?? 0) }),
            let day = CycleDayKey.daysBetween(start, mucusDay.dayKey) {
-            return OvulationEstimate(dayInCycle: clampDay(day + 1), method: "peak_mucus", confidence: 0.65)
+            votes.append(CycleSourceVote(kind: "peak_mucus", dayInCycle: clampDay(day + 1), confidence: 0.65, thick: true, placesDay: true))
+        }
+        if phys.signal == "heart" || phys.pullsLoad {
+            votes.append(CycleSourceVote(kind: "resting_heart_rate", confidence: 0.7, thick: true, placesDay: false, pullsLoad: phys.pullsLoad))
+            votes.append(CycleSourceVote(kind: "hrv", confidence: 0.7, thick: true, placesDay: false, pullsLoad: phys.pullsLoad))
         }
 
-        // 5) Personalized calendar: cycle − luteal
-        let calc = max(10, min(Int(cycleLength.rounded()) - max(10, min(16, lutealDays)), Int(cycleLength.rounded()) - 10))
-        return OvulationEstimate(dayInCycle: calc, method: "calendar_minus_luteal", confidence: 0.45)
+        if lastPeriodStart != nil {
+            let calc = max(10, min(Int(cycleLength.rounded()) - max(10, min(16, lutealDays)), Int(cycleLength.rounded()) - 10))
+            votes.append(CycleSourceVote(kind: "calendar_minus_luteal", dayInCycle: calc, confidence: 0.45, thick: false, placesDay: true))
+        } else {
+            let fallback = max(10, Int(cycleLength.rounded()) - lutealDays)
+            votes.append(CycleSourceVote(kind: "population_fallback", dayInCycle: fallback, confidence: 0.25, thick: false, placesDay: true))
+        }
+
+        let picture = CyclePictureMerger.merge(votes)
+        let estimate = picture.ovulationDay.map {
+            OvulationEstimate(dayInCycle: $0, method: picture.method, confidence: picture.confidence)
+        }
+        return OvulationDecision(estimate: estimate, picture: picture)
     }
 
     /// First positive OPK day in the latest consecutive run of positives.
@@ -1261,10 +1296,12 @@ enum MenstrualCycleEngine {
     static func coachingScale(for snapshot: MenstrualCycleSnapshot) -> CycleCoachingScale {
         guard snapshot.trackingEnabled else { return .neutral }
         let raw = intensityMultiplier(for: snapshot)
-        let strong = ["lh_surge", "bbt_shift", "peak_mucus"].contains(snapshot.ovulationMethod ?? "")
-        let guess = snapshot.ovulationMethod == nil
-            || snapshot.ovulationMethod == "population_fallback"
-            || snapshot.ovulationMethod == "calendar_minus_luteal"
+        let method = snapshot.ovulationMethod ?? ""
+        let strong = method.contains("lh_surge") || method.contains("bbt_shift") || method.contains("peak_mucus")
+        let guess = method.isEmpty
+            || method == "none"
+            || method.contains("population_fallback")
+            || method.contains("calendar_minus_luteal")
         let thin = snapshot.physiologySignal == "thin"
         var intensity = raw
         var capped = false
@@ -1279,9 +1316,9 @@ enum MenstrualCycleEngine {
                 intensity = 1
             }
         case .cycling:
-            let blockBoost = !strong && (
+            let blockBoost = !snapshot.combinedStreamThick || (!strong && (
                 snapshot.confidence < CyclePhaseCoachingDirective.lowConfidenceCeiling || guess || thin
-            )
+            ))
             if blockBoost && intensity > 1 {
                 capped = true
                 intensity = 1
