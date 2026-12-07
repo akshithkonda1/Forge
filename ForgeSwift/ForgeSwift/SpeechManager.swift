@@ -168,7 +168,7 @@ final class SpeechManager: ObservableObject {
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
         guard let recognitionRequest else { return }
-        guard let speechRecognizer, speechRecognizer.supportsOnDeviceRecognition else {
+        guard let recognizer = speechRecognizer, recognizer.supportsOnDeviceRecognition else {
             voiceState = .error("On-device speech isn't available")
             return
         }
@@ -184,7 +184,7 @@ final class SpeechManager: ObservableObject {
 
         inputNode.removeTap(onBus: 0)
 
-        recognitionTask = speechRecognizer?.recognitionTask(with: recognitionRequest) { [weak self] result, error in
+        recognitionTask = recognizer.recognitionTask(with: recognitionRequest) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
                 if let result {
