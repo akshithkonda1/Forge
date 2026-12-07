@@ -20,8 +20,14 @@ enum SleepAlarmKitBridge: Sendable {
         var auth: Auth
         var scheduled: Int
         var failures: Int
+        /// AlarmKit rows still on device after this sync (may be preserved).
+        var liveCount: Int
 
+        /// True only when every enabled wake was accepted by AlarmKit.
         var isArmed: Bool { auth == .authorized && failures == 0 && scheduled > 0 }
+
+        /// Skip UN hard duplicates when AlarmKit still holds standing wakes.
+        var hasStandingSystemAlarms: Bool { isArmed || liveCount > 0 }
     }
 
     static func authorization() -> Auth {
@@ -61,6 +67,12 @@ enum SleepAlarmKitBridge: Sendable {
 
     /// Replace Forge's AlarmKit hard alarms with the enabled set.
     /// `requestAuth` is for Wake save / Wake tab — never the launch splash.
+    ///
+    /// Rules:
+    /// - Never cancel existing AlarmKit wakes unless auth is `.authorized`
+    ///   (a denied / notDetermined probe must not wipe an already-armed morning).
+    /// - On authorized replace, any partial schedule failure rolls AlarmKit back
+    ///   so UserNotifications can own the hard wake without a double ring.
     static func syncHardAlarms(_ alarms: [ForgeAlarm], requestAuth: Bool) async -> SyncResult {
         #if canImport(AlarmKit)
         let auth: Auth
@@ -69,14 +81,24 @@ enum SleepAlarmKitBridge: Sendable {
         } else {
             auth = authorization()
         }
-        cancelAllTracked(in: alarms)
+
         guard auth == .authorized else {
-            return SyncResult(auth: auth, scheduled: 0, failures: 0)
+            // Leave whatever AlarmKit already has. Silent launch / denied probe
+            // must not clear a previously accepted hard wake.
+            return SyncResult(
+                auth: auth,
+                scheduled: 0,
+                failures: 0,
+                liveCount: liveAlarmCount()
+            )
         }
+
+        let enabled = alarms.filter(\.isEnabled)
+        cancelAllTracked(in: alarms)
 
         var scheduled = 0
         var failures = 0
-        for alarm in alarms where alarm.isEnabled {
+        for alarm in enabled {
             do {
                 try await scheduleHard(alarm)
                 scheduled += 1
@@ -85,21 +107,46 @@ enum SleepAlarmKitBridge: Sendable {
                 print("SleepAlarmKitBridge: schedule failed for \(alarm.id): \(error.localizedDescription)")
             }
         }
-        return SyncResult(auth: .authorized, scheduled: scheduled, failures: failures)
+
+        if failures > 0 {
+            // Partial success would leave some AlarmKit hard wakes while the
+            // UN path also schedules hard notices — roll back so one path owns it.
+            cancelAllTracked(in: alarms)
+            return SyncResult(auth: .authorized, scheduled: 0, failures: failures, liveCount: 0)
+        }
+
+        if enabled.isEmpty {
+            return SyncResult(auth: .authorized, scheduled: 0, failures: 0, liveCount: 0)
+        }
+        return SyncResult(
+            auth: .authorized,
+            scheduled: scheduled,
+            failures: 0,
+            liveCount: liveAlarmCount()
+        )
         #else
-        return SyncResult(auth: .unavailable, scheduled: 0, failures: 0)
+        return SyncResult(auth: .unavailable, scheduled: 0, failures: 0, liveCount: 0)
+        #endif
+    }
+
+    static func liveAlarmCount() -> Int {
+        #if canImport(AlarmKit)
+        return (try? AlarmManager.shared.alarms)?.count ?? 0
+        #else
+        return 0
         #endif
     }
 
     static func cancelAllTracked(in alarms: [ForgeAlarm]) {
         #if canImport(AlarmKit)
-        for alarm in alarms {
-            try? AlarmManager.shared.cancel(id: alarm.id)
-        }
+        var ids = Set(alarms.map(\.id))
         if let live = try? AlarmManager.shared.alarms {
             for existing in live {
-                try? AlarmManager.shared.cancel(id: existing.id)
+                ids.insert(existing.id)
             }
+        }
+        for id in ids {
+            try? AlarmManager.shared.cancel(id: id)
         }
         #endif
     }

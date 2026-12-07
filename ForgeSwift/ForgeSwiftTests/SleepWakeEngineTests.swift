@@ -426,6 +426,40 @@ final class SleepWakeEngineTests: XCTestCase {
         XCTAssertTrue(denied.needsAttention)
     }
 
+    func testPartialSystemScheduleFailClosesAndIsNotArmed() {
+        // Bridge rolls AlarmKit back on partial failure (scheduled → 0).
+        let partial = SleepAlarmScheduleMath.delivery(
+            authorization: .authorized,
+            timeSensitive: .enabled,
+            expected: 5,
+            pending: 5,
+            addFailures: 0,
+            authError: nil,
+            systemAlarm: .authorized,
+            systemScheduled: 0,
+            systemFailures: 2,
+            enabledAlarmCount: 2
+        )
+        XCTAssertEqual(partial, .systemAlarmOff)
+        XCTAssertTrue(partial.isFailClosed)
+        XCTAssertFalse(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .authorized, scheduled: 0, failures: 2, liveCount: 0
+            ).isArmed
+        )
+        XCTAssertTrue(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .authorized, scheduled: 2, failures: 0, liveCount: 2
+            ).isArmed
+        )
+        // Preserved AlarmKit rows must still suppress UN hard duplicates.
+        XCTAssertTrue(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .denied, scheduled: 0, failures: 0, liveCount: 1
+            ).hasStandingSystemAlarms
+        )
+    }
+
     func testWakeUsesPublicAPIsAlreadyInTheForgeTree() {
         XCTAssertFalse(SleepAlarmAppleAPI.authorizationOptions.contains(.criticalAlert))
         XCTAssertTrue(SleepAlarmAppleAPI.authorizationOptions.contains(.alert))

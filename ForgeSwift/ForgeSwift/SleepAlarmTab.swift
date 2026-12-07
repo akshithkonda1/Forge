@@ -165,7 +165,9 @@ enum SleepAlarmScheduler {
             alarms,
             requestAuth: promptIfUndetermined
         )
-        let systemArmed = kit.isArmed || enabledCount == 0
+        // Skip UN hard duplicates whenever AlarmKit still holds standing wakes
+        // (including preserved wakes during a denied / notDetermined probe).
+        let systemArmed = kit.hasStandingSystemAlarms || enabledCount == 0
         let expected = SleepAlarmScheduleMath.expectedPendingCount(
             in: alarms,
             systemAlarmArmed: systemArmed

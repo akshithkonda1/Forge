@@ -11,6 +11,10 @@ enum SleepActivityCoordinator {
     private static let leadSeconds: TimeInterval = 3 * 3600
     private static let trailSeconds: TimeInterval = 3600
 
+    /// Last content pushed — skip no-op updates so snapshot refreshes do not
+    /// thrash Lock Screen / Dynamic Island.
+    private static var lastPublished: SleepLiveActivityAttributes.ContentState?
+
     static func publish(from snapshot: HomeWidgetSnapshot, now: Date = Date()) async {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             await endAll()
@@ -24,9 +28,12 @@ enum SleepActivityCoordinator {
             energyWindowTitle: snapshot.sleepWindowTitle,
             tonightWindDown: snapshot.tonightWindDown
         )
-        let content = ActivityContent(state: state, staleDate: now.addingTimeInterval(6 * 3600))
 
         if shouldShow {
+            if state == lastPublished, !Activity<SleepLiveActivityAttributes>.activities.isEmpty {
+                return
+            }
+            let content = ActivityContent(state: state, staleDate: now.addingTimeInterval(6 * 3600))
             if let existing = Activity<SleepLiveActivityAttributes>.activities.first {
                 await existing.update(content)
             } else {
@@ -35,6 +42,7 @@ enum SleepActivityCoordinator {
                     content: content
                 )
             }
+            lastPublished = state
         } else {
             await endAll()
         }
@@ -60,6 +68,7 @@ enum SleepActivityCoordinator {
     }
 
     private static func endAll() async {
+        lastPublished = nil
         for activity in Activity<SleepLiveActivityAttributes>.activities {
             let final = ActivityContent(state: activity.content.state, staleDate: Date())
             await activity.end(final, dismissalPolicy: .immediate)
