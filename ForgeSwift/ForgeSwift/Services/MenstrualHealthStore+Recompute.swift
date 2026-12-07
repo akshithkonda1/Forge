@@ -311,8 +311,9 @@ extension MenstrualHealthStore {
         Task { await refreshPhysiologyFromHealth() }
     }
 
-    /// Pulls wrist/skin temperature, resting heart rate, and HRV already in Health.
-    /// The samples stay in memory. They are not written into the vault.
+    /// Pulls wrist temperature, skin or body temperature, resting heart rate, and HRV
+    /// already in Health, from whichever device wrote them. The samples stay in
+    /// memory. They are not written into the vault. Forge does not add its own sensor.
     func refreshPhysiologyFromHealth() async {
         guard settings.enabled else { return }
         let samples = await ForgeHealthQueries.recentCyclePhysiology(

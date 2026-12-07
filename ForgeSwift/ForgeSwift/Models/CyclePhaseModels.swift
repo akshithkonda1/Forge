@@ -561,7 +561,7 @@ enum CycleVoice {
 
     /// Wave 3. A memory of your own log, not a chart label.
     static let noPeriodNote = "You told us not to expect a period. We'll keep what you log, and we won't guess a date. This isn't a diagnosis."
-    static let thinStreamLine = "Your watch hasn't gathered enough nights yet. A morning temperature or an ovulation test is what would move this window."
+    static let thinStreamLine = "Health doesn't have enough nights from the devices you already use. A morning temperature or an ovulation test is what would move this window."
 
     static func lengthBand(_ lengths: [Int]) -> String {
         guard let low = lengths.min(), let high = lengths.max() else { return "" }

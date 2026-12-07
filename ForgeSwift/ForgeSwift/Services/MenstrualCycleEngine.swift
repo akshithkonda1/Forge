@@ -1101,7 +1101,7 @@ enum MenstrualCycleEngine {
         case "heart":
             insight = "Your resting heart rate or HRV has shifted, so we'll ease today. That shift does not pick an ovulation day."
         default:
-            insight = "Your watch hasn't gathered enough nights yet. A morning temperature or an ovulation test is what would move this window."
+            insight = "Health doesn't have enough nights from the devices you already use. A morning temperature or an ovulation test is what would move this window."
         }
 
         return PhysRead(
