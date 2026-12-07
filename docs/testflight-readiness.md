@@ -55,7 +55,7 @@ Ranked by user-visible impact on a TestFlight first session.
 | Q5 | VoiceOver on Home | **This PR** | Home | Header / CTA / vitals were partial. Field, trend, agenda rows, win card, and secondary actions now have labels/hints. |
 | Q6 | “Recovery-first” Home copy | **This PR** | Home | `HomePrimaryAction` said “Recovery-first day…”. Banned by lock. Now friend-coach “Easy session” / “Keep today light.” Enum case `recoveryDay` is internal only. |
 | Q7 | Sleep tab polish | **QUALITY** | Sleep | Night / alarm / sounds / wake are feature-rich. Empty night uses `ForgeEmptyStateCard`. Charts and type still feel denser than Oura Sleep. Wake hold-to-dismiss is strong. Next dedicated PR. |
-| Q8 | Train tab polish | **QUALITY** | Train | Suggestion box + habit learner + sports shelf recently landed. Empty / active / summary exist. Intensity chrome and exercise rows are not yet Oura/Whoop-grade. |
+| Q8 | Train tab polish | **Landed (chrome)** | Train | Idle intensity uses `TrainIntensityChrome` (ember / amber / steel, not alert red). Exercise rows show planned set marks. Live Train leads with the clock. Summary leads with duration, volume, and sets. Suggestion-engine contracts are unchanged. |
 | Q9 | Lifestyle tab polish | **QUALITY** | Lifestyle | Nutrition / wellbeing / lifetime / places. Has Charts and empty cards. Spacing and type drift from Home tokens. |
 | Q10 | Chat polish | **QUALITY** | Chat | Empty state is already atmospheric (Nest mark). Message list, rich cards, and input chrome need a calm pass. Dummy ARIA stays default. |
 | Q11 | Onboarding / auth | **QUALITY** | Onboarding | Interview + Forge prep + age-gate (13+). DEBUG skip only. Age-blocked is clinical-legal, not coach. Reduce Motion on interview voice delay exists; ambient motion should be audited on-device. |
@@ -246,7 +246,7 @@ This PR: `docs/testflight-readiness.md` + Home Swift + existing `TrainSleepUsabl
 See the Home PR body for the same list. Short form:
 
 1. **Sleep** — night hierarchy, stage chart, empty/loading, Dynamic Type, Reduce Motion.
-2. **Train** — idle / active / summary chrome; keep suggestion engine contracts.
+2. **Train** — landed: idle / live / summary chrome. Suggestion-engine contracts unchanged. |
 3. **Lifestyle** — wellbeing charts + QoL hero; same tokens as Home.
 4. **Chat** — empty already good; message rhythm + rich cards; Dummy stays.
 5. **Onboarding** — Health why-screen + motion freeze; no graph changes.
