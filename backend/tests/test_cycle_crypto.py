@@ -25,7 +25,9 @@ from routes import cycle as cycle_routes  # noqa: E402
 
 
 def _sealed_body():
-    blob = seal(b"sealed-cycle-report", generate_key())
+    key = os.urandom(32)
+    os.environ["FORGE_CYCLE_VAULT_KEY"] = base64.b64encode(key).decode()
+    blob = seal(bytes(range(64)), key)
     return {
         "contentType": "application/octet-stream",
         "encrypted": True,
@@ -130,7 +132,7 @@ class CycleCryptoTests(unittest.TestCase):
     def test_route_key_authenticates_the_gcm_tag(self):
         key = os.urandom(32)
         os.environ["FORGE_CYCLE_VAULT_KEY"] = base64.b64encode(key).decode()
-        blob = seal(b"sealed-with-route-key", key)
+        blob = seal(bytes(range(64)), key)
         contract = upload_contract({
             "cipher": CIPHER,
             "keyBits": KEY_BITS,
@@ -146,6 +148,15 @@ class CycleCryptoTests(unittest.TestCase):
                 "byteLength": len(forged),
                 "ciphertext": base64.b64encode(forged).decode(),
             })
+        readable = seal(b"%PDF-1.4 readable cycle report", key)
+        with self.assertRaises(CycleCryptoError) as opened_pdf:
+            upload_contract({
+                "cipher": CIPHER,
+                "keyBits": KEY_BITS,
+                "byteLength": len(readable),
+                "ciphertext": base64.b64encode(readable).decode(),
+            })
+        self.assertNotIn("readable cycle", str(opened_pdf.exception))
 
 
 if __name__ == "__main__":

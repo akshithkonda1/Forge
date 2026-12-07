@@ -108,20 +108,23 @@ _DOCUMENT_MARKERS = (
 
 
 def assert_box_structure(blob: bytes, *, key: bytes | None = None) -> None:
-    """Accept only a versioned AES-256-GCM vault box.
+    """Accept only a vault box this route authenticated.
 
-    When ``key`` is the route key, the GCM tag must authenticate. The opened
-    plaintext is discarded and never logged. Without that key, length is not
-    treated as ciphertext: a PDF, gzip, or zip at any offset is rejected.
+    No vault key means the tag was not checked, so the body is rejected and
+    nothing is signed. With the key, the GCM tag must authenticate. Opened
+    bytes are discarded and never logged. A readable report, including a PDF
+    or plain text, is not stored.
     """
+    if key is None:
+        raise CycleCryptoError("The server cannot authenticate this report without a vault key.")
     if not _is_versioned_vault_box(blob):
         raise CycleCryptoError("Ciphertext is not an AES-256-GCM vault box.")
-    if key is not None:
-        opened = open_box(blob, key)
+    opened = open_box(blob, key)
+    try:
+        if _is_readable_report(opened):
+            raise CycleCryptoError("The server does not store a chart it can read.")
+    finally:
         del opened
-        return
-    if _contains_document(blob):
-        raise CycleCryptoError("Plaintext reports are not accepted.")
 
 
 def _is_versioned_vault_box(blob: bytes) -> bool:
@@ -130,6 +133,21 @@ def _is_versioned_vault_box(blob: bytes) -> bool:
 
 def _contains_document(blob: bytes) -> bool:
     return any(marker in blob for marker in _DOCUMENT_MARKERS)
+
+
+def _is_readable_report(blob: bytes) -> bool:
+    """True for a chart someone can read without the device key. Does not log ``blob``."""
+    if not blob or _contains_document(blob):
+        return True
+    sample = blob[:256]
+    printable = sum(1 for byte in sample if 32 <= byte < 127 or byte in (9, 10, 13))
+    if printable > (len(sample) * 85) // 100:
+        return True
+    try:
+        decoded = base64.b64decode(blob, validate=True)
+    except Exception:
+        return False
+    return _contains_document(decoded) or _is_readable_report(decoded) if decoded != blob else False
 
 
 def _route_key() -> bytes | None:

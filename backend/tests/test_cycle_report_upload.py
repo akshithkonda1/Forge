@@ -17,7 +17,10 @@ from test_backend_handler import body, event  # noqa: E402
 
 
 def sealed_report(**extra):
-    blob = seal(b"sealed-cycle-report", generate_key())
+    """Box sealed with the route key. Payload is not a readable report."""
+    key = os.urandom(32)
+    os.environ["FORGE_CYCLE_VAULT_KEY"] = base64.b64encode(key).decode()
+    blob = seal(bytes(range(64)), key)
     payload = {
         "contentType": "application/octet-stream",
         "encrypted": True,
@@ -177,6 +180,35 @@ class CycleReportUploadTests(unittest.TestCase):
             self.assertNotIn("putUrl", str(rejected.exception))
             self.assertNotIn("readable cycle", str(rejected.exception))
             self.assertNotIn("cipher", str(rejected.exception))
+            self.assertEqual(fake.calls, [])
+
+    def test_key_unset_rejects_version_byte_plus_base64_pdf_or_plain_text(self):
+        os.environ.pop("FORGE_CYCLE_VAULT_KEY", None)
+        fake = FakeS3()
+        pdf = b"%PDF-1.4 readable cycle report"
+        wrapped = bytes([1]) + base64.b64encode(pdf)
+        plain = bytes([1]) + b"Day 14, period started, fertile window open."
+        for blob in (wrapped, plain):
+            fake.calls.clear()
+            with self.assertRaises(RouteError) as rejected:
+                cycle_routes.handle_post_cycle_report_upload(
+                    "user-abc",
+                    {
+                        "contentType": "application/octet-stream",
+                        "encrypted": True,
+                        "cipher": "AES-256-GCM",
+                        "keyBits": 256,
+                        "byteLength": len(blob),
+                        "ciphertext": base64.b64encode(blob).decode(),
+                    },
+                    s3_client=fake,
+                    bucket_name="forge-uploads-test",
+                )
+            self.assertEqual(rejected.exception.status_code, 400)
+            self.assertNotIn("putUrl", str(rejected.exception))
+            self.assertNotIn("cipher", str(rejected.exception))
+            self.assertNotIn("readable cycle", str(rejected.exception))
+            self.assertNotIn("fertile", str(rejected.exception))
             self.assertEqual(fake.calls, [])
 
 
