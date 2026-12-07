@@ -388,8 +388,8 @@ enum MenstrualCycleEngine {
             periodTrainingStyle: settings.periodTrainingStyle,
             physiologySignal: picture.physiologySignal,
             physiologyNights: phys.nights,
-            physiologyPullsLoad: picture.pullsLoad,
             combinedStreamThick: picture.combinedStreamThick,
+            physiologyPullsLoad: picture.pullsLoad,
             symptomPatterns: patterns
         )
     }
