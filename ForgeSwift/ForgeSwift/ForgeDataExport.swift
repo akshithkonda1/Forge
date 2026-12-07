@@ -3,8 +3,9 @@ import ForgeCore
 
 /// The JSON file behind "Export my data". It is a snapshot of what Forge
 /// already keeps on this iPhone. Sharing it is the person's choice. Forge
-/// does not upload it, and the file does not grow into chat, medicine,
-/// cycle notes, or people.
+/// does not upload it. The persistence id stays out of the file, so the
+/// Account row and the JSON agree. Chat, medicine, cycle notes, and people
+/// stay out too.
 enum ForgeDataExport {
     static let format = "forge-data"
 
@@ -41,7 +42,6 @@ enum ForgeDataExport {
 
     struct Snapshot: Equatable, Sendable {
         var exportedAt: Date
-        var userId: String
         var profileName: String
         var readinessOverall: Int
         var steps: Int
@@ -74,13 +74,29 @@ enum ForgeDataExport {
         case couldNotWrite
     }
 
-    static func fileName(exportedAt: Date, calendar: Calendar = .current) -> String {
+    /// Day, then time of day, then a short token. Two exports on the same
+    /// calendar day do not share a name, including two in the same second.
+    static func fileName(
+        exportedAt: Date,
+        calendar: Calendar = .current,
+        token: String = UUID().uuidString
+    ) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
-        return "Forge-data-\(formatter.string(from: exportedAt)).json"
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let stamp = formatter.string(from: exportedAt)
+        return "Forge-data-\(stamp)-\(tokenSuffix(token)).json"
+    }
+
+    private static func tokenSuffix(_ token: String) -> String {
+        var suffix = ""
+        for scalar in token.unicodeScalars where CharacterSet.alphanumerics.contains(scalar) {
+            suffix.unicodeScalars.append(scalar)
+            if suffix.count == 8 { break }
+        }
+        return suffix.isEmpty ? "export" : suffix
     }
 
     static func isQuiet(_ snapshot: Snapshot) -> Bool {
@@ -117,7 +133,11 @@ enum ForgeDataExport {
         ]
     }
 
-    static func document(from snapshot: Snapshot, calendar: Calendar = .current) -> Result<Document, Failure> {
+    static func document(
+        from snapshot: Snapshot,
+        calendar: Calendar = .current,
+        token: String = UUID().uuidString
+    ) -> Result<Document, Failure> {
         let payload = jsonObject(snapshot)
         guard JSONSerialization.isValidJSONObject(payload),
               let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]),
@@ -125,7 +145,7 @@ enum ForgeDataExport {
             return .failure(.unreadableJSON)
         }
         return .success(Document(
-            fileName: fileName(exportedAt: snapshot.exportedAt, calendar: calendar),
+            fileName: fileName(exportedAt: snapshot.exportedAt, calendar: calendar, token: token),
             json: json,
             rows: rows(for: snapshot),
             isQuiet: isQuiet(snapshot)
@@ -150,7 +170,6 @@ enum ForgeDataExport {
         return [
             "format": format,
             "exportedAt": stamp.string(from: snapshot.exportedAt),
-            "userId": snapshot.userId,
             "profileName": snapshot.profileName,
             "readiness": snapshot.readinessOverall,
             "dailyMetrics": [

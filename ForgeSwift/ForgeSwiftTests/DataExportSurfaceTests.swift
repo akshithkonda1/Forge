@@ -8,7 +8,6 @@ final class DataExportSurfaceTests: XCTestCase {
     func testQuietFileUsesAnEmDashAndLeavesPrivateDomainsOut() throws {
         let snapshot = ForgeDataExport.Snapshot(
             exportedAt: utc("2026-12-06T15:00:00Z"),
-            userId: "local-1",
             profileName: "  ",
             readinessOverall: 0,
             steps: 0,
@@ -22,22 +21,23 @@ final class DataExportSurfaceTests: XCTestCase {
         )
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let document = try ForgeDataExport.document(from: snapshot, calendar: calendar).get()
+        let document = try ForgeDataExport.document(from: snapshot, calendar: calendar, token: "abcd1234").get()
         XCTAssertTrue(document.isQuiet)
-        XCTAssertEqual(document.fileName, "Forge-data-2026-12-06.json")
+        XCTAssertEqual(document.fileName, "Forge-data-2026-12-06-150000-abcd1234.json")
         XCTAssertEqual(row("Readiness", document).value, "—")
         XCTAssertEqual(row("Steps", document).value, "—")
         XCTAssertEqual(row("Sleep", document).value, "—")
         XCTAssertEqual(row("Name", document).value, "Not set")
         XCTAssertEqual(row("Account", document).value, "On this iPhone")
-        XCTAssertNotEqual(row("Account", document).value, snapshot.userId)
         XCTAssertEqual(row("Sources", document).value, "None yet")
         XCTAssertFalse(row("Readiness", document).value.localizedCaseInsensitiveContains("low"))
 
         let object = try jsonObject(document.json)
         XCTAssertEqual(object["format"] as? String, "forge-data")
         XCTAssertEqual(object["readiness"] as? Int, 0)
-        for banned in ["chatMessages", "medicine", "dose", "diagnosis", "cycle", "people"] {
+        XCTAssertNil(object["userId"])
+        XCTAssertFalse(document.json.contains("local-1"))
+        for banned in ["userId", "chatMessages", "medicine", "dose", "diagnosis", "cycle", "people"] {
             XCTAssertNil(object[banned], banned)
             XCTAssertFalse(document.json.localizedCaseInsensitiveContains("\"\(banned)\""))
         }
@@ -87,6 +87,8 @@ final class DataExportSurfaceTests: XCTestCase {
         XCTAssertEqual(row("Sources", document).detail, "Apple Health, WHOOP via Terra")
 
         let object = try jsonObject(document.json)
+        XCTAssertNil(object["userId"])
+        XCTAssertFalse(document.json.contains(store.persistenceUserId()))
         let metrics = try XCTUnwrap(object["dailyMetrics"] as? [String: Any])
         XCTAssertEqual(metrics["totalSleepMinutes"] as? Int, 372)
         let workouts = try XCTUnwrap(object["workouts"] as? [[String: Any]])
@@ -102,15 +104,50 @@ final class DataExportSurfaceTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         XCTAssertEqual(
-            ForgeDataExport.fileName(exportedAt: utc("2026-12-06T03:30:00Z"), calendar: calendar),
-            "Forge-data-2026-12-06.json"
+            ForgeDataExport.fileName(exportedAt: utc("2026-12-06T03:30:00Z"), calendar: calendar, token: "abcd1234"),
+            "Forge-data-2026-12-06-033000-abcd1234.json"
         )
+    }
+
+    func testSameDayExportsKeepBothFiles() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let snapshot = ForgeDataExport.Snapshot(
+            exportedAt: utc("2026-12-06T15:00:00Z"),
+            profileName: "Ada",
+            readinessOverall: 70,
+            steps: 1000,
+            activeCalories: 0,
+            hrv: 0,
+            restingHR: 0,
+            totalSleepMinutes: 0,
+            sources: [],
+            workouts: [],
+            personalRecords: []
+        )
+        let first = try ForgeDataExport.document(from: snapshot, calendar: calendar).get()
+        let second = try ForgeDataExport.document(from: snapshot, calendar: calendar).get()
+        XCTAssertNotEqual(first.fileName, second.fileName)
+        XCTAssertTrue(first.fileName.hasPrefix("Forge-data-2026-12-06-150000-"))
+        XCTAssertTrue(second.fileName.hasPrefix("Forge-data-2026-12-06-150000-"))
+        XCTAssertEqual(first.json, second.json)
+
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("forge-export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let firstURL = try ForgeDataExport.write(first, to: folder).get()
+        let secondURL = try ForgeDataExport.write(second, to: folder).get()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secondURL.path))
+        XCTAssertEqual(try String(contentsOf: firstURL, encoding: .utf8), first.json)
+        XCTAssertEqual(try String(contentsOf: secondURL, encoding: .utf8), second.json)
     }
 
     func testWriteRoundTripsAndAMissingFolderFailsClosed() throws {
         let snapshot = ForgeDataExport.Snapshot(
             exportedAt: utc("2026-12-06T15:00:00Z"),
-            userId: "local",
             profileName: "Ada",
             readinessOverall: 70,
             steps: 1000,

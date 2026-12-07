@@ -154,7 +154,6 @@ extension AppStore {
     func dataExportSnapshot(now: Date = Date()) -> ForgeDataExport.Snapshot {
         ForgeDataExport.Snapshot(
             exportedAt: now,
-            userId: persistenceUserId(),
             profileName: profile.userProfile.name,
             readinessOverall: health.readiness.overall,
             steps: health.dailyMetrics.steps,
