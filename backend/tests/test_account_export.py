@@ -35,6 +35,11 @@ class AccountExportTests(unittest.TestCase):
         os.environ.pop("TODO_AWS", None)
         os.environ.pop("TODO(aws)", None)
 
+    def tearDown(self):
+        # A leftover anon flag lets later auth tests pass as the shared test
+        # user instead of receiving 401.
+        os.environ.pop("FORGE_ALLOW_ANON_TEST_USER", None)
+
     def test_departure_link_lasts_thirty_days_and_first_download_destroys_it(self):
         fake = FakeS3()
         now = datetime(2026, 12, 6, 18, 0, tzinfo=timezone.utc)
@@ -170,6 +175,7 @@ class AccountExportTests(unittest.TestCase):
                     "purpose": "transparency",
                     "membershipThroughDay": "2026-12-06",
                 },
+                user_id="user-abc",
             ),
             None,
         )
