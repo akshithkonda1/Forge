@@ -52,8 +52,6 @@ struct AIOptimizationContent: View {
     /// Deeper analysis waits behind the disclosure; every card stays reachable.
     private var moreInsights: some View {
         VStack(spacing: ForgeLayout.sectionGap) {
-            MultiArcQOLCard(metrics: vm.metrics)
-            QOLTrendCard(history: vm.qolHistory)
             AILifeAnalysisCard(metrics: vm.metrics, analysis: vm.aiLifeAnalysis, isLive: vm.aiInsightsLive)
             AIRecommendationsCard(recommendations: vm.recommendations, store: store)
             OptimizationGoalsCard(vm: vm)

@@ -390,7 +390,7 @@ struct RecoveryMetricsCard: View {
     var body: some View {
         let status = recoveryStatus
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Recovery Status", meta: status.label, metaColor: status.color)
+            ForgeCardHeader("Readiness", meta: status.label, metaColor: status.color)
             summary(status)
             metricRows
         }
@@ -414,7 +414,7 @@ struct RecoveryMetricsCard: View {
                     .contentTransition(.numericText())
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Recovery Status \(recoveryScore), \(status.label)")
+            .accessibilityLabel("Readiness \(recoveryScore), \(status.label)")
 
             readinessCopy
         }
@@ -427,14 +427,14 @@ struct RecoveryMetricsCard: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(isReadyToTrain ? Color.vitality : ForgeProgressChrome.miss)
                     .accessibilityHidden(true)
-                Text(isReadyToTrain ? "Ready to Train" : "Consider Active Recovery")
+                Text(isReadyToTrain ? "A hard session fits" : "Keep today light")
                     .font(HomeType.status)
                     .foregroundStyle(Color.textPrimary)
                     .forgeWrapping()
             }
             Text(isReadyToTrain
-                 ? "Your body is primed for a hard session"
-                 : "Focus on mobility, stretching, or light cardio")
+                 ? "Today can take the work."
+                 : "Easy movement, or skip it. The day still counts.")
                 .font(HomeType.body)
                 .foregroundStyle(Color.textSecondary)
                 .forgeWrapping()

@@ -635,3 +635,44 @@ final class TrainSleepUsableTests: XCTestCase {
         XCTAssertNotEqual(store.cachedPredictiveCoachPictureKey, firstKey)
     }
 }
+
+final class LifestyleWellbeingHeroTests: XCTestCase {
+
+    func testQualityOfLifeAverageRounds() {
+        XCTAssertNil(LifestyleQoLChart.average([]))
+        XCTAssertEqual(LifestyleQoLChart.average([10, 20, 30]), 20)
+        XCTAssertEqual(LifestyleQoLChart.average([1, 2]), 2)
+    }
+
+    func testWellbeingOpensOnTheQualityOfLifeHero() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift")
+        let wellbeing = try String(contentsOf: root.appendingPathComponent("LifestyleWellbeingView.swift"), encoding: .utf8)
+        let optimization = try String(contentsOf: root.appendingPathComponent("LifestyleOptimizationView.swift"), encoding: .utf8)
+        let health = try String(contentsOf: root.appendingPathComponent("LifestyleHealthCards.swift"), encoding: .utf8)
+        let bodyStart = wellbeing.range(of: "struct WellbeingView")!
+        let next = wellbeing.range(of: "struct MindfulTrendCard")!
+        let body = wellbeing[bodyStart.lowerBound..<next.lowerBound]
+        let hero = body.range(of: "MultiArcQOLCard")
+        let trend = body.range(of: "QOLTrendCard")
+        let habits = body.range(of: "DailyHabitsCard")
+        XCTAssertNotNil(hero)
+        XCTAssertNotNil(trend)
+        XCTAssertNotNil(habits)
+        if let hero, let trend, let habits {
+            XCTAssertLessThan(hero.lowerBound, habits.lowerBound)
+            XCTAssertLessThan(trend.lowerBound, habits.lowerBound)
+        }
+        XCTAssertTrue(wellbeing.contains(".interpolationMethod(.monotone)"))
+        XCTAssertTrue(wellbeing.contains("RuleMark"))
+        XCTAssertFalse(optimization.contains("MultiArcQOLCard"))
+        XCTAssertFalse(health.contains("Consider Active Recovery"))
+        XCTAssertFalse(health.contains("Recovery Status"))
+        XCTAssertTrue(health.contains("Keep today light"))
+        for text in [wellbeing, optimization, health] {
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("recovery week"))
+        }
+    }
+}

@@ -39,6 +39,8 @@ struct WellbeingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            MultiArcQOLCard(metrics: vm.metrics)
+            QOLTrendCard(history: vm.qolHistory)
             DailyHabitsCard()
             YourPeopleCard()
             HobbyPathCard()
@@ -63,6 +65,7 @@ struct WellbeingView: View {
 
 struct MindfulTrendCard: View {
     let trend: [MindfulDay]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Plot height grows with Dynamic Type so the micro axis labels keep room.
     @ScaledMetric(relativeTo: .caption) private var trendPlotSize: CGFloat = 96
@@ -125,13 +128,24 @@ struct MindfulTrendCard: View {
             }
         }
         .frame(height: ForgeLayout.scaledCap(trendPlotSize, base: 96))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: total)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(chartSummary)
     }
 }
 
+/// Average for the quality-of-life line. Integer, rounded, nil when empty.
+enum LifestyleQoLChart {
+    static func average(_ scores: [Int]) -> Int? {
+        guard !scores.isEmpty else { return nil }
+        let sum = scores.reduce(0, +)
+        return Int((Double(sum) / Double(scores.count)).rounded())
+    }
+}
+
 struct QOLTrendCard: View {
     let history: [QOLDay]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Plot height grows with Dynamic Type so the micro axis labels keep room.
     @ScaledMetric(relativeTo: .caption) private var qolPlotSize: CGFloat = 140
@@ -151,7 +165,8 @@ struct QOLTrendCard: View {
         guard let last = scores.last, let low = scores.min(), let high = scores.max() else {
             return "Quality of Life Trend"
         }
-        return "Quality of Life Trend, last \(recent.count) days: now \(last) of 100, range \(low) to \(high)"
+        let average = LifestyleQoLChart.average(scores).map { ", average \($0)" } ?? ""
+        return "Quality of Life Trend, last \(recent.count) days: now \(last) of 100, range \(low) to \(high)\(average)"
     }
 
     var body: some View {
@@ -176,21 +191,30 @@ struct QOLTrendCard: View {
     }
 
     private var qolChart: some View {
-        Chart(recent) { day in
-            AreaMark(
-                x: .value("Day", day.date, unit: .day),
-                y: .value("QOL", day.score)
-            )
-            .foregroundStyle(Self.areaFill)
-            .interpolationMethod(.catmullRom)
+        let scores = recent.map(\.score)
+        let average = LifestyleQoLChart.average(scores)
+        return Chart {
+            ForEach(recent) { day in
+                AreaMark(
+                    x: .value("Day", day.date, unit: .day),
+                    y: .value("QOL", day.score)
+                )
+                .foregroundStyle(Self.areaFill)
+                .interpolationMethod(.monotone)
 
-            LineMark(
-                x: .value("Day", day.date, unit: .day),
-                y: .value("QOL", day.score)
-            )
-            .foregroundStyle(Color.vitality)
-            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-            .interpolationMethod(.catmullRom)
+                LineMark(
+                    x: .value("Day", day.date, unit: .day),
+                    y: .value("QOL", day.score)
+                )
+                .foregroundStyle(Color.vitality)
+                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .interpolationMethod(.monotone)
+            }
+            if let average {
+                RuleMark(y: .value("Average", average))
+                    .foregroundStyle(Color.textTertiary.opacity(0.55))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
         }
         .chartYScale(domain: 0...100)
         .chartYAxis {
@@ -210,6 +234,7 @@ struct QOLTrendCard: View {
             }
         }
         .frame(height: ForgeLayout.scaledCap(qolPlotSize, base: 140))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: scores)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(chartSummary)
     }

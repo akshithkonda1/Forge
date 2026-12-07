@@ -56,7 +56,7 @@ Ranked by user-visible impact on a TestFlight first session.
 | Q6 | “Recovery-first” Home copy | **This PR** | Home | `HomePrimaryAction` said “Recovery-first day…”. Banned by lock. Now friend-coach “Easy session” / “Keep today light.” Enum case `recoveryDay` is internal only. |
 | Q7 | Sleep tab polish | **QUALITY** | Sleep | Night / alarm / sounds / wake are feature-rich. Empty night uses `ForgeEmptyStateCard`. Charts and type still feel denser than Oura Sleep. Wake hold-to-dismiss is strong. Next dedicated PR. |
 | Q8 | Train tab polish | **QUALITY** | Train | Suggestion box + habit learner + sports shelf recently landed. Empty / active / summary exist. Intensity chrome and exercise rows are not yet Oura/Whoop-grade. |
-| Q9 | Lifestyle tab polish | **QUALITY** | Lifestyle | Nutrition / wellbeing / lifetime / places. Has Charts and empty cards. Spacing and type drift from Home tokens. |
+| Q9 | Lifestyle tab polish | **Landed (wellbeing hero)** | Lifestyle | Wellbeing opens on the quality-of-life arcs, then the 30-day line with an average rule. The mindful chart and the line respect Reduce Motion. The readiness card no longer says “Active Recovery.” |
 | Q10 | Chat polish | **QUALITY** | Chat | Empty state is already atmospheric (Nest mark). Message list, rich cards, and input chrome need a calm pass. Dummy ARIA stays default. |
 | Q11 | Onboarding / auth | **QUALITY** | Onboarding | Interview + Forge prep + age-gate (13+). DEBUG skip only. Age-blocked is clinical-legal, not coach. Reduce Motion on interview voice delay exists; ambient motion should be audited on-device. |
 | Q12 | Settings / You | **QUALITY** | Settings | Hero + destinations grid is dense. Privacy row is honest about the missing URL. Backend URL editor is a tester foot-gun — keep Dummy as default; do not expose a live Bedrock toggle in TestFlight. |
@@ -247,7 +247,7 @@ See the Home PR body for the same list. Short form:
 
 1. **Sleep** — night hierarchy, stage chart, empty/loading, Dynamic Type, Reduce Motion.
 2. **Train** — idle / active / summary chrome; keep suggestion engine contracts.
-3. **Lifestyle** — wellbeing charts + QoL hero; same tokens as Home.
+3. **Lifestyle** — landed: wellbeing opens on the QoL hero and trend. |
 4. **Chat** — empty already good; message rhythm + rich cards; Dummy stays.
 5. **Onboarding** — Health why-screen + motion freeze; no graph changes.
 6. **Settings + legal** — wire Akshith’s URL; tidy Privacy row; no Bedrock toggle.
