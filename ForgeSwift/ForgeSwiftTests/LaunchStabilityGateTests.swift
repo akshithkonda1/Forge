@@ -532,8 +532,8 @@ final class LaunchStabilityGateTests: XCTestCase {
         }
 
         let store = AppStore()
-        store.isAuthenticated = true
-        store.isOnboarded = false
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.clearInterviewComplete()
         XCTAssertFalse(store.needsForgePrep)
         XCTAssertEqual(store.launchRootDestination, .onboarding)
@@ -552,7 +552,7 @@ final class LaunchStabilityGateTests: XCTestCase {
             0,
             "watchdog must have fired for this test to mean anything"
         )
-        XCTAssertFalse(store.isOnboarded, "watchdog must not finish an interview the person is still in")
+        XCTAssertFalse(store.session.isOnboarded, "watchdog must not finish an interview the person is still in")
         XCTAssertEqual(store.launchRootDestination, .onboarding)
         XCTAssertFalse(
             AriaForgePrepHandoff.readBool(AppStore.onboardedDefaultsKey, forceDisk: true),
