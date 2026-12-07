@@ -40,6 +40,7 @@ struct StatsMosaicCard: View {
     @EnvironmentObject var store: AppStore
     @ObservedObject private var health = HealthKitManager.shared
     @State private var showManual = false
+    @State private var selectedTrack: StatsMosaic.Track?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var mosaic: StatsMosaic.Snapshot {
@@ -134,9 +135,30 @@ struct StatsMosaicCard: View {
         VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
             mosaicHeader(snap)
             mosaicTiles(snap.tiles)
+            if let selectedTrack, let tile = snap.tiles.first(where: { $0.track == selectedTrack }) {
+                let beat = SurfaceTalk.mosaic(
+                    track: tile.track,
+                    headline: tile.headline,
+                    progress: tile.progress,
+                    empty: tile.source == .empty
+                )
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(beat.line)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForgeTextLink(title: beat.openTitle, accent: .ember) {
+                        store.openSurface(beat.place, ask: beat.ask)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .forgeWell()
+                .accessibilityElement(children: .contain)
+            }
             ForgeSecondaryButton(title: "Ask ARIA about this picture", accent: .ember) {
                 if store.session.mosaicTutorial.isComplete {
-                    store.openChat(with: snap.mosaicLine, voice: false)
+                    let prompt = selectedPrompt(in: snap) ?? snap.mosaicLine
+                    store.openChat(with: prompt, voice: false)
                 } else {
                     store.recordTutorial(.askedAria)
                 }
@@ -215,11 +237,28 @@ struct StatsMosaicCard: View {
         return Color.clear
     }
 
-    private func mosaicTile(_ tile: StatsMosaic.Tile) -> some View {
-        Button {
-            store.recordTutorial(.focusedTile)
+    private func focus(_ tile: StatsMosaic.Tile) {
+        ForgeHaptics.play(.selection)
+        withForgeMotion(ForgeMotion.smooth) {
+            selectedTrack = selectedTrack == tile.track ? nil : tile.track
+        }
+        guard !store.session.mosaicTutorial.isComplete else { return }
+        if store.session.mosaicTutorial.beat == .mosaicWin {
             store.recordTutorial(.expandedTile)
-            store.openChat(with: tile.ariaPrompt, voice: false)
+        } else {
+            store.recordTutorial(.focusedTile)
+        }
+    }
+
+    private func selectedPrompt(in snap: StatsMosaic.Snapshot) -> String? {
+        guard let selectedTrack else { return nil }
+        return snap.tiles.first(where: { $0.track == selectedTrack })?.ariaPrompt
+    }
+
+    private func mosaicTile(_ tile: StatsMosaic.Tile) -> some View {
+        let selected = selectedTrack == tile.track
+        Button {
+            focus(tile)
         } label: {
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.xs) {
@@ -249,13 +288,17 @@ struct StatsMosaicCard: View {
             .forgeWell()
             .overlay(
                 RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
-                    .stroke(tileEdge(tile), lineWidth: ForgeUX.stroke)
+                    .stroke(
+                        selected ? Color.textPrimary.opacity(0.45) : tileEdge(tile),
+                        lineWidth: ForgeUX.stroke
+                    )
             )
         }
         .buttonStyle(ForgePressStyle())
         .accessibilityLabel("\(tile.track.title), \(tile.headline), \(tile.detail)")
         .accessibilityValue("\(Int((tile.progress * 100).rounded())) percent")
-        .accessibilityHint("Ask ARIA about this track")
+        .accessibilityHint(selected ? "Hides the note" : "Shows what this tile means")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -322,6 +365,7 @@ struct QuickStatsOverviewView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let timeRange: ProgressPageView.TimeRange
+    @State private var focus: SurfaceTalk.RangeFocus = .workouts
 
     private var filteredWorkouts: [WorkoutHistory] {
         let days: Int
@@ -363,13 +407,54 @@ struct QuickStatsOverviewView: View {
             ForgeCardHeader("Overview", meta: timeRange.rawValue, tint: .ember)
 
             ForgeStatGrid(columns: 3) {
-                QuickStatCard(icon: "figure.strengthtraining.traditional", value: workoutCountText, label: "Workouts", trend: nil, trendUp: true)
-                QuickStatCard(icon: "flame.fill", value: caloriesText, label: "Calories", trend: nil, trendUp: true)
-                QuickStatCard(icon: "timer", value: avgDurationText, label: "Avg Min", trend: nil, trendUp: true)
+                rangeStat(.workouts, icon: "figure.strengthtraining.traditional", value: workoutCountText, label: "Workouts")
+                rangeStat(.calories, icon: "flame.fill", value: caloriesText, label: "Calories")
+                rangeStat(.minutes, icon: "timer", value: avgDurationText, label: "Avg Min")
             }
+
+            Text(SurfaceTalk.rangeLine(focus: focus, value: focusValue, range: timeRange.rawValue))
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .forgeContentCard(tint: .ember)
         .animation(reduceMotion ? nil : ForgeMotion.smooth, value: timeRange)
+        .animation(reduceMotion ? nil : ForgeMotion.smooth, value: focus)
+    }
+
+    private var focusValue: String {
+        switch focus {
+        case .workouts: return workoutCountText
+        case .calories: return caloriesText
+        case .minutes: return avgDurationText
+        }
+    }
+
+    private func rangeStat(
+        _ kind: SurfaceTalk.RangeFocus,
+        icon: String,
+        value: String,
+        label: String
+    ) -> some View {
+        let selected = focus == kind
+        return Button {
+            ForgeHaptics.play(.selection)
+            withForgeMotion(ForgeMotion.smooth) { focus = kind }
+        } label: {
+            QuickStatCard(
+                icon: icon,
+                value: value,
+                label: label,
+                trend: nil,
+                trendUp: true,
+                selected: selected
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Explains this number")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -384,6 +469,7 @@ struct QuickStatCard: View {
     let trendUp: Bool
     var appeared: Bool = false
     var delay: Double = 0
+    var selected: Bool = false
 
     private var trendTint: Color {
         trendUp ? Color.vitality : ForgeProgressChrome.miss
@@ -410,12 +496,16 @@ struct QuickStatCard: View {
                     .contentTransition(.numericText())
                 Text(label)
                     .font(HomeType.micro)
-                    .foregroundStyle(Color.textTertiary)
+                    .foregroundStyle(selected ? Color.textPrimary : Color.textTertiary)
                     .lineLimit(2)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, minHeight: ForgeUX.minTap, alignment: .topLeading)
         .forgeWell()
+        .overlay(
+            RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
+                .stroke(selected ? Color.textPrimary.opacity(0.35) : Color.clear, lineWidth: ForgeUX.hairline)
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(spokenLabel)
     }
