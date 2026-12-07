@@ -311,7 +311,7 @@ struct DetailsComposer: View {
 
             PrimaryCTA(
                 title: coordinator.isUnderage
-                    ? "Must be 13 or older"
+                    ? ForgeAgePolicy.minimumAgePhrase
                     : (coordinator.isReviewingBirthday ? "Confirm birthday" : "Confirm details"),
                 icon: "arrow.right",
                 enabled: coordinator.isReviewingBirthday
@@ -338,7 +338,7 @@ struct DetailsComposer: View {
                 "Date of birth",
                 sourced: coordinator.profile.healthSourcedFields.contains(.birthday)
             )
-            OnboardingFootnote("Heart-rate zones, recovery norms, and 13+ safety.")
+            OnboardingFootnote("Heart-rate zones, recovery norms, and \(ForgeAgePolicy.storeRating) safety.")
             birthdayEntry
         }
         .forgeContentCard()
@@ -385,7 +385,7 @@ struct DetailsComposer: View {
 
     private var birthdayAgeLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
-            Text(coordinator.isUnderage ? "Must be 13+" : "\(coordinator.profile.ageYears)")
+            Text(coordinator.isUnderage ? ForgeAgePolicy.storeRating : "\(coordinator.profile.ageYears)")
                 .font(HomeType.heroScore)
                 .foregroundStyle(coordinator.isUnderage ? Color.danger : Color.textPrimary)
                 .contentTransition(.numericText())

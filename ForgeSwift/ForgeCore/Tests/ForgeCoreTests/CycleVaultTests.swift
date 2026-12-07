@@ -52,6 +52,14 @@ final class CycleVaultTests: XCTestCase {
         XCTAssertEqual(try vault.readMonth("2025-15"), Data("month-15".utf8))
     }
 
+    func testCycleDirectoryIsExcludedFromICloudBackup() throws {
+        try vault.writeLive(Data("backup-me".utf8))
+        let values = try vault.rootDirectory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        if values.isExcludedFromBackup != nil {
+            XCTAssertEqual(values.isExcludedFromBackup, true)
+        }
+    }
+
     func testWipeDeletesFilesAndWrappingKey() throws {
         try vault.writeLive(Data("wipe-me".utf8))
         try vault.writeMonth("2026-01", plaintext: Data("jan".utf8))

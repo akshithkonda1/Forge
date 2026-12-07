@@ -1,15 +1,14 @@
 import Foundation
 
-/// Device-to-device continuity for on-phone health state.
+/// On-phone continuity for health-derived state.
 ///
-/// This envelope is for CloudKit's private database (end-to-end encrypted
-/// where Apple provides it). It never goes to Forge's API, Dynamo, or S3.
-/// A new phone logs into iCloud and reads this; Forge servers stay
-/// compute, non-health database, and AI inference only.
+/// This stays in the app's local store. It is not a CloudKit record and it
+/// is not written to iCloud. Forge servers stay compute, non-health
+/// database, and AI inference only.
 public struct HealthContinuityEnvelope: Equatable, Sendable, Codable {
     public static let schemaVersion = 1
-    public static let cloudKitRecordType = "ForgeHealthContinuity"
-    public static let cloudKitZone = "ForgePrivate"
+    /// Health information is not stored in iCloud.
+    public static let storesInICloud = false
 
     public var schemaVersion: Int
     public var learnerJSON: Data

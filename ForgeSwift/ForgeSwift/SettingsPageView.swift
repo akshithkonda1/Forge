@@ -3,8 +3,8 @@ import UIKit
 import ForgeCore
 
 private enum ForgeLegalConfig {
-    static let privacyPolicyURLString = ""
-    static var privacyPolicyURL: URL? { URL(string: privacyPolicyURLString) }
+    static let privacyPolicyURLString = ForgePrivacyPolicy.publicURL.absoluteString
+    static var privacyPolicyURL: URL? { ForgePrivacyPolicy.publicURL }
 }
 
 struct SettingsPageView: View {
@@ -36,7 +36,8 @@ struct SettingsPageView: View {
     @State private var showAbout = false
     @State private var showLocalPrivacy = false
     @State private var confirmSignOut = false
-    @State private var confirmDeleteAccount = false
+    @State private var showMyData = false
+    @State private var showDeparture = false
     @State private var backendURLDraft = AriaService.shared.baseURL.absoluteString
     @State private var briefSettings: BriefNotificationSettings
     @ObservedObject private var weeklyReview = WeeklyAriaReviewStore.shared
@@ -178,14 +179,13 @@ struct SettingsPageView: View {
         }         message: {
             Text(ForgePrivacyCopy.healthStaysOnDevice)
         }
-        .confirmationDialog("Delete data on this iPhone?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
-            Button("Delete local data", role: .destructive) {
-                ForgeHaptics.play(.warning)
-                store.deleteLocalAccount()
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("This erases profile, medicine, people, and session data on this iPhone and signs you out. Forge has no remote account chart to erase.")
+        .sheet(isPresented: $showMyData) {
+            AccountDataView()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showDeparture) {
+            AccountDepartureView()
+                .environmentObject(store)
         }
         .onChange(of: briefSettings) { _, updated in
             ForgePersistence.saveBriefNotificationSettings(updated)
@@ -205,18 +205,26 @@ struct SettingsPageView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-                    Text(ForgePrivacyCopy.healthStaysOnDevice)
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .forgeWrapping()
-                    Text("Personal patterns and ARIA memory stay on this phone too. Claude and Grok get computed facts only: sleep band, readiness band, gym, and whether a safety rule changed the plan. Never samples. Never condition names.")
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .forgeWrapping()
-                    Text("Forge does not sell health data and does not advertise on it. There is no ad SDK and no analytics on health screens. Speech stays on this phone. Server voice is off until you turn it on.")
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .forgeWrapping()
+                    ForEach(Array(ForgePrivacyPolicy.sections.enumerated()), id: \.offset) { _, section in
+                        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                            Text(section.title)
+                                .font(HomeType.status)
+                                .foregroundStyle(Color.textPrimary)
+                                .forgeWrapping()
+                            Text(section.body)
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.textSecondary)
+                                .forgeWrapping()
+                        }
+                    }
+                    if let privacyPolicyURL = ForgeLegalConfig.privacyPolicyURL {
+                        Link(destination: privacyPolicyURL) {
+                            Text("Public copy")
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.ember)
+                        }
+                        .accessibilityHint("Opens the public privacy policy")
+                    }
                     ForgeTextLink(title: "What left your phone today", accent: .ember) {
                         showLocalPrivacy = false
                         showPrivacyLog = true
@@ -558,6 +566,15 @@ struct SettingsPageView: View {
                 ) { showDataPermissions = true }
 
                 SettingsHairline()
+                settingsLink(
+                    icon: "list.bullet.rectangle",
+                    iconColor: .ember,
+                    label: "See my data",
+                    trailingText: "ARIA + health",
+                    hint: "Opens ARIA's learnings and health data without deleting the account"
+                ) { showMyData = true }
+
+                SettingsHairline()
                 ShareLink(item: store.exportUserDataJSON()) {
                     SettingsRow(
                         icon: "square.and.arrow.up",
@@ -574,15 +591,10 @@ struct SettingsPageView: View {
                     icon: "doc.text.fill",
                     iconColor: .textSecondary,
                     label: "Privacy Policy",
-                    trailingText: ForgeLegalConfig.privacyPolicyURL == nil ? "On this iPhone" : nil,
-                    showChevron: ForgeLegalConfig.privacyPolicyURL != nil,
+                    trailingText: "Read",
                     hint: "Opens the privacy policy"
                 ) {
-                    if let privacyPolicyURL = ForgeLegalConfig.privacyPolicyURL {
-                        openURL(privacyPolicyURL)
-                    } else {
-                        showLocalPrivacy = true
-                    }
+                    showLocalPrivacy = true
                 }
             }
             ingestErrorBanner
@@ -1023,6 +1035,15 @@ struct SettingsPageView: View {
                 ) { showPrivacyLog = true }
 
                 SettingsHairline()
+                settingsLink(
+                    icon: "list.bullet.rectangle",
+                    iconColor: .ember,
+                    label: "See my data",
+                    trailingText: "ARIA + health",
+                    hint: "Opens ARIA's learnings and health data without deleting the account"
+                ) { showMyData = true }
+
+                SettingsHairline()
                 ShareLink(item: store.exportUserDataJSON()) {
                     SettingsRow(
                         icon: "square.and.arrow.up",
@@ -1147,13 +1168,13 @@ struct SettingsPageView: View {
 
     private var deleteAccountButton: some View {
         ForgeSecondaryButton(
-            title: "Delete local data",
+            title: "Export and delete account",
             icon: "trash",
             accent: Color.danger
         ) {
-            confirmDeleteAccount = true
+            showDeparture = true
         }
-        .accessibilityHint("Asks you to confirm before erasing data on this iPhone")
+        .accessibilityHint("Opens the encrypted export. The account is deleted after you save the file.")
         .padding(.top, ForgeLayout.rowGap)
     }
 

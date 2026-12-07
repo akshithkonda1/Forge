@@ -120,14 +120,25 @@ extension AppStore {
     }
 
     func deleteLocalAccount() {
+        clearChatHistory()
         MedicationPharmacy.wipeSaved()
         PeopleDirectoryStore.forget()
+        _ = MessageContextStore.shared.forgetAll()
+        MenstrualHealthStore.shared.eraseForAccountDeletion()
+        AriaContextStore.shared.eraseForAccountDeletion()
+        PartnerCycleSharing.shared.discardRemoteSharing()
+        PartnerInviteHandoff.clear()
+        PartnerSupportGlanceStore.clear()
         userProfile = emptyProfile
-        signOut()
+        workoutHistory = []
+        ForgeAuthClient.shared.eraseLocalIdentity()
+        signOut(persistChat: false)
     }
 
-    func signOut() {
-        persistChatSession()
+    func signOut(persistChat: Bool = true) {
+        if persistChat {
+            persistChatSession()
+        }
         HealthKitManager.shared.stopBidirectionalSync()
         ForgeAuthClient.shared.signOut()
         AriaContextStore.shared.configure(userId: "local-\(UUID().uuidString)")

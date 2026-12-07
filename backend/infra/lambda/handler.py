@@ -389,6 +389,17 @@ def _route(event, _context):
 
             return cycle.handle_post_cycle_report_upload(user_id, body)
 
+        # Account export: ciphertext only. Departure consume erases the account.
+        if method == "POST" and path == "/account/export":
+            from routes import account_export
+
+            return account_export.handle_post_account_export(user_id, body)
+
+        if method == "POST" and path == "/account/export/consume":
+            from routes import account_export
+
+            return account_export.handle_post_account_export_consume(user_id, body)
+
     except RouteError as exc:
         return error_response(exc)
     except PermissionError as exc:

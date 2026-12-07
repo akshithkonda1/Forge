@@ -3,7 +3,7 @@ import XCTest
 
 final class HealthContinuityEnvelopeTests: XCTestCase {
 
-    func testEnvelopeIsCloudKitPrivateNotForgeAPI() {
+    func testEnvelopeStaysOnDevice() {
         var learner = HealthIngestLearner()
         learner.recordRecurringGap(source: "whoop", field: "hrv")
         let scout = HealthScout.inspect(
@@ -14,8 +14,7 @@ final class HealthContinuityEnvelopeTests: XCTestCase {
         )
         let envelope = HealthContinuityEnvelope.make(learner: learner, scout: scout)
         XCTAssertEqual(envelope.schemaVersion, 1)
-        XCTAssertEqual(HealthContinuityEnvelope.cloudKitRecordType, "ForgeHealthContinuity")
+        XCTAssertFalse(HealthContinuityEnvelope.storesInICloud)
         XCTAssertTrue(envelope.scoutTags.contains { $0.hasPrefix("scout_gap:") })
-        XCTAssertFalse(HealthContinuityEnvelope.cloudKitZone.contains("forge.app"))
     }
 }

@@ -45,7 +45,7 @@ private struct AgeBlockedView: View {
             ForgeEmptyStateCard(
                 icon: "lock.shield.fill",
                 title: "Access Restricted",
-                message: "FORGE requires users to be at least 13 years old.",
+                message: ForgeAgePolicy.blockedMessage,
                 accent: .steel,
                 cta: "Review birthday",
                 action: onReset
