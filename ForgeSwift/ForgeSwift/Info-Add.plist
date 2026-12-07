@@ -46,6 +46,10 @@
 		<string>audio</string>
 	</array>
 
+	<!-- AlarmKit hard wake (iOS 26+). Empty or missing → system refuses schedule. -->
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Forge schedules a system wake alarm that still rings through Silent and Focus. Smart wake rides on top as an earlier nudge.</string>
+
 	<!-- Read at launch by ForgeAuthConfig.fromInfoDictionary.
 
 	     Dummy-offline / TestFlight-safe. Empty apiBaseUrl (never a loopback

@@ -110,7 +110,7 @@ final class ForgeAlarmStore: ObservableObject {
         }
         Task {
             await ForgeNotificationScheduler.promptAuthorization()
-            await SleepAlarmScheduler.sync(alarms, promptIfUndetermined: false)
+            await SleepAlarmScheduler.sync(alarms, promptIfUndetermined: true)
         }
     }
 }
@@ -150,8 +150,8 @@ enum SleepAlarmScheduler {
     }
 
     /// Schedules every enabled alarm, then fail-closes if iPhone cannot deliver.
-    /// Read-only: never requests authorization. If notifications are not
-    /// granted, remember the alarms and re-arm after `LaunchPromptGate` opens.
+    /// Hard wake → AlarmKit. Smart window → UserNotifications. If notifications
+    /// are not granted, remember the alarms and re-arm after `LaunchPromptGate`.
     private static func arm(
         _ alarms: [ForgeAlarm],
         promptIfUndetermined: Bool
@@ -159,7 +159,17 @@ enum SleepAlarmScheduler {
         let settings = await center.notificationSettings()
         let authorization = settings.authorizationStatus
         let timeSensitive = settings.timeSensitiveSetting
-        let expected = SleepAlarmScheduleMath.expectedPendingCount(in: alarms)
+        let enabledCount = alarms.filter(\.isEnabled).count
+
+        let kit = await SleepAlarmKitBridge.syncHardAlarms(
+            alarms,
+            requestAuth: promptIfUndetermined
+        )
+        let systemArmed = kit.isArmed || enabledCount == 0
+        let expected = SleepAlarmScheduleMath.expectedPendingCount(
+            in: alarms,
+            systemAlarmArmed: systemArmed
+        )
 
         let pending = await center.pendingNotificationRequests()
         let stale = pending.map(\.identifier).filter(SleepWakeEngine.isWakeNotification)
@@ -173,7 +183,11 @@ enum SleepAlarmScheduler {
                 expected: expected,
                 pending: 0,
                 addFailures: 0,
-                authError: nil
+                authError: nil,
+                systemAlarm: kit.auth,
+                systemScheduled: kit.scheduled,
+                systemFailures: kit.failures,
+                enabledAlarmCount: enabledCount
             )
         }
         rememberPendingRearm(nil)
@@ -186,7 +200,11 @@ enum SleepAlarmScheduler {
 
         var addFailures = 0
         for alarm in alarms where alarm.isEnabled {
-            addFailures += await schedule(alarm, smartWindow: windows[alarm.id] ?? alarm.smartWakeWindow)
+            addFailures += await schedule(
+                alarm,
+                smartWindow: windows[alarm.id] ?? alarm.smartWakeWindow,
+                systemAlarmArmed: systemArmed
+            )
         }
 
         let remaining = await center.pendingNotificationRequests()
@@ -197,7 +215,11 @@ enum SleepAlarmScheduler {
             expected: expected,
             pending: standing,
             addFailures: addFailures,
-            authError: nil
+            authError: nil,
+            systemAlarm: kit.auth,
+            systemScheduled: kit.scheduled,
+            systemFailures: kit.failures,
+            enabledAlarmCount: enabledCount
         )
     }
 
@@ -213,7 +235,7 @@ enum SleepAlarmScheduler {
         let alarms = pendingRearmAlarms
         pendingRearmLock.unlock()
         guard let alarms else { return }
-        _ = await arm(alarms, promptIfUndetermined: false)
+        _ = await arm(alarms, promptIfUndetermined: true)
     }
 
     @discardableResult
@@ -267,22 +289,29 @@ enum SleepAlarmScheduler {
     }
 
     @discardableResult
-    private static func schedule(_ alarm: ForgeAlarm, smartWindow: Int) async -> Int {
+    private static func schedule(
+        _ alarm: ForgeAlarm,
+        smartWindow: Int,
+        systemAlarmArmed: Bool
+    ) async -> Int {
         let (hour, minute) = SleepWakeEngine.hourMinute(of: alarm.time)
         let days = alarm.days.isEmpty ? Array(1...7) : alarm.days
         var failures = 0
         for weekday in days {
-            let hardOK = await addRepeating(
-                id: SleepWakeEngine.hardNotificationId(for: alarm.id) + ".\(weekday)",
-                weekday: weekday,
-                hour: hour,
-                minute: minute,
-                title: alarm.label,
-                body: "Get up. The day already started.",
-                alarmID: alarm.id.uuidString,
-                kind: "hard"
-            )
-            if !hardOK { failures += 1 }
+            // AlarmKit owns the hard wake when armed — avoid a double ring.
+            if !systemAlarmArmed {
+                let hardOK = await addRepeating(
+                    id: SleepWakeEngine.hardNotificationId(for: alarm.id) + ".\(weekday)",
+                    weekday: weekday,
+                    hour: hour,
+                    minute: minute,
+                    title: alarm.label,
+                    body: "Get up. The day already started.",
+                    alarmID: alarm.id.uuidString,
+                    kind: "hard"
+                )
+                if !hardOK { failures += 1 }
+            }
             if alarm.isSmartWake {
                 let smart = SleepWakeEngine.repeatingSmartClock(
                     weekday: weekday,
@@ -296,7 +325,9 @@ enum SleepAlarmScheduler {
                     hour: smart.hour,
                     minute: smart.minute,
                     title: "Smart wake · \(alarm.label)",
-                    body: "If Apple has you in light sleep, get up now. Hard alarm still fires at the set time.",
+                    body: systemAlarmArmed
+                        ? "If Apple has you in light sleep, get up now. System alarm still fires at the set time."
+                        : "If Apple has you in light sleep, get up now. Hard alarm still fires at the set time.",
                     alarmID: alarm.id.uuidString,
                     kind: "smart"
                 )
@@ -540,7 +571,7 @@ struct AlarmTab: View {
         .onAppear {
             Task {
                 await ForgeNotificationScheduler.promptAuthorization()
-                await SleepAlarmScheduler.sync(store.alarms, promptIfUndetermined: false)
+                await SleepAlarmScheduler.sync(store.alarms, promptIfUndetermined: true)
             }
         }
         .sheet(isPresented: $showEditor) {
