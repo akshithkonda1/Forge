@@ -73,3 +73,86 @@ public enum ReadinessGlanceCopy {
         return posture.glanceTitle
     }
 }
+
+// ============================================================
+// MARK: - Watch Home readiness
+// ============================================================
+
+/// Wrist Home's one readiness mark.
+///
+/// The score sits in `ReadinessRing`, tinted by the Peak / Good / Fair / Low
+/// hex in `shared/readiness.json` (`HomeReadinessTokens`). An unmeasured
+/// morning is an em dash and "Not yet", never a Low score painted in alert
+/// red. The nest (and its flat ember core) stays on onboarding — one mark
+/// per screen. This ring does not tick.
+public enum WatchHomeReadiness {
+
+    public static let homeLiveMark = "ReadinessRing"
+    public static let onboardingLiveMark = "AriaNestMarkWatch"
+    public static let nestStaysOffHome = true
+
+    /// Between the phone compact ring (92) and the phone hero (168) so a
+    /// 41mm face still has room for the greeting under it.
+    public static let ringSize: Double = 108
+    public static let stroke: Double = HomeReadinessTokens.compactStroke
+    public static let trackOpacity: Double = 0.22
+    public static let dimmedArcOpacity: Double = 0.55
+    public static let scorePointSize: Double = 28
+    public static let bandPointSize: Double = 11
+    public static let minimumScale: Double = HomeReadinessTokens.glanceMinimumScale
+
+    public static let emptyScore = "—"
+    public static let emptyBand = "Not yet"
+    public static let estimatePrefix = "~"
+    /// Below this, the arc is dashed and the spoken line says "Roughly".
+    public static let estimateConfidence = 0.4
+
+    /// The readiness ring has no TimelineView. The nest clock is capped
+    /// separately at `AriaNestGeometry.paintHz`.
+    public static let ringClockHz: Double = 0
+    public static let tickHzCeiling: Double = HomeReadinessTokens.eventHzCeiling
+
+    public struct Glance: Equatable, Sendable {
+        public var scoreText: String
+        public var bandLabel: String
+        /// Nil when the morning is unmeasured, so the ring does not borrow Low red.
+        public var bandHex: String?
+        public var displayedScore: Int?
+        public var measured: Bool
+        public var isEstimate: Bool
+        public var spoken: String
+    }
+
+    public static func glance(score: Int?, confidence: Double) -> Glance {
+        guard let score, confidence > 0 else {
+            return Glance(
+                scoreText: emptyScore,
+                bandLabel: emptyBand,
+                bandHex: nil,
+                displayedScore: nil,
+                measured: false,
+                isEstimate: false,
+                spoken: "Not yet. Wear your watch a little longer and Forge will catch up."
+            )
+        }
+        let clamped = min(max(score, 0), 100)
+        let band = ReadinessBand(score: clamped)
+        let estimate = confidence < estimateConfidence
+        let text = estimate ? "\(estimatePrefix)\(clamped)" : "\(clamped)"
+        let prefix = estimate ? "Roughly " : ""
+        return Glance(
+            scoreText: text,
+            bandLabel: band.label,
+            bandHex: band.hex,
+            displayedScore: clamped,
+            measured: true,
+            isEstimate: estimate,
+            spoken: "\(prefix)\(clamped) out of 100. \(band.label)."
+        )
+    }
+
+    /// Accessibility sizes keep the band word under the ring so it is not clipped.
+    public static func showsBandInsideRing(isAccessibilitySize: Bool) -> Bool {
+        HomeReadinessTokens.showsInArcMeta(isAccessibilitySize: isAccessibilitySize)
+    }
+}

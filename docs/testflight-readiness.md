@@ -60,14 +60,14 @@ Ranked by user-visible impact on a TestFlight first session.
 | Q10 | Chat polish | **QUALITY** | Chat | Empty state is already atmospheric (Nest mark). Message list, rich cards, and input chrome need a calm pass. Dummy ARIA stays default. |
 | Q11 | Onboarding / auth | **QUALITY** | Onboarding | Interview + Forge prep + age-gate (13+). DEBUG skip only. Age-blocked is clinical-legal, not coach. Reduce Motion on interview voice delay exists; ambient motion should be audited on-device. |
 | Q12 | Settings / You | **QUALITY** | Settings | Hero + destinations grid is dense. Privacy row is honest about the missing URL. Backend URL editor is a tester foot-gun — keep Dummy as default; do not expose a live Bedrock toggle in TestFlight. |
-| Q13 | Watch Home | **QUALITY** | Watch | Glanceable, strong VoiceOver. Readiness is `ReadinessRing` only — the ring and number are the whole story; there is no ember orb behind the score (`AuroraOrbWatch` was unused and has been removed). `AriaNestMarkWatch` is Watch onboarding only — the brand split is already correct on Watch. Follow-up: show the score in `ReadinessRing` geometry tinted by readiness band (Lex `shared/readiness.json`); keep the nest off Watch Home; one live mark per screen; ticks at 12 Hz or less. |
+| Q13 | Watch Home | **Landed (Watch Home)** | Watch | The score sits in `ReadinessRing`, tinted by the Peak / Good / Fair / Low hex in `shared/readiness.json`. An unmeasured morning is an em dash and “Not yet”, not a Low score. The nest stays on onboarding, flat ember core included. One mark per screen. The ring does not tick; the nest clock is 12 Hz and pauses under Reduce Motion. |
 | Q14 | Widgets / Live Activities / StandBy | **QUALITY** | Widgets | Shared `WidgetChrome` + App Group snapshot. Placeholders exist. Empty Support glance is good. StandBy uses Nest face (correct — brand, not readiness). Lock Screen / home-screen type is still caption-sized fixed. |
 | Q15 | Three readiness palettes | **QUALITY** | Home / Chat / Theme | `HomeReadiness` (Peak/Good/Fair/Low · vitality/ember/steel/alert), `Theme+Readiness` (Primed/Ready/Moderate/**Recovery** · success/steel/warning/danger), ForgeCore `ReadinessBand`. Unifying is a design decision, not a drive-by. Home keeps its own words; Theme’s “Recovery” label is a later copy pass. |
 | Q16 | `AriaLogo.png` still in the catalog | **QUALITY / retire** | Assets | `Assets.xcassets/AriaLogo.imageset/AriaLogo.png` (~505 KB). Chime still names asset `"AriaLogo"` (`AriaWelcomeChime`). Live UI mark is procedural Nest. **List for retirement** once the chime uses a generated frame or silence. Do not add new raster brand assets. |
 | Q17 | Dead Home hero card | **QUALITY** | Home | `HomeHeroReadinessCard` is unused. Leave it this PR; delete in a cleanup once the ring-field hero has soaked. |
 | Q18 | Chat empty “Recovery is part of training” | **QUALITY** | Chat | Coach-ok, not the banned phrase. Fine to keep; optional soften on the Chat PR. |
 | Q19 | Core “recovery-first session” strings | **QUALITY** | ForgeCore / backend | `WorkoutSuggestionEngine` and Lambda `workout_suggestion.py` still say “recovery-first session”. Not on Home. Do not change in this PR (could overlap coaching contracts). Follow-up copy PR. |
-| Q20 | Dynamic Type / large text on Watch & widgets | **QUALITY** | Watch, Widgets | Almost no `@ScaledMetric` / text-style fonts. Watch has little room; still needed for Digital Crown + accessibility sizes. |
+| Q20 | Dynamic Type / large text on Watch & widgets | **QUALITY** | Watch, Widgets | Watch Home’s score and band word scale with the title and caption styles, and shrink to 70% before they clip. The rest of the wrist, and the widgets, still use fixed sizes. |
 | Q21 | On-device VoiceOver / Reduce Motion matrix | **QUALITY** | All | Watch `QA_CHECKLIST.md` exists. iPhone has no equivalent device matrix. Tess should run one before external testers. |
 | Q22 | Messages extension | **QUALITY** | iMessage | Invite bubbles have labels. Privacy manifest is present. Not a TestFlight install blocker. |
 | Q23 | Marketing version `1.0` / build `1` | **FLAG** | Signing | Fine for first TF; bump `CURRENT_PROJECT_VERSION` per upload. Display name `"Forge "` has a trailing space — tidy later, not a blocker. |
@@ -136,7 +136,7 @@ Nutrition / restaurants / wellbeing / lifetime / places / hydration / cooking. L
 
 ### 3.8 Watch
 
-Home / onboarding / sleep / workout / mindfulness / lifestyle / week. `QA_CHECKLIST.md` + `XCODE_SETUP.md`. Reduce Motion and Minimal Animation are first-class on orbs. Complications have labels. Companion independence banner when phone is missing. Location never leaves the watch (manifest comment is accurate).
+Home / onboarding / sleep / workout / mindfulness / lifestyle / week. `QA_CHECKLIST.md` + `XCODE_SETUP.md`. Watch Home’s readiness mark is the band-tinted ring. Reduce Motion and Minimal Animation still freeze the onboarding nest and the breathing orb. Complications have labels. Companion independence banner when phone is missing. Location never leaves the watch (manifest comment is accurate).
 
 ### 3.9 Widgets and Live Activities
 
@@ -213,7 +213,7 @@ static let privacyPolicyURLString = ""
 | Home aurora / field / vitals | Yes (this PR completes entrance + chart + streak) | Yes on hero, trend, agenda (this PR) | Home tokens now text-style based; other Home chips still mix |
 | Sleep / Train / Lifestyle / Chat | Partial (orbs, some sheets) | Partial | Mostly fixed `size:` |
 | Settings | Low motion need | Rows unlabeled in places | Fixed |
-| Watch | Strong (orbs, AOD, Minimal Animation) | Strong | Weak |
+| Watch | Home ring is still. Nest and breathing orb pause under Reduce Motion, always-on, and Minimal Animation. | Strong | Home score scales with Dynamic Type. Other wrist type is still fixed. |
 | Widgets | N/A / still | Labels on most | Weak |
 | Splash / auth | Partial | Partial | Weak |
 
@@ -226,7 +226,7 @@ static let privacyPolicyURLString = ""
 | Lock | Tip state |
 |------|-----------|
 | Nest mark procedural, no PNG brand | Live UI uses `AriaNest*` / `AuroraOrbView`. `AriaLogo.png` remains for the welcome chime asset name — **retire later**. |
-| Ring-field only for Home readiness | Geometry lives in `AriaRingFieldGeometry`. This PR is the first phone Home paint path. Watch still uses nest+ring. |
+| Ring-field only for Home readiness | Geometry lives in `AriaRingFieldGeometry`. Watch Home uses the band-tinted `ReadinessRing`; the nest stays on onboarding. |
 | Friend-coach, no clinical copy | Home easy-day copy fixed here. Theme label “Recovery” and Core/backend “recovery-first session” remain. |
 | Never “recovery week” / “recovery-first” | Tests in this PR lock Home CTA copy. Memory tests already ban “recovery week”. |
 | Dummy ARIA default | Unchanged. |
@@ -251,7 +251,7 @@ See the Home PR body for the same list. Short form:
 4. **Chat** — empty already good; message rhythm + rich cards; Dummy stays.
 5. **Onboarding** — Health why-screen + motion freeze; no graph changes.
 6. **Settings + legal** — wire Akshith’s URL; tidy Privacy row; no Bedrock toggle.
-7. **Watch Home** — keep the #347 ember; score in `ReadinessRing` tinted by readiness band (Lex `shared/readiness.json`); nest off Watch Home; one live mark; ticks ≤12 Hz.
+7. **Watch Home** — this branch. Score in `ReadinessRing` tinted by `shared/readiness.json`. Unmeasured mornings say “Not yet”. Nest (ember core) stays on onboarding. The ring does not tick.
 8. **Widgets** — snapshot empty/error, type, StandBy Nest-only.
 
 Parallel (not UI): deploy-target 26.x with real `@available` (B2); `ExportOptions.plist`; retire `AriaLogo.png`; unify readiness vocabulary after a design call.
