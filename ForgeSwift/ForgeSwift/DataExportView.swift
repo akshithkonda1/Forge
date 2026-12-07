@@ -1,4 +1,5 @@
 import SwiftUI
+import ForgeCore
 
 /// The data export surface. One screen, one file, written on this iPhone.
 /// Settings and the progress share sheet both open it. There is no hosted
