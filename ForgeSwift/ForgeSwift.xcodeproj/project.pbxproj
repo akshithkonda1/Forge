@@ -339,6 +339,9 @@
 		3CDFEAC2734D2F45D94565CB /* ProfileEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A34CBCE5BC782847437A33A /* ProfileEditorView.swift */; };
 		FABCB777FF39597DE2CB2523 /* CoachingStylePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BE5A2F4F6EEFE45674113B2 /* CoachingStylePickerView.swift */; };
 		0AF23A887EDD96C00F754936 /* DataPermissionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB90BFB6F1FEB4F1ADCB75B7 /* DataPermissionsView.swift */; };
+		A364E002427B0000000000A2 /* DataExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A364E001427B0000000000A1 /* DataExportView.swift */; };
+		A364E004427B0000000000A4 /* ForgeDataExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A364E003427B0000000000A3 /* ForgeDataExport.swift */; };
+		A364E006427B0000000000A6 /* DataExportSurfaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A364E005427B0000000000A5 /* DataExportSurfaceTests.swift */; };
 		B597C4C352B4E207C245C9BA /* LifeContextSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50C44B32AD7D873FEE4C2077 /* LifeContextSettingsView.swift */; };
 		AA000100000000000000000C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA000200000000000000000C /* Assets.xcassets */; };
 		1LNCH0022F9FF867004091AA /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 1LNCH0012F9FF867004091AA /* LaunchScreen.storyboard */; };
@@ -889,6 +892,9 @@
 		3A34CBCE5BC782847437A33A /* ProfileEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileEditorView.swift; sourceTree = "<group>"; };
 		5BE5A2F4F6EEFE45674113B2 /* CoachingStylePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachingStylePickerView.swift; sourceTree = "<group>"; };
 		DB90BFB6F1FEB4F1ADCB75B7 /* DataPermissionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataPermissionsView.swift; sourceTree = "<group>"; };
+		A364E001427B0000000000A1 /* DataExportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataExportView.swift; sourceTree = "<group>"; };
+		A364E003427B0000000000A3 /* ForgeDataExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeDataExport.swift; sourceTree = "<group>"; };
+		A364E005427B0000000000A5 /* DataExportSurfaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataExportSurfaceTests.swift; sourceTree = "<group>"; };
 		50C44B32AD7D873FEE4C2077 /* LifeContextSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeContextSettingsView.swift; sourceTree = "<group>"; };
 		AA000200000000000000000C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA000200000000000000000D /* ForgeSwift.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ForgeSwift.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1308,6 +1314,8 @@
 				3A34CBCE5BC782847437A33A /* ProfileEditorView.swift */,
 				5BE5A2F4F6EEFE45674113B2 /* CoachingStylePickerView.swift */,
 				DB90BFB6F1FEB4F1ADCB75B7 /* DataPermissionsView.swift */,
+				A364E001427B0000000000A1 /* DataExportView.swift */,
+				A364E003427B0000000000A3 /* ForgeDataExport.swift */,
 				50C44B32AD7D873FEE4C2077 /* LifeContextSettingsView.swift */,
 				AA000200000000000000000C /* Assets.xcassets */,
 				1ED842E22F90C15300693D3E /* LifestyleView.swift */,
@@ -1559,6 +1567,7 @@
 				870756CD4179D1861DA97F65 /* CycleHealthKitSyncTests.swift */,
 				1A264446AB49F50776C1BCD7 /* CycleCoachingCopyTests.swift */,
 				DCEB97FD21037F09FC9D9075 /* YouPageTests.swift */,
+				A364E005427B0000000000A5 /* DataExportSurfaceTests.swift */,
 				1TEST01900000000000000A /* ExerciseLibraryFilterTests.swift */,
 				1TEST01B00000000000000A /* CycleHealthLaunchTests.swift */,
 				1TEST01D00000000000000A /* FakeCyclePackTests.swift */,
@@ -2211,6 +2220,8 @@
 				3CDFEAC2734D2F45D94565CB /* ProfileEditorView.swift in Sources */,
 				FABCB777FF39597DE2CB2523 /* CoachingStylePickerView.swift in Sources */,
 				0AF23A887EDD96C00F754936 /* DataPermissionsView.swift in Sources */,
+				A364E002427B0000000000A2 /* DataExportView.swift in Sources */,
+				A364E004427B0000000000A4 /* ForgeDataExport.swift in Sources */,
 				B597C4C352B4E207C245C9BA /* LifeContextSettingsView.swift in Sources */,
 				F0F1000000000000000000A1 /* LifestyleTargets.swift in Sources */,
 				FWSETED02 /* SettingsEditorViews.swift in Sources */,
@@ -2318,6 +2329,7 @@
 				F078C27D73A1DEA1123D9173 /* CycleHealthKitSyncTests.swift in Sources */,
 				761F209BE44786B69AA6FF96 /* CycleCoachingCopyTests.swift in Sources */,
 				7BF320B27695E776FE58B845 /* YouPageTests.swift in Sources */,
+				A364E006427B0000000000A6 /* DataExportSurfaceTests.swift in Sources */,
 				1TEST01A00000000000000A /* ExerciseLibraryFilterTests.swift in Sources */,
 				1TEST01C00000000000000A /* CycleHealthLaunchTests.swift in Sources */,
 				1TEST01E00000000000000A /* FakeCyclePackTests.swift in Sources */,

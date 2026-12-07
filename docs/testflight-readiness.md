@@ -21,7 +21,7 @@ Status key: **BLOCKER** · **FLAG (Akshith)** · **QUALITY** · **CLEAN** · **O
 
 | # | Item | Status | Owner | Notes |
 |---|------|--------|-------|-------|
-| B1 | Hosted privacy-policy URL | **CLEAN** | This PR | `docs/privacy-policy.md` is the public policy. `ForgeLegalConfig.privacyPolicyURLString` points at that file on `main`. The page is live once this lands on `main`. |
+| B1 | Hosted privacy-policy URL | **FLAG** | This branch | `docs/privacy-policy.md` is on main. This export branch keeps `privacyPolicyURLString` empty, so Settings stays on this iPhone. |
 | B2 | iOS / watchOS 27.0 deployment target | **BLOCKER** | Follow-up (toolchain) | Every native target pins `IPHONEOS_DEPLOYMENT_TARGET` / `WATCHOS_DEPLOYMENT_TARGET` to `27.0`. Testers not already on the newest OS cannot install. #360 tried lowering to 26.0, hit compile-time `#if compiler(>=6.4)` gates in `SleepSoundEngine.swift` / `SpeechManager.swift` (one stored-property type switch), and reverted. CI builds the floor the project declares. This PR does not lower it. |
 | B3 | `NSAppleMusicUsageDescription` placeholder | **CLEAN** | #360 | The placeholder is gone. Both app configs say “Forge uses Apple Music so you can play and control your music during workouts.” |
 | B4 | Push entitlement is `development` | **BLOCKER** (if remote notifications are used) | Signing | `ForgeSwift.entitlements` sets `aps-environment` = `development` so local debug push still works. Cycle CloudKit share wake-ups need **production** on a TestFlight IPA. `scripts/archive-forge.sh` checks the exported app and exits 1 when the entitlement is still `development`. |
@@ -59,7 +59,7 @@ Ranked by user-visible impact on a TestFlight first session.
 | Q9 | Lifestyle tab polish | **QUALITY** | Lifestyle | Nutrition / wellbeing / lifetime / places. Has Charts and empty cards. Spacing and type drift from Home tokens. |
 | Q10 | Chat polish | **QUALITY** | Chat | Empty state is already atmospheric (Nest mark). Message list, rich cards, and input chrome need a calm pass. Dummy ARIA stays default. |
 | Q11 | Onboarding / auth | **QUALITY** | Onboarding | Interview + Forge prep + age-gate (13+). DEBUG skip only. Age-blocked is clinical-legal, not coach. Reduce Motion on interview voice delay exists; ambient motion should be audited on-device. |
-| Q12 | Settings / You | **QUALITY** | Settings | Hero + destinations grid is dense. Privacy row is honest about the missing URL. Backend URL editor is a tester foot-gun — keep Dummy as default; do not expose a live Bedrock toggle in TestFlight. |
+| Q12 | Settings / You | **QUALITY** | Settings | Hero + destinations grid is dense. Privacy row is honest about the missing URL. Export my data opens the on-device file surface (preparing, quiet, ready, and write-failed). The privacy-policy URL is still empty. Backend URL editor is a tester foot-gun — keep Dummy as default; do not expose a live Bedrock toggle in TestFlight. |
 | Q13 | Watch Home | **QUALITY** | Watch | Glanceable, strong VoiceOver. Readiness is `ReadinessRing` only — the ring and number are the whole story; there is no ember orb behind the score (`AuroraOrbWatch` was unused and has been removed). `AriaNestMarkWatch` is Watch onboarding only — the brand split is already correct on Watch. Follow-up: show the score in `ReadinessRing` geometry tinted by readiness band (Lex `shared/readiness.json`); keep the nest off Watch Home; one live mark per screen; ticks at 12 Hz or less. |
 | Q14 | Widgets / Live Activities / StandBy | **QUALITY** | Widgets | Shared `WidgetChrome` + App Group snapshot. Placeholders exist. Empty Support glance is good. StandBy uses Nest face (correct — brand, not readiness). Lock Screen / home-screen type is still caption-sized fixed. |
 | Q15 | Three readiness palettes | **QUALITY** | Home / Chat / Theme | `HomeReadiness` (Peak/Good/Fair/Low · vitality/ember/steel/alert), `Theme+Readiness` (Primed/Ready/Moderate/**Recovery** · success/steel/warning/danger), ForgeCore `ReadinessBand`. Unifying is a design decision, not a drive-by. Home keeps its own words; Theme’s “Recovery” label is a later copy pass. |
@@ -180,10 +180,10 @@ Watch extras: always-location + motion. No `NSPhotoLibrary*` / Bluetooth usage s
 ### `privacyPolicyURLString`
 
 ```swift
-static let privacyPolicyURLString = "https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md"
+static let privacyPolicyURLString = ""
 ```
 
-The policy text is `docs/privacy-policy.md`. It matches the manifest (Health, Fitness, email, user id, other user content, no tracking) and the on-device promise in `ForgePrivacyCopy`.
+`docs/privacy-policy.md` is the policy text. This branch does not put that address into `privacyPolicyURLString`.
 
 ---
 
