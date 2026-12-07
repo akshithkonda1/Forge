@@ -500,7 +500,7 @@ struct QuickStatCard: View {
                     .lineLimit(2)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, minHeight: ForgeUX.minTap, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, maxHeight: .infinity, alignment: .topLeading)
         .forgeWell()
         .overlay(
             RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)

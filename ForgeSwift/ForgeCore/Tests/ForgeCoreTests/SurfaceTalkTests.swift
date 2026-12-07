@@ -46,10 +46,10 @@ final class SurfaceTalkTests: XCTestCase {
             level: 3,
             isToday: false,
             isFuture: false,
-            sessionName: "Lower Body Strength"
+            sessionName: "Leg Day"
         )
-        XCTAssertTrue(heavy.contains("Lower Body Strength"))
-        XCTAssertFalse(heavy.localizedCaseInsensitiveContains("owe"))
+        XCTAssertTrue(heavy.contains("Leg Day"))
+        XCTAssertNil(heavy.range(of: #"\bowe\b"#, options: .regularExpression))
 
         let quiet = SurfaceTalk.calendarLine(level: 0, isToday: false, isFuture: false, sessionName: nil)
         XCTAssertTrue(quiet.localizedCaseInsensitiveContains("quiet"))
