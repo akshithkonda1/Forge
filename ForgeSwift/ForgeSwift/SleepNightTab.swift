@@ -883,15 +883,18 @@ struct SleepHypnogram: View {
                             width: barWidth(minutes: band.minutes, innerWidth: innerW, activeCount: activeCount),
                             height: innerH * (1 - band.y * 0.35)
                         )
-                        .accessibilityLabel("\(band.id), \(band.minutes) minutes")
-                        .accessibilityHint("Explains this part of the night")
-                        .accessibilityAddTraits(selected == band.id ? .isSelected : [])
+                        .accessibilityHidden(true)
                     }
                 }
                 .padding(FDS.Spacing.sm)
             }
         }
         .frame(height: height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            "Sleep stages. Deep \(night.deepMinutes) minutes, REM \(night.remMinutes), light \(night.lightMinutes), awake \(night.awakeMinutes)."
+        )
+        .accessibilityHint("The stage labels explain each part of the night.")
     }
 }
 
