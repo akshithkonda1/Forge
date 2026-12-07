@@ -384,6 +384,7 @@ struct SleepWakeRing: View {
 
 struct HoldToWakeButton: View {
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var progress: CGFloat = 0
     @State private var holdTask: Task<Void, Never>?
 
@@ -417,7 +418,11 @@ struct HoldToWakeButton: View {
 
     private func beginHold() {
         guard holdTask == nil else { return }
-        withAnimation(.linear(duration: 1.2)) { progress = 1 }
+        if reduceMotion {
+            progress = 1
+        } else {
+            withAnimation(.linear(duration: 1.2)) { progress = 1 }
+        }
         holdTask = Task {
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard !Task.isCancelled else { return }
@@ -429,7 +434,11 @@ struct HoldToWakeButton: View {
     private func cancelHold() {
         holdTask?.cancel()
         holdTask = nil
-        withAnimation(.easeOut(duration: 0.18)) { progress = 0 }
+        if reduceMotion {
+            progress = 0
+        } else {
+            withAnimation(.easeOut(duration: 0.18)) { progress = 0 }
+        }
     }
 }
 

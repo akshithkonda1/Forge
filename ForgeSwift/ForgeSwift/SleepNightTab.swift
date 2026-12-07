@@ -44,11 +44,11 @@ struct SleepDayTab: View {
                     }
                 } else {
                     SleepSourceStrip(presence: presence)
+                    SleepLastNightStrip()
                     SleepMorningSummaryCard()
                     SleepFeelingCheckIn()
                     SleepDebtMeterCard()
                     EnergyScheduleCard()
-                    SleepLastNightStrip()
                     AISleepPredictionCard()
                     AISmartRecommendationsView()
                     SleepStreakCard()
@@ -634,7 +634,7 @@ struct SleepLastNightStrip: View {
                 }
                 headline(for: night)
                 if night.hasStages {
-                    SleepHypnogram(night: night, height: 54)
+                    SleepHypnogram(night: night, height: 72)
                     SleepStageLegend(night: night)
                 } else {
                     Text("Sleep stages not recorded")
@@ -661,11 +661,35 @@ struct SleepLastNightStrip: View {
         .forgeContentCard(tint: .steel)
     }
 
+    private var scoreReady: Bool {
+        store.sleepData.count >= SleepCalibrationState.readyNights
+    }
+
     private func headline(for night: SleepData) -> some View {
         VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+            if scoreReady {
+                ForgeAdaptiveStack(spacing: FDS.Spacing.sm, alignment: .firstTextBaseline) {
+                    Text("\(night.score)")
+                        .font(HomeType.heroScore)
+                        .foregroundStyle(HomeReadiness.color(night.score))
+                        .monospacedDigit()
+                        .forgeSingleLine()
+                        .layoutPriority(1)
+                    Text(HomeReadiness.label(night.score))
+                        .font(HomeType.body)
+                        .foregroundStyle(HomeReadiness.color(night.score))
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Sleep score \(night.score) out of 100, \(HomeReadiness.label(night.score))")
+            } else {
+                Text(SleepCalibrationState.from(scoredNights: store.sleepData.count).caption)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.steel)
+                    .forgeWrapping()
+            }
             ForgeAdaptiveStack(spacing: FDS.Spacing.sm, alignment: .firstTextBaseline) {
                 Text(EnergySchedule.durationLabel(night.totalHours))
-                    .font(HomeType.heroScore)
+                    .font(scoreReady ? HomeType.metric : HomeType.heroScore)
                     .foregroundStyle(Color.textPrimary)
                     .monospacedDigit()
                     .forgeSingleLine()
@@ -785,64 +809,121 @@ private extension SleepSurfacePresence {
     }
 }
 
-/// Pillow-style stage map: stacked bands from time-in-bed, not a hairline.
-/// `SleepResearchHook.timeline` is the extension point when the brief lands.
+/// Share of the night in each stage. Width is minutes, not the order the
+/// night happened — bout samples are not on `SleepData`.
+/// `SleepResearchHook.timeline` still waits for that brief.
 struct SleepHypnogram: View {
     let night: SleepData
     var height: CGFloat = 64
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let barSpacing: CGFloat = 2
-    private static let minBarWidth: CGFloat = 6
-
-    private var bands: [(id: String, color: Color, minutes: Int, y: CGFloat)] {
-        [
-            ("awake", SleepStagePalette.awake, night.awakeMinutes, 0.08),
-            ("rem", SleepStagePalette.rem, night.remMinutes, 0.30),
-            ("light", SleepStagePalette.light, night.lightMinutes, 0.54),
-            ("deep", SleepStagePalette.deep, night.deepMinutes, 0.78),
-        ]
+    private var resolvedHeight: CGFloat {
+        let growth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 1.25 : 1
+        return max(44, height * growth)
     }
 
-    private var total: Int {
-        max(1, night.deepMinutes + night.remMinutes + night.lightMinutes + night.awakeMinutes)
-    }
-
-    /// Bars share the inner width exactly: every non-empty band keeps a
-    /// readable minimum and the rest is split by minutes, so the row never
-    /// outgrows its track.
-    private func barWidth(minutes: Int, innerWidth: CGFloat, activeCount: Int) -> CGFloat {
-        guard minutes > 0 else { return 0 }
-        let reserved = Self.minBarWidth * CGFloat(activeCount)
-        let flexible = max(0, innerWidth - reserved)
-        let share = CGFloat(minutes) / CGFloat(total)
-        return Self.minBarWidth + flexible * share
+    private var bands: [SleepStageRibbon.Band] {
+        SleepStageRibbon.bands(
+            deep: night.deepMinutes,
+            rem: night.remMinutes,
+            light: night.lightMinutes,
+            awake: night.awakeMinutes
+        )
     }
 
     var body: some View {
         GeometryReader { geo in
-            let gaps = Self.barSpacing * CGFloat(max(0, bands.count - 1))
+            let active = bands.filter { $0.minutes > 0 }
+            let gaps = SleepStageRibbon.gap * CGFloat(max(0, active.count - 1))
             let innerW = max(0, geo.size.width - FDS.Spacing.sm * 2 - gaps)
-            let innerH = max(0, height - FDS.Spacing.sm * 2)
-            let activeCount = bands.filter { $0.minutes > 0 }.count
-            ZStack(alignment: .bottomLeading) {
+            let innerH = max(0, geo.size.height - FDS.Spacing.sm * 2)
+            let widths = SleepStageRibbon.widths(
+                minutes: bands.map(\.minutes),
+                innerWidth: innerW
+            )
+            ZStack {
                 RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
                     .fill(Color.white.opacity(0.04))
-                HStack(alignment: .bottom, spacing: Self.barSpacing) {
-                    ForEach(bands, id: \.id) { band in
+                HStack(alignment: .center, spacing: SleepStageRibbon.gap) {
+                    ForEach(Array(bands.enumerated()), id: \.element.id) { index, band in
                         RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous)
-                            .fill(band.color)
-                            .frame(
-                                width: barWidth(minutes: band.minutes, innerWidth: innerW, activeCount: activeCount),
-                                height: innerH * (1 - band.y * 0.35)
-                            )
+                            .fill(SleepStageRibbon.color(for: band.id))
+                            .frame(width: max(0, widths[index]), height: innerH)
                     }
                 }
                 .padding(FDS.Spacing.sm)
             }
         }
-        .frame(height: height)
+        .frame(height: resolvedHeight)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Sleep stages. Deep \(night.deepMinutes) minutes, REM \(night.remMinutes), light \(night.lightMinutes), awake \(night.awakeMinutes).")
+        .accessibilityLabel(SleepStageRibbon.voiceOver(
+            deep: night.deepMinutes,
+            rem: night.remMinutes,
+            light: night.lightMinutes,
+            awake: night.awakeMinutes
+        ))
+        .transaction { transaction in
+            if reduceMotion { transaction.animation = nil }
+        }
+    }
+}
+
+/// Composition math for the sleep stage ribbon. Order is Deep, REM, light,
+/// awake. Empty stages drop out. This is share of time, not a bout timeline.
+enum SleepStageRibbon {
+    struct Band: Equatable, Identifiable {
+        var id: String
+        var minutes: Int
+    }
+
+    static let gap: CGFloat = 2
+    static let minBand: CGFloat = 6
+
+    static func bands(deep: Int, rem: Int, light: Int, awake: Int) -> [Band] {
+        [
+            Band(id: "deep", minutes: max(0, deep)),
+            Band(id: "rem", minutes: max(0, rem)),
+            Band(id: "light", minutes: max(0, light)),
+            Band(id: "awake", minutes: max(0, awake)),
+        ].filter { $0.minutes > 0 }
+    }
+
+    static func color(for id: String) -> Color {
+        switch id {
+        case "deep": return SleepStagePalette.deep
+        case "rem": return SleepStagePalette.rem
+        case "light": return SleepStagePalette.light
+        case "awake": return SleepStagePalette.awake
+        default: return SleepStagePalette.light
+        }
+    }
+
+    /// Every recorded stage keeps `minBand`. The rest of the width follows
+    /// minutes. If the floor does not fit, bands share the track evenly.
+    static func widths(minutes: [Int], innerWidth: CGFloat) -> [CGFloat] {
+        let activeCount = minutes.filter { $0 > 0 }.count
+        guard activeCount > 0, innerWidth > 0 else {
+            return Array(repeating: 0, count: minutes.count)
+        }
+        let total = minutes.reduce(0, +)
+        guard total > 0 else {
+            return Array(repeating: 0, count: minutes.count)
+        }
+        let reserved = minBand * CGFloat(activeCount)
+        if reserved >= innerWidth {
+            let each = innerWidth / CGFloat(activeCount)
+            return minutes.map { $0 > 0 ? each : 0 }
+        }
+        let flexible = innerWidth - reserved
+        return minutes.map { minutes in
+            guard minutes > 0 else { return 0 }
+            return minBand + flexible * CGFloat(minutes) / CGFloat(total)
+        }
+    }
+
+    static func voiceOver(deep: Int, rem: Int, light: Int, awake: Int) -> String {
+        "Share of the night, not the order it happened. Deep \(max(0, deep)) minutes, REM \(max(0, rem)), light \(max(0, light)), awake \(max(0, awake))."
     }
 }
 
