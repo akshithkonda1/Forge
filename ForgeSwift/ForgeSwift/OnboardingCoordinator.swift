@@ -82,6 +82,8 @@ final class OnboardingCoordinator {
     var lastHealthSharingHint: String?
     /// One-time empty-backfill line under Continue. Never restored on relaunch.
     var emptyBackfillLine: String?
+    /// Presentation only. The Health beat stays one graph step.
+    var healthWhyDismissed = false
 
     /// Back walks the active graph. Intro and Name have no predecessor —
     /// leaving the interview is sign-out, not a silent return to the splash.
@@ -135,6 +137,19 @@ final class OnboardingCoordinator {
 
     /// Every visible question is skippable. Skip gathers nothing and moves on
     /// — never an interrogation chain.
+    /// Why-Health sits in front of the connection rows. Authorized or pulling
+    /// skips it — there is already a status to show. Not a graph step.
+    var showsHealthWhy: Bool {
+        OnboardingGraph.normalized(step.graph) == .health
+            && !healthWhyDismissed
+            && healthKitState != .authorized
+            && !isHealthPulling
+    }
+
+    func dismissHealthWhy() {
+        healthWhyDismissed = true
+    }
+
     var canSkipCurrentBeat: Bool {
         switch OnboardingGraph.normalized(step.graph) {
         case .name, .health, .freeTime, .coaching:
@@ -343,7 +358,7 @@ final class OnboardingCoordinator {
         if healthKitState != .authorized {
             healthKitState = healthKitState == .unavailable ? .unavailable : .denied
         }
-        appendUser("I'll add it later")
+        appendUser(AriaInterviewVoice.healthWhyLater)
         Task {
             await ariaSay(AriaInterviewVoice.acknowledgeHealthSkip(), mood: .calm)
             await advanceTo(.freeTime)
@@ -352,6 +367,7 @@ final class OnboardingCoordinator {
 
     func connectHealthKit() {
         guard step == .health else { return }
+        healthWhyDismissed = true
         interruptInterviewVoice()
         let action = HealthKitOnboardingAuthorization.tapAction(
             alreadyConnected: healthKitState == .authorized,
@@ -372,7 +388,7 @@ final class OnboardingCoordinator {
             lastHealthSharingHint = nil
             Task { await requestHealthKit() }
         case .stayWithoutRedirect:
-            appendUser("I'll add it later")
+            appendUser(AriaInterviewVoice.healthWhyLater)
             lastHealthSharingHint = nil
             Task { await ariaSay(AriaInterviewVoice.acknowledgeHealthSkip(), mood: .calm) }
         }
@@ -394,6 +410,7 @@ final class OnboardingCoordinator {
     }
 
     func connectCalendar() async {
+        healthWhyDismissed = true
         await requestCalendar()
     }
 
@@ -403,6 +420,7 @@ final class OnboardingCoordinator {
 
     func connectContacts() {
         guard step == .health else { return }
+        healthWhyDismissed = true
         interruptInterviewVoice()
         appendUser("Connect Contacts")
         contactsPickerSettled = false
@@ -418,6 +436,7 @@ final class OnboardingCoordinator {
 
     func connectReminders() {
         guard step == .health else { return }
+        healthWhyDismissed = true
         interruptInterviewVoice()
         appendUser("Connect Reminders")
         remindersState = .requesting
@@ -1224,7 +1243,7 @@ final class OnboardingCoordinator {
         }
     }
 
-    /// "Review birthday" — closes the block and swaps the composer to the
+    /// "Check birthday" — closes the block and swaps the composer to the
     /// birthday field so the Health-prefilled date can be corrected.
     func resetAfterAgeBlock() {
         interruptInterviewVoice()
