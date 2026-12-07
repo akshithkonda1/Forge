@@ -22,11 +22,11 @@ enum HomeMetrics {
     static let scrollBottomClearance: CGFloat = FDS.Spacing.xxl
     /// How far a section rises as it fades in.
     static let entranceRise: CGFloat = 12
-    /// Hero progress-ring size. Compact 3-ring nest is Watch-only.
+    /// Home readiness ring-field. Five ellipses once this is at least 90.
     static let heroFieldSize: CGFloat = 132
     /// Solid plate radius — Today / Tomorrow share this so they hand-in-hand.
     static let cardRadius: CGFloat = FDS.Radius.xl
-    /// Stack gap inside the Today hero (ring → vibe → tracks → CTA).
+    /// Stack gap inside the Today hero (field → vitals → tracks → CTA).
     static let heroStackGap: CGFloat = FDS.Spacing.lg
 }
 

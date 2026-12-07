@@ -3,9 +3,8 @@ import ForgeCore
 
 /// Today's Progress — how the day is filling in, not a medical score.
 ///
-/// Outer ring + score are Home chrome (`ForgeProgressRing`). Nest stays
-/// the brand mark (`AriaNestGeometry`). This snapshot is the day itself:
-/// sleep, train, water, movement, habits. Readiness is vibe tint + label.
+/// Home's glance is the readiness ring-field. This snapshot is the day
+/// itself: sleep, train, water, movement, habits. Nest stays the brand mark.
 /// Motivation: almost-there is visible, misses stay forward-looking.
 enum TodayProgress {
     struct Track: Identifiable, Equatable {

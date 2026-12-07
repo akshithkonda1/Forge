@@ -323,6 +323,46 @@ final class HomeTodayProgressTests: XCTestCase {
         XCTAssertFalse(HomeReadinessTokens.foreignBandLabels.contains("Peak"))
     }
 
+    func testHomeReadinessHeroIsTheRingField() throws {
+        XCTAssertGreaterThanOrEqual(HomeMetrics.heroFieldSize, AriaRingFieldGeometry.heroMinimumSize)
+        XCTAssertEqual(
+            AriaRingFieldGeometry.visibleRingIndices(size: HomeMetrics.heroFieldSize).count,
+            AriaRingFieldGeometry.ellipseCount
+        )
+        XCTAssertLessThanOrEqual(AriaRingFieldHeroClock.tickHz, AriaNestGeometry.paintHz)
+        XCTAssertLessThanOrEqual(AriaRingFieldHeroClock.tickHz, 12)
+        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: true, minimalAnimation: false, sceneActive: true))
+        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: true, sceneActive: true))
+        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: false, sceneActive: false))
+        XCTAssertFalse(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: false, sceneActive: true))
+        XCTAssertEqual(
+            AriaRingFieldHeroClock.paintTime(now: 9, frozen: true),
+            AriaRingFieldGeometry.stillPose
+        )
+        XCTAssertEqual(AriaRingFieldHeroClock.paintTime(now: 9, frozen: false), 9)
+
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let hero = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/HomeHeroCards.swift"),
+            encoding: .utf8
+        )
+        let field = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/HomeReadinessViews.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(hero.contains("AriaRingFieldHero"))
+        XCTAssertFalse(hero.contains("ForgeProgressRing"))
+        XCTAssertFalse(hero.contains("AriaLogo"))
+        XCTAssertFalse(hero.localizedCaseInsensitiveContains("recovery week"))
+        XCTAssertTrue(field.contains("AriaRingFieldGeometry.visibleRingIndices"))
+        XCTAssertTrue(field.contains("HomeMetrics.heroFieldSize"))
+        XCTAssertTrue(field.contains("accessibilityReduceMotion"))
+        XCTAssertFalse(field.contains("AriaLogo"))
+        XCTAssertFalse(field.localizedCaseInsensitiveContains("recovery week"))
+    }
+
     func testEventGlowStaysOffUntilAClose() {
         XCTAssertFalse(
             HomeReadinessTokens.shouldRunClock(
