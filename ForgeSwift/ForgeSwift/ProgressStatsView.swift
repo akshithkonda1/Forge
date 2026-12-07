@@ -257,7 +257,7 @@ struct StatsMosaicCard: View {
 
     private func mosaicTile(_ tile: StatsMosaic.Tile) -> some View {
         let selected = selectedTrack == tile.track
-        Button {
+        return Button {
             focus(tile)
         } label: {
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
