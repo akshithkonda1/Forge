@@ -12,6 +12,7 @@ Plaintext, ciphertext, and keys are never logged.
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 
 CIPHER = "AES-256-GCM"
@@ -97,11 +98,28 @@ def open_box(boxed: bytes, key: bytes) -> bytes:
 
 
 def assert_box_structure(blob: bytes) -> None:
-    """Length and version only. Does not decrypt and does not log bytes."""
-    if len(blob) < 1 + NONCE_BYTES + TAG_BYTES + 1:
-        raise CycleCryptoError("Ciphertext is shorter than an AES-256-GCM box.")
-    if blob[0] != BOX_VERSION:
-        raise CycleCryptoError("Cycle box version is not AES-256-GCM v1.")
+    """Confirm a sealed AES-256-GCM box. Does not decrypt and does not log bytes.
+
+    Accepts the vault layout (version byte || nonce || ciphertext || tag) and
+    CryptoKit's combined layout (nonce || ciphertext || tag). A PDF or other
+    readable report is rejected.
+    """
+    if not blob or _looks_like_plaintext(blob):
+        raise CycleCryptoError("Plaintext reports are not accepted.")
+    vault = len(blob) >= 1 + NONCE_BYTES + TAG_BYTES + 1 and blob[0] == BOX_VERSION
+    combined = len(blob) >= NONCE_BYTES + TAG_BYTES + 1
+    if not vault and not combined:
+        raise CycleCryptoError("Ciphertext is not an AES-256-GCM box.")
+
+
+def _looks_like_plaintext(blob: bytes) -> bool:
+    if blob.startswith((b"%PDF", b"{", b"<", b"PK", b"\xef\xbb\xbf")):
+        return True
+    sample = blob[:64]
+    if not sample:
+        return True
+    printable = sum(1 for byte in sample if 32 <= byte < 127 or byte in (9, 10, 13))
+    return printable > (len(sample) * 85) // 100
 
 
 def upload_contract(body: dict) -> dict:
@@ -123,12 +141,23 @@ def upload_contract(body: dict) -> dict:
     if key_bits != KEY_BITS:
         raise CycleCryptoError("keyBits must be 256.")
     raw = body.get("ciphertext")
-    if raw not in (None, ""):
-        assert_box_structure(_decode_ciphertext(raw))
+    if raw in (None, ""):
+        raise CycleCryptoError("A sealed AES-256-GCM box is required.")
+    blob = _decode_ciphertext(raw)
+    assert_box_structure(blob)
+    try:
+        claimed = int(body.get("byteLength") or 0)
+    except (TypeError, ValueError) as exc:
+        raise CycleCryptoError("byteLength must match the sealed box.") from exc
+    if claimed != len(blob):
+        raise CycleCryptoError("byteLength must match the sealed box.")
+    digest = base64.b64encode(hashlib.md5(blob).digest()).decode("ascii")
     return {
         "cipher": CIPHER,
         "keyBits": KEY_BITS,
         "boxVersion": BOX_VERSION,
+        "byteLength": len(blob),
+        "contentMd5": digest,
         "metadata": {
             "cipher": CIPHER,
             "key-bits": str(KEY_BITS),

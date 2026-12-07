@@ -13,6 +13,7 @@ enum CycleReportUploadClient {
         var getUrl: URL
         var expiresAt: String
         var objectKey: String
+        var contentMd5: String
     }
 
     static var isConfigured: Bool {
@@ -21,7 +22,7 @@ enum CycleReportUploadClient {
     }
 
     static func requestTicket(
-        byteLength: Int,
+        ciphertext: Data,
         windowMonths: Int
     ) async throws -> Ticket {
         guard let base = apiBase else { throw ForgeAPI.Failure.notConfigured }
@@ -33,7 +34,8 @@ enum CycleReportUploadClient {
             "encrypted": true,
             "cipher": CycleReportCrypto.algorithm,
             "keyBits": CycleReportCrypto.keyBits,
-            "byteLength": byteLength,
+            "byteLength": ciphertext.count,
+            "ciphertext": ciphertext.base64EncodedString(),
             "windowMonths": windowMonths,
         ])
         let (data, _) = try await ForgeAPI.send(request)
@@ -44,6 +46,7 @@ enum CycleReportUploadClient {
         var request = URLRequest(url: ticket.putUrl)
         request.httpMethod = "PUT"
         request.setValue(CycleReportCrypto.contentType, forHTTPHeaderField: "Content-Type")
+        request.setValue(ticket.contentMd5, forHTTPHeaderField: "Content-MD5")
         request.httpBody = envelope.ciphertext
         let (_, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {

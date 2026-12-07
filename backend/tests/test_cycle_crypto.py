@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import os
 import unittest
@@ -17,6 +18,18 @@ from cycle_crypto import (  # noqa: E402
     seal,
     upload_contract,
 )
+
+
+def _sealed_body():
+    blob = seal(b"sealed-cycle-report", generate_key())
+    return {
+        "contentType": "application/octet-stream",
+        "encrypted": True,
+        "cipher": CIPHER,
+        "keyBits": KEY_BITS,
+        "byteLength": len(blob),
+        "ciphertext": base64.b64encode(blob).decode(),
+    }, blob
 from responses import RouteError  # noqa: E402
 from routes import cycle as cycle_routes  # noqa: E402
 
@@ -57,9 +70,13 @@ class CycleCryptoTests(unittest.TestCase):
         with self.assertRaises(CycleCryptoError) as thin:
             upload_contract({"wrist_temperature": 0.2, "lh_surge": 14})
         self.assertNotIn("0.2", str(thin.exception))
-        contract = upload_contract({})
+        with self.assertRaises(CycleCryptoError):
+            upload_contract({})
+        body, blob = _sealed_body()
+        contract = upload_contract(body)
         self.assertEqual(contract["cipher"], CIPHER)
         self.assertEqual(contract["keyBits"], KEY_BITS)
+        self.assertEqual(contract["byteLength"], len(blob))
         self.assertEqual(contract["metadata"]["key-bits"], "256")
 
     def test_report_route_stamps_aes_256_without_logging_a_chart(self):
@@ -72,15 +89,10 @@ class CycleCryptoTests(unittest.TestCase):
                 return f"https://uploads.test/{Params['Key']}"
 
         fake = FakeS3()
+        body, blob = _sealed_body()
         response = cycle_routes.handle_post_cycle_report_upload(
             "user-abc",
-            {
-                "contentType": "application/octet-stream",
-                "encrypted": True,
-                "cipher": "AES-256-GCM",
-                "keyBits": 256,
-                "byteLength": 12000,
-            },
+            body,
             s3_client=fake,
             bucket_name="forge-uploads-test",
             now=datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc),
@@ -91,6 +103,10 @@ class CycleCryptoTests(unittest.TestCase):
         self.assertEqual(fake.calls[0][1]["Metadata"]["cipher"], "AES-256-GCM")
         self.assertEqual(fake.calls[0][1]["Metadata"]["key-bits"], "256")
         self.assertEqual(fake.calls[0][1]["ServerSideEncryption"], "aws:kms")
+        self.assertEqual(
+            fake.calls[0][1]["ContentMD5"],
+            base64.b64encode(hashlib.md5(blob).digest()).decode(),
+        )
         os.environ["UPLOADS_BUCKET_NAME"] = "forge-uploads-test"
         with self.assertRaises(RouteError) as refused:
             cycle_routes.handle_post_cycle_report_upload(

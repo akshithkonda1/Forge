@@ -69,7 +69,9 @@ def handle_post_cycle_report_upload(
         "Key": key,
         "ContentType": _CIPHER_TYPE,
         "ServerSideEncryption": "aws:kms",
-        # Application ciphertext is AES-256-GCM. SSE-KMS stays. The key is not here.
+        # Binds the PUT to the sealed box we already checked. A different body,
+        # including a readable PDF, fails the signature.
+        "ContentMD5": contract["contentMd5"],
         "Metadata": contract["metadata"],
     }
     if kms_key:
@@ -101,6 +103,7 @@ def handle_post_cycle_report_upload(
             "cipher": contract["cipher"],
             "keyBits": contract["keyBits"],
             "boxVersion": contract["boxVersion"],
+            "contentMd5": contract["contentMd5"],
         }
     )
 
