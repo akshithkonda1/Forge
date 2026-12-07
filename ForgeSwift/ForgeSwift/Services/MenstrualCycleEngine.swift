@@ -399,8 +399,8 @@ enum MenstrualCycleEngine {
             physiologyNights: phys.nights,
             combinedStreamThick: picture.combinedStreamThick,
             physiologyPullsLoad: picture.pullsLoad,
-            physiologyLine: phys.insight ?? "",
             symptomPatterns: patterns,
+            physiologyLine: phys.insight ?? "",
             recentCycleLengths: Array(cycleLengths.suffix(12))
         )
     }
