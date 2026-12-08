@@ -494,13 +494,18 @@ final class LaunchStabilityGateTests: XCTestCase {
         // hop — the tree has no fake clock for DispatchSourceTimer.
         gate.showPrompt = true
         AriaForgePrep.armWatchdogTimer(store: store, after: 0.05)
-        Thread.sleep(forTimeInterval: 0.3)
+        // Block MainActor so finishForgePrep cannot hop back; poll until the
+        // off-main watchdog clears the in-process handoff (disk sync may lag).
+        let deadline = Date().addingTimeInterval(2)
+        while AriaForgePrepHandoff.isInterviewComplete, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.02)
+        }
         XCTAssertFalse(
             AriaForgePrepHandoff.isInterviewComplete,
             "Prep watchdog must flush the handoff while the Kokoro sheet is showing"
         )
         XCTAssertTrue(
-            AriaForgePrepHandoff.readBool(AppStore.onboardedDefaultsKey),
+            AriaForgePrepHandoff.readBool(AppStore.onboardedDefaultsKey, forceDisk: true),
             "Authenticated leftover watchdog marks onboarded on disk at or before 60s"
         )
         XCTAssertGreaterThanOrEqual(AriaForgePrep.lastWatchdogFireElapsedForTests, 0)
