@@ -58,14 +58,22 @@ public enum SleepStoryEngine {
         let windDownTime = formatter.string(from: plan.windDownStart)
 
         let sleptShort = (night?.totalMinutes ?? 480) < 6 * 60
-        if feeling == .groggy {
-            return "You felt rough this morning — start winding down around \(windDownTime), keep the room cool and dark, and protect the first sleep cycle."
-        }
+        let rough = feeling == .groggy
+        // Feeling softens copy; it must not erase short-night or heavy-day guidance.
         if highCognitiveLoadDay {
+            if rough {
+                return "Heavy thinking day and a rough morning — a 4-minute wind-down around \(windDownTime) gives your mind a runway and protects the first sleep cycle."
+            }
             return "Heavy thinking day — a 4-minute wind-down around \(windDownTime) gives your mind a runway and tilts tonight toward deep sleep."
         }
         if sleptShort {
+            if rough {
+                return "After a short night you felt rough — start winding down around \(windDownTime), keep the room cool and dark, and let the window do the work."
+            }
             return "After last night, tonight is the easy win: start winding down around \(windDownTime) and let the window do the work."
+        }
+        if rough {
+            return "You felt rough this morning — start winding down around \(windDownTime), keep the room cool and dark, and protect the first sleep cycle."
         }
         if feeling == .rested {
             return "You woke clear — keep winding down around \(windDownTime) and hold the same lights-out."

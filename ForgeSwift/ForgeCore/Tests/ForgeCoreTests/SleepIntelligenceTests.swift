@@ -228,6 +228,30 @@ final class SleepStoryEngineTests: XCTestCase {
         XCTAssertFalse(plan.localizedCaseInsensitiveContains("recovery"), plan)
     }
 
+    func testGroggyFeelingDoesNotEraseShortNightOrHeavyDay() {
+        let windDown = WindDownPlan(
+            windDownStart: Date(timeIntervalSince1970: 1_750_000_000),
+            bedtimeWindowStart: Date(timeIntervalSince1970: 1_750_001_200),
+            bedtimeWindowEnd: Date(timeIntervalSince1970: 1_750_003_900)
+        )
+        let short = SleepStoryEngine.tonightPlan(
+            plan: windDown,
+            night: night(totalHours: 4.5),
+            feeling: .groggy
+        )
+        XCTAssertTrue(short.localizedCaseInsensitiveContains("short"), short)
+        XCTAssertTrue(short.localizedCaseInsensitiveContains("rough"), short)
+
+        let heavy = SleepStoryEngine.tonightPlan(
+            plan: windDown,
+            night: night(totalHours: 7.5),
+            highCognitiveLoadDay: true,
+            feeling: .groggy
+        )
+        XCTAssertTrue(heavy.localizedCaseInsensitiveContains("heavy thinking"), heavy)
+        XCTAssertTrue(heavy.localizedCaseInsensitiveContains("rough"), heavy)
+    }
+
     func testWindDownFeelingPullsEarlier() {
         let base = WindDownPlan(
             windDownStart: Date(timeIntervalSince1970: 1_750_000_000),

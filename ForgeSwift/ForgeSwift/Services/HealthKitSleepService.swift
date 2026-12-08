@@ -196,23 +196,29 @@ final class HealthKitSleepService: ObservableObject {
            !cachedSleepData.isEmpty {
             return cachedSleepData
         }
-        let recentWakes = sessions.compactMap(\.wake)
         // Public hero score is published 50/30/20 (duration vs need / consistency /
         // interruptions). Chronotype depth stays in `lastDepthResult` for ARIA
         // narrative — never a second Day-tab number.
-        let needHours = CircadianRhythm.sleepNeedHours(
-            fromAsleepHours: sessions.map(\.totalHours).reversed()
-        )
-        let wakeConsistency = Self.wakeConsistencyScore(recentWakes: recentWakes)
+        //
+        // Need and wake consistency are computed *as of each night* (that night
+        // plus older sessions only) so a new wake / long night cannot rewrite
+        // historical scores, streaks, or the 7–14 day series together.
         var baselines = SleepDepthBaselineStore.load()
-        let scored = sessions.map { session -> (SleepData, SleepDepthResult) in
+        let scored = sessions.enumerated().map { index, session -> (SleepData, SleepDepthResult) in
+            // sessions are newest-first; suffix from this index is "this night + older".
+            let historyThroughNight = Array(sessions[index...])
+            let wakesThroughNight = historyThroughNight.compactMap(\.wake)
+            let needHours = CircadianRhythm.sleepNeedHours(
+                fromAsleepHours: historyThroughNight.map(\.totalHours).reversed()
+            )
+            let wakeConsistency = Self.wakeConsistencyScore(recentWakes: wakesThroughNight)
             let depth = scoreNight(
                 totalHours: session.totalHours,
                 deepMinutes: session.deepMinutes,
                 remMinutes: session.remMinutes,
                 awakeMinutes: session.awakeMinutes,
                 profile: userProfile,
-                recentWakes: recentWakes,
+                recentWakes: wakesThroughNight,
                 baselines: baselines
             )
             let published = SleepPublishedScore.breakdown(
