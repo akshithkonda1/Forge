@@ -385,6 +385,7 @@ struct SleepEveningStoryCard: View {
         let plan = SleepStoryEngine.tonightPlan(
             plan: windDown,
             night: lastNight,
+            highCognitiveLoadDay: SleepCognitiveLoad.isHighDay(),
             feeling: morningFeeling
         )
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {

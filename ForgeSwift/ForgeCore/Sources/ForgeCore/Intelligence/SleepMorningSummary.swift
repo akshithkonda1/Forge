@@ -366,19 +366,56 @@ public enum SleepFeeling: String, CaseIterable, Codable, Sendable {
 public enum SleepFeelingStore: Sendable {
     public static let defaultsKey = "forge.sleep.feelingByDate"
 
-    public static func load(defaults: UserDefaults = .standard) -> [String: String] {
-        defaults.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]
+    /// App Group first so Watch can read the phone morning check-in; `.standard` as fallback.
+    public static var sharedDefaults: UserDefaults {
+        UserDefaults(suiteName: WatchSnapshotStore.appGroupID) ?? .standard
     }
 
-    public static func feeling(on dateKey: String, defaults: UserDefaults = .standard) -> SleepFeeling? {
+    public static func load(defaults: UserDefaults = SleepFeelingStore.sharedDefaults) -> [String: String] {
+        if let map = defaults.dictionary(forKey: defaultsKey) as? [String: String], !map.isEmpty {
+            return map
+        }
+        if defaults !== UserDefaults.standard,
+           let map = UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: String] {
+            return map
+        }
+        return [:]
+    }
+
+    public static func feeling(on dateKey: String, defaults: UserDefaults = SleepFeelingStore.sharedDefaults) -> SleepFeeling? {
         guard let raw = load(defaults: defaults)[dateKey] else { return nil }
         return SleepFeeling(rawValue: raw)
     }
 
-    public static func save(_ feeling: SleepFeeling, on dateKey: String, defaults: UserDefaults = .standard) {
+    public static func save(_ feeling: SleepFeeling, on dateKey: String, defaults: UserDefaults = SleepFeelingStore.sharedDefaults) {
         var map = load(defaults: defaults)
         map[dateKey] = feeling.rawValue
         defaults.set(map, forKey: defaultsKey)
+        // Keep .standard in sync when writing the App Group so older phone-only readers still work.
+        if defaults !== UserDefaults.standard {
+            UserDefaults.standard.set(map, forKey: defaultsKey)
+        }
+    }
+}
+
+/// Shared desk/focus signal from Watch context (App Group) for tonight-plan copy.
+public enum SleepCognitiveLoad: Sendable {
+    public static let modeKey = "forge.watch.context.mode"
+    public static let modeStartKey = "forge.watch.context.modeStart"
+    public static let thresholdMinutes = 180.0
+
+    public static func isHighDay(
+        defaults: UserDefaults? = UserDefaults(suiteName: WatchSnapshotStore.appGroupID),
+        now: Date = Date()
+    ) -> Bool {
+        guard
+            let defaults,
+            let raw = defaults.string(forKey: modeKey),
+            let mode = LifestyleMode(rawValue: raw),
+            mode == .deskCoding || mode == .deepFocus,
+            let start = defaults.object(forKey: modeStartKey) as? Date
+        else { return false }
+        return now.timeIntervalSince(start) / 60 >= thresholdMinutes
     }
 }
 

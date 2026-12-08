@@ -174,4 +174,17 @@ final class SleepMorningSummaryTests: XCTestCase {
         XCTAssertEqual(breakdown.consistency, 100)
         XCTAssertEqual(breakdown.interruptions, 100)
     }
+
+    func testSleepCognitiveLoadReadsSharedMode() {
+        let suite = "forge.cognitive.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertFalse(SleepCognitiveLoad.isHighDay(defaults: defaults))
+        defaults.set(LifestyleMode.deepFocus.rawValue, forKey: SleepCognitiveLoad.modeKey)
+        defaults.set(Date().addingTimeInterval(-4 * 3600), forKey: SleepCognitiveLoad.modeStartKey)
+        XCTAssertTrue(SleepCognitiveLoad.isHighDay(defaults: defaults))
+        defaults.set(Date().addingTimeInterval(-30 * 60), forKey: SleepCognitiveLoad.modeStartKey)
+        XCTAssertFalse(SleepCognitiveLoad.isHighDay(defaults: defaults))
+    }
 }
