@@ -44,6 +44,7 @@ public enum SleepStoryEngine {
         plan: WindDownPlan?,
         night: SleepNight?,
         highCognitiveLoadDay: Bool = false,
+        feeling: SleepFeeling? = nil,
         calendar: Calendar = .current
     ) -> String {
         guard let plan else {
@@ -57,11 +58,17 @@ public enum SleepStoryEngine {
         let windDownTime = formatter.string(from: plan.windDownStart)
 
         let sleptShort = (night?.totalMinutes ?? 480) < 6 * 60
+        if feeling == .groggy {
+            return "You felt rough this morning — start winding down around \(windDownTime), keep the room cool and dark, and protect the first sleep cycle."
+        }
         if highCognitiveLoadDay {
             return "Heavy thinking day — a 4-minute wind-down around \(windDownTime) gives your mind a runway and tilts tonight toward deep sleep."
         }
         if sleptShort {
             return "After last night, tonight is the easy win: start winding down around \(windDownTime) and let the window do the work."
+        }
+        if feeling == .rested {
+            return "You woke clear — keep winding down around \(windDownTime) and hold the same lights-out."
         }
         return "Your rhythm points to winding down around \(windDownTime). A few slow breaths then keeps a good streak of nights going."
     }

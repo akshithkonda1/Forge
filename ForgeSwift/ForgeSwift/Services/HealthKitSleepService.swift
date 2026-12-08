@@ -197,6 +197,13 @@ final class HealthKitSleepService: ObservableObject {
             return cachedSleepData
         }
         let recentWakes = sessions.compactMap(\.wake)
+        // Public hero score is published 50/30/20 (duration vs need / consistency /
+        // interruptions). Chronotype depth stays in `lastDepthResult` for ARIA
+        // narrative — never a second Day-tab number.
+        let needHours = CircadianRhythm.sleepNeedHours(
+            fromAsleepHours: sessions.map(\.totalHours).reversed()
+        )
+        let wakeConsistency = Self.wakeConsistencyScore(recentWakes: recentWakes)
         var baselines = SleepDepthBaselineStore.load()
         let scored = sessions.map { session -> (SleepData, SleepDepthResult) in
             let depth = scoreNight(
@@ -208,6 +215,12 @@ final class HealthKitSleepService: ObservableObject {
                 recentWakes: recentWakes,
                 baselines: baselines
             )
+            let published = SleepPublishedScore.breakdown(
+                asleepHours: session.totalHours,
+                needHours: needHours,
+                consistency: wakeConsistency,
+                awakeMinutes: Double(session.awakeMinutes)
+            )
             let night = SleepData(
                 date: session.date,
                 totalHours: session.totalHours,
@@ -215,7 +228,7 @@ final class HealthKitSleepService: ObservableObject {
                 remMinutes: session.remMinutes,
                 lightMinutes: session.lightMinutes,
                 awakeMinutes: session.awakeMinutes,
-                score: depth.score,
+                score: published.total,
                 onset: session.onset,
                 wake: session.wake
             )
@@ -244,6 +257,15 @@ final class HealthKitSleepService: ObservableObject {
         return scoredNights
     }
 
+    /// Same spread→confidence map as `CircadianRhythm.phase`: a 3-hour circular
+    /// SD is "no schedule". Under five wakes there is not enough signal, so
+    /// keep the old neutral 80 rather than punish a new user for missing data.
+    static func wakeConsistencyScore(recentWakes: [Date]) -> Double {
+        guard recentWakes.count >= 5 else { return 80 }
+        let spread = CircadianRhythm.circularSpread(recentWakes.map { CircadianRhythm.hourOfDay($0) })
+        return max(0, min(100, (1 - spread / 3.0) * 100))
+    }
+
     func scoreNight(
         totalHours: Double,
         deepMinutes: Int,
@@ -254,16 +276,7 @@ final class HealthKitSleepService: ObservableObject {
         baselines: SleepDepthBaselines? = nil
     ) -> SleepDepthResult {
         let chronotype = profile.chronotype
-        // Same spread→confidence map as CircadianRhythm.phase: a 3-hour circular
-        // SD is "no schedule". Under five wakes there is not enough signal, so
-        // keep the old neutral 80 rather than punish a new user for missing data.
-        let consistency: Double
-        if recentWakes.count >= 5 {
-            let spread = CircadianRhythm.circularSpread(recentWakes.map { CircadianRhythm.hourOfDay($0) })
-            consistency = max(0, min(100, (1 - spread / 3.0) * 100))
-        } else {
-            consistency = 80
-        }
+        let consistency = Self.wakeConsistencyScore(recentWakes: recentWakes)
         let metrics = SleepNightMetrics(
             totalHours: totalHours,
             deepMinutes: Double(deepMinutes),
@@ -330,12 +343,17 @@ final class HealthKitSleepService: ObservableObject {
     }
 
     func adaptiveSmartWakeMinutes(base: Int, depth: SleeperDepth = .standard) -> Int {
-        computeSmartAlarmWindow(
+        var effectiveDepth = depth
+        if let key = cachedSleepData.first?.date,
+           SleepFeelingStore.feeling(on: key)?.prefersSofterWake == true {
+            effectiveDepth = depth.softer
+        }
+        return computeSmartAlarmWindow(
             baseWindow: base,
             recentScore: cachedSleepData.first?.score,
             debt: computeSleepDebt(from: cachedSleepData),
             chronotype: userProfile.chronotype,
-            depth: depth
+            depth: effectiveDepth
         )
     }
 

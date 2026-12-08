@@ -338,6 +338,29 @@ public enum SleepFeeling: String, CaseIterable, Codable, Sendable {
         case .groggy: return "Groggy"
         }
     }
+
+    /// Visible Day→Tonight receipt after check-in. Softens plan without changing the score.
+    public var tonightReceipt: String {
+        switch self {
+        case .rested:
+            return "You felt rested → keep tonight's window. Protect the first sleep cycle."
+        case .ok:
+            return "You felt okay → same lights-out. One clean wind-down is enough."
+        case .groggy:
+            return "You felt rough → earlier wind-down · softer wake. Protect onset for deep sleep."
+        }
+    }
+
+    /// Extra minutes to pull wind-down earlier (capped with debt shift in the predictor).
+    public var windDownEarlierMinutes: Double {
+        switch self {
+        case .rested: return 0
+        case .ok: return 0
+        case .groggy: return 15
+        }
+    }
+
+    public var prefersSofterWake: Bool { self == .groggy }
 }
 
 public enum SleepFeelingStore: Sendable {

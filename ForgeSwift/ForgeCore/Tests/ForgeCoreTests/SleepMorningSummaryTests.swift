@@ -153,4 +153,25 @@ final class SleepMorningSummaryTests: XCTestCase {
         XCTAssertEqual(SleepFeelingStore.feeling(on: "2026-10-14", defaults: defaults), .groggy)
         XCTAssertEqual(SleepFeeling.allCases.count, 3)
     }
+
+    func testFeelingTonightReceiptAndSofterWake() {
+        XCTAssertTrue(SleepFeeling.groggy.tonightReceipt.localizedCaseInsensitiveContains("rough"))
+        XCTAssertFalse(SleepFeeling.groggy.tonightReceipt.localizedCaseInsensitiveContains("recovery"))
+        XCTAssertEqual(SleepFeeling.groggy.windDownEarlierMinutes, 15)
+        XCTAssertTrue(SleepFeeling.groggy.prefersSofterWake)
+        XCTAssertFalse(SleepFeeling.rested.prefersSofterWake)
+    }
+
+    func testPublishedScoreIsHeroWeights() {
+        let breakdown = SleepPublishedScore.breakdown(
+            asleepHours: 8,
+            needHours: 8,
+            consistency: 100,
+            awakeMinutes: 0
+        )
+        XCTAssertEqual(breakdown.total, 100)
+        XCTAssertEqual(breakdown.duration, 100)
+        XCTAssertEqual(breakdown.consistency, 100)
+        XCTAssertEqual(breakdown.interruptions, 100)
+    }
 }
