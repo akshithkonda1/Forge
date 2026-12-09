@@ -16,12 +16,27 @@ final class SpeechManager: ObservableObject {
     /// Built on first listen. Constructing these in `init` pinned the
     /// interview first commit (AVAudioEngine + speech framework).
     private lazy var audioEngine = AVAudioEngine()
-    /// True from a successful tap install until `hardStop` removes it.
-    /// Teardown touches the engine only when this is set: on an engine that
-    /// never listened, reading `inputNode` builds the microphone I/O unit (a
-    /// synchronous audio-server round trip on the main thread) just to remove
-    /// a tap that isn't there. Leaving the onboarding interview paid that.
+    /// True from a successful tap install until teardown removes it.
+    /// Cold `cancel()` (interview disappear before anyone listens) must not
+    /// read `AVAudioEngine`. `inputNode` builds the microphone I/O unit — a
+    /// synchronous audio-server round trip — just to remove a tap that is
+    /// not there. PR #610's cold sample spent 232 of 569 main-thread hits
+    /// in that `removeTap`.
     private var inputTapInstalled = false
+    /// True only after `audioEngine.start()` succeeds. Stop the engine when
+    /// this is set even if the tap flag was already cleared. Never-started
+    /// and no tap is a no-op: do not touch the lazy engine at all.
+    private var engineStarted = false
+    /// Bumped on every teardown so a recognition callback cannot apply a
+    /// result after `cancel()` / `stopListening()`.
+    private var recognitionGeneration = 0
+    /// Times teardown actually touched `AVAudioEngine`. Stays zero when
+    /// `cancel()` runs before any tap or `start()`.
+    private(set) var audioEngineTeardownCount = 0
+    /// Serial queue for `stop` / `removeTap`. The main thread only schedules
+    /// that work. The next listen waits until it finishes so a new tap is
+    /// not removed by an in-flight teardown.
+    private let engineQueue = DispatchQueue(label: "com.forge.speech.engine", qos: .userInitiated)
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private lazy var speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -75,6 +90,20 @@ final class SpeechManager: ObservableObject {
     private var preserveTranscriptOnStop = false
 
     var isListening: Bool { voiceState == .listening }
+
+    enum InputTeardown: Equatable, Sendable {
+        /// Engine never started and no tap is installed. Do not touch `AVAudioEngine`.
+        case noop
+        /// `stop` and, when a tap exists, `removeTap` — off the main thread.
+        case offMain
+    }
+
+    /// Cold cancel is `.noop`. A live session is `.offMain` so `removeTap`
+    /// does not sit on the main thread the launch sample measures.
+    static func inputTeardown(engineStarted: Bool, tapInstalled: Bool) -> InputTeardown {
+        if engineStarted || tapInstalled { return .offMain }
+        return .noop
+    }
 
     /// Speak an ARIA reply when the chat orb is in voice mode.
     func speak(_ text: String) {
@@ -153,6 +182,10 @@ final class SpeechManager: ObservableObject {
     // MARK: - Private
 
     private func beginRecognition() async {
+        let generation = recognitionGeneration
+        await drainEngineTeardown()
+        guard recognitionGeneration == generation else { return }
+
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(
@@ -162,7 +195,13 @@ final class SpeechManager: ObservableObject {
             )
             try await ForgePlaybackSession.setSessionActive(true, notifyOthers: true)
         } catch {
+            guard recognitionGeneration == generation else { return }
             voiceState = .error("Microphone error")
+            return
+        }
+        guard recognitionGeneration == generation else {
+            // Activate finished after cancel. Release the session again.
+            ForgePlaybackSession.deactivate()
             return
         }
 
@@ -178,11 +217,17 @@ final class SpeechManager: ObservableObject {
             return
         }
 
-        inputNode.removeTap(onBus: 0)
+        // Only remove a tap we installed. A fresh engine has none; calling
+        // `removeTap` anyway builds the mic I/O unit on this thread.
+        if inputTapInstalled {
+            inputNode.removeTap(onBus: 0)
+            inputTapInstalled = false
+        }
 
         recognitionTask = speechRecognizer?.recognitionTask(with: recognitionRequest) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
+                guard self.recognitionGeneration == generation else { return }
                 if let result {
                     self.recognizedText = result.bestTranscription.formattedString
                     self.resetSilenceTimer()
@@ -218,6 +263,11 @@ final class SpeechManager: ObservableObject {
             inputTapInstalled = true
             audioEngine.prepare()
             try audioEngine.start()
+            engineStarted = true
+            guard recognitionGeneration == generation else {
+                hardStop(clearText: true)
+                return
+            }
             voiceState = .listening
             startLevelPulseFallback()
             startNoSpeechTimer()
@@ -347,6 +397,17 @@ final class SpeechManager: ObservableObject {
         }
     }
 
+    /// Previous stop / removeTap is queued on `engineQueue`. Suspend until it
+    /// finishes before the next install. `await` (not `sync`) leaves the main
+    /// actor free if speech cancellation hops back onto it.
+    private func drainEngineTeardown() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            engineQueue.async {
+                continuation.resume()
+            }
+        }
+    }
+
     private func hardStop(clearText: Bool) {
         silenceTimer?.invalidate()
         silenceTimer = nil
@@ -354,18 +415,37 @@ final class SpeechManager: ObservableObject {
         levelTimer = nil
         noSpeechTimer?.invalidate()
         noSpeechTimer = nil
+        recognitionGeneration &+= 1
 
-        if inputTapInstalled {
-            if audioEngine.isRunning {
-                audioEngine.stop()
-            }
-            audioEngine.inputNode.removeTap(onBus: 0)
+        switch Self.inputTeardown(engineStarted: engineStarted, tapInstalled: inputTapInstalled) {
+        case .noop:
+            // Never started and no tap. Do not read `audioEngine` — that
+            // lazy load plus `inputNode.removeTap` is the main-thread stall.
+            recognitionRequest?.endAudio()
+            recognitionTask?.cancel()
+            recognitionRequest = nil
+            recognitionTask = nil
+        case .offMain:
+            let engine = audioEngine
+            let removeInstalledTap = inputTapInstalled
+            let request = recognitionRequest
+            let task = recognitionTask
             inputTapInstalled = false
+            engineStarted = false
+            recognitionRequest = nil
+            recognitionTask = nil
+            audioEngineTeardownCount += 1
+            engineQueue.async {
+                if engine.isRunning {
+                    engine.stop()
+                }
+                if removeInstalledTap {
+                    engine.inputNode.removeTap(onBus: 0)
+                }
+                request?.endAudio()
+                task?.cancel()
+            }
         }
-        recognitionRequest?.endAudio()
-        recognitionTask?.cancel()
-        recognitionRequest = nil
-        recognitionTask = nil
         amplitude = 0
         if clearText { recognizedText = "" }
         AriaPresence.shared.setListening(false)
