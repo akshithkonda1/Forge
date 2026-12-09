@@ -247,7 +247,7 @@ See the Home PR body for the same list. Short form:
 
 1. **Sleep** — night hierarchy, stage chart, empty/loading, Dynamic Type, Reduce Motion.
 2. **Train** — idle / active / summary chrome; keep suggestion engine contracts.
-3. **Lifestyle** — landed: wellbeing opens on the QoL hero and trend. |
+3. **Lifestyle** — landed: wellbeing opens on the QoL hero and trend.
 4. **Chat** — empty already good; message rhythm + rich cards; Dummy stays.
 5. **Onboarding** — Health why-screen + motion freeze; no graph changes.
 6. **Settings + legal** — wire Akshith’s URL; tidy Privacy row; no Bedrock toggle.
