@@ -14,5 +14,9 @@ describe("BH-18 security headers", () => {
     expect(headers["X-Frame-Options"]).toBe("DENY");
     expect(headers["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
     expect(headers["X-Content-Type-Options"]).toBe("nosniff");
+    expect(headers["Permissions-Policy"]).toBe(
+      "camera=(), microphone=(self), geolocation=()"
+    );
   });
 });
+
