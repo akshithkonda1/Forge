@@ -70,7 +70,7 @@ struct HomeWidgetBoard: View {
                 .font(ForgeType.bodyStrong)
                 .foregroundColor(.textPrimary)
             Text("Add Hydration, Sleep, Cycle, Workout or Lifestyle. The same cards can live on your iPhone Home Screen.")
-                .font(ForgeFont.sans(12))
+                .font(ForgeFont.sans(12, relativeTo: .caption))
                 .foregroundColor(.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -121,14 +121,14 @@ private struct HomePinnedWidgetCard: View {
                 .font(FDS.TypeScale.Dynamic.metric)
                 .foregroundColor(.textPrimary)
             Text("\(Int((snapshot.hydrationFraction * 100).rounded()))% of need")
-                .font(ForgeFont.sans(11))
+                .font(ForgeFont.sans(11, relativeTo: .caption2))
                 .foregroundColor(.textSecondary)
         case .sleep:
             Text(String(format: "%.1f h", snapshot.sleepHours))
                 .font(FDS.TypeScale.Dynamic.metric)
                 .foregroundColor(.textPrimary)
             Text(snapshot.sleepWindowTitle ?? "Last night")
-                .font(ForgeFont.sans(11))
+                .font(ForgeFont.sans(11, relativeTo: .caption2))
                 .foregroundColor(.textSecondary)
                 .lineLimit(1)
         case .cycle:
@@ -137,7 +137,7 @@ private struct HomePinnedWidgetCard: View {
                 .foregroundColor(.textPrimary)
             if let day = snapshot.cycleDay {
                 Text("Day \(day)")
-                    .font(ForgeFont.sans(11))
+                    .font(ForgeFont.sans(11, relativeTo: .caption2))
                     .foregroundColor(.textSecondary)
             }
         case .workout:
@@ -146,14 +146,14 @@ private struct HomePinnedWidgetCard: View {
                 .foregroundColor(.textPrimary)
                 .lineLimit(2)
             Text(snapshot.workoutName == nil ? "Ask ARIA to build one" : "Ready when you are")
-                .font(ForgeFont.sans(11))
+                .font(ForgeFont.sans(11, relativeTo: .caption2))
                 .foregroundColor(.textSecondary)
         case .lifestyle:
             Text("\(snapshot.qol)")
                 .font(FDS.TypeScale.Dynamic.metric)
                 .foregroundColor(.textPrimary)
             Text(snapshot.topRecommendation ?? "QOL")
-                .font(ForgeFont.sans(11))
+                .font(ForgeFont.sans(11, relativeTo: .caption2))
                 .foregroundColor(.textSecondary)
                 .lineLimit(2)
         }
@@ -173,10 +173,10 @@ private struct HomePinnedWidgetCard: View {
         guard !editing else { onRemove(); return }
         switch kind {
         case .hydration: store.openHydration()
-        case .sleep:     store.activeTab = .sleep
+        case .sleep:     store.navigation.activeTab = .sleep
         case .cycle:     store.openCycleHealth(pane: "me")
-        case .workout:   store.activeTab = .workout
-        case .lifestyle: store.activeTab = .lifestyle
+        case .workout:   store.navigation.activeTab = .workout
+        case .lifestyle: store.navigation.activeTab = .lifestyle
         }
     }
 

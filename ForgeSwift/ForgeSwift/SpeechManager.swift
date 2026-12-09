@@ -16,6 +16,12 @@ final class SpeechManager: ObservableObject {
     /// Built on first listen. Constructing these in `init` pinned the
     /// interview first commit (AVAudioEngine + speech framework).
     private lazy var audioEngine = AVAudioEngine()
+    /// True from a successful tap install until `hardStop` removes it.
+    /// Teardown touches the engine only when this is set: on an engine that
+    /// never listened, reading `inputNode` builds the microphone I/O unit (a
+    /// synchronous audio-server round trip on the main thread) just to remove
+    /// a tap that isn't there. Leaving the onboarding interview paid that.
+    private var inputTapInstalled = false
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private lazy var speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -197,17 +203,19 @@ final class SpeechManager: ObservableObject {
 
         do {
             let tapFrames = AVAudioFrameCount(max(4096, (format.sampleRate * 0.15).rounded()))
-            #if compiler(>=6.4)
-            try inputNode.installAudioTap(onBus: 0, bufferSize: tapFrames, format: format) { [weak self] buffer, _ in
-                recognitionRequest.append(AVAudioPCMBuffer(copying: buffer))
-                self?.updateAmplitude(from: buffer)
+            if #available(iOS 27, *) {
+                try inputNode.installAudioTap(onBus: 0, bufferSize: tapFrames, format: format) { [weak self] buffer, _ in
+                    recognitionRequest.append(AVAudioPCMBuffer(copying: buffer))
+                    self?.updateAmplitude(from: buffer)
+                }
+            } else {
+                // iOS 26: classic tap; SFSpeech copies the buffer on append.
+                inputNode.installTap(onBus: 0, bufferSize: tapFrames, format: format) { [weak self] buffer, _ in
+                    recognitionRequest.append(buffer)
+                    self?.updateAmplitude(from: buffer)
+                }
             }
-            #else
-            inputNode.installTap(onBus: 0, bufferSize: tapFrames, format: format) { [weak self] buffer, _ in
-                recognitionRequest.append(buffer)
-                self?.updateAmplitude(from: buffer)
-            }
-            #endif
+            inputTapInstalled = true
             audioEngine.prepare()
             try audioEngine.start()
             voiceState = .listening
@@ -238,7 +246,30 @@ final class SpeechManager: ObservableObject {
         }
     }
 
-    #if compiler(>=6.4)
+    /// iOS 26 tap buffer. Same RMS as the iOS 27 overload below.
+    nonisolated private func updateAmplitude(from buffer: AVAudioPCMBuffer) {
+        let frames = Int(buffer.frameLength)
+        guard frames > 0 else { return }
+        var sum: Float = 0
+        if let samples = buffer.floatChannelData?[0] {
+            for i in 0..<frames { sum += samples[i] * samples[i] }
+        } else if let samples = buffer.int16ChannelData?[0] {
+            for i in 0..<frames {
+                let f = Float(samples[i]) / Float(Int16.max)
+                sum += f * f
+            }
+        } else if let samples = buffer.int32ChannelData?[0] {
+            for i in 0..<frames {
+                let f = Float(samples[i]) / Float(Int32.max)
+                sum += f * f
+            }
+        } else {
+            return
+        }
+        pushAmplitude(sqrt(sum / Float(frames)))
+    }
+
+    @available(iOS 27, *)
     nonisolated private func updateAmplitude(from buffer: AVReadOnlyAudioPCMBuffer) {
         let frames = Int(buffer.frameLength)
         guard frames > 0 else { return }
@@ -277,19 +308,6 @@ final class SpeechManager: ObservableObject {
         }
         pushAmplitude(rms)
     }
-    #else
-    nonisolated private func updateAmplitude(from buffer: AVAudioPCMBuffer) {
-        guard let channel = buffer.floatChannelData?[0] else { return }
-        let frameCount = Int(buffer.frameLength)
-        guard frameCount > 0 else { return }
-        var sum: Float = 0
-        for i in 0..<frameCount {
-            let s = channel[i]
-            sum += s * s
-        }
-        pushAmplitude(sqrt(sum / Float(frameCount)))
-    }
-    #endif
 
     nonisolated private func pushAmplitude(_ rms: Float) {
         let level = min(1, max(0.08, rms * 12))
@@ -337,10 +355,13 @@ final class SpeechManager: ObservableObject {
         noSpeechTimer?.invalidate()
         noSpeechTimer = nil
 
-        if audioEngine.isRunning {
-            audioEngine.stop()
+        if inputTapInstalled {
+            if audioEngine.isRunning {
+                audioEngine.stop()
+            }
+            audioEngine.inputNode.removeTap(onBus: 0)
+            inputTapInstalled = false
         }
-        audioEngine.inputNode.removeTap(onBus: 0)
         recognitionRequest?.endAudio()
         recognitionTask?.cancel()
         recognitionRequest = nil

@@ -412,19 +412,36 @@ final class LifestyleViewModel: ObservableObject {
 
     func logMeal(name: String, calories: Double, protein: Double, carbs: Double, fat: Double) async {
         let meal = MealLog(name: name, calories: calories, protein: protein, carbs: carbs, fat: fat)
-        try? await healthManager.logMeal(meal)
+        do {
+            try await healthManager.logMeal(meal)
+            ForgeHaptics.play(.success)
+        } catch {
+            // The write did not land in Apple Health — say so in the hand.
+            ForgeHaptics.play(.warning)
+        }
         await refresh()
     }
     
     func logWater(glasses: Int) async {
-        try? await healthManager.logWater(
-            milliliters: HydrationEngine.milliliters(fromGlasses: Double(glasses))
-        )
+        do {
+            try await healthManager.logWater(
+                milliliters: HydrationEngine.milliliters(fromGlasses: Double(glasses))
+            )
+            ForgeHaptics.play(.success)
+        } catch {
+            ForgeHaptics.play(.warning)
+        }
         await refresh()
     }
     
     func logMindfulSession(minutes: Int) async {
-        try? await healthManager.logMindfulSession(minutes: Double(minutes))
+        do {
+            try await healthManager.logMindfulSession(minutes: Double(minutes))
+            ForgeHaptics.play(.success)
+        } catch {
+            ForgeHaptics.play(.warning)
+            ReliabilityLog.noteFailure(.healthKit, .healthWrite, error: error)
+        }
         await refresh()
     }
 
