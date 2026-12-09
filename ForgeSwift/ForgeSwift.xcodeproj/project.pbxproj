@@ -423,6 +423,7 @@
 		1TEST01E00000000000000A /* FakeCyclePackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01D00000000000000A /* FakeCyclePackTests.swift */; };
 		1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01F00000000000000A /* SleepWakeEngineTests.swift */; };
 		1TEST02200000000000000A /* SleepBedtimeCoachTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02100000000000000A /* SleepBedtimeCoachTests.swift */; };
+		1TEST0E200000000000000A /* SleepAlarmKitSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0E100000000000000A /* SleepAlarmKitSyncTests.swift */; };
 		1TEST02400000000000000A /* AriaInterviewVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02300000000000000A /* AriaInterviewVoiceTests.swift */; };
 		1TEST03C00000000000000A /* FriendFirstOnboardingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST03B00000000000000A /* FriendFirstOnboardingTests.swift */; };
 		1TEST02600000000000000A /* AriaSigilTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02500000000000000A /* AriaSigilTests.swift */; };
@@ -684,6 +685,7 @@
 		1TEST01D00000000000000A /* FakeCyclePackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeCyclePackTests.swift; sourceTree = "<group>"; };
 		1TEST01F00000000000000A /* SleepWakeEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeEngineTests.swift; sourceTree = "<group>"; };
 		1TEST02100000000000000A /* SleepBedtimeCoachTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepBedtimeCoachTests.swift; sourceTree = "<group>"; };
+		1TEST0E100000000000000A /* SleepAlarmKitSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmKitSyncTests.swift; sourceTree = "<group>"; };
 		1TEST03700000000000000A /* SleepNightGroupingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepNightGroupingTests.swift; sourceTree = "<group>"; };
 		1TEST03900000000000000A /* HealthKitSleepServiceScoringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitSleepServiceScoringTests.swift; sourceTree = "<group>"; };
 		1TEST02300000000000000A /* AriaInterviewVoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaInterviewVoiceTests.swift; sourceTree = "<group>"; };
@@ -1576,6 +1578,7 @@
 				1TEST01B00000000000000A /* CycleHealthLaunchTests.swift */,
 				1TEST01D00000000000000A /* FakeCyclePackTests.swift */,
 				1TEST01F00000000000000A /* SleepWakeEngineTests.swift */,
+				1TEST0E100000000000000A /* SleepAlarmKitSyncTests.swift */,
 				1TEST02100000000000000A /* SleepBedtimeCoachTests.swift */,
 				1TEST02300000000000000A /* AriaInterviewVoiceTests.swift */,
 				1TEST03B00000000000000A /* FriendFirstOnboardingTests.swift */,
@@ -2340,6 +2343,7 @@
 				1TEST01C00000000000000A /* CycleHealthLaunchTests.swift in Sources */,
 				1TEST01E00000000000000A /* FakeCyclePackTests.swift in Sources */,
 				1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */,
+				1TEST0E200000000000000A /* SleepAlarmKitSyncTests.swift in Sources */,
 				1TEST02200000000000000A /* SleepBedtimeCoachTests.swift in Sources */,
 				1TEST02400000000000000A /* AriaInterviewVoiceTests.swift in Sources */,
 				1TEST03C00000000000000A /* FriendFirstOnboardingTests.swift in Sources */,

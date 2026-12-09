@@ -270,6 +270,30 @@ enum SleepAlarmScheduleMath: Sendable {
         )
     }
 
+    /// Banner state `SleepAlarmScheduler.arm` stores after `syncHardAlarms`.
+    static func delivery(
+        kit: SleepAlarmKitBridge.SyncResult,
+        enabledAlarmCount: Int,
+        authorization: UNAuthorizationStatus,
+        timeSensitive: UNNotificationSetting,
+        expected: Int,
+        pending: Int,
+        addFailures: Int
+    ) -> SleepAlarmDelivery {
+        delivery(
+            authorization: authorization,
+            timeSensitive: timeSensitive,
+            expected: expected,
+            pending: pending,
+            addFailures: addFailures,
+            authError: nil,
+            systemAlarm: kit.auth,
+            systemScheduled: kit.scheduled,
+            systemFailures: kit.failures,
+            enabledAlarmCount: enabledAlarmCount
+        )
+    }
+
     /// Back-compat overload used by older tests (AlarmKit treated as unknown/off).
     static func delivery(
         authorization: UNAuthorizationStatus,

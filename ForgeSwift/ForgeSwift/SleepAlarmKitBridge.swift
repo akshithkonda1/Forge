@@ -5,6 +5,53 @@ import AlarmKit
 #endif
 import ForgeCore
 
+#if canImport(AlarmKit)
+/// The AlarmKit calls `SleepAlarmKitBridge` makes. The live client forwards to
+/// `AlarmManager.shared`. Tests install a fake.
+///
+/// Names match AlarmKit: `authorizationState`, `requestAuthorization()`,
+/// throwing `alarms`, `cancel(id:)`, and `schedule(id:configuration:)`.
+/// `alarms` is exposed as ids because `AlarmManager.alarms` returns `[Alarm]`
+/// and `Alarm` has no public initializer. `Alarm.id` is `UUID` (`Alarm.ID`).
+protocol SleepAlarmManaging: Sendable {
+    var authorizationState: AlarmManager.AuthorizationState { get }
+    func requestAuthorization() async throws -> AlarmManager.AuthorizationState
+    var alarms: [UUID] { get throws }
+    func cancel(id: UUID) throws
+    func schedule<Metadata: AlarmMetadata>(
+        id: UUID,
+        configuration: AlarmManager.AlarmConfiguration<Metadata>
+    ) async throws
+}
+
+struct LiveSleepAlarmManager: SleepAlarmManaging {
+    var authorizationState: AlarmManager.AuthorizationState {
+        AlarmManager.shared.authorizationState
+    }
+
+    func requestAuthorization() async throws -> AlarmManager.AuthorizationState {
+        try await AlarmManager.shared.requestAuthorization()
+    }
+
+    var alarms: [UUID] {
+        get throws {
+            try AlarmManager.shared.alarms.map(\.id)
+        }
+    }
+
+    func cancel(id: UUID) throws {
+        try AlarmManager.shared.cancel(id: id)
+    }
+
+    func schedule<Metadata: AlarmMetadata>(
+        id: UUID,
+        configuration: AlarmManager.AlarmConfiguration<Metadata>
+    ) async throws {
+        _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+    }
+}
+#endif
+
 /// AlarmKit hard-alarm bridge. Fixed system wake first; smart window stays on
 /// UserNotifications. Notifications alone are not Wake-tab trust.
 enum SleepAlarmKitBridge: Sendable {
@@ -34,6 +81,11 @@ enum SleepAlarmKitBridge: Sendable {
         var hasStandingSystemAlarms: Bool {
             isArmed || liveCount > 0 || !liveCountReliable
         }
+
+        /// Hard UserNotifications backup for an enabled wake that is not standing.
+        func schedulesHardUserNotificationBackup(enabledCount: Int) -> Bool {
+            enabledCount > 0 && !hasStandingSystemAlarms
+        }
     }
 
     struct LiveProbe: Equatable, Sendable {
@@ -41,9 +93,13 @@ enum SleepAlarmKitBridge: Sendable {
         var reliable: Bool
     }
 
+    #if canImport(AlarmKit)
+    nonisolated(unsafe) static var alarmManager: any SleepAlarmManaging = LiveSleepAlarmManager()
+    #endif
+
     static func authorization() -> Auth {
         #if canImport(AlarmKit)
-        switch AlarmManager.shared.authorizationState {
+        switch alarmManager.authorizationState {
         case .authorized: return .authorized
         case .denied: return .denied
         case .notDetermined: return .notDetermined
@@ -61,7 +117,7 @@ enum SleepAlarmKitBridge: Sendable {
         let current = authorization()
         if current == .authorized || current == .denied { return current }
         do {
-            let state = try await AlarmManager.shared.requestAuthorization()
+            let state = try await alarmManager.requestAuthorization()
             switch state {
             case .authorized: return .authorized
             case .denied: return .denied
@@ -161,7 +217,7 @@ enum SleepAlarmKitBridge: Sendable {
     static func liveAlarmProbe() -> LiveProbe {
         #if canImport(AlarmKit)
         do {
-            return LiveProbe(count: try AlarmManager.shared.alarms.count, reliable: true)
+            return LiveProbe(count: try alarmManager.alarms.count, reliable: true)
         } catch {
             // Fail closed on the double-ring side: assume something may still stand.
             return LiveProbe(count: 0, reliable: false)
@@ -178,13 +234,13 @@ enum SleepAlarmKitBridge: Sendable {
     static func cancelAllTracked(in alarms: [ForgeAlarm]) {
         #if canImport(AlarmKit)
         var ids = Set(alarms.map(\.id))
-        if let live = try? AlarmManager.shared.alarms {
+        if let live = try? alarmManager.alarms {
             for existing in live {
-                ids.insert(existing.id)
+                ids.insert(existing)
             }
         }
         for id in ids {
-            try? AlarmManager.shared.cancel(id: id)
+            try? alarmManager.cancel(id: id)
         }
         #endif
     }
@@ -224,7 +280,7 @@ enum SleepAlarmKitBridge: Sendable {
             attributes: attributes,
             sound: .default
         )
-        _ = try await AlarmManager.shared.schedule(id: alarm.id, configuration: configuration)
+        try await alarmManager.schedule(id: alarm.id, configuration: configuration)
     }
 
     private static func localeWeekdays(from days: [Int]) -> [Locale.Weekday] {
