@@ -28,15 +28,21 @@ final class SpeechManager: ObservableObject {
     /// and no tap is a no-op: do not touch the lazy engine at all.
     private var engineStarted = false
     /// Bumped on every teardown so a recognition callback cannot apply a
-    /// result after `cancel()` / `stopListening()`.
+    /// result after `cancel()` / `stopListening()`. Captured in
+    /// `startListening` before the speech-permission await.
     private var recognitionGeneration = 0
+    /// Times `beginRecognition` got past the generation check. Stays zero
+    /// when `cancel()` wins during the permission await.
+    private(set) var recognitionAttempts = 0
     /// Times teardown actually touched `AVAudioEngine`. Stays zero when
     /// `cancel()` runs before any tap or `start()`.
     private(set) var audioEngineTeardownCount = 0
-    /// Serial queue for `stop` / `removeTap`. The main thread only schedules
-    /// that work. The next listen waits until it finishes so a new tap is
-    /// not removed by an in-flight teardown.
+    /// Serial queue for `stop` / `removeTap` / session deactivate. The main
+    /// thread only schedules that work. Deactivate runs in the same block as
+    /// `stop`, after it, so the session cannot stay in `.record`.
     private let engineQueue = DispatchQueue(label: "com.forge.speech.engine", qos: .userInitiated)
+    nonisolated private static let log = Logger(subsystem: "com.forge.speech", category: "dictation")
+    nonisolated private let teardownMarks = OSAllocatedUnfairLock(initialState: [SpeechTeardownMark]())
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private lazy var speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -130,12 +136,17 @@ final class SpeechManager: ObservableObject {
         AriaPresence.shared.setListening(true)
         amplitude = 0.15
 
+        // After `hardStop` bumped the generation, and before the permission
+        // await. A `cancel()` during that await must not fall through into
+        // `beginRecognition`.
+        let generation = recognitionGeneration
         Task { [weak self] in
-            let status = await Self.requestSpeechAuthorization()
+            let status = await Self.speechAuthorizationProvider()
             guard let self else { return }
+            guard self.recognitionGeneration == generation else { return }
             switch status {
             case .authorized:
-                await self.beginRecognition()
+                await self.beginRecognition(generation: generation)
             case .denied, .restricted:
                 self.authorizationDenied = true
                 self.voiceState = .error("Mic / speech access needed")
@@ -181,10 +192,10 @@ final class SpeechManager: ObservableObject {
 
     // MARK: - Private
 
-    private func beginRecognition() async {
-        let generation = recognitionGeneration
+    private func beginRecognition(generation: Int) async {
         await drainEngineTeardown()
         guard recognitionGeneration == generation else { return }
+        recognitionAttempts += 1
 
         do {
             let session = AVAudioSession.sharedInstance()
@@ -200,8 +211,9 @@ final class SpeechManager: ObservableObject {
             return
         }
         guard recognitionGeneration == generation else {
-            // Activate finished after cancel. Release the session again.
-            ForgePlaybackSession.deactivate()
+            // Activate finished after cancel. Release the session on the
+            // engine queue so the next listen cannot activate over it.
+            enqueueSessionDeactivate()
             return
         }
 
@@ -210,6 +222,10 @@ final class SpeechManager: ObservableObject {
         recognitionRequest.shouldReportPartialResults = true
         recognitionRequest.requiresOnDeviceRecognition = false
 
+        // Main-thread engine access from here through `audioEngine.start()`
+        // is safe only because this span does not await. A `cancel()` cannot
+        // run until `start()` returns, so the generation checked above stays
+        // current for the whole install.
         let inputNode = audioEngine.inputNode
         let format = inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
@@ -276,6 +292,15 @@ final class SpeechManager: ObservableObject {
             hardStop(clearText: true)
         }
     }
+
+    /// Test seam for the speech-permission await. Production calls
+    /// `SFSpeechRecognizer.requestAuthorization`.
+    @MainActor
+    static let defaultSpeechAuthorization: () async -> SFSpeechRecognizerAuthorizationStatus = {
+        await requestSpeechAuthorization()
+    }
+    @MainActor
+    static var speechAuthorizationProvider: () async -> SFSpeechRecognizerAuthorizationStatus = defaultSpeechAuthorization
 
     /// iOS 27 has no parameterless async `requestAuthorization()`; wrap the
     /// current callback API so callers stay `async` without a fake overload.
@@ -425,30 +450,85 @@ final class SpeechManager: ObservableObject {
             recognitionTask?.cancel()
             recognitionRequest = nil
             recognitionTask = nil
+            enqueueSessionDeactivate()
         case .offMain:
-            let engine = audioEngine
-            let removeInstalledTap = inputTapInstalled
-            let request = recognitionRequest
-            let task = recognitionTask
+            let handoff = SpeechEngineTeardown(
+                engine: audioEngine,
+                removeInstalledTap: inputTapInstalled,
+                request: recognitionRequest,
+                task: recognitionTask,
+                marks: teardownMarks
+            )
             inputTapInstalled = false
             engineStarted = false
             recognitionRequest = nil
             recognitionTask = nil
             audioEngineTeardownCount += 1
             engineQueue.async {
-                if engine.isRunning {
-                    engine.stop()
-                }
-                if removeInstalledTap {
-                    engine.inputNode.removeTap(onBus: 0)
-                }
-                request?.endAudio()
-                task?.cancel()
+                handoff.perform()
             }
         }
         amplitude = 0
         if clearText { recognizedText = "" }
         AriaPresence.shared.setListening(false)
-        ForgePlaybackSession.deactivate()
+    }
+
+    private func enqueueSessionDeactivate() {
+        let marks = teardownMarks
+        engineQueue.async {
+            Self.finishSessionDeactivate(marks: marks)
+        }
+    }
+
+    nonisolated fileprivate static func finishSessionDeactivate(
+        marks: OSAllocatedUnfairLock<[SpeechTeardownMark]>
+    ) {
+        do {
+            try ForgePlaybackSession.deactivateAfterEngineStop()
+        } catch {
+            log.error("Speech session deactivate failed after engine stop: \(String(describing: error), privacy: .public)")
+        }
+        marks.withLock { $0.append(.sessionDeactivate) }
+    }
+
+    func testing_armEngineStarted() {
+        engineStarted = true
+        _ = audioEngine
+    }
+
+    func testing_teardownMarks() -> [SpeechTeardownMark] {
+        teardownMarks.withLock { $0 }
+    }
+
+    func testing_flushEngineQueue() async {
+        await drainEngineTeardown()
+    }
+}
+
+enum SpeechTeardownMark: Equatable, Sendable {
+    case engineStop
+    case sessionDeactivate
+}
+
+/// `AVAudioEngine` and the speech request/task are not Sendable. After
+/// `hardStop` drops its main-actor references, this value is the only owner.
+/// Only the serial queue `com.forge.speech.engine` calls `perform()`, which
+/// is why the wrapper is `@unchecked Sendable`.
+private struct SpeechEngineTeardown: @unchecked Sendable {
+    let engine: AVAudioEngine
+    let removeInstalledTap: Bool
+    let request: SFSpeechAudioBufferRecognitionRequest?
+    let task: SFSpeechRecognitionTask?
+    let marks: OSAllocatedUnfairLock<[SpeechTeardownMark]>
+
+    func perform() {
+        engine.stop()
+        marks.withLock { $0.append(.engineStop) }
+        if removeInstalledTap {
+            engine.inputNode.removeTap(onBus: 0)
+        }
+        request?.endAudio()
+        task?.cancel()
+        SpeechManager.finishSessionDeactivate(marks: marks)
     }
 }
