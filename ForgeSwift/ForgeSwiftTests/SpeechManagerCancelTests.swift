@@ -1,4 +1,6 @@
 import XCTest
+import os
+import Speech
 @testable import ForgeSwift
 
 /// Cold interview `onDisappear` calls `SpeechManager.cancel()` before the
