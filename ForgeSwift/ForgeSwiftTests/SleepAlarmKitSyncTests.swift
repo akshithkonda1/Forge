@@ -191,11 +191,7 @@ private final class FakeSleepAlarmManager: SleepAlarmManaging, @unchecked Sendab
     }
 
     func requestAuthorization() async throws -> AlarmManager.AuthorizationState {
-        lock.lock()
-        authorizationRequests += 1
-        let state = authorizationState
-        lock.unlock()
-        return state
+        noteAuthorizationRequest()
     }
 
     func cancel(id: UUID) throws {
@@ -210,6 +206,18 @@ private final class FakeSleepAlarmManager: SleepAlarmManaging, @unchecked Sendab
         configuration: AlarmManager.AlarmConfiguration<Metadata>
     ) async throws {
         _ = configuration
+        noteScheduled(id)
+    }
+
+    private func noteAuthorizationRequest() -> AlarmManager.AuthorizationState {
+        lock.lock()
+        authorizationRequests += 1
+        let state = authorizationState
+        lock.unlock()
+        return state
+    }
+
+    private func noteScheduled(_ id: UUID) {
         lock.lock()
         if !storedAlarmIDs.contains(id) {
             storedAlarmIDs.append(id)
