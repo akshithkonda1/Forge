@@ -135,26 +135,46 @@ final class LaunchStabilityGateTests: XCTestCase {
         }
 
         let store = AppStore()
-        store.session.isAuthenticated = true
-        store.session.isOnboarded = false
-        AriaForgePrepHandoff.markInterviewComplete()
-        XCTAssertTrue(store.needsForgePrep)
+        // Repeat the cap check. Awaiting `resumePrep` follows the injected
+        // clock to the hung-work ceiling; there is no wall-clock deadline.
+        for iteration in 1...20 {
+            AriaForgePrep.resetLeftoverSessionForTests()
+            store.session.isAuthenticated = true
+            store.session.isOnboarded = false
+            AriaForgePrepHandoff.markInterviewComplete()
+            XCTAssertTrue(store.needsForgePrep)
 
-        let coordinator = OnboardingCoordinator()
-        coordinator.prepClock = AriaForgePrepInstantClock()
-        coordinator.skipPrepHold = false
-        coordinator.prepWorkOverride = {
-            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            let coordinator = OnboardingCoordinator()
+            let clock = AriaForgePrepInstantClock()
+            coordinator.prepClock = clock
+            coordinator.skipPrepHold = false
+            // Park until after the cap. A 60s Task.sleep is wall-clock work,
+            // and a Date()+2s yield poll shares the main actor with the hold.
+            let hang = HungPrepWork()
+            coordinator.prepWorkOverride = { await hang.park() }
+            let prep = coordinator.resumePrep(in: store)
+            await prep?.value
+
+            XCTAssertNotNil(prep)
+            XCTAssertFalse(
+                hang.finished,
+                "Cap must open the shell while prep work is still parked"
+            )
+            XCTAssertGreaterThanOrEqual(clock.elapsed, AriaForgePrep.leftoverWatchdog)
+            XCTAssertLessThan(clock.elapsed, AriaForgePrep.leftoverWatchdog + AriaForgePrep.tick)
+            XCTAssertFalse(coordinator.isPrepping)
+            XCTAssertTrue(store.session.isOnboarded)
+            XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
+            XCTAssertFalse(store.needsForgePrep)
+            print("watchdog-cap iteration \(iteration) elapsed=\(clock.elapsed) prepping=\(coordinator.isPrepping)")
+
+            hang.release()
+            var spins = 0
+            while !hang.finished && spins < 64 {
+                await Task.yield()
+                spins += 1
+            }
         }
-        coordinator.resumePrep(in: store)
-        let deadline = Date().addingTimeInterval(2)
-        while coordinator.isPrepping && Date() < deadline {
-            await Task.yield()
-        }
-        XCTAssertFalse(coordinator.isPrepping)
-        XCTAssertTrue(store.session.isOnboarded)
-        XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
-        XCTAssertFalse(store.needsForgePrep)
     }
 
     func testRestoreDoesNotFinishLeftoverPrep() {
@@ -537,5 +557,33 @@ final class LaunchStabilityGateTests: XCTestCase {
             "210 MB download prompt must not present during leftover prep"
         )
         XCTAssertFalse(gate.isDownloading)
+    }
+}
+
+/// Prep work that does not return until `release`. No wall clock: the cap
+/// has to win while this is still suspended.
+@MainActor
+private final class HungPrepWork {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var released = false
+    private(set) var finished = false
+
+    func park() async {
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            if self.released {
+                cont.resume()
+                return
+            }
+            self.continuation = cont
+        }
+        finished = true
+    }
+
+    func release() {
+        guard !released else { return }
+        released = true
+        let cont = continuation
+        continuation = nil
+        cont?.resume()
     }
 }
