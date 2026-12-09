@@ -324,19 +324,23 @@ final class LaunchStabilityGateTests: XCTestCase {
         defer { AriaForgePrep.resetLeftoverSessionForTests() }
 
         let store = AppStore()
-        store.session.isAuthenticated = false
-        store.session.isOnboarded = false
-        AriaForgePrepHandoff.markInterviewComplete()
-        XCTAssertFalse(store.needsForgePrep)
+        for iteration in 1...20 {
+            AriaForgePrep.resetLeftoverSessionForTests()
+            store.session.isAuthenticated = false
+            store.session.isOnboarded = false
+            AriaForgePrepHandoff.markInterviewComplete()
+            XCTAssertFalse(store.needsForgePrep)
 
-        AriaForgePrep.armLeftoverTimeout(store: store, after: 0.05)
-        let deadline = Date().addingTimeInterval(2)
-        while AriaForgePrepHandoff.isInterviewComplete && Date() < deadline {
-            try? await Task.sleep(nanoseconds: 20_000_000)
+            // `after: 0` is the existing injected hop. Await the fail-open
+            // task; there is no Date() deadline.
+            let finished = AriaForgePrep.armLeftoverTimeout(store: store, after: 0)
+            await finished?.value
+            XCTAssertNotNil(finished)
+            XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
+            XCTAssertFalse(store.session.isOnboarded)
+            XCTAssertEqual(store.launchRootDestination, .authWelcome)
+            print("leftover-no-auth iteration \(iteration) destination=\(store.launchRootDestination)")
         }
-        XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
-        XCTAssertFalse(store.session.isOnboarded)
-        XCTAssertEqual(store.launchRootDestination, .authWelcome)
     }
 
     func testLeftoverTimeoutWithoutSessionDoesNotSkipAuth() async {
@@ -344,28 +348,30 @@ final class LaunchStabilityGateTests: XCTestCase {
         defer { AriaForgePrep.resetLeftoverSessionForTests() }
 
         let store = AppStore()
-        store.session.isAuthenticated = false
-        store.session.isOnboarded = false
-        AriaForgePrepHandoff.markInterviewComplete()
-        XCTAssertEqual(store.launchRootDestination, .authWelcome)
+        for iteration in 1...20 {
+            AriaForgePrep.resetLeftoverSessionForTests()
+            store.session.isAuthenticated = false
+            store.session.isOnboarded = false
+            AriaForgePrepHandoff.markInterviewComplete()
+            XCTAssertEqual(store.launchRootDestination, .authWelcome)
 
-        // Injected duration — not the 55s product cap.
-        AriaForgePrep.armLeftoverTimeout(store: store, after: 0.05)
-        let deadline = Date().addingTimeInterval(2)
-        while AriaForgePrepHandoff.isInterviewComplete && Date() < deadline {
-            try? await Task.sleep(nanoseconds: 20_000_000)
+            // Injected hop — not the 55s product cap.
+            let finished = AriaForgePrep.armLeftoverTimeout(store: store, after: 0)
+            await finished?.value
+            XCTAssertNotNil(finished)
+
+            XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
+            XCTAssertFalse(store.session.isAuthenticated)
+            XCTAssertFalse(store.session.isOnboarded)
+            XCTAssertFalse(store.needsForgePrep)
+            XCTAssertEqual(
+                store.launchRootDestination,
+                .authWelcome,
+                "Leftover fail-open must clear the prep hang, not skip sign-in"
+            )
+            XCTAssertNotEqual(store.launchRootDestination, .home)
+            print("leftover-keep-auth iteration \(iteration) destination=\(store.launchRootDestination)")
         }
-
-        XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
-        XCTAssertFalse(store.session.isAuthenticated)
-        XCTAssertFalse(store.session.isOnboarded)
-        XCTAssertFalse(store.needsForgePrep)
-        XCTAssertEqual(
-            store.launchRootDestination,
-            .authWelcome,
-            "Leftover fail-open must clear the prep hang, not skip sign-in"
-        )
-        XCTAssertNotEqual(store.launchRootDestination, .home)
     }
 
     func testStaleSessionV1AloneDoesNotAuthenticateOutsideHarnessPath() {
@@ -433,31 +439,30 @@ final class LaunchStabilityGateTests: XCTestCase {
         defer { AriaForgePrep.resetLeftoverSessionForTests() }
 
         let store = AppStore()
-        store.session.isAuthenticated = true
-        store.session.isOnboarded = false
-        AriaForgePrepHandoff.markInterviewComplete()
-        XCTAssertTrue(store.needsForgePrep)
+        for iteration in 1...20 {
+            AriaForgePrep.resetLeftoverSessionForTests()
+            store.session.isAuthenticated = true
+            store.session.isOnboarded = false
+            AriaForgePrepHandoff.markInterviewComplete()
+            XCTAssertTrue(store.needsForgePrep)
 
-        AriaForgePrep.armLeftoverTimeout(store: store, after: 0.05)
-        // Flush clears interview off-actor so needsForgePrep goes false
-        // before finishForgePrep hops isOnboarded. Wait on isOnboarded;
-        // do not `await` inside XCTAssert (autoclosure) or to the right of `||`.
-        let deadline = Date().addingTimeInterval(2)
-        var onboarded = false
-        while Date() < deadline {
-            onboarded = store.session.isOnboarded
-            if onboarded { break }
-            try? await Task.sleep(nanoseconds: 20_000_000)
+            // Await the hop. Flush still clears interview off-actor before
+            // finishForgePrep sets isOnboarded. No Date() deadline.
+            let finished = AriaForgePrep.armLeftoverTimeout(store: store, after: 0)
+            await finished?.value
+            XCTAssertNotNil(finished)
+            XCTAssertTrue(store.session.isOnboarded)
+            XCTAssertFalse(store.needsForgePrep)
+            XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
+            print("leftover-finish iteration \(iteration) onboarded=\(store.session.isOnboarded)")
         }
-        XCTAssertTrue(onboarded)
-        XCTAssertFalse(store.needsForgePrep)
-        XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
     }
 
-    func testLeftoverTimeoutFlushesHandoffOffMainActor() {
+    func testLeftoverTimeoutFlushesHandoffOffMainActor() async {
         AriaForgePrep.resetLeftoverSessionForTests()
         let previousOnboarded = UserDefaults.standard.object(forKey: AppStore.onboardedDefaultsKey)
         defer {
+            AriaForgePrep.failOpenObservedOffMainForTests = nil
             AriaForgePrep.resetLeftoverSessionForTests()
             if let previousOnboarded {
                 UserDefaults.standard.set(previousOnboarded, forKey: AppStore.onboardedDefaultsKey)
@@ -468,26 +473,36 @@ final class LaunchStabilityGateTests: XCTestCase {
         }
 
         let store = AppStore()
-        store.session.isAuthenticated = true
-        store.session.isOnboarded = false
-        AriaForgePrepHandoff.markInterviewComplete()
-        XCTAssertTrue(store.needsForgePrep)
+        for iteration in 1...20 {
+            AriaForgePrep.resetLeftoverSessionForTests()
+            store.session.isAuthenticated = true
+            store.session.isOnboarded = false
+            AriaForgePrepHandoff.markInterviewComplete()
+            XCTAssertTrue(store.needsForgePrep)
 
-        AriaForgePrep.armLeftoverTimeout(store: store, after: 0.05)
-        // Block the main thread so finishForgePrep cannot hop back.
-        // The detached fail-open must still flush the launch-gate plist.
-        Thread.sleep(forTimeInterval: 0.3)
-        XCTAssertFalse(
-            AriaForgePrepHandoff.isInterviewComplete,
-            "Leftover fail-open must flush CFPreferences without waiting on MainActor"
-        )
-        XCTAssertTrue(
-            AriaForgePrepHandoff.readBool(AppStore.onboardedDefaultsKey),
-            "Authenticated leftover fail-open marks onboarded on disk"
-        )
+            // Block the main thread until the off-main flush signals.
+            // finishForgePrep cannot hop back until wait returns.
+            let flushed = DispatchSemaphore(value: 0)
+            AriaForgePrep.failOpenObservedOffMainForTests = { flushed.signal() }
+            let finished = AriaForgePrep.armLeftoverTimeout(store: store, after: 0)
+            XCTAssertNotNil(finished)
+            if finished != nil {
+                flushed.wait()
+            }
+            XCTAssertFalse(
+                AriaForgePrepHandoff.isInterviewComplete,
+                "Leftover fail-open must flush CFPreferences without waiting on MainActor"
+            )
+            XCTAssertTrue(
+                AriaForgePrepHandoff.readBool(AppStore.onboardedDefaultsKey),
+                "Authenticated leftover fail-open marks onboarded on disk"
+            )
+            print("leftover-off-main iteration \(iteration) interview=\(AriaForgePrepHandoff.isInterviewComplete)")
+            await finished?.value
+        }
     }
 
-    func testWatchdogExitsPrepWhileKokoroSheetIsShowing() {
+    func testWatchdogExitsPrepWhileKokoroSheetIsShowing() async {
         AriaForgePrep.resetLeftoverSessionForTests()
         let previousOnboarded = UserDefaults.standard.object(forKey: AppStore.onboardedDefaultsKey)
         let gate = AriaKokoroVoiceGate.shared
@@ -504,35 +519,48 @@ final class LaunchStabilityGateTests: XCTestCase {
         }
 
         let store = AppStore()
-        store.session.isAuthenticated = true
-        store.session.isOnboarded = false
-        AriaForgePrepHandoff.markInterviewComplete()
-        XCTAssertTrue(store.needsForgePrep)
-
-        // Wedge: Kokoro 210 MB sheet is up. The 60s deadline must still
-        // flush off-main. Injected `after: 0.05` is the existing leftover
-        // hop — the tree has no fake clock for DispatchSourceTimer.
         gate.showPrompt = true
-        AriaForgePrep.armWatchdogTimer(store: store, after: 0.05)
-        Thread.sleep(forTimeInterval: 0.3)
-        XCTAssertFalse(
-            AriaForgePrepHandoff.isInterviewComplete,
-            "Prep watchdog must flush the handoff while the Kokoro sheet is showing"
-        )
-        XCTAssertTrue(
-            AriaForgePrepHandoff.readBool(AppStore.onboardedDefaultsKey),
-            "Authenticated leftover watchdog marks onboarded on disk at or before 60s"
-        )
-        XCTAssertGreaterThanOrEqual(AriaForgePrep.lastWatchdogFireElapsedForTests, 0)
-        XCTAssertGreaterThanOrEqual(
-            AriaForgePrep.lastWatchdogExitElapsedForTests,
-            AriaForgePrep.lastWatchdogFireElapsedForTests
-        )
-        XCTAssertLessThan(
-            AriaForgePrep.lastWatchdogExitElapsedForTests - AriaForgePrep.lastWatchdogFireElapsedForTests,
-            0.2,
-            "watchdog exit must not wait on MainActor"
-        )
+        for iteration in 1...20 {
+            AriaForgePrep.resetLeftoverSessionForTests()
+            store.session.isAuthenticated = true
+            store.session.isOnboarded = false
+            AriaForgePrepHandoff.markInterviewComplete()
+            XCTAssertTrue(store.needsForgePrep)
+
+            // Wedge: Kokoro 210 MB sheet is up. The 60s deadline must still
+            // flush off-main. `after: 0` is the existing injected hop. The
+            // semaphore blocks main until that flush, so the hop cannot be
+            // what wrote the plist.
+            let flushed = DispatchSemaphore(value: 0)
+            AriaForgePrep.failOpenObservedOffMainForTests = { flushed.signal() }
+            let finished = AriaForgePrep.armWatchdogTimer(store: store, after: 0)
+            XCTAssertNotNil(finished)
+            if finished != nil {
+                flushed.wait()
+            }
+            XCTAssertFalse(
+                AriaForgePrepHandoff.isInterviewComplete,
+                "Prep watchdog must flush the handoff while the Kokoro sheet is showing"
+            )
+            XCTAssertTrue(
+                AriaForgePrepHandoff.readBool(AppStore.onboardedDefaultsKey),
+                "Authenticated leftover watchdog marks onboarded on disk at or before 60s"
+            )
+            XCTAssertGreaterThanOrEqual(AriaForgePrep.lastWatchdogFireElapsedForTests, 0)
+            XCTAssertGreaterThanOrEqual(
+                AriaForgePrep.lastWatchdogExitElapsedForTests,
+                AriaForgePrep.lastWatchdogFireElapsedForTests
+            )
+            let delta = AriaForgePrep.lastWatchdogExitElapsedForTests
+                - AriaForgePrep.lastWatchdogFireElapsedForTests
+            XCTAssertLessThan(
+                delta,
+                0.2,
+                "watchdog exit must not wait on MainActor"
+            )
+            print("watchdog-off-main iteration \(iteration) delta=\(String(format: "%.3f", delta))")
+            await finished?.value
+        }
     }
 
     func testKokoroPromptDoesNotPresentDuringLeftoverPrep() async {
