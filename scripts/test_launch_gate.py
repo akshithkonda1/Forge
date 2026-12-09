@@ -311,19 +311,26 @@ def _drive_frames(script, deadline=8.0, consecutive=2):
     return frame_at, records, pos["i"]
 
 
+def _fails_main_thread_cap(busy):
+    return busy > lg.T["MAIN_THREAD_BLOCK_MAX_S"]
+
+
 class MainThreadAfterMain(unittest.TestCase):
     """Recorded `sample` shapes from the 2026-12-08 launch-stability diagnosis.
 
-    The current parser reads only the first main-thread block. On
-    kill_relaunch that block is pre-main dyld (`blockOnSynchronousEvent`,
-    0 idle) and scores the whole 3s window busy.
+    main scores the first main-thread block and counts dyld before main()
+    as busy. On kill_relaunch that block is pre-main dyld
+    (`blockOnSynchronousEvent`, 0 idle) and the whole 3s window is busy.
+    Dropping those samples can score the same window under the 2.0s cap.
+    The gate keeps the busy score. The looser number is only on
+    `diagnostic_excluding_pre_main_s`.
     """
 
-    def test_two_blocks_score_the_post_main_block_not_the_dyld_block(self):
+    def test_recorded_kill_relaunch_pre_main_block_still_fails_the_cap(self):
         # #578 run 46816810852 sample-kill_relaunch-0: header 25634 is
-        # pre-main dyld; the following 1162-sample block is the same thread
-        # after main(), of which 102 samples are under main and the rest are
-        # still dyld `start`.
+        # pre-main dyld; the following 1162-sample block has 102 samples
+        # under main. Scoring only those 102 is about 0.26s and would pass.
+        # main scores the first block as 3.0s and fails.
         text = (
             "Call graph:\n"
             "    25634 Thread_158663: Main Thread\n"
@@ -341,17 +348,21 @@ class MainThreadAfterMain(unittest.TestCase):
             "          1 main  (in ForgeSwift) + 0\n"
             "    4 Thread_9\n"
         )
-        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
+        measured = lg.parse_main_thread_busy(text, 3.0)
+        busy, total, idle = measured
+        self.assertEqual(measured.blocks, 2)
         self.assertEqual(idle, 0)
-        self.assertEqual(total, 1162)
-        self.assertAlmostEqual(busy, 102 / 1162 * 3.0)
-        self.assertLess(busy, lg.T["MAIN_THREAD_BLOCK_MAX_S"])
-        self.assertGreater(busy, 0.0)
+        self.assertEqual(total, 25634)
+        self.assertEqual(busy, 3.0)
+        self.assertTrue(_fails_main_thread_cap(busy))
+        self.assertAlmostEqual(measured.diagnostic_excluding_pre_main_s, 102 / 1162 * 3.0)
+        self.assertFalse(_fails_main_thread_cap(measured.diagnostic_excluding_pre_main_s))
+        self.assertGreater(measured.pre_main, 0)
 
-    def test_dyld_sibling_before_main_is_not_the_whole_window(self):
-        # #590 run 47702259876 sample-kill_relaunch-0: one block, 669 of 1021
-        # samples in blockOnSynchronousEvent, 89 under main. Trimmed to the
-        # same split (932 pre-main, 89 under main).
+    def test_dyld_sibling_before_main_counts_as_busy(self):
+        # #590 run 47702259876 sample-kill_relaunch-0: one block, 932 samples
+        # on the pre-main dyld branch and 89 under main. Excluding the 932
+        # is about 0.26s. main counts them busy, so the window is 3.0s.
         text = (
             "Call graph:\n"
             "    1021 Thread_175774: Main Thread   DispatchQueue_<multiple>\n"
@@ -367,15 +378,18 @@ class MainThreadAfterMain(unittest.TestCase):
             "    +     1 main  (in ForgeSwift) + 0\n"
             "    4 Thread_9\n"
         )
-        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
+        measured = lg.parse_main_thread_busy(text, 3.0)
+        busy, total, idle = measured
         self.assertEqual(total, 1021)
         self.assertEqual(idle, 0)
-        self.assertAlmostEqual(busy, 89 / 1021 * 3.0)
-        self.assertLess(busy, lg.T["MAIN_THREAD_BLOCK_MAX_S"])
+        self.assertEqual(busy, 3.0)
+        self.assertTrue(_fails_main_thread_cap(busy))
+        self.assertAlmostEqual(measured.diagnostic_excluding_pre_main_s, 89 / 1021 * 3.0)
+        self.assertEqual(measured.pre_main, 932)
 
-    def test_every_post_main_block_is_summed(self):
-        # First block is the pre-main dyld window. The two blocks after main
-        # share the window: 60 busy samples and 240 idle run-loop samples.
+    def test_later_idle_blocks_do_not_dilute_a_pre_main_stall(self):
+        # Pooling the two post-main blocks is 60/300 of the window (0.6s)
+        # and would pass. The pre-main block is the whole window and fails.
         text = (
             "Call graph:\n"
             "    3000 Thread_1: Main Thread\n"
@@ -393,12 +407,43 @@ class MainThreadAfterMain(unittest.TestCase):
             "    +     200 mach_msg2_trap\n"
             "    4 Thread_9\n"
         )
-        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
-        self.assertEqual(total, 300)
-        self.assertEqual(idle, 240)
-        self.assertAlmostEqual(busy, 60 / 300 * 3.0)
+        measured = lg.parse_main_thread_busy(text, 3.0)
+        busy, total, idle = measured
+        self.assertEqual(measured.blocks, 3)
+        self.assertEqual(total, 3000)
+        self.assertEqual(idle, 0)
+        self.assertEqual(busy, 3.0)
+        self.assertTrue(_fails_main_thread_cap(busy))
+        self.assertAlmostEqual(measured.diagnostic_excluding_pre_main_s, 60 / 300 * 3.0)
 
-    def test_pure_pre_main_dyld_window_is_not_scored_as_three_seconds(self):
+    def test_later_busy_block_is_not_hidden_by_an_idle_first_block(self):
+        # main reads only the first block, which is an idle run loop (0s)
+        # and would pass. A later block of app work is the whole window.
+        # The worst block is the gate score, so this fails the 2.0s cap.
+        text = (
+            "Call graph:\n"
+            "    300 Thread_1: Main Thread\n"
+            "    + 300 main  (in ForgeSwift)\n"
+            "    +   300 CFRunLoopRun\n"
+            "    +     300 mach_msg2_trap\n"
+            "    80 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)\n"
+            "    + 80 main  (in ForgeSwift)\n"
+            "    +   80 ForgeSwiftApp.init()  (in ForgeSwift)\n"
+            "    4 Thread_9\n"
+        )
+        measured = lg.parse_main_thread_busy(text, 3.0)
+        busy, total, idle = measured
+        self.assertEqual(measured.blocks, 2)
+        self.assertEqual(total, 80)
+        self.assertEqual(idle, 0)
+        self.assertEqual(busy, 3.0)
+        self.assertTrue(_fails_main_thread_cap(busy))
+        self.assertAlmostEqual(measured.diagnostic_excluding_pre_main_s, 80 / 380 * 3.0)
+        self.assertFalse(_fails_main_thread_cap(measured.diagnostic_excluding_pre_main_s))
+
+    def test_pure_pre_main_dyld_window_scores_the_full_window(self):
+        # A window that never reaches main() or the run loop is a startup
+        # stall. Scoring it 0.0 would let that stall pass the gate.
         text = (
             "Call graph:\n"
             "    25634 Thread_158663: Main Thread\n"
@@ -407,10 +452,22 @@ class MainThreadAfterMain(unittest.TestCase):
             "    +     21487 mach_msg2_trap  (in dyld)\n"
             "    4 Thread_9\n"
         )
-        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
+        measured = lg.parse_main_thread_busy(text, 3.0)
+        busy, total, idle = measured
         self.assertEqual(idle, 0)
-        self.assertEqual(busy, 0.0)
         self.assertEqual(total, 25634)
+        self.assertEqual(busy, 3.0)
+        self.assertEqual(measured.blocks, 1)
+        self.assertEqual(measured.pre_main, 25634)
+        self.assertEqual(measured.diagnostic_excluding_pre_main_s, 0.0)
+        self.assertTrue(_fails_main_thread_cap(busy))
+
+    def test_scenario_compares_the_worst_block_to_the_cap(self):
+        scenario = SCRIPT.read_text(encoding="utf-8").split("def run_scenario", 1)[1]
+        compared = scenario.split('check("main_thread"', 1)[1].split("\n", 1)[0]
+        self.assertIn("worst = max(worst, busy)", scenario)
+        self.assertIn("worst <= T[\"MAIN_THREAD_BLOCK_MAX_S\"]", compared)
+        self.assertNotIn("diagnostic_excluding_pre_main", compared)
 
     def test_async_main_thread_work_stays_busy(self):
         # A Swift concurrency leaf beside `main` is real app work (the cold
@@ -448,44 +505,50 @@ class MainThreadAfterMain(unittest.TestCase):
         self.assertEqual(busy, 3.0)
 
 
-class FirstFrameInFlight(unittest.TestCase):
-    """Capture sequences derived from the first_frame failures in the diagnosis.
+def _passes_first_frame(frame_at, deadline=8.0):
+    return frame_at is not None and frame_at <= deadline
 
-    The 8.0s limit and the 2-consecutive rule stay. A capture that started
-    before the deadline still counts when simctl returns after it.
+
+class FirstFrameInFlight(unittest.TestCase):
+    """Capture sequences from the first_frame failures in the diagnosis.
+
+    The 8.0s limit and the 2-consecutive rule stay. A capture counts only
+    when it starts before the deadline, and the credited time is the first
+    qualifier's finish. Crediting an in-flight capture's start, or taking
+    a confirming capture after the deadline, would pass a frame main rejects.
     """
 
-    def test_slow_qualifying_capture_finishes_the_streak_within_the_limit(self):
-        # #613 run 47760485743 cold/first_frame: last capture @12.0s,
-        # diff 0.955, dominant 0.285, reported "no app frame after 12.2s".
-        # The screenshot started inside the 8s window and was a real app frame.
+    def test_capture_that_returns_after_the_deadline_does_not_pass(self):
+        # #613 run 47760485743 cold/first_frame: a qualifying capture started
+        # at 0.20s and returned at 12.0s (diff 0.955, dominant 0.285).
+        # Crediting 0.20s would pass. main does not start the confirming
+        # capture after the deadline, so the run never completes.
         frame_at, records, calls = _drive_frames([
             {"start": 0.20, "end": 12.0, "dominant": 0.285, "diff": 0.955},
             {"start": 12.05, "end": 13.10, "dominant": 0.280, "diff": 0.960},
         ])
-        self.assertEqual(calls, 2)
-        self.assertEqual(len(records), 2)
+        self.assertEqual(calls, 1)
+        self.assertEqual(len(records), 1)
         self.assertTrue(records[0]["qualifies"])
-        self.assertAlmostEqual(records[0]["start"], 0.20)
         self.assertAlmostEqual(records[0]["end"], 12.0)
-        self.assertLessEqual(frame_at, 8.0)
-        self.assertAlmostEqual(frame_at, 0.20)
+        self.assertIsNone(frame_at)
+        self.assertFalse(_passes_first_frame(frame_at))
 
-    def test_earlier_miss_then_in_flight_app_frame_still_meets_the_limit(self):
-        # #603 run 47719898268 prep_wedge/first_frame: earlier capture did not
-        # qualify; last frame @8.3s did (diff 0.965, dominant 0.73) and the
-        # gate reported "no app frame after 8.8s".
+    def test_confirming_capture_after_the_deadline_does_not_pass(self):
+        # #603 run 47719898268 prep_wedge/first_frame: an earlier capture
+        # missed, the next finished at 8.3s, and the confirming one would
+        # start at 8.4s. main does not take that capture.
         frame_at, records, calls = _drive_frames([
             {"start": 0.30, "end": 3.50, "dominant": 0.990, "diff": 0.04},
             {"start": 3.50, "end": 8.30, "dominant": 0.730, "diff": 0.965},
             {"start": 8.40, "end": 9.10, "dominant": 0.730, "diff": 0.960},
         ])
-        self.assertEqual(calls, 3)
+        self.assertEqual(calls, 2)
         self.assertFalse(records[0]["qualifies"])
         self.assertTrue(records[1]["qualifies"])
-        self.assertTrue(records[2]["qualifies"])
-        self.assertAlmostEqual(frame_at, 3.50)
-        self.assertLessEqual(frame_at, 8.0)
+        self.assertGreater(records[1]["end"], 8.0)
+        self.assertIsNone(frame_at)
+        self.assertFalse(_passes_first_frame(frame_at))
 
     def test_pair_that_finishes_inside_the_window_keeps_the_finish_time(self):
         frame_at, records, calls = _drive_frames([
@@ -495,18 +558,22 @@ class FirstFrameInFlight(unittest.TestCase):
         self.assertEqual(calls, 2)
         self.assertEqual(len(records), 2)
         self.assertAlmostEqual(frame_at, 1.40)
+        self.assertTrue(_passes_first_frame(frame_at))
 
-    def test_in_flight_second_frame_does_not_move_the_time_past_the_limit(self):
+    def test_second_capture_started_inside_the_window_keeps_the_first_finish(self):
+        # The confirming capture starts at 6.0s, before the deadline, and
+        # returns at 9.5s. main still credits the first finish (6.0s).
         frame_at, records, calls = _drive_frames([
             {"start": 0.50, "end": 6.00, "dominant": 0.40, "diff": 0.80},
             {"start": 6.00, "end": 9.50, "dominant": 0.41, "diff": 0.81},
         ])
         self.assertEqual(calls, 2)
         self.assertAlmostEqual(frame_at, 6.00)
-        self.assertLessEqual(frame_at, 8.0)
+        self.assertNotAlmostEqual(frame_at, 0.50)
+        self.assertTrue(_passes_first_frame(frame_at))
         self.assertTrue(all(r["end"] - r["start"] >= 0 for r in records))
 
-    def test_nonqualifying_in_flight_capture_does_not_pass(self):
+    def test_nonqualifying_capture_does_not_pass(self):
         frame_at, records, calls = _drive_frames([
             {"start": 0.20, "end": 12.0, "dominant": 0.999, "diff": 0.01},
         ])
@@ -514,6 +581,7 @@ class FirstFrameInFlight(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertFalse(records[0]["qualifies"])
         self.assertIsNone(frame_at)
+        self.assertFalse(_passes_first_frame(frame_at))
 
     def test_capture_that_starts_at_the_deadline_is_not_taken(self):
         frame_at, records, calls = _drive_frames([
@@ -522,16 +590,26 @@ class FirstFrameInFlight(unittest.TestCase):
         self.assertEqual(calls, 0)
         self.assertEqual(records, [])
         self.assertIsNone(frame_at)
+        self.assertFalse(_passes_first_frame(frame_at))
 
     def test_confirmation_that_is_not_an_app_frame_fails(self):
         frame_at, records, calls = _drive_frames([
-            {"start": 0.20, "end": 12.0, "dominant": 0.285, "diff": 0.955},
-            {"start": 12.10, "end": 13.0, "dominant": 0.999, "diff": 0.01},
+            {"start": 0.20, "end": 1.20, "dominant": 0.285, "diff": 0.955},
+            {"start": 1.20, "end": 8.0, "dominant": 0.999, "diff": 0.01},
         ])
         self.assertEqual(calls, 2)
         self.assertIsNone(frame_at)
         self.assertTrue(records[0]["qualifies"])
         self.assertFalse(records[1]["qualifies"])
+        self.assertFalse(_passes_first_frame(frame_at))
+
+    def test_scenario_requires_the_finish_time_inside_the_deadline(self):
+        scenario = SCRIPT.read_text(encoding="utf-8").split("def run_scenario", 1)[1]
+        compared = scenario.split('check("first_frame"', 1)[1].split("\n", 1)[0]
+        self.assertIn(
+            "frame_at is not None and frame_at <= T[\"FIRST_FRAME_MAX_S\"]",
+            compared,
+        )
 
 
 if __name__ == "__main__":

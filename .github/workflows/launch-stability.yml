@@ -71,6 +71,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Launch-gate parser tests
+        working-directory: ${{ github.workspace }}
+        run: python3 -m unittest scripts.test_launch_gate
+
       - name: Thresholds
         run: |
           { echo "### Launch gate thresholds"; echo '```'; grep -v '^#' Scripts/launch-gate/thresholds.env | sed '/^$/d'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
