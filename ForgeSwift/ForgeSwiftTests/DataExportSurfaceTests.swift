@@ -45,15 +45,15 @@ final class DataExportSurfaceTests: XCTestCase {
 
     func testFilledFileMatchesTheRowsAndTheStoreString() throws {
         let store = AppStore()
-        store.userProfile.name = "Ada"
-        store.readiness.overall = 80
-        store.dailyMetrics.steps = 4200
-        store.dailyMetrics.activeCalories = 180
-        store.dailyMetrics.hrv = 54
-        store.dailyMetrics.restingHR = 58
-        store.dailyMetrics.totalSleep = 372
-        store.metricSources = ["apple-health", "whoop"]
-        store.workoutHistory = [
+        store.profile.userProfile.name = "Ada"
+        store.health.readiness.overall = 80
+        store.health.dailyMetrics.steps = 4200
+        store.health.dailyMetrics.activeCalories = 180
+        store.health.dailyMetrics.hrv = 54
+        store.health.dailyMetrics.restingHR = 58
+        store.health.dailyMetrics.totalSleep = 372
+        store.health.metricSources = ["apple-health", "whoop"]
+        store.health.workoutHistory = [
             WorkoutHistory(
                 id: "w1",
                 date: "2026-12-06",
@@ -64,7 +64,7 @@ final class DataExportSurfaceTests: XCTestCase {
                 intensity: .low
             )
         ]
-        store.personalRecords = [
+        store.health.personalRecords = [
             PersonalRecord(exercise: "Row", value: 100, unit: "lb", date: "2026-12-01")
         ]
         let now = utc("2026-12-06T15:00:00Z")
