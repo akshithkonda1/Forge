@@ -771,9 +771,9 @@ enum AgingBridge {
     static func snapshot(store: AppStore) -> AgingSnapshot {
         let stats = HealthKitManager.shared.todayStats
         let sleepHours = stats.flatMap { $0.sleepHours > 0 ? $0.sleepHours : nil }
-            ?? (store.dailyMetrics.totalSleep > 0 ? Double(store.dailyMetrics.totalSleep) / 60.0 : nil)
+            ?? (store.health.dailyMetrics.totalSleep > 0 ? Double(store.health.dailyMetrics.totalSleep) / 60.0 : nil)
         let sexFemale: Bool? = {
-            guard let sex = store.userProfile.biologicalSex else { return nil }
+            guard let sex = store.profile.userProfile.biologicalSex else { return nil }
             switch sex {
             case .female: return true
             case .male: return false
@@ -781,13 +781,13 @@ enum AgingBridge {
             }
         }()
         return AgingSnapshot.evaluate(
-            chronologicalAge: store.userProfile.age.map(Double.init),
+            chronologicalAge: store.profile.userProfile.age.map(Double.init),
             sexFemale: sexFemale,
             vo2Max: stats.flatMap { $0.vo2Max > 0 ? $0.vo2Max : nil },
             hrv: stats.flatMap { $0.hrv > 0 ? $0.hrv : nil }
-                ?? (store.dailyMetrics.hrv > 0 ? Double(store.dailyMetrics.hrv) : nil),
+                ?? (store.health.dailyMetrics.hrv > 0 ? Double(store.health.dailyMetrics.hrv) : nil),
             restingHR: stats.flatMap { $0.restingHeartRate > 0 ? $0.restingHeartRate : nil }
-                ?? (store.dailyMetrics.restingHR > 0 ? Double(store.dailyMetrics.restingHR) : nil),
+                ?? (store.health.dailyMetrics.restingHR > 0 ? Double(store.health.dailyMetrics.restingHR) : nil),
             sleepHours: sleepHours,
             vendorAges: AgingVendorStore.ages
         )

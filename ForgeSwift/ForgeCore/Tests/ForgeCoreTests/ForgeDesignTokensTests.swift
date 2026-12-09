@@ -219,9 +219,30 @@ final class ForgeDesignTokensTests: XCTestCase {
             XCTAssertEqual(extra.weight, "regular", extra.rawValue)
         }
         XCTAssertEqual(ForgeType.weight(named: "light"), .light)
+        XCTAssertEqual(ForgeType.weight(named: "regular"), .regular)
         XCTAssertEqual(ForgeType.weight(named: "semibold"), .semibold)
         XCTAssertEqual(ForgeType.textStyle(named: "title2"), .title2)
+        XCTAssertEqual(ForgeType.textStyle(named: "body"), .body)
         XCTAssertEqual(ForgeType.textStyle(named: "caption2"), .caption2)
+        // Unknown names fall through to regular / body. A typo would match
+        // on both sides of the JSON check and still render the fallback.
+        let recognizedWeights: Set<String> = ["light", "regular", "medium", "semibold", "bold"]
+        let recognizedStyles: Set<String> = [
+            "largeTitle", "title", "title2", "title3", "headline", "subheadline",
+            "body", "callout", "footnote", "caption", "caption2",
+        ]
+        for role in ForgeDesignTokens.TypeRole.allCases {
+            XCTAssertTrue(recognizedWeights.contains(role.weight), role.rawValue)
+            XCTAssertTrue(recognizedStyles.contains(role.textStyle), role.rawValue)
+            XCTAssertTrue(recognizedWeights.contains(role.compactWeight), role.rawValue)
+        }
+        for extra in ForgeDesignTokens.TypeExtra.allCases {
+            XCTAssertTrue(recognizedWeights.contains(extra.weight), extra.rawValue)
+            XCTAssertTrue(recognizedStyles.contains(extra.textStyle), extra.rawValue)
+            if let compactWeight = extra.compactWeight {
+                XCTAssertTrue(recognizedWeights.contains(compactWeight), extra.rawValue)
+            }
+        }
         XCTAssertTrue(ForgeDesignTokens.TypeRole.metric.tabular)
         XCTAssertFalse(ForgeDesignTokens.TypeRole.body.tabular)
         XCTAssertEqual(file.type.displayFamily, ForgeDesignTokens.displayFamily)
@@ -294,5 +315,28 @@ final class ForgeDesignTokensTests: XCTestCase {
         XCTAssertEqual(ForgeDesignTokens.ColorHex.ember, "FF4D00")
         XCTAssertEqual(ForgeDesignTokens.ColorHex.steel, "5B8DEF")
         XCTAssertEqual(ForgeDesignTokens.ColorHex.miss, HomeReadinessTokens.emberSteelHex)
+    }
+
+    func testLoadingButtonsDoNotBorrowTheDisabledPalette() throws {
+        // `.disabled(isLoading)` clears `isEnabled`, so a loading primary
+        // paints the disabled fill and a loading secondary fades. Taps are
+        // blocked with `allowsHitTesting` instead.
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift")
+        for name in ["ForgeNavigation.swift", "ForgeChrome.swift"] {
+            let source = try String(contentsOf: app.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertFalse(
+                source.contains(".disabled(isLoading)"),
+                "\(name) dims a loading control by clearing isEnabled"
+            )
+            XCTAssertTrue(
+                source.contains(".allowsHitTesting(!isLoading)"),
+                "\(name) must ignore taps while loading"
+            )
+        }
     }
 }

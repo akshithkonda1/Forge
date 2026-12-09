@@ -9,34 +9,39 @@ import UIKit
 final class ForgeSplashFireTests: XCTestCase {
 
     func testSplashHoldIsABeatNotAWait() {
-        XCTAssertEqual(ForgeSplashTiming.hold, 2.10, accuracy: 0.001)
+        XCTAssertEqual(ForgeSplashTiming.hold, 3.15, accuracy: 0.001)
         XCTAssertEqual(ForgeSplashTiming.reduceMotionHold, 0.40, accuracy: 0.001)
         XCTAssertEqual(ForgeSplashTiming.fadeOut, 0.35, accuracy: 0.001)
         XCTAssertGreaterThanOrEqual(ForgeSplashTiming.hold, ForgeSplashTiming.brandFloor)
         XCTAssertLessThanOrEqual(ForgeSplashTiming.hold + ForgeSplashTiming.fadeOut, ForgeSplashTiming.freezeCeiling)
-        XCTAssertLessThanOrEqual(ForgeSplashTiming.hold + ForgeSplashTiming.fadeOut, 2.50)
+        XCTAssertLessThanOrEqual(ForgeSplashTiming.hold + ForgeSplashTiming.fadeOut, 3.60)
         XCTAssertLessThan(ForgeSplashTiming.reduceMotionHold, ForgeSplashTiming.hold)
         XCTAssertEqual(
             ForgeSplashTiming.pauseNanoseconds(reduceMotion: false),
-            2_100_000_000
+            3_150_000_000
         )
         XCTAssertEqual(
             ForgeSplashTiming.pauseNanoseconds(reduceMotion: true),
             400_000_000
         )
-        XCTAssertEqual(ForgeSplashTiming.signedInHold, 0.40, accuracy: 0.001)
-        XCTAssertLessThan(
+        // Returning users get a short beat, never the full first-launch hold.
+        XCTAssertEqual(ForgeSplashTiming.signedInHold, 0.90, accuracy: 0.001)
+        XCTAssertLessThan(ForgeSplashTiming.signedInHold, ForgeSplashTiming.hold)
+        XCTAssertGreaterThanOrEqual(ForgeSplashTiming.signedInHold, ForgeSplashTiming.brandFloor)
+        XCTAssertGreaterThan(ForgeSplashTiming.signedInHold, ForgeSplashTiming.mountDelay)
+        XCTAssertLessThanOrEqual(
             ForgeSplashTiming.signedInHold + ForgeSplashTiming.fadeOut,
             ForgeSplashTiming.freezeCeiling
         )
+        XCTAssertLessThan(ForgeSplashTiming.mountDelay, ForgeSplashTiming.hold / 2)
         XCTAssertEqual(
             ForgeSplashTiming.hold + ForgeSplashTiming.fadeOut,
-            2.45,
+            3.50,
             accuracy: 0.001
         )
         XCTAssertEqual(
             ForgeSplashTiming.pauseNanoseconds(reduceMotion: false, signedIn: true),
-            400_000_000
+            900_000_000
         )
         XCTAssertEqual(
             ForgeSplashTiming.pauseNanoseconds(reduceMotion: true, signedIn: true),
@@ -47,16 +52,30 @@ final class ForgeSplashFireTests: XCTestCase {
         XCTAssertNotEqual(ForgeHaptics.strikeToken, ForgeHaptic.press.token)
     }
 
-    func testLaunchScreenMatchesSplashField() {
-        XCTAssertEqual(ForgeSplashScreen.backdropHex, "09090B")
-        XCTAssertEqual(ForgeSplashScreen.launchColorName, "LaunchBackground")
+    /// Only Home sets the splash's readiness signal. Sign-in and onboarding
+    /// must not wait for it, or every first launch runs to `freezeCeiling`.
+    @MainActor
+    func testSplashWaitsForHomeOnlyWhenHomeIsTheRoot() {
+        XCTAssertTrue(ForgeSplashTiming.waitsForHomeAppear(root: .home))
+        XCTAssertFalse(ForgeSplashTiming.waitsForHomeAppear(root: .authWelcome))
+        XCTAssertFalse(ForgeSplashTiming.waitsForHomeAppear(root: .onboarding))
     }
 
-    /// LaunchScreen.storyboard and the first SwiftUI commit share one asset:
-    /// ARIA's nest in its still pose. If the catalog lost it, both frames
-    /// would be a bare dark field, which the launch gate counts as blank.
+    func testLaunchScreenMatchesSplashField() {
+        XCTAssertEqual(ForgeSplashScreen.backdropHex, "08080C")
+        XCTAssertEqual(ForgeSplashScreen.backdropHex, LaunchBrandField.backgroundHex)
+        XCTAssertEqual(LaunchBrandField.backgroundHex, ForgeDesignTokens.ColorHex.background)
+        XCTAssertEqual(ForgeSplashScreen.launchColorName, "LaunchBackground")
+        XCTAssertEqual(ForgeSplashScreen.markAsset, LaunchBrandField.ariaMarkAsset)
+    }
+
+    /// LaunchScreen.storyboard, LaunchBrandField, and ForgeSplashScreen share
+    /// one asset: ARIA's nest in its still pose. If the catalog lost it, the
+    /// first SwiftUI frame would be a bare dark field, which the launch gate
+    /// counts as blank.
     func testLaunchFieldShipsTheAriaNestExport() {
         XCTAssertEqual(LaunchBrandField.ariaMarkAsset, "LaunchAriaMark")
+        XCTAssertEqual(ForgeSplashScreen.markAsset, "LaunchAriaMark")
         #if canImport(UIKit)
         let image = UIImage(
             named: LaunchBrandField.ariaMarkAsset,

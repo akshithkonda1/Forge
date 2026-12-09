@@ -90,6 +90,17 @@ final class LaunchStabilityGateTests: XCTestCase {
         XCTAssertEqual(AriaForgePrepHandoff.onboardedKey, AppStore.onboardedDefaultsKey)
     }
 
+    func testMainThreadSampleBudgetCoversGateWindows() {
+        // FIRST_FRAME_MAX_S (8) + SAMPLE_WINDOWS × SAMPLE_WINDOW_S (4×3).
+        XCTAssertEqual(LaunchFirstFrame.mainThreadSampleBudget, 20)
+        XCTAssertEqual(LaunchPromptGate.firstFrameSettle, 8)
+        XCTAssertLessThan(
+            LaunchFirstFrame.mainThreadSampleBudget,
+            AriaForgePrep.leftoverFailOpen + 1,
+            "Leftover fail-open (24s) must stay after the sample budget"
+        )
+    }
+
     func testLeftoverCapUsesProcessRelativeClockNotMachineUptime() {
         AriaForgePrep.resetToProductionClockForTests()
         defer { AriaForgePrep.resetLeftoverSessionForTests() }
@@ -124,8 +135,8 @@ final class LaunchStabilityGateTests: XCTestCase {
         }
 
         let store = AppStore()
-        store.isAuthenticated = true
-        store.isOnboarded = false
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
         XCTAssertTrue(store.needsForgePrep)
 
@@ -141,23 +152,23 @@ final class LaunchStabilityGateTests: XCTestCase {
             await Task.yield()
         }
         XCTAssertFalse(coordinator.isPrepping)
-        XCTAssertTrue(store.isOnboarded)
+        XCTAssertTrue(store.session.isOnboarded)
         XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
         XCTAssertFalse(store.needsForgePrep)
     }
 
     func testRestoreDoesNotFinishLeftoverPrep() {
         let store = AppStore()
-        store.isAuthenticated = true
-        store.isOnboarded = false
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
         AriaForgePrepHandoff.validateFlag(
-            isOnboarded: store.isOnboarded,
-            isAuthenticated: store.isAuthenticated
+            isOnboarded: store.session.isOnboarded,
+            isAuthenticated: store.session.isAuthenticated
         )
         XCTAssertTrue(store.needsForgePrep)
         XCTAssertTrue(AriaForgePrepHandoff.isInterviewComplete)
-        XCTAssertFalse(store.isOnboarded)
+        XCTAssertFalse(store.session.isOnboarded)
     }
 
     func testFirstFrameRevealIsNotAThirtySecondHide() {
@@ -244,7 +255,7 @@ final class LaunchStabilityGateTests: XCTestCase {
         )
         XCTAssertFalse(
             LaunchFirstCommit.splashCoversFirstCommit(leftoverPrep: true),
-            "ForgeSplashScreen is Color.background #09090B — it must not cover prep"
+            "ForgeSplashScreen is the brand field — it must not cover leftover prep"
         )
         XCTAssertTrue(LaunchFirstCommit.splashCoversFirstCommit(leftoverPrep: false))
 
@@ -293,8 +304,8 @@ final class LaunchStabilityGateTests: XCTestCase {
         defer { AriaForgePrep.resetLeftoverSessionForTests() }
 
         let store = AppStore()
-        store.isAuthenticated = false
-        store.isOnboarded = false
+        store.session.isAuthenticated = false
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
         XCTAssertFalse(store.needsForgePrep)
 
@@ -304,7 +315,7 @@ final class LaunchStabilityGateTests: XCTestCase {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
-        XCTAssertFalse(store.isOnboarded)
+        XCTAssertFalse(store.session.isOnboarded)
         XCTAssertEqual(store.launchRootDestination, .authWelcome)
     }
 
@@ -313,8 +324,8 @@ final class LaunchStabilityGateTests: XCTestCase {
         defer { AriaForgePrep.resetLeftoverSessionForTests() }
 
         let store = AppStore()
-        store.isAuthenticated = false
-        store.isOnboarded = false
+        store.session.isAuthenticated = false
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
         XCTAssertEqual(store.launchRootDestination, .authWelcome)
 
@@ -326,8 +337,8 @@ final class LaunchStabilityGateTests: XCTestCase {
         }
 
         XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
-        XCTAssertFalse(store.isAuthenticated)
-        XCTAssertFalse(store.isOnboarded)
+        XCTAssertFalse(store.session.isAuthenticated)
+        XCTAssertFalse(store.session.isOnboarded)
         XCTAssertFalse(store.needsForgePrep)
         XCTAssertEqual(
             store.launchRootDestination,
@@ -388,11 +399,11 @@ final class LaunchStabilityGateTests: XCTestCase {
 
         let store = AppStore()
         XCTAssertFalse(
-            store.isAuthenticated,
+            store.session.isAuthenticated,
             "Stale forge.auth.session.v1 alone must not authenticate outside harness"
         )
         XCTAssertNil(ForgeAuthClient.shared.session)
-        XCTAssertFalse(store.isOnboarded)
+        XCTAssertFalse(store.session.isOnboarded)
         XCTAssertEqual(store.launchRootDestination, .authWelcome)
         XCTAssertNotEqual(store.launchRootDestination, .home)
     }
@@ -402,8 +413,8 @@ final class LaunchStabilityGateTests: XCTestCase {
         defer { AriaForgePrep.resetLeftoverSessionForTests() }
 
         let store = AppStore()
-        store.isAuthenticated = true
-        store.isOnboarded = false
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
         XCTAssertTrue(store.needsForgePrep)
 
@@ -414,7 +425,7 @@ final class LaunchStabilityGateTests: XCTestCase {
         let deadline = Date().addingTimeInterval(2)
         var onboarded = false
         while Date() < deadline {
-            onboarded = store.isOnboarded
+            onboarded = store.session.isOnboarded
             if onboarded { break }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
@@ -437,8 +448,8 @@ final class LaunchStabilityGateTests: XCTestCase {
         }
 
         let store = AppStore()
-        store.isAuthenticated = true
-        store.isOnboarded = false
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
         XCTAssertTrue(store.needsForgePrep)
 
@@ -473,8 +484,8 @@ final class LaunchStabilityGateTests: XCTestCase {
         }
 
         let store = AppStore()
-        store.isAuthenticated = true
-        store.isOnboarded = false
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
         XCTAssertTrue(store.needsForgePrep)
 
@@ -514,8 +525,8 @@ final class LaunchStabilityGateTests: XCTestCase {
         }
 
         let store = AppStore()
-        store.isAuthenticated = true
-        store.isOnboarded = false
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
         AriaForgePrepHandoff.markInterviewComplete()
         XCTAssertTrue(store.needsForgePrep)
 

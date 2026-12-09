@@ -34,13 +34,13 @@ enum HomeInsightFlow {
     static func open(_ insight: String, store: AppStore) {
         switch destination(for: insight) {
         case .sleep:
-            store.pendingSleepTab = "day"
-            store.activeTab = .sleep
+            store.navigation.pendingSleepTab = "day"
+            store.navigation.activeTab = .sleep
         case .workout:
-            store.activeTab = .workout
+            store.navigation.activeTab = .workout
         case .lifestyle:
-            store.pendingLifestyleSegment = lifestyleSegment(for: insight)
-            store.activeTab = .lifestyle
+            store.navigation.pendingLifestyleSegment = lifestyleSegment(for: insight)
+            store.navigation.activeTab = .lifestyle
         case .chat:
             store.openChat(with: "Tell me more about: \(insight)", voice: false, isProactive: true)
         }
@@ -96,7 +96,7 @@ struct HomeARIABriefingCard: View {
 
     private var typewriterKey: String {
         let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
-        let band = store.readiness.overall / 10
+        let band = store.health.readiness.overall / 10
         return "home.aria.typewriter.\(Int(day)).\(band)"
     }
 
@@ -144,7 +144,7 @@ struct HomeARIABriefingCard: View {
                             .foregroundColor(.textTertiary)
                     }
                     Text(briefingKicker)
-                        .font(ForgeFont.sans(11))
+                        .font(ForgeFont.sans(11, relativeTo: .caption2))
                         .foregroundColor(.textTertiary)
                 }
 
@@ -280,10 +280,10 @@ struct HomeARIABriefingCard: View {
 enum HomeARIABriefingBuilder {
     static func build(store: AppStore) -> String {
         let context = store.makeTrainerContext()
-        let theme = store.userProfile.trainingTheme
+        let theme = store.profile.userProfile.trainingTheme
 
         let facts = AriaSpeechFacts(
-            sessionTitle: store.todayWorkout?.name,
+            sessionTitle: store.workout.todayWorkout?.name,
             themeLabel: theme.label
         )
 
@@ -314,21 +314,21 @@ enum HomeARIABriefingBuilder {
         //     Spoken as a friend read. The number lives in Sleep if they want it.
         //     With no night measured, sleepQuality is a fallback, not a read of sleep.
         let sleepMeasured = lastNightSleepMeasured(store: store)
-        if sleepMeasured, store.readiness.sleepQuality < 60 {
+        if sleepMeasured, store.health.readiness.sleepQuality < 60 {
             beats.append(.init(text: "Last night didn't fully pay you back — I'd keep today kind.", priority: .urgent))
-        } else if sleepMeasured, store.readiness.sleepQuality >= 80, life.story == nil {
+        } else if sleepMeasured, store.health.readiness.sleepQuality >= 80, life.story == nil {
             beats.append(.init(text: "Deep sleep looked solid.", priority: .confirming))
         }
-        if store.dailyMetrics.hrv > 0, life.story == nil {
-            if store.dailyMetrics.hrv < 40 {
+        if store.health.dailyMetrics.hrv > 0, life.story == nil {
+            if store.health.dailyMetrics.hrv < 40 {
                 beats.append(.init(text: "Your system's still catching up — don't add a hero day on top.", priority: .urgent))
-            } else if store.dailyMetrics.hrv >= 50 {
+            } else if store.health.dailyMetrics.hrv >= 50 {
                 beats.append(.init(text: "Readiness is holding. You've got something to spend if you want it.", priority: .confirming))
             }
         }
 
         // --- Blocks today's action, so it ranks above passive observations.
-        if store.todayWorkout == nil {
+        if store.workout.todayWorkout == nil {
             beats.append(.init(text: "No session yet — ask me what to train today.", priority: .blocking))
         }
 
@@ -351,7 +351,7 @@ enum HomeARIABriefingBuilder {
             } else {
                 beats.append(.init(text: "You're also looking out for \(who)\(extra). Ask me anytime.", priority: .ambient))
             }
-        } else if store.userProfile.gender == .male {
+        } else if store.profile.userProfile.gender == .male {
             beats.append(.init(text: "Partner or daughter to support? I can learn that context.", priority: .ambient))
         }
 
@@ -360,12 +360,12 @@ enum HomeARIABriefingBuilder {
             beats.append(.init(text: ops, priority: opsDigest.load == .heavy ? .urgent : .timely))
         }
 
-        let conditions = store.userProfile.lifestyleProfile.healthConstraints
+        let conditions = store.profile.userProfile.lifestyleProfile.healthConstraints
         if !conditions.isEmpty {
             let dayLine = ForgeConditionAdaptation.line(
                 domain: .dayToDay,
                 conditions: conditions,
-                freeform: store.userProfile.lifestyleProfile.healthNote
+                freeform: store.profile.userProfile.lifestyleProfile.healthNote
             )
             if !dayLine.isEmpty {
                 beats.append(.init(text: dayLine, priority: .timely))
@@ -386,7 +386,7 @@ enum HomeARIABriefingBuilder {
 
         // --- Pure reassurance, carrying no new information. Kept so a quiet day
         //     still reads warm, but it can only appear when nothing outranks it.
-        if let goal = store.userProfile.fitnessGoals.first {
+        if let goal = store.profile.userProfile.fitnessGoals.first {
             beats.append(.init(text: "Still aligned to \(goal.label.lowercased()).", priority: .filler))
         }
 

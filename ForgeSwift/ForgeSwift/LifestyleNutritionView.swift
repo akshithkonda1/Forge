@@ -22,7 +22,7 @@ struct DailyNutritionView: View {
         VStack(spacing: ForgeLayout.sectionGap) {
             MacroRingsCard(vm: vm)
             AINutritionCoachCard(vm: vm)
-            if store.metabolicHealthEnabled {
+            if store.profile.metabolicHealthEnabled {
                 MetabolicTranslationCard(
                     mealsLogged: vm.loggedMeals.count,
                     glucoseMgDl: vm.latestGlucoseMgDl,
@@ -634,8 +634,8 @@ struct WaterIntakeCard: View {
 
     private var target: Int {
         max(4, LifestyleTargets.resolve(
-            profile: store.userProfile,
-            overrides: store.nutritionPreferences
+            profile: store.profile.userProfile,
+            overrides: store.profile.nutritionPreferences
         ).waterGlassesTarget)
     }
     private var consumed: Int { Int((vm.healthStats?.water ?? 0).rounded()) }

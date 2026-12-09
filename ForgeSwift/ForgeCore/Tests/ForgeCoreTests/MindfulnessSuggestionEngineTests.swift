@@ -183,6 +183,38 @@ final class MindfulnessSuggestionEngineTests: XCTestCase {
         }
     }
 
+    func testBreathingPhasesStayOnTheEpilepsyBar() throws {
+        // Accent renames in the design-system consolidation point at the same
+        // hex the old aliases used (violet was aurora, jade was success).
+        // Pace is the flash bar: one direction per phase, nothing under 1s,
+        // and this table is the whole catalog. A shorter phase has to edit
+        // this test on purpose.
+        let expected: [PracticeType: [(BreathPhaseKind, TimeInterval)]] = [
+            .physiologicalSigh: [(.inhale, 4), (.quickInhale, 1.5), (.exhale, 7), (.holdOut, 1.5)],
+            .boxBreathing: [(.inhale, 4), (.holdIn, 4), (.exhale, 4), (.holdOut, 4)],
+            .focusReset: [(.inhale, 4), (.holdIn, 2), (.exhale, 6)],
+            .bodyScan: [(.inhale, 5), (.exhale, 7), (.rest, 8)],
+            .windDown: [(.inhale, 4), (.holdIn, 6), (.exhale, 8)],
+            .morningGrounding: [(.inhale, 4), (.holdIn, 3), (.exhale, 5), (.rest, 3)],
+            .stressRelease: [(.inhale, 4), (.exhale, 8)],
+        ]
+        XCTAssertEqual(Set(expected.keys), Set(PracticeType.allCases))
+        for practice in PracticeType.allCases {
+            let phases = practice.pattern.phases
+            let want = try XCTUnwrap(expected[practice])
+            XCTAssertEqual(phases.map(\.kind), want.map(\.0), practice.rawValue)
+            XCTAssertEqual(phases.map(\.duration), want.map(\.1), practice.rawValue)
+            for phase in phases {
+                XCTAssertGreaterThanOrEqual(phase.duration, 1, "\(practice.rawValue) \(phase.kind)")
+            }
+            XCTAssertGreaterThanOrEqual(practice.offeredDurations.min() ?? 0, 90, practice.rawValue)
+        }
+        XCTAssertEqual(PracticeType.bodyScan.accentColor, ForgePalette.aurora)
+        XCTAssertEqual(PracticeType.stressRelease.accentColor, ForgePalette.success)
+        XCTAssertEqual(ForgeDesignTokens.ColorHex.aurora, "A78BFA")
+        XCTAssertEqual(ForgeDesignTokens.ColorHex.success, "34D399")
+    }
+
     func testRecentSkipTooBusyShortensSuggestion() {
         var ctx = context(hour: 14)
         ctx.lifestyleMode = .deskCoding
