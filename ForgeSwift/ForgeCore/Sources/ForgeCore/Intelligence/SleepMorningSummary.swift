@@ -338,24 +338,84 @@ public enum SleepFeeling: String, CaseIterable, Codable, Sendable {
         case .groggy: return "Groggy"
         }
     }
+
+    /// Visible Day→Tonight receipt after check-in. Softens plan without changing the score.
+    public var tonightReceipt: String {
+        switch self {
+        case .rested:
+            return "You felt rested → keep tonight's window. Protect the first sleep cycle."
+        case .ok:
+            return "You felt okay → same lights-out. One clean wind-down is enough."
+        case .groggy:
+            return "You felt rough → earlier wind-down · softer wake. Protect onset for deep sleep."
+        }
+    }
+
+    /// Extra minutes to pull wind-down earlier (capped with debt shift in the predictor).
+    public var windDownEarlierMinutes: Double {
+        switch self {
+        case .rested: return 0
+        case .ok: return 0
+        case .groggy: return 15
+        }
+    }
+
+    public var prefersSofterWake: Bool { self == .groggy }
 }
 
 public enum SleepFeelingStore: Sendable {
     public static let defaultsKey = "forge.sleep.feelingByDate"
 
-    public static func load(defaults: UserDefaults = .standard) -> [String: String] {
-        defaults.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]
+    /// App Group first so Watch can read the phone morning check-in; `.standard` as fallback.
+    public static var sharedDefaults: UserDefaults {
+        UserDefaults(suiteName: WatchSnapshotStore.appGroupID) ?? .standard
     }
 
-    public static func feeling(on dateKey: String, defaults: UserDefaults = .standard) -> SleepFeeling? {
+    public static func load(defaults: UserDefaults = SleepFeelingStore.sharedDefaults) -> [String: String] {
+        if let map = defaults.dictionary(forKey: defaultsKey) as? [String: String], !map.isEmpty {
+            return map
+        }
+        if defaults !== UserDefaults.standard,
+           let map = UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: String] {
+            return map
+        }
+        return [:]
+    }
+
+    public static func feeling(on dateKey: String, defaults: UserDefaults = SleepFeelingStore.sharedDefaults) -> SleepFeeling? {
         guard let raw = load(defaults: defaults)[dateKey] else { return nil }
         return SleepFeeling(rawValue: raw)
     }
 
-    public static func save(_ feeling: SleepFeeling, on dateKey: String, defaults: UserDefaults = .standard) {
+    public static func save(_ feeling: SleepFeeling, on dateKey: String, defaults: UserDefaults = SleepFeelingStore.sharedDefaults) {
         var map = load(defaults: defaults)
         map[dateKey] = feeling.rawValue
         defaults.set(map, forKey: defaultsKey)
+        // Keep .standard in sync when writing the App Group so older phone-only readers still work.
+        if defaults !== UserDefaults.standard {
+            UserDefaults.standard.set(map, forKey: defaultsKey)
+        }
+    }
+}
+
+/// Shared desk/focus signal from Watch context (App Group) for tonight-plan copy.
+public enum SleepCognitiveLoad: Sendable {
+    public static let modeKey = "forge.watch.context.mode"
+    public static let modeStartKey = "forge.watch.context.modeStart"
+    public static let thresholdMinutes = 180.0
+
+    public static func isHighDay(
+        defaults: UserDefaults? = UserDefaults(suiteName: WatchSnapshotStore.appGroupID),
+        now: Date = Date()
+    ) -> Bool {
+        guard
+            let defaults,
+            let raw = defaults.string(forKey: modeKey),
+            let mode = LifestyleMode(rawValue: raw),
+            mode == .deskCoding || mode == .deepFocus,
+            let start = defaults.object(forKey: modeStartKey) as? Date
+        else { return false }
+        return now.timeIntervalSince(start) / 60 >= thresholdMinutes
     }
 }
 

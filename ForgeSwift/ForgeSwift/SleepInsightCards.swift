@@ -69,12 +69,18 @@ struct SleepMorningSummaryCard: View {
                     .foregroundStyle(Color.textSecondary)
                 Spacer(minLength: 0)
                 if let score = card.visibleScore {
-                    Text("\(score)")
-                        .font(HomeType.metric)
-                        .foregroundStyle(Color.steel)
-                        .monospacedDigit()
-                        .forgeSingleLine()
-                        .accessibilityLabel("Sleep score \(score) of 100")
+                    VStack(alignment: .trailing, spacing: ForgeLayout.labelValueGap) {
+                        Text("\(score)")
+                            .font(HomeType.metric)
+                            .foregroundStyle(Color.steel)
+                            .monospacedDigit()
+                            .forgeSingleLine()
+                        Text("score")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Sleep score \(score) of 100. Fifty percent time asleep versus need, thirty percent bedtime consistency, twenty percent interruptions.")
                 }
             }
             Text(card.contextLine)
@@ -141,6 +147,13 @@ struct SleepFeelingCheckIn: View {
                         .accessibilityLabel(feeling.label)
                         .accessibilityAddTraits(picked == feeling ? .isSelected : [])
                     }
+                }
+                if let picked {
+                    Text(picked.tonightReceipt)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.ember)
+                        .forgeWrapping()
+                        .accessibilityLabel(picked.tonightReceipt)
                 }
             }
             .forgeContentCard(tint: .steel)

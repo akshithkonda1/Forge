@@ -63,11 +63,31 @@ struct SleepSummaryView: View {
         )
     }
 
+    private var morningFeeling: SleepFeeling? {
+        // Phone check-in keys nights as yyyy-MM-dd (HealthKit night date). Prefer
+        // the Watch night's start with the same noon-ish shift used in SleepNight
+        // grouping; fall back to yesterday's local calendar day.
+        let calendar = Calendar.current
+        let anchor: Date
+        if let start = health.sleepSummary?.start {
+            anchor = start.addingTimeInterval(-12 * 3600)
+        } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: Date())) {
+            anchor = yesterday
+        } else {
+            return nil
+        }
+        let day = calendar.startOfDay(for: anchor)
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        let key = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        return SleepFeelingStore.feeling(on: key)
+    }
+
     private var tonightPlan: String {
         SleepStoryEngine.tonightPlan(
             plan: health.windDownPlan,
             night: health.sleepSummary,
-            highCognitiveLoadDay: contextEngine.isHighCognitiveLoadDay
+            highCognitiveLoadDay: contextEngine.isHighCognitiveLoadDay,
+            feeling: morningFeeling
         )
     }
 
