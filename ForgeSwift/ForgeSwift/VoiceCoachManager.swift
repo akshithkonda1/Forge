@@ -153,15 +153,18 @@ final class VoiceCoachManager {
         // Cancel any existing task
         recognitionTask?.cancel()
         recognitionTask = nil
-        
-        await setupAudioSession()
-        
-        recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
-        guard let recognitionRequest else { return }
+
+        // Check before opening the session. stopListening() reads inputNode,
+        // which builds the microphone I/O unit, so a refusal must not call it.
         guard let recognizer = speechRecognizer, recognizer.supportsOnDeviceRecognition else {
             error = "On-device speech isn't available"
             return
         }
+
+        await setupAudioSession()
+
+        recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
+        guard let recognitionRequest else { return }
         recognitionRequest.shouldReportPartialResults = true
         recognitionRequest.requiresOnDeviceRecognition = true
         
@@ -193,6 +196,10 @@ final class VoiceCoachManager {
         let format = inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
             self.error = "No microphone input"
+            recognitionRequest?.endAudio()
+            recognitionTask?.cancel()
+            recognitionRequest = nil
+            recognitionTask = nil
             return
         }
         inputNode.removeTap(onBus: 0)
