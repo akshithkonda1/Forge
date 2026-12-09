@@ -73,13 +73,25 @@ extension MenstrualHealthStore {
 
     /// Store the engine snapshot before any deferred side effects. The home
     /// widget reads `snapshot` as soon as the daily refresh returns.
-    func installSnapshot(_ made: CycleRefreshComputation) {
+    /// Returns the generation those side effects must still own.
+    @discardableResult
+    func installSnapshot(_ made: CycleRefreshComputation) -> UInt64 {
+        cyclePublishGeneration &+= 1
         accuracyReport = made.report
         snapshot = made.snapshot
+        return cyclePublishGeneration
     }
 
     func publishMadeSnapshot(_ made: CycleRefreshComputation) async {
-        installSnapshot(made)
+        let generation = installSnapshot(made)
+        await publishCycleSideEffects(made, generation: generation)
+    }
+
+    /// Notifications, partner digest, Watch, and Live Activity. Does not
+    /// write `snapshot` or `accuracyReport`. A newer `installSnapshot` makes
+    /// this return without those writes.
+    func publishCycleSideEffects(_ made: CycleRefreshComputation, generation: UInt64) async {
+        guard generation == cyclePublishGeneration else { return }
         let snap = made.snapshot
         archiveOpenForecastIfNeeded(from: snap)
             lastEvaluation = CycleDataEvaluator.evaluate(
@@ -116,6 +128,7 @@ extension MenstrualHealthStore {
             // recompute that changes nothing a supporter can see — is one
             // equality check.
             await PartnerCycleSharing.shared.publishIfChanged(supporterDigest)
+            guard generation == cyclePublishGeneration else { return }
 
             // Sync cycle data to WatchSnapshot (drives complications + lockscreen widget).
             if snap.trackingEnabled {

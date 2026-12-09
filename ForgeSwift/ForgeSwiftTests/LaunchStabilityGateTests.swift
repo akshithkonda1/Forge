@@ -608,6 +608,27 @@ final class LaunchStabilityGateTests: XCTestCase {
         XCTAssertFalse(commit.contains("dataLoadState = .loading"))
     }
 
+    func testOlderCycleSideEffectsDoNotOverwriteNewerSnapshot() async {
+        let store = MenstrualHealthStore.shared
+        let savedSnapshot = store.snapshot
+        let savedReport = store.accuracyReport
+        defer {
+            store.snapshot = savedSnapshot
+            store.accuracyReport = savedReport
+        }
+        var olderSnap = savedSnapshot
+        olderSnap.asOfDayKey = "2000-01-01"
+        var newerSnap = savedSnapshot
+        newerSnap.asOfDayKey = "2099-01-01"
+        let older = CycleRefreshComputation(snapshot: olderSnap, report: savedReport)
+        let newer = CycleRefreshComputation(snapshot: newerSnap, report: savedReport)
+        let stale = store.installSnapshot(older)
+        _ = store.installSnapshot(newer)
+        await store.publishCycleSideEffects(older, generation: stale)
+        XCTAssertEqual(store.snapshot.asOfDayKey, "2099-01-01")
+        XCTAssertNotEqual(store.snapshot.asOfDayKey, olderSnap.asOfDayKey)
+    }
+
     func testStaleHealthKitProbeDoesNotOverwriteNewerGrant() async {
         let hk = HealthKitManager.shared
         let primed = await hk.publishWriteGrantProbe { true }
