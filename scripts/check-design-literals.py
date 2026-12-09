@@ -14,11 +14,12 @@ Counts, per file, the literals that should be design tokens:
     px      Tailwind arbitrary sizes such as p-[13px] or text-[0.8rem]
 
 and compares them with scripts/design-literals-baseline.json. A file whose
-count rises above its baseline, or a new file with any, fails. Use a token
-instead: ForgePalette / Color.<token>, FDS.Icon / ForgeDS.Icon, ForgeType, or
-a CSS variable from src/app/globals.css.
+count rises above its baseline, or a new file with any, fails. A count left
+below its baseline also fails, so a removed literal cannot return under the
+old number. Use a token instead: ForgePalette / Color.<token>, FDS.Icon /
+ForgeDS.Icon, ForgeType, or a CSS variable from src/app/globals.css.
 
-When you remove literals, lower the baseline so they cannot come back:
+When you remove literals, lower the baseline in the same change:
 
     python3 scripts/check-design-literals.py --update
 
@@ -89,6 +90,11 @@ def count(root: Path = ROOT) -> dict[str, dict[str, int]]:
     return found
 
 
+def failed(increases: list[str], decreases: list[str]) -> bool:
+    """A rise or a stale-high baseline both fail. Equal counts pass."""
+    return bool(increases or decreases)
+
+
 def compare(current: dict[str, dict[str, int]], baseline: dict[str, dict[str, int]]) -> tuple[list[str], list[str]]:
     """``(increases, decreases)`` as readable lines."""
     increases, decreases = [], []
@@ -124,15 +130,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Baseline written: {total} literal(s) in {len(current)} file(s).")
         return 0
 
-    if increases:
-        print("Hardcoded design values went up. Use a token instead (see this script's docstring):", file=sys.stderr)
-        for line in increases:
-            print(f"  {line}", file=sys.stderr)
+    if failed(increases, decreases):
+        if increases:
+            print("Hardcoded design values went up. Use a token instead (see this script's docstring):", file=sys.stderr)
+            for line in increases:
+                print(f"  {line}", file=sys.stderr)
+        if decreases:
+            print("Baseline is above the tree. Run with --update to lock the lower count:", file=sys.stderr)
+            for line in decreases:
+                print(f"  {line}", file=sys.stderr)
         return 1
     total = sum(sum(c.values()) for c in current.values())
-    print(f"design literals: no file went up ({total} remaining in {len(current)} file(s)).")
-    if decreases:
-        print(f"{len(decreases)} count(s) went down; run with --update to lock that in.")
+    print(f"design literals: baseline matches the tree ({total} remaining in {len(current)} file(s)).")
     return 0
 
 

@@ -55,7 +55,7 @@ struct HomeMorningCard: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: FDS.Spacing.sm)
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                                     .foregroundStyle(Color.textMuted)
                                     .accessibilityHidden(true)
                             }
