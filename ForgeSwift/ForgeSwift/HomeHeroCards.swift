@@ -22,8 +22,8 @@ enum HomeLifeSentence {
     static func chips(store: AppStore) -> [Chip] {
         var chips: [Chip] = []
 
-        let hours = SleepData.lastNight(in: store.sleepData)?.totalHours
-            ?? (store.dailyMetrics.totalSleep > 0 ? Double(store.dailyMetrics.totalSleep) / 60.0 : nil)
+        let hours = SleepData.lastNight(in: store.health.sleepData)?.totalHours
+            ?? (store.health.dailyMetrics.totalSleep > 0 ? Double(store.health.dailyMetrics.totalSleep) / 60.0 : nil)
         if let hours {
             chips.append(.init(id: "sleep", icon: "moon.fill", label: String(format: "%.1fh sleep", hours)))
         }
@@ -36,7 +36,7 @@ enum HomeLifeSentence {
         }
 
         let gear: String = {
-            switch store.userProfile.trainingEquipment {
+            switch store.profile.userProfile.trainingEquipment {
             case .commercialGym: return "Gym"
             case .homeGym: return "Home"
             case .industrialGym: return "Industrial"
@@ -46,14 +46,14 @@ enum HomeLifeSentence {
             case .other: return "Other"
             }
         }()
-        chips.append(.init(id: "gear", icon: store.userProfile.trainingEquipment.icon, label: gear))
+        chips.append(.init(id: "gear", icon: store.profile.userProfile.trainingEquipment.icon, label: gear))
         return chips
     }
 
     static func build(store: AppStore) -> Line {
         let text = chips(store: store).map(\.label).joined(separator: " · ")
         let detail: String?
-        if let session = store.todayWorkout {
+        if let session = store.workout.todayWorkout {
             detail = "\(session.name) · \(session.duration) min · \(session.intensity.label)"
         } else {
             detail = "Today’s session will be written from this — not a catalog."
@@ -65,6 +65,11 @@ enum HomeLifeSentence {
 /// One card: readiness ring-field, supporting vitals, then how the day is filling in.
 struct HomeTodayHero: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so today's stats (water) redraw when Health refreshes.
+    @ObservedObject private var healthKit = HealthKitManager.shared
+    /// Not read directly: `HomeLifeSentence` reads it for the chips.
+    /// Observed so the cycle chip redraws when the cycle store refreshes.
+    @ObservedObject private var cycle = MenstrualHealthStore.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let action: HomePrimaryAction
     var onDayClosed: () -> Void = {}
@@ -77,7 +82,7 @@ struct HomeTodayHero: View {
 
     private var progress: TodayProgress.Snapshot {
         let habits = LifestyleWellbeingStore.loadHabits()
-        let water = HealthKitManager.shared.todayStats?.water ?? 0
+        let water = healthKit.todayStats?.water ?? 0
         return TodayProgress.snapshot(.from(store: store, waterGlasses: water, habits: habits))
     }
 
@@ -85,7 +90,7 @@ struct HomeTodayHero: View {
         let snap = progress
         let energy = ForgeProgressChrome.energy(for: snap.vibeScore)
         VStack(alignment: .leading, spacing: HomeMetrics.heroStackGap) {
-            AriaRingFieldHero(score: store.readiness.hasScore ? store.readiness.overall : nil)
+            AriaRingFieldHero(score: store.health.readiness.hasScore ? store.health.readiness.overall : nil)
 
             Text(homeStatusLine(store: store))
                 .font(HomeType.status)
@@ -94,11 +99,11 @@ struct HomeTodayHero: View {
                 .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if store.hasMeaningfulLifeSignal || store.readiness.overall > 0 {
+            if store.hasMeaningfulLifeSignal || store.health.readiness.overall > 0 {
                 HomeVitalsRow(
-                    sleep: lastNightSleepMeasured(store: store) ? store.readiness.sleepQuality : nil,
-                    recovery: store.readiness.recoveryScore,
-                    load: store.readiness.stressLevel
+                    sleep: lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil,
+                    recovery: store.health.readiness.recoveryScore,
+                    load: store.health.readiness.stressLevel
                 ) {
                     withForgeMotion(ForgeMotion.smooth) { showScore.toggle() }
                 }
@@ -124,7 +129,7 @@ struct HomeTodayHero: View {
 
             HomeLifeChipRow(chips: HomeLifeSentence.chips(store: store))
 
-            if let session = store.todayWorkout {
+            if let session = store.workout.todayWorkout {
                 VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
                     Text(displaySessionName(session.name))
                         .font(HomeType.sessionTitle)
@@ -142,8 +147,8 @@ struct HomeTodayHero: View {
 
             if !aging.oneBreathLine.isEmpty {
                 Button {
-                    store.activeTab = .lifestyle
-                    store.pendingLifestyleSegment = "lifetime"
+                    store.navigation.activeTab = .lifestyle
+                    store.navigation.pendingLifestyleSegment = "lifetime"
                 } label: {
                     Text(aging.oneBreathLine)
                         .font(HomeType.status)
@@ -237,35 +242,45 @@ private struct TodayTrackRow: View {
     var closingTrackID: String? = nil
     var pulseTrackID: String? = nil
     var energy: Color = .ember
+    var selectedID: String? = nil
+    var onSelect: ((TodayProgress.Track) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: ForgeLayout.tileGap) {
             ForEach(tracks) { track in
                 let closing = track.id == closingTrackID
-                VStack(spacing: FDS.Spacing.xs) {
-                    ForgeTessera(
-                        lit: track.done,
-                        energy: energy,
-                        closing: closing,
-                        pulsing: track.id == pulseTrackID,
-                        size: 32,
-                        systemImage: track.done ? "checkmark" : track.icon
-                    )
-                    Text(track.title)
-                        .font(HomeType.micro)
-                        .foregroundColor(
-                            track.done || closing ? .textPrimary : .textTertiary
+                let selected = track.id == selectedID
+                Button {
+                    onSelect?(track)
+                } label: {
+                    VStack(spacing: FDS.Spacing.xs) {
+                        ForgeTessera(
+                            lit: track.done,
+                            energy: energy,
+                            closing: closing,
+                            pulsing: track.id == pulseTrackID,
+                            size: 32,
+                            systemImage: track.done ? "checkmark" : track.icon
                         )
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        Text(track.title)
+                            .font(HomeType.micro)
+                            .foregroundColor(
+                                selected || track.done || closing ? .textPrimary : .textTertiary
+                            )
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
+                .buttonStyle(.plain)
                 .accessibilityLabel(
                     closing
                         ? "\(track.title), \(track.detail). One left — close the picture."
                         : "\(track.title), \(track.detail)"
                 )
+                .accessibilityHint("Shows what this part of today means")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }
@@ -277,9 +292,9 @@ private struct HomeReadinessDetailStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             HStack(spacing: FDS.Spacing.sm) {
-                readinessFact("Sleep", lastNightSleepMeasured(store: store) ? store.readiness.sleepQuality : nil)
-                readinessFact("Readiness", store.readiness.recoveryScore)
-                readinessFact("HRV", store.dailyMetrics.hrv, unit: "ms")
+                readinessFact("Sleep", lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil)
+                readinessFact("Readiness", store.health.readiness.recoveryScore)
+                readinessFact("HRV", store.health.dailyMetrics.hrv, unit: "ms")
             }
             Text(readinessWhyCopy(store: store))
                 .font(HomeType.body)
@@ -309,16 +324,36 @@ private struct HomeReadinessDetailStrip: View {
 }
 
 private struct HomeLifeChipRow: View {
+    @EnvironmentObject private var store: AppStore
     let chips: [HomeLifeSentence.Chip]
 
     var body: some View {
-        ForgeFlowLayout(spacing: ForgeLayout.chipGap) {
+        ForgeFlowLayout(
+            spacing: ForgeLayout.chipGap,
+            lineSpacing: ForgeLayout.interactiveChipLineGap
+        ) {
             ForEach(chips) { chip in
-                ForgeChip(label: chip.label, icon: chip.icon, energy: .ember)
+                ForgeChipButton(label: chip.label, icon: chip.icon, energy: .ember) {
+                    switch chip.id {
+                    case "sleep":
+                        store.openSurface(.sleep)
+                    case "cycle":
+                        store.openCycleHealth()
+                    default:
+                        store.openDestination(.profile)
+                    }
+                }
+                .accessibilityHint(chipHint(chip.id))
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(chips.map(\.label).joined(separator: ", "))
+    }
+
+    private func chipHint(_ id: String) -> String {
+        switch id {
+        case "sleep": return "Opens Sleep"
+        case "cycle": return "Opens cycle"
+        default: return "Opens You, where your gear lives"
+        }
     }
 }
 
@@ -407,7 +442,7 @@ private struct HomePrimaryCTA: View {
                 .accessibilityHint("Asks ARIA why today's session looks like this")
 
                 Button {
-                    store.activeTab = .lifestyle
+                    store.navigation.activeTab = .lifestyle
                 } label: {
                     HStack(spacing: FDS.Spacing.xs) {
                         Image(systemName: "leaf.fill")

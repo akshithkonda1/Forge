@@ -8,7 +8,7 @@ struct CoachingStylePickerView: View {
     @State private var selectedStyle: CoachingStyle = .balanced
 
     private func save() {
-        if selectedStyle != store.userProfile.coachingStyle {
+        if selectedStyle != store.profile.userProfile.coachingStyle {
             store.updateProfile(coachingStyle: selectedStyle)
         }
         dismiss()
@@ -59,7 +59,7 @@ struct CoachingStylePickerView: View {
                         .foregroundColor(.textSecondary)
                 }
             }
-            .onAppear { selectedStyle = store.userProfile.coachingStyle }
+            .onAppear { selectedStyle = store.profile.userProfile.coachingStyle }
         }
     }
 

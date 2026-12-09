@@ -219,14 +219,14 @@ final class HomeTodayProgressTests: XCTestCase {
 
     func testPredictiveCoachPictureCachesUntilInputsChange() {
         let store = AppStore()
-        store.readiness.overall = 74
-        store.dailyMetrics.hrv = 48
+        store.health.readiness.overall = 74
+        store.health.dailyMetrics.hrv = 48
         let first = store.predictiveCoachPicture()
         let second = store.predictiveCoachPicture()
         XCTAssertEqual(first.forecast.predictedScore, second.forecast.predictedScore)
         XCTAssertEqual(first.forecast.posture, second.forecast.posture)
         XCTAssertNotNil(store.cachedPredictiveCoachKey)
-        store.readiness.overall = 40
+        store.health.readiness.overall = 40
         let third = store.predictiveCoachPicture()
         XCTAssertNotEqual(store.cachedPredictiveCoachKey, nil)
         XCTAssertLessThanOrEqual(third.forecast.predictedScore, first.forecast.predictedScore + 5)

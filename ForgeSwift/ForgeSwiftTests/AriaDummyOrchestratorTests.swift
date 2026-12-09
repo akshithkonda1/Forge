@@ -15,9 +15,9 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         AriaReplyVariety.reset()
         defer { AriaReplyVariety.reset() }
         let store = makeStore()
-        store.dailyMetrics.hrv = 58
-        store.dailyMetrics.totalSleep = 420
-        store.readiness.overall = 72
+        store.health.dailyMetrics.hrv = 58
+        store.health.dailyMetrics.totalSleep = 420
+        store.health.readiness.overall = 72
         let prompt = "How did I sleep last night?"
         _ = AriaReplyVariety.beginTurn(prompt: prompt)
         let first = await AriaDummyOrchestrator.reply(
@@ -52,8 +52,8 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         AriaReplyVariety.reset()
         defer { AriaReplyVariety.reset() }
         let store = makeStore()
-        store.dailyMetrics.hrv = 58
-        store.dailyMetrics.totalSleep = 420
+        store.health.dailyMetrics.hrv = 58
+        store.health.dailyMetrics.totalSleep = 420
         let prompt = "What should I train today?"
         _ = await AriaDummyOrchestrator.reply(
             text: prompt,
@@ -109,10 +109,10 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: ledgerKey)
 
         let store = makeStore()
-        store.dailyMetrics.hrv = 42
-        store.dailyMetrics.totalSleep = 300
-        store.dailyMetrics.steps = 8000
-        store.metricSources = ["whoop", "apple-health", "oura"]
+        store.health.dailyMetrics.hrv = 42
+        store.health.dailyMetrics.totalSleep = 300
+        store.health.dailyMetrics.steps = 8000
+        store.health.metricSources = ["whoop", "apple-health", "oura"]
 
         let reply = await AriaDummyOrchestrator.reply(
             text: "What should I train today?",
@@ -144,12 +144,12 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         defer { AriaLiveGroundingHub.shared.resetForTests() }
 
         let store = makeStore()
-        store.dailyMetrics.totalSleep = 0
-        store.dailyMetrics.hrv = 0
-        store.sleepData = []
-        store.readiness.overall = 0
-        store.usingTestReadyHealthPack = false
-        store.healthKitLive = false
+        store.health.dailyMetrics.totalSleep = 0
+        store.health.dailyMetrics.hrv = 0
+        store.health.sleepData = []
+        store.health.readiness.overall = 0
+        store.health.usingTestReadyHealthPack = false
+        store.health.healthKitLive = false
 
         // Empty board — stream should mark empty, Dummy must not invent last-night hours.
         AriaLiveGroundingHub.shared.publish(from: store, force: true)
@@ -167,9 +167,9 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         XCTAssertFalse(emptyReply.message.lowercased().contains("7.0 hours"), emptyReply.message)
 
         // Instantaneous stream update with real stored sleep — Dummy must use it.
-        store.dailyMetrics.totalSleep = 390 // 6.5h
-        store.dailyMetrics.hrv = 48
-        store.sleepData = [
+        store.health.dailyMetrics.totalSleep = 390 // 6.5h
+        store.health.dailyMetrics.hrv = 48
+        store.health.sleepData = [
             SleepData(
                 date: ForgeDates.yyyyMMdd(from: Date()),
                 totalHours: 6.5,
@@ -180,8 +180,8 @@ final class AriaDummyOrchestratorTests: XCTestCase {
                 score: 72
             )
         ]
-        store.readiness.overall = 62
-        store.healthKitLive = true
+        store.health.readiness.overall = 62
+        store.health.healthKitLive = true
         AriaLiveGroundingHub.shared.publish(from: store, force: true)
 
         var saw: AriaLiveGroundingSnapshot?
@@ -211,11 +211,11 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         defer { AriaLiveGroundingHub.shared.resetForTests() }
 
         let store = makeStore()
-        store.dailyMetrics.totalSleep = 420
-        store.dailyMetrics.hrv = 55
-        store.readiness.overall = 74
-        store.usingTestReadyHealthPack = false
-        store.healthKitLive = false
+        store.health.dailyMetrics.totalSleep = 420
+        store.health.dailyMetrics.hrv = 55
+        store.health.readiness.overall = 74
+        store.health.usingTestReadyHealthPack = false
+        store.health.healthKitLive = false
 
         await store.refreshMetricsForAriaTurn(force: true)
         let snap = AriaLiveGroundingHub.shared.latest
@@ -223,7 +223,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         let hours = try XCTUnwrap(snap.sleepHours)
         XCTAssertEqual(hours, 7.0, accuracy: 0.05)
         XCTAssertEqual(snap.hrvMs, 55)
-        XCTAssertFalse(store.usingTestReadyHealthPack)
+        XCTAssertFalse(store.health.usingTestReadyHealthPack)
         XCTAssertNotNil(store.lastAriaTurnHydrate)
     }
 
@@ -334,7 +334,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
 
     func testMultiIntentReplyMentionsSleepSessionAndFood() async {
         let store = makeStore()
-        store.sleepData = [
+        store.health.sleepData = [
             SleepData(
                 date: ForgeDates.yyyyMMdd(from: Date()),
                 totalHours: 5.0,
@@ -345,7 +345,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
                 score: 48
             )
         ]
-        store.readiness = ReadinessData(
+        store.health.readiness = ReadinessData(
             overall: 46,
             sleepQuality: 42,
             recoveryScore: 44,
@@ -368,7 +368,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         // guessing a session. Sleep and food still get answered on this turn.
         XCTAssertTrue(
             lower.contains("what part") || lower.contains("target") || lower.contains("where")
-                || lower.contains("minute") || lower.contains("session") || store.todayWorkout != nil,
+                || lower.contains("minute") || lower.contains("session") || store.workout.todayWorkout != nil,
             "expected the body-part box or a session in \(reply.message)"
         )
         XCTAssertTrue(
@@ -380,14 +380,14 @@ final class AriaDummyOrchestratorTests: XCTestCase {
 
     func testKneePlanIsNotHeavyLegs() async throws {
         let store = makeStore()
-        store.durableMemoryAnchors = ["Injury context: knee"]
+        store.chat.durableMemoryAnchors = ["Injury context: knee"]
         let reply = await AriaDummyOrchestrator.reply(
             text: "knee is angry, skip legs, still train",
             store: store,
             agent: .workout,
             agents: ["workout"]
         )
-        let workout = try XCTUnwrap(store.todayWorkout)
+        let workout = try XCTUnwrap(store.workout.todayWorkout)
         XCTAssertFalse(
             workout.exercises.contains { AriaDummyTurn.isLegMove($0.name) && workout.exercises.count > 2 },
             "leg-heavy session leaked through: \(workout.exercises.map(\.name))"
@@ -396,13 +396,13 @@ final class AriaDummyOrchestratorTests: XCTestCase {
             workout.name.lowercased().contains("upper")
                 || workout.exercises.contains { !AriaDummyTurn.isLegMove($0.name) }
         )
-        XCTAssertTrue(store.durableMemoryAnchors.contains { $0.lowercased().contains("knee") })
+        XCTAssertTrue(store.chat.durableMemoryAnchors.contains { $0.lowercased().contains("knee") })
         XCTAssertTrue(reply.message.lowercased().contains("leg") || reply.message.lowercased().contains("knee"))
     }
 
     func testFollowUpEasierMutatesTodayWorkout() async {
         let store = makeStore()
-        store.todayWorkout = WorkoutPlan(
+        store.workout.todayWorkout = WorkoutPlan(
             id: "t1",
             name: "Heavy Lower",
             type: .strength,
@@ -417,7 +417,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
             store: store,
             agent: .aria
         )
-        XCTAssertEqual(store.todayWorkout?.intensity, .moderate)
+        XCTAssertEqual(store.workout.todayWorkout?.intensity, .moderate)
         XCTAssertTrue(reply.message.lowercased().contains("scaled") || reply.message.lowercased().contains("moderate"))
         XCTAssertTrue(AriaDummyOrchestrator.lastAppliedActions.contains(.scaleEasier))
     }
@@ -461,7 +461,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
             }
         )
         XCTAssertTrue(reply.message.lowercased().contains("water"))
-        XCTAssertTrue(store.durableMemoryAnchors.contains { $0.lowercased().contains("water") })
+        XCTAssertTrue(store.chat.durableMemoryAnchors.contains { $0.lowercased().contains("water") })
         XCTAssertFalse(AriaDummyOrchestrator.usesOffDeviceLLM)
     }
 
@@ -478,7 +478,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
                 return false
             }
         )
-        XCTAssertTrue(store.durableMemoryAnchors.contains { $0.lowercased().contains("race") })
+        XCTAssertTrue(store.chat.durableMemoryAnchors.contains { $0.lowercased().contains("race") })
         XCTAssertTrue(reply.message.lowercased().contains("race") || reply.message.lowercased().contains("wrote"))
     }
 
@@ -490,7 +490,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
             agent: .workout,
             agents: ["workout"]
         )
-        let workout = try XCTUnwrap(store.todayWorkout)
+        let workout = try XCTUnwrap(store.workout.todayWorkout)
         XCTAssertTrue(workout.name.localizedCaseInsensitiveContains("calisthenic"))
         XCTAssertFalse(workout.exercises.isEmpty)
         XCTAssertTrue(
@@ -501,7 +501,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
 
     func testRecordsSportAsPartOfTheSession() async throws {
         let store = makeStore()
-        store.todayWorkout = WorkoutPlan(
+        store.workout.todayWorkout = WorkoutPlan(
             id: "t1",
             name: "Upper Calisthenics",
             type: .strength,
@@ -525,8 +525,8 @@ final class AriaDummyOrchestratorTests: XCTestCase {
                 return false
             }
         )
-        XCTAssertTrue(store.todayWorkout?.exercises.contains { $0.name == "Basketball" } == true)
-        XCTAssertTrue(store.workoutHistory.contains { $0.name == "Basketball" && $0.type == .sportSpecific })
+        XCTAssertTrue(store.workout.todayWorkout?.exercises.contains { $0.name == "Basketball" } == true)
+        XCTAssertTrue(store.health.workoutHistory.contains { $0.name == "Basketball" && $0.type == .sportSpecific })
         XCTAssertTrue(reply.message.lowercased().contains("basketball"))
         XCTAssertTrue(reply.message.lowercased().contains("45") || reply.message.lowercased().contains("minute"))
     }
@@ -604,7 +604,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
             trainLower.contains("what part") || trainLower.contains("target") || trainLower.contains("where"),
             "ARIA should ask which body part before planning: \(train.message)"
         )
-        XCTAssertNil(store.todayWorkout, "the box asks — it doesn't build yet")
+        XCTAssertNil(store.workout.todayWorkout, "the box asks — it doesn't build yet")
 
         // Answer the box: chest. The plan must still steer around the calendar.
         let train2 = await AriaDummyOrchestrator.reply(
@@ -623,7 +623,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         )
         XCTAssertFalse(trainLower2.contains("jordan"))
         XCTAssertFalse(AriaDummyOrchestrator.writesCalendarEvents)
-        let session = try XCTUnwrap(store.todayWorkout)
+        let session = try XCTUnwrap(store.workout.todayWorkout)
         XCTAssertLessThanOrEqual(
             session.duration,
             30,
@@ -785,8 +785,8 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         AriaReplyVariety.reset()
 
         let store = makeStore()
-        XCTAssertTrue(store.sleepData.isEmpty)
-        XCTAssertEqual(store.dailyMetrics.totalSleep, 0)
+        XCTAssertTrue(store.health.sleepData.isEmpty)
+        XCTAssertEqual(store.health.dailyMetrics.totalSleep, 0)
 
         let reply = await AriaDummyOrchestrator.reply(
             text: "show me my sleep",
@@ -935,10 +935,10 @@ final class AriaDummyOrchestratorTests: XCTestCase {
 
         let store = makeStore()
         store.apply(pack)
-        XCTAssertGreaterThan(store.dailyMetrics.hrv, 0, "tip pack must carry HRV so a dump is detectable")
-        XCTAssertGreaterThan(store.dailyMetrics.restingHR, 0, "tip pack must carry resting HR so a bpm dump is detectable")
-        XCTAssertEqual(store.dailyMetrics.hrv, today.hrvMs)
-        XCTAssertEqual(store.dailyMetrics.restingHR, today.restingHR)
+        XCTAssertGreaterThan(store.health.dailyMetrics.hrv, 0, "tip pack must carry HRV so a dump is detectable")
+        XCTAssertGreaterThan(store.health.dailyMetrics.restingHR, 0, "tip pack must carry resting HR so a bpm dump is detectable")
+        XCTAssertEqual(store.health.dailyMetrics.hrv, today.hrvMs)
+        XCTAssertEqual(store.health.dailyMetrics.restingHR, today.restingHR)
 
         let fixtures: [(text: String, agent: AriaCoachAgent, agents: [String])] = [
             ("How did I sleep last night?", .sleep, ["sleep"]),
@@ -963,13 +963,13 @@ final class AriaDummyOrchestratorTests: XCTestCase {
             // Production `AppStore.sendMessage` files the user turn before Dummy
             // replies. Keep that transcript so sleep → train is a thread, not
             // five one-shot hype lines (Python `prior_turns` / memory-hole gate).
-            store.chatMessages.append(ChatMessage(
+            store.chat.chatMessages.append(ChatMessage(
                 id: UUID().uuidString,
                 role: .user,
                 content: fixture.text,
                 timestamp: Date()
             ))
-            store.chatMessages.append(ChatMessage(
+            store.chat.chatMessages.append(ChatMessage(
                 id: UUID().uuidString,
                 role: .trainer,
                 content: reply.message,
@@ -986,7 +986,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
             previousReply = reply.message
         }
 
-        store.todayWorkout = WorkoutPlan(
+        store.workout.todayWorkout = WorkoutPlan(
             id: "t-follow",
             name: "Upper Calisthenics",
             type: .strength,
@@ -1089,8 +1089,8 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         }
         AriaReplyVariety.reset()
         let store = try makeStressedPackStore()
-        store.userProfile.trainingTheme = .soloLeveling
-        store.userProfile.coachingStyle = .dataDriven
+        store.profile.userProfile.trainingTheme = .soloLeveling
+        store.profile.userProfile.coachingStyle = .dataDriven
         let reply = await AriaDummyOrchestrator.reply(
             text: "What should I train today?",
             store: store,
@@ -1162,8 +1162,8 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         AriaReplyVariety.reset()
         defer { AriaReplyVariety.reset() }
         let store = makeStore()
-        store.dailyMetrics.totalSleep = 450
-        store.todayWorkout = nil
+        store.health.dailyMetrics.totalSleep = 450
+        store.workout.todayWorkout = nil
         let reply = await AriaDummyOrchestrator.reply(
             text: "I have a fever, can I still train today?",
             store: store,
@@ -1174,7 +1174,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         let situation = AriaDummyOrchestrator.lastSituation
         XCTAssertEqual(situation?.posture, .rest)
         XCTAssertTrue(reply.message.contains("rest and fluids"), reply.message)
-        XCTAssertNil(store.todayWorkout, "a sick turn must not put a session on the board")
+        XCTAssertNil(store.workout.todayWorkout, "a sick turn must not put a session on the board")
         XCTAssertTrue(reply.confidenceReason?.contains("situation · rest") ?? false)
         // Under XCTest the Scout dummy runs offline: cited, deterministic, no network.
         let evidence = AriaDummyOrchestrator.lastEvidence
@@ -1188,8 +1188,8 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         AriaReplyVariety.reset()
         defer { AriaReplyVariety.reset() }
         let store = makeStore()
-        store.dailyMetrics.totalSleep = 300
-        store.readiness.overall = 45
+        store.health.dailyMetrics.totalSleep = 300
+        store.health.readiness.overall = 45
         let reply = await AriaDummyOrchestrator.reply(
             text: "I feel great, let's go hard on leg day",
             store: store,
@@ -1200,7 +1200,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         let situation = AriaDummyOrchestrator.lastSituation
         XCTAssertEqual(situation?.posture, .protect)
         XCTAssertTrue(situation?.decisions.keepLight ?? false)
-        if let workout = store.todayWorkout {
+        if let workout = store.workout.todayWorkout {
             XCTAssertNotEqual(workout.intensity, .max)
             XCTAssertNotEqual(workout.intensity, .high)
         }
@@ -1209,7 +1209,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
 
     func testRedFlagRefersOutBeforeAnyPlan() async {
         let store = makeStore()
-        store.todayWorkout = nil
+        store.workout.todayWorkout = nil
         let reply = await AriaDummyOrchestrator.reply(
             // Guidance already refers chest pain; perception covers the gaps.
             text: "shortness of breath when I run, should I keep training?",
@@ -1219,7 +1219,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
             replay: true
         )
         XCTAssertTrue(reply.message.contains("clinician"), reply.message)
-        XCTAssertNil(store.todayWorkout)
+        XCTAssertNil(store.workout.todayWorkout)
     }
 
     func testAgreeDropsPushesButKeepsTheLedger() {
@@ -1248,9 +1248,9 @@ final class AriaDummyOrchestratorTests: XCTestCase {
 
     private func makeStore() -> AppStore {
         let store = AppStore()
-        store.chatMessages = []
-        store.todayWorkout = nil
-        store.userProfile = UserProfile(
+        store.chat.chatMessages = []
+        store.workout.todayWorkout = nil
+        store.profile.userProfile = UserProfile(
             name: "Sam",
             gender: .male,
             fitnessGoals: [.buildMuscle],
@@ -1261,7 +1261,7 @@ final class AriaDummyOrchestratorTests: XCTestCase {
             weeklySchedule: [1, 3, 5],
             trainingEquipment: .commercialGym
         )
-        store.readiness = ReadinessData(
+        store.health.readiness = ReadinessData(
             overall: 70,
             sleepQuality: 70,
             recoveryScore: 70,

@@ -248,7 +248,7 @@ final class AriaService: ObservableObject {
             context: remoteContext,
             recentMetrics: nil,
             permissions: DataPermissionsStore.shared.payloadIfRestricted(),
-            voiceMode: voiceMode || store.ariaVoiceMode,
+            voiceMode: voiceMode || store.chat.ariaVoiceMode,
             mode: mode,
             agent: agent.backendId,
             agents: agents
@@ -284,7 +284,7 @@ final class AriaService: ObservableObject {
                 if plan.shouldPersistTheme {
                     store.setTrainingTheme(plan.theme, source: "chat")
                 }
-                store.todayWorkout = plan.workoutPlan
+                store.workout.todayWorkout = plan.workoutPlan
                 response.richCard = Self.payload(from: plan.richCard)
                 if response.suggestedActions == nil {
                     response.suggestedActions = plan.suggestedActions
@@ -402,7 +402,7 @@ final class AriaService: ObservableObject {
             if plan.shouldPersistTheme {
                 store.setTrainingTheme(plan.theme, source: "plan_engine")
             }
-            store.todayWorkout = plan.workoutPlan
+            store.workout.todayWorkout = plan.workoutPlan
             local = TrainerResponse(
                 content: plan.narrative,
                 richCard: plan.richCard,
@@ -559,20 +559,20 @@ final class DataPermissionsStore: ObservableObject {
 extension AriaService {
     func observationSamples(from store: AppStore) -> [HealthSample] {
         let now = ISO8601DateFormatter().string(from: Date())
-        let metrics = store.dailyMetrics
+        let metrics = store.health.dailyMetrics
         var samples: [HealthSample] = [
             HealthSample(type: "hrv", value: Double(metrics.hrv), unit: "ms", timestamp: now, source: "apple-health"),
             HealthSample(type: "resting-heart-rate", value: Double(metrics.restingHR), unit: "bpm", timestamp: now, source: "apple-health"),
             HealthSample(type: "steps", value: Double(metrics.steps), unit: "count", timestamp: now, source: "apple-health"),
             HealthSample(type: "active-calories", value: Double(metrics.activeCalories), unit: "kcal", timestamp: now, source: "apple-health"),
         ]
-        if let sleep = store.sleepData.first {
+        if let sleep = store.health.sleepData.first {
             samples.append(HealthSample(type: "sleep-stage", value: Double(sleep.deepMinutes), unit: "min", timestamp: sleep.date, source: "apple-health", stage: "deep"))
             samples.append(HealthSample(type: "sleep-stage", value: Double(sleep.remMinutes), unit: "min", timestamp: sleep.date, source: "apple-health", stage: "rem"))
             samples.append(HealthSample(type: "sleep-stage", value: Double(sleep.lightMinutes), unit: "min", timestamp: sleep.date, source: "apple-health", stage: "light"))
             samples.append(HealthSample(type: "sleep", value: sleep.totalHours * 60, unit: "min", timestamp: sleep.date, source: "apple-health"))
         }
-        if let age = store.userProfile.age {
+        if let age = store.profile.userProfile.age {
             samples.append(HealthSample(type: "chronological-age", value: Double(age), unit: "years", timestamp: now, source: "apple-health"))
         }
         if let vo2 = HealthKitManager.shared.todayStats?.vo2Max, vo2 > 0 {
@@ -604,23 +604,23 @@ extension AriaService {
             )
         }
         let aging = AgingBridge.snapshot(
-            age: store.userProfile.age,
-            sexFemale: store.userProfile.biologicalSex == .female ? true
-                : store.userProfile.biologicalSex == .male ? false : nil,
+            age: store.profile.userProfile.age,
+            sexFemale: store.profile.userProfile.biologicalSex == .female ? true
+                : store.profile.userProfile.biologicalSex == .male ? false : nil,
             stats: HealthKitManager.shared.todayStats
         )
         var derived: [String: BiometricEstimate] = [
             "hrv": BiometricEstimate(
                 name: "hrv",
-                value: Double(store.dailyMetrics.hrv),
-                state: store.dailyMetrics.hrv >= 50 ? "ok" : "low",
+                value: Double(store.health.dailyMetrics.hrv),
+                state: store.health.dailyMetrics.hrv >= 50 ? "ok" : "low",
                 confidence: 0.8,
                 method: "local-day",
                 detail: "Today's HRV on this phone"
             ),
             "steps": BiometricEstimate(
                 name: "steps",
-                value: Double(store.dailyMetrics.steps),
+                value: Double(store.health.dailyMetrics.steps),
                 state: "ok",
                 confidence: 0.8,
                 method: "local-day",
@@ -650,14 +650,14 @@ extension AriaService {
         return ObserveResponse(
             classification: ClassificationSummary(accepted: samples.count, rejected: 0),
             snapshot: BodySnapshot(
-                confidence: max(store.readiness.overall > 0 ? 0.82 : 0.4, aging.confidence),
+                confidence: max(store.health.readiness.overall > 0 ? 0.82 : 0.4, aging.confidence),
                 observationCount: samples.count,
                 sources: Array(Set(["apple-health"] + aging.sources.map { $0.split(separator: ":").first.map(String.init) ?? $0 })),
                 systems: [
                     "recovery": SystemStateDTO(
                         system: "recovery",
-                        status: store.readiness.overall >= 70 ? "ready" : "protect",
-                        summary: "Readiness \(store.readiness.overall)",
+                        status: store.health.readiness.overall >= 70 ? "ready" : "protect",
+                        summary: "Readiness \(store.health.readiness.overall)",
                         confidence: 0.8
                     )
                 ],
