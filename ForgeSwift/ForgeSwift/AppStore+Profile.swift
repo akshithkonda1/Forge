@@ -21,7 +21,7 @@ extension AppStore {
             return date >= monthStart && date <= now
         }
         let recoveryDelta = Double(self.health.readiness.recoveryScore - self.health.readiness.sleepQuality)
-        let summary = "You completed \(monthlyWorkouts.count) workouts this month with \(monthlyRecords.count) new PRs. Readiness is \(self.health.readiness.recoveryScore >= self.health.readiness.sleepQuality ? "running above how you slept" : "trailing how you slept")."
+        let summary = "You completed \(monthlyWorkouts.count) workouts this month with \(monthlyRecords.count) new PRs. \(self.health.readiness.recoveryScore >= self.health.readiness.sleepQuality ? "Today your readiness is at or above your sleep score." : "Today your readiness is below your sleep score.")"
 
         return ProgressSummary(
             workoutsCompleted: monthlyWorkouts.count,
