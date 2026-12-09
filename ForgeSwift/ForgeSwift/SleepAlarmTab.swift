@@ -121,14 +121,14 @@ enum SleepAlarmScheduler {
     private static let pendingRearmLock = NSLock()
     nonisolated(unsafe) private static var pendingRearmAlarms: [ForgeAlarm]?
     /// Silent AlarmKit / Live Activity work stays off until ContentView
-    /// opens this after `LaunchPromptGate.firstFrameSettle`.
+    /// opens this after `LaunchPromptGate.wakeSyncSettle`.
     nonisolated(unsafe) private static var launchGateOpen = false
 
     /// Launch used to ask here via `ForgeAlarmStore` init and cover the splash.
     /// The system sheet now waits for onboarding after sign-in.
     static let promptsWhenUndetermined = false
 
-    /// True once the launch first-frame window is past — silent wake sync
+    /// True once the launch wake-sync window is past — silent wake sync
     /// and Sleep Live Activity may run.
     static var allowsLaunchDeferredWork: Bool {
         pendingRearmLock.lock()
@@ -136,12 +136,13 @@ enum SleepAlarmScheduler {
         return launchGateOpen
     }
 
-    /// Wait out the launch first-frame budget, then silently re-arm wakes.
-    /// Safe to call from leftover prep, splash dismiss, and unsigned paths.
+    /// Wait out the launch main-thread sample windows, then silently re-arm.
+    /// AlarmKit is weak-linked; first symbol use loads the framework — that
+    /// must not land inside launch-stability's `sample` windows.
     static func releaseLaunchGateAndSync() async {
         let remain = max(
             0,
-            LaunchPromptGate.firstFrameSettle - AriaForgePrep.elapsedSinceProcessStartForTests()
+            LaunchPromptGate.wakeSyncSettle - AriaForgePrep.elapsedSinceProcessStartForTests()
         )
         if remain > 0 {
             try? await Task.sleep(nanoseconds: UInt64((remain * 1_000_000_000).rounded()))

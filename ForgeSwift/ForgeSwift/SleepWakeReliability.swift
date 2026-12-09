@@ -8,9 +8,12 @@ import ForgeCore
 /// AlarmKit needs no entitlement (do not add `com.apple.developer.alarmkit`).
 /// `NSAlarmKitUsageDescription` must be present (`INFOPLIST_KEY_NSAlarmKitUsageDescription`
 /// + Info-Add.plist) or the system refuses to schedule. Hard wake uses AlarmKit;
-/// smart window uses UserNotifications on top. Silent AlarmKit probes wait for
-/// `SleepAlarmScheduler.releaseLaunchGateAndSync` so first paint stays under the
-/// launch-stability first_frame budget.
+/// smart window uses UserNotifications on top.
+///
+/// AlarmKit is **-weak_framework** linked and first touched only after
+/// `LaunchPromptGate.wakeSyncSettle` via `releaseLaunchGateAndSync`. Hard-linking
+/// it made process-start `dyld4::prepare` dominate launch-stability prep_wedge
+/// sample 0 (3.00s busy).
 enum SleepAlarmAppleAPI: Sendable {
     static var authorizationOptions: UNAuthorizationOptions { [.alert, .sound, .badge] }
     static var interruptionLevel: UNNotificationInterruptionLevel { .timeSensitive }

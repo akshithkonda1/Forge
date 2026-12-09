@@ -914,6 +914,11 @@ enum LaunchPromptGate {
     /// answered (or skipped), wait this long before ARIA's voice-download
     /// sheet, so it never lands on top of another prompt or Home's first build.
     static let voicePromptSettle: TimeInterval = 1.5
+    /// Silent AlarmKit first touch must clear the launch-stability
+    /// main_thread windows (first_frame ≤8s + 4×3s samples, cold sample 0
+    /// can stretch). Past `MEMORY_STEADY_AT_S` (30) with headroom. Wake-tab
+    /// save still syncs immediately via `promptIfUndetermined: true`.
+    static let wakeSyncSettle: TimeInterval = 40
     static func blocksPresentation(leftoverPrep: Bool, splashVisible: Bool) -> Bool {
         leftoverPrep || splashVisible
     }

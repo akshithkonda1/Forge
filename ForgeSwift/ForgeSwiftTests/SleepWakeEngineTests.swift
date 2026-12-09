@@ -504,6 +504,16 @@ final class SleepWakeEngineTests: XCTestCase {
         XCTAssertFalse(entitlementText.contains("alarmkit"))
         XCTAssertFalse(entitlementText.contains("critical-alerts"))
         XCTAssertTrue(entitlementText.contains("healthkit"))
+        let pbx = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift.xcodeproj/project.pbxproj")
+        let pbxText = (try? String(contentsOf: pbx, encoding: .utf8)) ?? ""
+        XCTAssertTrue(
+            pbxText.contains("-weak_framework") && pbxText.contains("AlarmKit"),
+            "AlarmKit must stay weak-linked so process-start dyld stays under the launch gate"
+        )
+        XCTAssertEqual(LaunchPromptGate.wakeSyncSettle, 40)
     }
 
     func testReliabilityCopyStaysLifestyleNotClinical() {
