@@ -98,6 +98,21 @@ data "aws_iam_policy_document" "backend_lambda" {
     ]
   }
 
+  # Versioning is on. DeleteObject only writes a delete marker, so the
+  # ciphertext of an account export would remain as a noncurrent version.
+  # Destroying it requires DeleteObjectVersion, and only under this prefix.
+  statement {
+    sid = "AccountExportVersionDestroy"
+
+    actions = [
+      "s3:DeleteObjectVersion",
+    ]
+
+    resources = [
+      "${aws_s3_bucket.uploads.arn}/account-exports/*",
+    ]
+  }
+
   statement {
     sid = "UploadsKms"
 

@@ -130,7 +130,15 @@ extension AppStore {
         PartnerInviteHandoff.clear()
         PartnerSupportGlanceStore.clear()
         profile.userProfile = emptyProfile
+        profile.trainingHabits = TrainingHabits()
         health.workoutHistory = []
+        health.personalRecords = []
+        health.sleepData = []
+        health.readiness = emptyReadiness
+        health.dailyMetrics = emptyMetrics
+        health.currentStreak = 0
+        health.remoteSleepInsight = nil
+        health.remoteProgressReview = nil
         ForgeAuthClient.shared.eraseLocalIdentity()
         signOut(persistChat: false)
     }
