@@ -29,7 +29,7 @@ struct SleepDayTab: View {
                         cta: presence.emptyCTA,
                         action: {
                             Task {
-                                if store.healthKitLive {
+                                if store.health.healthKitLive {
                                     await hkService.refreshFromAppleHealth(into: store, force: true)
                                 } else {
                                     await store.reconnectHealthKit()
@@ -66,7 +66,7 @@ struct SleepNightTab: View {
     @State private var showSounds = false
 
     private var coach: SleepBedtimeCoach {
-        SleepBedtimeCoach.make(from: store.sleepData, lowEnergyDay: store.readiness.overall < 60)
+        SleepBedtimeCoach.make(from: store.health.sleepData, lowEnergyDay: store.health.readiness.overall < 60)
     }
 
     private var askAriaButton: some View {
@@ -334,7 +334,7 @@ struct SleepEveningStoryCard: View {
     let coach: SleepBedtimeCoach
 
     private var lastNight: SleepNight? {
-        guard let night = SleepData.lastNight(in: store.sleepData) else { return nil }
+        guard let night = SleepData.lastNight(in: store.health.sleepData) else { return nil }
         let start = night.onset ?? Date().addingTimeInterval(-night.totalHours * 3600)
         var cursor = start
         var segments: [SleepStageSegment] = []
@@ -352,8 +352,8 @@ struct SleepEveningStoryCard: View {
     }
 
     private var windDown: WindDownPlan? {
-        let onsets = store.sleepData.compactMap(\.onset)
-        let minutes = store.sleepData.map { $0.totalHours * 60 }
+        let onsets = store.health.sleepData.compactMap(\.onset)
+        let minutes = store.health.sleepData.map { $0.totalHours * 60 }
         return WindDownPredictor.plan(
             recentOnsets: onsets,
             recentSleepMinutes: minutes
@@ -364,10 +364,10 @@ struct SleepEveningStoryCard: View {
         let story = SleepStoryEngine.story(
             night: lastNight,
             readiness: ReadinessScore(
-                overall: store.readiness.overall,
-                sleepQuality: store.readiness.sleepQuality,
-                recovery: store.readiness.recoveryScore,
-                confidence: store.healthKitLive ? 0.8 : 0.4
+                overall: store.health.readiness.overall,
+                sleepQuality: store.health.readiness.sleepQuality,
+                recovery: store.health.readiness.recoveryScore,
+                confidence: store.health.healthKitLive ? 0.8 : 0.4
             )
         )
         let plan = SleepStoryEngine.tonightPlan(plan: windDown, night: lastNight)
@@ -618,7 +618,7 @@ struct SleepLastNightStrip: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var hkService: HealthKitSleepService
 
-    private var night: SleepData? { SleepData.lastNight(in: store.sleepData) }
+    private var night: SleepData? { SleepData.lastNight(in: store.health.sleepData) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
@@ -686,7 +686,7 @@ struct SleepLastNightStrip: View {
 struct SleepLastNightDetail: View {
     @EnvironmentObject var store: AppStore
 
-    private var night: SleepData? { SleepData.lastNight(in: store.sleepData) }
+    private var night: SleepData? { SleepData.lastNight(in: store.health.sleepData) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
@@ -711,7 +711,7 @@ struct SleepLastNightDetail: View {
                     .layoutPriority(1)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: ForgeLayout.labelValueGap) {
-                    if store.sleepData.count >= SleepCalibrationState.readyNights {
+                    if store.health.sleepData.count >= SleepCalibrationState.readyNights {
                         Text("\(night.score)")
                             .font(HomeType.metric)
                             .foregroundStyle(HomeReadiness.color(night.score))
@@ -721,7 +721,7 @@ struct SleepLastNightDetail: View {
                             .font(HomeType.micro)
                             .foregroundStyle(Color.textTertiary)
                     } else {
-                        Text(SleepCalibrationState.from(scoredNights: store.sleepData.count).caption)
+                        Text(SleepCalibrationState.from(scoredNights: store.health.sleepData.count).caption)
                             .font(HomeType.body)
                             .foregroundStyle(Color.steel)
                             .forgeWrapping()
@@ -732,9 +732,9 @@ struct SleepLastNightDetail: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(
-                    store.sleepData.count >= SleepCalibrationState.readyNights
+                    store.health.sleepData.count >= SleepCalibrationState.readyNights
                         ? "Sleep score \(night.score) out of 100"
-                        : "No sleep score yet. \(SleepCalibrationState.from(scoredNights: store.sleepData.count).caption)"
+                        : "No sleep score yet. \(SleepCalibrationState.from(scoredNights: store.health.sleepData.count).caption)"
                 )
             }
             if night.hasStages {
@@ -878,9 +878,9 @@ struct SleepDebtMeterCard: View {
     @ScaledMetric(relativeTo: .caption) private var weekPlotSize: CGFloat = 102
 
     private var meter: SleepDebtMeter.Result {
-        let need = hkService.estimatedSleepNeed(from: store.sleepData)
-        let byDate = SleepDebtMeter.uniquedNightsByDate(store.sleepData.map { ($0.date, $0.totalHours) })
-        let hours = Array(store.sleepData.map(\.totalHours).reversed())
+        let need = hkService.estimatedSleepNeed(from: store.health.sleepData)
+        let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+        let hours = Array(store.health.sleepData.map(\.totalHours).reversed())
         return SleepDebtMeter.make(
             nightsByDate: byDate,
             needHours: need,

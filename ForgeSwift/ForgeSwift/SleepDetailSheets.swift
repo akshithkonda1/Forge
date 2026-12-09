@@ -33,7 +33,7 @@ struct SleepPersonalizationSheet: View {
                     Button("Save") {
                         hkService.updateProfile(draft)
                         SleepNeedBaselineStore.save(draft.sleepNeedBaselineHours)
-                        if !store.sleepData.isEmpty {
+                        if !store.health.sleepData.isEmpty {
                             Task {
                                 let rescored = await hkService.fetchRecentSleepData(days: 14)
                                 store.mergeSleepDataLocally(rescored)

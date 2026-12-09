@@ -14,15 +14,15 @@ struct ProgressPageView: View {
 
     // Skeletons only on first load — during pull-to-refresh existing content stays put.
     private var isInitialLoading: Bool {
-        store.dataLoadState == .loading && store.workoutHistory.isEmpty && store.progressSummary == nil
+        store.health.dataLoadState == .loading && store.health.workoutHistory.isEmpty && store.progressSummary == nil
     }
 
     private var hasNoProgressData: Bool {
-        store.workoutHistory.isEmpty && store.progressSummary == nil && store.personalRecords.isEmpty
+        store.health.workoutHistory.isEmpty && store.progressSummary == nil && store.health.personalRecords.isEmpty
     }
 
     private var hasFailedWithoutData: Bool {
-        store.dataLoadState == .failed && hasNoProgressData
+        store.health.dataLoadState == .failed && hasNoProgressData
     }
 
     var body: some View {
@@ -127,11 +127,11 @@ struct MonthlySummaryView: View {
     }
 
     private var workoutsCompleted: String {
-        String(store.progressSummary?.workoutsCompleted ?? store.workoutHistory.count)
+        String(store.progressSummary?.workoutsCompleted ?? store.health.workoutHistory.count)
     }
 
     private var newPRs: String {
-        String(store.progressSummary?.newPRCount ?? store.personalRecords.count)
+        String(store.progressSummary?.newPRCount ?? store.health.personalRecords.count)
     }
 
     private var recoveryDelta: String {
@@ -205,7 +205,7 @@ struct CalendarHeatmapView: View {
     // multi-session day keeps its highest intensity.
     var dateMap: [String: Int] {
         var m: [String: Int] = [:]
-        for w in store.workoutHistory {
+        for w in store.health.workoutHistory {
             let level: Int
             switch w.intensity {
             case .max, .high:     level = 3
@@ -381,7 +381,7 @@ struct PersonalRecordsBoardView: View {
     private static let collapsedCount = 3
 
     private var visibleRecords: [PersonalRecord] {
-        showAllPRs ? store.personalRecords : Array(store.personalRecords.prefix(Self.collapsedCount))
+        showAllPRs ? store.health.personalRecords : Array(store.health.personalRecords.prefix(Self.collapsedCount))
     }
 
     private func toggleShowAll() {
@@ -396,7 +396,7 @@ struct PersonalRecordsBoardView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             header
 
-            if store.personalRecords.isEmpty {
+            if store.health.personalRecords.isEmpty {
                 ForgeEmptyNote(
                     title: "No records yet",
                     message: "Finish a few workouts and your personal bests will show up here.",
@@ -410,9 +410,9 @@ struct PersonalRecordsBoardView: View {
                     }
                 }
 
-                if store.personalRecords.count > Self.collapsedCount {
+                if store.health.personalRecords.count > Self.collapsedCount {
                     ForgeTextLink(
-                        title: showAllPRs ? "Show Less" : "View All (\(store.personalRecords.count))",
+                        title: showAllPRs ? "Show Less" : "View All (\(store.health.personalRecords.count))",
                         accent: .amber,
                         expanded: showAllPRs
                     ) {
@@ -426,10 +426,10 @@ struct PersonalRecordsBoardView: View {
 
     @ViewBuilder
     private var header: some View {
-        if store.personalRecords.isEmpty {
+        if store.health.personalRecords.isEmpty {
             ForgeCardHeader("Personal Records", tint: .amber)
         } else {
-            ForgeCardHeader("Personal Records", meta: "\(store.personalRecords.count) total", tint: .amber)
+            ForgeCardHeader("Personal Records", meta: "\(store.health.personalRecords.count) total", tint: .amber)
         }
     }
 
@@ -473,7 +473,7 @@ struct BehavioralInsightView: View {
     }
 
     private var insightBody: String {
-        if let remote = store.remoteProgressReview, !remote.isEmpty {
+        if let remote = store.health.remoteProgressReview, !remote.isEmpty {
             return remote
         }
         if let insight = store.primaryTrainingInsight {

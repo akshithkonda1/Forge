@@ -173,10 +173,10 @@ private struct HomePinnedWidgetCard: View {
         guard !editing else { onRemove(); return }
         switch kind {
         case .hydration: store.openHydration()
-        case .sleep:     store.activeTab = .sleep
+        case .sleep:     store.navigation.activeTab = .sleep
         case .cycle:     store.openCycleHealth(pane: "me")
-        case .workout:   store.activeTab = .workout
-        case .lifestyle: store.activeTab = .lifestyle
+        case .workout:   store.navigation.activeTab = .workout
+        case .lifestyle: store.navigation.activeTab = .lifestyle
         }
     }
 

@@ -160,7 +160,9 @@ final class WeeklyAriaReviewStore: ObservableObject {
 struct WeeklyAriaReviewSheet: View {
     @ObservedObject var review = WeeklyAriaReviewStore.shared
     @EnvironmentObject var store: AppStore
-    private var lastHabit: DeepHabit? { AriaContextStore.shared.context.deepHabits.first }
+    /// Observed so ARIA's context (habits, life tags) redraws when it changes.
+    @ObservedObject private var ariaContext = AriaContextStore.shared
+    private var lastHabit: DeepHabit? { ariaContext.context.deepHabits.first }
     private var pendingHabit: TriedHabit? { HabitFeedbackStore.pendingFeedback() }
 
     var body: some View {

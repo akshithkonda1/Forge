@@ -179,7 +179,7 @@ struct StreakCalendarSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var weekDays: [HomeWeekStrip.Day] {
-        HomeWeekStrip.days(workoutDates: store.workoutHistory.map(\.date))
+        HomeWeekStrip.days(workoutDates: store.health.workoutHistory.map(\.date))
     }
 
     var body: some View {

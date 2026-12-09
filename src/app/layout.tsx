@@ -24,10 +24,24 @@ export const metadata: Metadata = {
   description:
     "Forge unifies your health signals. ARIA coaches from inside the life you already have.",
   manifest: "/manifest.json",
+  applicationName: "Forge",
+  formatDetection: {
+    telephone: false,
+  },
+  icons: {
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
     title: "Forge",
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
   },
 };
 
@@ -35,7 +49,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0A0A0A",
+  themeColor: "#08080C",
 };
 
 export default function RootLayout({
