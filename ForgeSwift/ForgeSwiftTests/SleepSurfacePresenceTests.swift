@@ -152,11 +152,11 @@ final class SleepSurfacePresenceTests: XCTestCase {
     @MainActor
     func testAppStoreSurfaceUsesHealthAndSources() {
         let store = AppStore()
-        store.healthKitLive = true
-        store.isHealthKitPulling = false
-        store.dataLoadState = .loaded
-        store.sleepData = []
-        store.metricSources = ["whoop", "oura"]
+        store.health.healthKitLive = true
+        store.health.isHealthKitPulling = false
+        store.health.dataLoadState = .loaded
+        store.health.sleepData = []
+        store.health.metricSources = ["whoop", "oura"]
         let presence = store.sleepSurface
         XCTAssertEqual(presence.kind, .connectedEmpty)
         XCTAssertEqual(presence.sourceIDs.first, "apple-health")

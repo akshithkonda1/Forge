@@ -11,7 +11,7 @@ struct ChatHeaderView: View {
     @ScaledMetric(relativeTo: .caption) private var ringSize: CGFloat = 38
 
     private var scoreColor: Color {
-        store.readiness.hasScore ? HomeReadiness.color(store.readiness.overall) : ForgeProgressChrome.miss
+        store.health.readiness.hasScore ? HomeReadiness.color(store.health.readiness.overall) : ForgeProgressChrome.miss
     }
 
     var body: some View {
@@ -64,11 +64,11 @@ struct ChatHeaderView: View {
 
     /// Coach routing text, or nil when ARIA is answering on its own.
     private var routingText: String? {
-        if store.lastCoachWorkers.count > 1 {
-            return store.lastCoachWorkers.map(\.kind.label).joined(separator: " + ")
+        if store.chat.lastCoachWorkers.count > 1 {
+            return store.chat.lastCoachWorkers.map(\.kind.label).joined(separator: " + ")
         }
-        if store.lastRoutedCoachAgent != .aria {
-            return store.lastRoutedCoachAgent.label
+        if store.chat.lastRoutedCoachAgent != .aria {
+            return store.chat.lastRoutedCoachAgent.label
         }
         return nil
     }
@@ -78,7 +78,7 @@ struct ChatHeaderView: View {
     private var statusRow: some View {
         ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap) {
             statusPill
-            if store.isInAriaFirstBond {
+            if store.session.isInAriaFirstBond {
                 skipButton
             }
         }
@@ -97,7 +97,7 @@ struct ChatHeaderView: View {
         } else if ariaService.isLocalFallback {
             pill(icon: "bolt.fill", tint: .ember, text: "On this phone")
         } else if let routing = routingText {
-            pill(icon: nil, tint: store.lastRoutedCoachAgent.accent, text: routing)
+            pill(icon: nil, tint: store.chat.lastRoutedCoachAgent.accent, text: routing)
         } else {
             pill(icon: nil, tint: .vitality, text: headerStatusLine)
         }
@@ -181,7 +181,7 @@ struct ChatHeaderView: View {
     }
 
     private var ringFraction: CGFloat {
-        CGFloat(min(max(store.readiness.overall, 0), 100)) / 100.0
+        CGFloat(min(max(store.health.readiness.overall, 0), 100)) / 100.0
     }
 
     private var readinessRing: some View {
@@ -192,7 +192,7 @@ struct ChatHeaderView: View {
                 .trim(from: 0, to: ringFraction)
                 .stroke(scoreColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text(store.readiness.hasScore ? "\(store.readiness.overall)" : "—")
+            Text(store.health.readiness.hasScore ? "\(store.health.readiness.overall)" : "—")
                 .font(HomeType.label)
                 .monospacedDigit()
                 .foregroundColor(.textPrimary)
@@ -201,16 +201,16 @@ struct ChatHeaderView: View {
         }
         .frame(width: ringDiameter, height: ringDiameter)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(store.readiness.hasScore
-            ? HomeReadiness.voiceOverLabel(store.readiness.overall)
+        .accessibilityLabel(store.health.readiness.hasScore
+            ? HomeReadiness.voiceOverLabel(store.health.readiness.overall)
             : "Readiness not measured yet")
     }
 
     private var headerStatusLine: String {
-        let first = store.userProfile.name.components(separatedBy: " ").first ?? ""
-        let score = store.readiness.overall
+        let first = store.profile.userProfile.name.components(separatedBy: " ").first ?? ""
+        let score = store.health.readiness.overall
         // Below Fair (50) is Low. Unmeasured is not low.
-        let low = store.readiness.hasScore && score < HomeReadinessTokens.Band.fair.minScore
+        let low = store.health.readiness.hasScore && score < HomeReadinessTokens.Band.fair.minScore
         if first.isEmpty {
             return low ? "Easy day — I’m here" : "Ready when you are"
         }
