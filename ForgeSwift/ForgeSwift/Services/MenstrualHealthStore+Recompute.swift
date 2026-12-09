@@ -98,28 +98,45 @@ extension MenstrualHealthStore {
                     dayInCycle: snap.dayInCycle,
                     daysUntilNext: until
                 )
+                let published = CycleSurfacePolicy.watchPublish(
+                    trackingEnabled: true,
+                    discretion: settings.discretionMode.rawValue,
+                    lifeStage: settings.lifeStage.rawValue,
+                    physiologySignal: snap.physiologySignal,
+                    streamThick: snap.combinedStreamThick
+                )
                 WatchSnapshotStore.update(reloadWidgets: false) { ws in
                     ws.cyclePhase = fields.phase
                     ws.cycleDayInCycle = fields.dayInCycle
                     ws.cycleNextPeriodDaysAway = fields.daysUntilNext
                     ws.cycleDiscretion = settings.discretionMode.rawValue
                     ws.cycleLockSafeLine = fields.lockLine
-                    ws.cycleLifeStage = CycleSurfacePolicy.sharedLifeStage(
-                        trackingEnabled: true,
-                        discretion: settings.discretionMode.rawValue,
-                        lifeStage: settings.lifeStage.rawValue
-                    )
-                    ws.cyclePhysiologySignal = snap.physiologySignal
-                    ws.cycleStreamThick = snap.combinedStreamThick
+                    ws.cycleLifeStage = published.lifeStage
+                    ws.cyclePhysiologySignal = published.physiologySignal
+                    ws.cycleStreamThick = published.streamThick
                 }
             } else {
+                let published = CycleSurfacePolicy.watchPublish(
+                    trackingEnabled: false,
+                    discretion: settings.discretionMode.rawValue,
+                    lifeStage: settings.lifeStage.rawValue,
+                    physiologySignal: snap.physiologySignal,
+                    streamThick: snap.combinedStreamThick
+                )
                 WatchSnapshotStore.update(reloadWidgets: false) { ws in
                     ws.cyclePhase = nil
                     ws.cycleDayInCycle = nil
                     ws.cycleNextPeriodDaysAway = nil
                     ws.cycleDiscretion = CycleDiscretionMode.stealth.rawValue
                     ws.cycleLockSafeLine = nil
-                    ws.cycleLifeStage = nil
+                    ws.cycleLifeStage = published.lifeStage
+                    ws.cyclePhysiologySignal = published.physiologySignal
+                    ws.cycleStreamThick = published.streamThick
+                    if published.clearPendingBleed {
+                        ws.pendingBleedFlow = nil
+                        ws.pendingBleedSymptom = nil
+                        ws.pendingBleedDayKey = nil
+                    }
                 }
             }
 

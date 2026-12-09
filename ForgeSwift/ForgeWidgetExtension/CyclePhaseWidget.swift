@@ -65,7 +65,7 @@ struct CyclePhaseWidgetView: View {
     private var stealth: some View {
         Image(systemName: "lock.fill")
             .foregroundStyle(.secondary)
-            .accessibilityLabel("Cycle Health is hidden")
+            .accessibilityLabel(CycleSurfacePolicy.concealedAccessibilityLabel)
     }
 
     private var kind: some View {

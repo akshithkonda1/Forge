@@ -69,9 +69,11 @@ def handle_post_cycle_report_upload(
         "Key": key,
         "ContentType": _CIPHER_TYPE,
         "ServerSideEncryption": "aws:kms",
-        # Binds the PUT to the sealed box we already checked. A different body,
-        # including a readable PDF, fails the signature.
+        # The box never arrives here, so this cannot prove the bytes are a
+        # vault box. It does bind the PUT to the hash and the length the
+        # phone named after sealing. A different body fails the signature.
         "ContentMD5": contract["contentMd5"],
+        "ContentLength": contract["byteLength"],
         "Metadata": contract["metadata"],
     }
     if kms_key:
