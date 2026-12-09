@@ -7,6 +7,63 @@ import ForgeCore
 import FoundationModels
 #endif
 
+/// Inputs for the CPU half of `refreshDailyData`. Value copies only, so the
+/// work can leave the main actor.
+struct DailyRefreshInput {
+    var history: [WorkoutHistory]
+    var now: Date
+    var shouldRebuildPlan: Bool
+    var workoutActive: Bool
+    var trainerContext: TrainerContext?
+    var readiness: ReadinessData
+    var experience: ExperienceLevel
+    var cycleEnabled: Bool
+    var cycleLogs: [CycleDayLog]
+    var cycleSettings: MenstrualTrackingSettings
+    var cycleFeedback: [CyclePredictionFeedback]
+    var hrv: Int
+    var restingHR: Int
+    var ingest: PreparedHealthIngest?
+}
+
+struct HomeWidgetDraft {
+    var nights: [CircadianRhythm.Night]
+    var recentOnsets: [Date]
+    var recentSleepMinutes: [Double]
+    var now: Date
+    var readinessScore: Int
+    var readinessHasScore: Bool
+    var sleepHours: Double
+    var sleepScore: Int?
+    var hydrationMl: Double
+    var hydrationTargetMl: Double
+    var cyclePhase: String?
+    var cycleDay: Int?
+    var qol: Int
+    var topRecommendation: String?
+    var workoutName: String?
+}
+
+struct DailyRefreshComputed {
+    var ranOnMainThread: Bool
+    var streak: Int
+    var plan: WorkoutPlan?
+    var cycle: CycleRefreshComputation?
+    var ingest: ProcessedHealthIngest?
+}
+
+/// Counts the publish step of one daily refresh. Tests fail if `.loading`
+/// is written or `objectWillChange` fires more than once.
+enum DailyRefreshTrace {
+    static var loadStates: [DataLoadState] = []
+    static var willChangeSends = 0
+
+    static func reset() {
+        loadStates = []
+        willChangeSends = 0
+    }
+}
+
 extension AppStore {
 
     func refreshDailyData(force: Bool = false) async {
@@ -19,6 +76,15 @@ extension AppStore {
         await task.value
     }
 
+    /// Chat's weekly sheet waits here. The flag flips only after leftover
+    /// ingest, including this refresh, has finished.
+    func waitUntilPrepHandoffSettled() async {
+        while !prepHandoffSettled {
+            await Task.yield()
+            await AriaForgePrep.awaitLeftoverIngest()
+        }
+    }
+
     private func executeRefreshDailyData(force: Bool) async {
         if !force,
            health.dataLoadState == .loaded,
@@ -26,71 +92,62 @@ extension AppStore {
            Date().timeIntervalSince(last) < TestReadyLaunchPolicy.launchRefreshCoalesceSeconds {
             return
         }
-        health.dataLoadState = .loading
         health.lastLifeIngestError = nil
-        await Task.yield()
         let hk = HealthKitManager.shared
         let seeded = await seedTestReadyHealthKitIfNeeded()
-        await Task.yield()
         let authorized = await hk.checkAuthorizationStatus()
-        health.healthKitLive = authorized
 
+        var readinessContext: ReadinessHealthContext?
+        var snapshot: HealthDataSnapshot?
         if authorized {
             await hk.refreshHydration()
-            readinessHealthContext = await ForgeHealthQueries.readinessContext(store: hk.healthStore)
-            if let snapshot = await hk.fetchRecentSnapshot(), snapshot.hasData {
-                updateMetrics(
-                    steps: snapshot.steps,
-                    activeCalories: snapshot.activeCalories,
-                    hrv: snapshot.hrv.map { Int($0) },
-                    restingHR: snapshot.restingHeartRate,
-                    deepSleep: nil,
-                    totalSleep: snapshot.sleepHours.map { Int($0 * 60) }
-                )
-                if let weight = profile.userProfile.weight {
-                    profile.userProfile.weight = weight
-                }
-            }
+            readinessContext = await ForgeHealthQueries.readinessContext(store: hk.healthStore)
+            snapshot = await hk.fetchRecentSnapshot()
         }
 
         let samples = await BiometricsObserveService.shared.samplesFromStore(self)
-        _ = await BiometricsObserveService.shared.observe(store: self, samples: samples)
+        let incoming = BiometricsObserveService.shared.ingestSamples(from: samples)
+        let prepared = BiometricsObserveService.shared.prepareIngest(store: self, incoming: incoming)
 
-        MenstrualHealthStore.shared.enableForFemaleProfileIfNeeded(gender: profile.userProfile.gender)
+        let cycle = MenstrualHealthStore.shared
+        cycle.enableForFemaleProfileIfNeeded(gender: profile.userProfile.gender)
         if let sex = profile.userProfile.biologicalSex {
-            MenstrualHealthStore.shared.enableForBiologicalSexIfNeeded(sex)
+            cycle.enableForBiologicalSexIfNeeded(sex)
         }
-        if MenstrualHealthStore.shared.settings.enabled {
-            MenstrualHealthStore.shared.seedTestReadyCycleIfNeeded(
-                testReady: AriaService.shouldUseTestReadyDummy
-            )
-            MenstrualHealthStore.shared.refresh(from: self)
+        if cycle.settings.enabled {
+            cycle.seedTestReadyCycleIfNeeded(testReady: AriaService.shouldUseTestReadyDummy)
         }
 
-        if !seeded || !hasMeaningfulLifeSignal {
-            await installFakeHealthPackIfNeeded()
-        } else {
-            health.usingTestReadyHealthPack = true
-        }
-        learnFromFirstHealthConnectIfNeeded()
-
+        await flushPendingWidgetWater()
+        let signal = lifeSignal(after: snapshot, authorized: authorized)
         await ingestTestReadyCalendarIfNeeded()
         await RemindersManager.shared.ingestIfAuthorized()
-
-        health.lastMetricsRefresh = Date()
-        invalidatePredictiveCoachPicture()
-        if workout.todayWorkout == nil || workout.todayWorkout?.exercises.isEmpty == true {
-            rebuildTodayPlanFromLife()
-        }
-        recomputeStreak()
-        await flushPendingWidgetWater()
-        publishHomeWidgets()
         if TestReadyLaunchPolicy.homeWaitsForMedicationCatalog {
             await MedicationPharmacy.prepare()
         }
-        health.dataLoadState = .loaded
-        objectWillChange.send()
-        AriaLiveGroundingHub.shared.publish(from: self, force: true)
+
+        let input = makeDailyRefreshInput(
+            prepared: prepared,
+            cycleEnabled: cycle.settings.enabled
+        )
+        async let computedTask = Self.computeDailyRefreshOffMain(input)
+        let pack: FakeHealthPack?
+        if !seeded || !signal {
+            pack = await installFakeHealthPackIfNeeded(applyNow: false, hasSignal: signal)
+        } else {
+            pack = nil
+        }
+        let computed = await computedTask
+        commitDailyRefresh(
+            authorized: authorized,
+            seeded: seeded,
+            hasSignal: signal,
+            readinessContext: readinessContext,
+            snapshot: snapshot,
+            pack: pack,
+            computed: computed
+        )
+        await saveHomeWidgetOffMain()
 
         if TestReadyLaunchPolicy.homeWaitsForThirtyDayHealthQueries
             || TestReadyLaunchPolicy.homeWaitsForRemoteDashboard {
@@ -98,6 +155,220 @@ extension AppStore {
         } else {
             scheduleBackgroundLifeHydrate(authorized: authorized)
         }
+    }
+
+    /// One main-actor assignment for the refresh. `.loading` is not published.
+    func commitDailyRefresh(
+        authorized: Bool,
+        seeded: Bool,
+        hasSignal: Bool,
+        readinessContext: ReadinessHealthContext?,
+        snapshot: HealthDataSnapshot?,
+        pack: FakeHealthPack?,
+        computed: DailyRefreshComputed
+    ) {
+        health.healthKitLive = authorized
+        if let readinessContext {
+            self.readinessHealthContext = readinessContext
+        }
+        if let snapshot, snapshot.hasData {
+            updateMetrics(
+                steps: snapshot.steps,
+                activeCalories: snapshot.activeCalories,
+                hrv: snapshot.hrv.map { Int($0) },
+                restingHR: snapshot.restingHeartRate,
+                deepSleep: nil,
+                totalSleep: snapshot.sleepHours.map { Int($0 * 60) }
+            )
+            if let weight = profile.userProfile.weight {
+                profile.userProfile.weight = weight
+            }
+        }
+        if let pack {
+            apply(pack)
+        } else if seeded && hasSignal {
+            health.usingTestReadyHealthPack = true
+        }
+        if let ingest = computed.ingest {
+            _ = BiometricsObserveService.shared.applyIngest(ingest, store: self)
+        }
+        if let cycle = computed.cycle {
+            Task { @MainActor in
+                await MenstrualHealthStore.shared.publishMadeSnapshot(cycle)
+            }
+        }
+        learnFromFirstHealthConnectIfNeeded()
+        health.lastMetricsRefresh = Date()
+        invalidatePredictiveCoachPicture()
+        if !workout.isWorkoutActive, let plan = computed.plan {
+            workout.todayWorkout = plan
+        }
+        health.currentStreak = computed.streak
+        DailyRefreshTrace.loadStates.append(.loaded)
+        health.dataLoadState = .loaded
+        DailyRefreshTrace.willChangeSends += 1
+        objectWillChange.send()
+        AriaLiveGroundingHub.shared.publish(from: self, force: true)
+    }
+
+    func lifeSignal(after snapshot: HealthDataSnapshot?, authorized: Bool) -> Bool {
+        var sleep = health.dailyMetrics.totalSleep
+        var hrv = health.dailyMetrics.hrv
+        var steps = health.dailyMetrics.steps
+        var calories = health.dailyMetrics.activeCalories
+        if let snapshot, snapshot.hasData {
+            if let hours = snapshot.sleepHours { sleep = Int(hours * 60) }
+            if let value = snapshot.hrv { hrv = Int(value) }
+            if let value = snapshot.steps { steps = value }
+            if let value = snapshot.activeCalories { calories = value }
+        }
+        return sleep > 0
+            || hrv > 0
+            || health.sleepData.contains(where: { $0.totalHours > 0 })
+            || (authorized && (steps > 0 || calories > 0))
+    }
+
+    func makeDailyRefreshInput(
+        prepared: PreparedHealthIngest,
+        cycleEnabled: Bool
+    ) -> DailyRefreshInput {
+        let cycle = MenstrualHealthStore.shared
+        let shouldRebuild = workout.todayWorkout == nil || workout.todayWorkout?.exercises.isEmpty == true
+        return DailyRefreshInput(
+            history: health.workoutHistory,
+            now: Date(),
+            shouldRebuildPlan: shouldRebuild,
+            workoutActive: workout.isWorkoutActive,
+            trainerContext: shouldRebuild && !workout.isWorkoutActive ? makeTrainerContext() : nil,
+            readiness: health.readiness,
+            experience: profile.userProfile.experienceLevel,
+            cycleEnabled: cycleEnabled,
+            cycleLogs: cycle.logs,
+            cycleSettings: cycle.settings,
+            cycleFeedback: cycle.predictionFeedback,
+            hrv: health.dailyMetrics.hrv,
+            restingHR: health.dailyMetrics.restingHR,
+            ingest: prepared
+        )
+    }
+
+    /// Widget JSON and the circadian/wind-down math, after metrics are published.
+    func saveHomeWidgetOffMain() async {
+        let cycle = MenstrualHealthStore.shared
+        let nights = health.sleepData.compactMap { entry -> CircadianRhythm.Night? in
+            guard let onset = entry.onset, let wake = entry.wake, wake > onset else { return nil }
+            return CircadianRhythm.Night(onset: onset, wake: wake, asleepHours: entry.totalHours)
+        }.sorted { $0.wake < $1.wake }
+        let lastNight = SleepData.lastNight(in: health.sleepData)
+        let draft = HomeWidgetDraft(
+            nights: nights,
+            recentOnsets: health.sleepData.compactMap(\.onset),
+            recentSleepMinutes: health.sleepData.map { $0.totalHours * 60 },
+            now: Date(),
+            readinessScore: health.readiness.overall,
+            readinessHasScore: health.readiness.hasScore,
+            sleepHours: lastNight?.totalHours ?? Double(health.dailyMetrics.totalSleep) / 60,
+            sleepScore: lastNight?.score,
+            hydrationMl: HealthKitManager.shared.todayWaterMilliliters,
+            hydrationTargetMl: LifestyleTargets.hydrationMilliliters(
+                profile: profile.userProfile,
+                overrides: profile.nutritionPreferences,
+                activeCalories: Double(health.dailyMetrics.activeCalories),
+                cycle: {
+                    guard cycle.settings.enabled else { return .none }
+                    switch cycle.snapshot.phase {
+                    case .menstruation: return .menstruation
+                    case .luteal: return .luteal
+                    default: return .none
+                    }
+                }()
+            ),
+            cyclePhase: cycle.settings.enabled ? cycle.snapshot.phase.rawValue : nil,
+            cycleDay: cycle.settings.enabled ? cycle.snapshot.dayInCycle : nil,
+            qol: LifestyleWidgetBridge.currentQOL(),
+            topRecommendation: LifestyleWidgetBridge.currentRecommendation(),
+            workoutName: workout.todayWorkout?.name
+        )
+        await Task.detached(priority: .utility) {
+            let phase = CircadianRhythm.phase(from: draft.nights)
+            let nowHour = CircadianRhythm.hourOfDay(draft.now)
+            let windowTitle = phase.map { CircadianRhythm.window(atHour: nowHour, phase: $0).title }
+            let windDown = WindDownPredictor.plan(
+                recentOnsets: draft.recentOnsets,
+                recentSleepMinutes: draft.recentSleepMinutes
+            )
+            HomeWidgetSnapshotStore.save(HomeWidgetSnapshot(
+                readiness: draft.readinessScore,
+                readinessLabel: draft.readinessHasScore ? ReadinessBand(score: draft.readinessScore).label : "—",
+                sleepHours: draft.sleepHours,
+                sleepScore: draft.sleepScore,
+                sleepWindowTitle: windowTitle,
+                tonightWindDown: windDown?.windDownStart,
+                hydrationMl: draft.hydrationMl,
+                hydrationTargetMl: draft.hydrationTargetMl,
+                cyclePhase: draft.cyclePhase,
+                cycleDay: draft.cycleDay,
+                qol: draft.qol,
+                topRecommendation: draft.topRecommendation,
+                workoutName: draft.workoutName
+            ))
+        }.value
+    }
+
+    static func computeDailyRefreshOffMain(_ input: DailyRefreshInput) async -> DailyRefreshComputed {
+        await Task.detached(priority: .utility) {
+            let onMain = Thread.isMainThread
+            let streak = AppStore.consecutiveWorkoutStreak(input.history, now: input.now)
+            var plan: WorkoutPlan?
+            if input.shouldRebuildPlan, !input.workoutActive, let context = input.trainerContext {
+                let result = AriaPlanEngine.evaluate(
+                    input: "Build today's session from my sleep, readiness, cycle, equipment, and the time I actually have.",
+                    context: context
+                )
+                var workout = result.workoutPlan
+                let formatter = DateFormatter()
+                formatter.calendar = Calendar.current
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "yyyy-MM-dd"
+                workout.id = "life-\(formatter.string(from: input.now))-\(workout.name)"
+                plan = AdaptiveEngine.apply(
+                    to: workout,
+                    readiness: input.readiness,
+                    experience: input.experience
+                )
+            }
+            let cycle: CycleRefreshComputation? = input.cycleEnabled
+                ? MenstrualHealthStore.makeSnapshot(
+                    logs: input.cycleLogs,
+                    settings: input.cycleSettings,
+                    feedback: input.cycleFeedback,
+                    readinessHRV: input.hrv,
+                    baselineHRV: max(input.hrv, 40),
+                    restingHR: input.restingHR
+                )
+                : nil
+            let ingest: ProcessedHealthIngest?
+            if let prepared = input.ingest {
+                let (batch, next) = HealthIngestLayer.process(
+                    incoming: prepared.incoming,
+                    connectedSources: prepared.connected,
+                    expected: prepared.expected,
+                    day: prepared.day,
+                    learner: prepared.learner,
+                    reGather: { gap in prepared.fill[gap.field] ?? [] }
+                )
+                ingest = ProcessedHealthIngest(batch: batch, learner: next, ranOnMainThread: onMain)
+            } else {
+                ingest = nil
+            }
+            return DailyRefreshComputed(
+                ranOnMainThread: onMain,
+                streak: streak,
+                plan: plan,
+                cycle: cycle,
+                ingest: ingest
+            )
+        }.value
     }
 
     /// Slim pre-turn hydrate for Dummy / local ARIA. Pulls the latest stored
@@ -414,20 +685,24 @@ extension AppStore {
         return tags
     }
 
-    func installFakeHealthPackIfNeeded() async {
+    @discardableResult
+    func installFakeHealthPackIfNeeded(applyNow: Bool = true, hasSignal: Bool? = nil) async -> FakeHealthPack? {
         let testReady = AriaService.shouldUseTestReadyDummy
         guard FakeHealthPack.shouldInstall(
             debugBuild: ForgeAuthPolicy.isDebugBuild,
             testReady: testReady,
-            hasRealHealthSignal: hasMeaningfulLifeSignal
+            hasRealHealthSignal: hasSignal ?? hasMeaningfulLifeSignal
         ) else {
-            return
+            return nil
         }
         let seed = Self.testReadySessionSeed
         let pack = await Task.detached(priority: .utility) {
             FakeHealthPack.generate(seed: seed)
         }.value
-        apply(pack)
+        if applyNow {
+            apply(pack)
+        }
+        return pack
     }
 
     func apply(_ pack: FakeHealthPack) {

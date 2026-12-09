@@ -2,6 +2,7 @@
 // prep runs the 45–55s hold on every build, and the cap beats the 60s
 // watchdog even when ingest hangs.
 import XCTest
+import Combine
 import UserNotifications
 import ForgeCore
 @testable import ForgeSwift
@@ -94,11 +95,6 @@ final class LaunchStabilityGateTests: XCTestCase {
         // FIRST_FRAME_MAX_S (8) + SAMPLE_WINDOWS × SAMPLE_WINDOW_S (4×3).
         XCTAssertEqual(LaunchFirstFrame.mainThreadSampleBudget, 20)
         XCTAssertEqual(LaunchPromptGate.firstFrameSettle, 8)
-        XCTAssertGreaterThan(
-            LaunchPromptGate.chatHandoffSettle,
-            0.2,
-            "Weekly sheet waits out the 0.2s prep → chat crossfade"
-        )
         XCTAssertLessThan(
             LaunchFirstFrame.mainThreadSampleBudget,
             AriaForgePrep.leftoverFailOpen + 1,
@@ -542,5 +538,173 @@ final class LaunchStabilityGateTests: XCTestCase {
             "210 MB download prompt must not present during leftover prep"
         )
         XCTAssertFalse(gate.isDownloading)
+    }
+
+    func testWeeklyReviewStaysDownUntilChatIsIdle() {
+        XCTAssertFalse(ChatHandoffIdle.mayPresentWeeklyReview(firstChatFrameCommitted: false, handoffSettled: false))
+        XCTAssertFalse(ChatHandoffIdle.mayPresentWeeklyReview(firstChatFrameCommitted: true, handoffSettled: false))
+        XCTAssertFalse(ChatHandoffIdle.mayPresentWeeklyReview(firstChatFrameCommitted: false, handoffSettled: true))
+        XCTAssertTrue(ChatHandoffIdle.mayPresentWeeklyReview(firstChatFrameCommitted: true, handoffSettled: true))
+    }
+
+    func testChatPresentsWeeklyReviewOnlyAfterIdle() throws {
+        let source = try sourceFile("ChatView.swift")
+        let present = swiftFunctionBody(source, name: "presentWeeklyReviewWhenChatIdle")
+        XCTAssertFalse(present.isEmpty)
+        XCTAssertTrue(present.contains("ChatFirstFrame.waitForCommit"))
+        XCTAssertTrue(present.contains("waitUntilPrepHandoffSettled"))
+        XCTAssertTrue(present.contains("ChatHandoffIdle.mayPresentWeeklyReview"))
+        XCTAssertTrue(present.contains("weeklyReview.considerPresenting()"))
+        XCTAssertFalse(present.contains("Task.sleep"))
+        XCTAssertFalse(present.contains("chatHandoffSettle"))
+        guard let onAppear = source.range(of: ".onAppear {"),
+              let onDisappear = source.range(of: ".onDisappear {"),
+              onAppear.lowerBound < onDisappear.lowerBound else {
+            XCTFail("ChatView onAppear")
+            return
+        }
+        let appear = String(source[onAppear.lowerBound..<onDisappear.lowerBound])
+        XCTAssertTrue(appear.contains("presentWeeklyReviewWhenChatIdle()"))
+        XCTAssertFalse(
+            appear.contains("considerPresenting()"),
+            "onAppear must not present the sheet in the handoff turn"
+        )
+    }
+
+    func testRefreshDailyDataPublishesOnceOffTheMainThread() async {
+        DailyRefreshTrace.reset()
+        let store = AppStore()
+        var sends = 0
+        let ticket = store.objectWillChange.sink { sends += 1 }
+        let computed = await AppStore.computeDailyRefreshOffMain(dailyRefreshFixture(store))
+        XCTAssertFalse(computed.ranOnMainThread)
+        store.commitDailyRefresh(
+            authorized: false,
+            seeded: false,
+            hasSignal: false,
+            readinessContext: nil,
+            snapshot: nil,
+            pack: nil,
+            computed: computed
+        )
+        XCTAssertEqual(DailyRefreshTrace.loadStates, [.loaded])
+        XCTAssertEqual(DailyRefreshTrace.willChangeSends, 1)
+        XCTAssertEqual(sends, 1)
+        XCTAssertEqual(store.health.dataLoadState, .loaded)
+        ticket.cancel()
+    }
+
+    func testExecuteRefreshDailyDataDoesNotPublishLoading() throws {
+        let source = try sourceFile("AppStore+Readiness.swift")
+        let body = swiftFunctionBody(source, name: "executeRefreshDailyData")
+        XCTAssertFalse(body.isEmpty)
+        XCTAssertFalse(body.contains("dataLoadState = .loading"))
+        XCTAssertFalse(body.contains("objectWillChange.send()"))
+        XCTAssertTrue(body.contains("computeDailyRefreshOffMain"))
+        XCTAssertTrue(body.contains("commitDailyRefresh"))
+        let commit = swiftFunctionBody(source, name: "commitDailyRefresh")
+        XCTAssertEqual(commit.components(separatedBy: "objectWillChange.send()").count - 1, 1)
+        XCTAssertTrue(commit.contains("dataLoadState = .loaded"))
+        XCTAssertFalse(commit.contains("dataLoadState = .loading"))
+    }
+
+    func testStaleHealthKitProbeDoesNotOverwriteNewerGrant() async {
+        let hk = HealthKitManager.shared
+        let started = ProbeFlag()
+        let hold = ProbeHold()
+        let first = Task {
+            await hk.publishWriteGrantProbe {
+                await started.mark()
+                await hold.park()
+                return true
+            }
+        }
+        await started.wait()
+        let newer = await hk.publishWriteGrantProbe { false }
+        await hold.release()
+        _ = await first.value
+        XCTAssertFalse(newer)
+        XCTAssertFalse(
+            hk.canWriteAnyRequestedType,
+            "an older probe that finishes last must not replace the newer grant"
+        )
+    }
+
+    private func dailyRefreshFixture(_ store: AppStore) -> DailyRefreshInput {
+        let cycle = MenstrualHealthStore.shared
+        return DailyRefreshInput(
+            history: [],
+            now: Date(),
+            shouldRebuildPlan: false,
+            workoutActive: false,
+            trainerContext: nil,
+            readiness: store.health.readiness,
+            experience: store.profile.userProfile.experienceLevel,
+            cycleEnabled: false,
+            cycleLogs: [],
+            cycleSettings: cycle.settings,
+            cycleFeedback: [],
+            hrv: 0,
+            restingHR: 0,
+            ingest: nil
+        )
+    }
+
+    private func sourceFile(_ name: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift/\(name)")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func swiftFunctionBody(_ source: String, name: String) -> String {
+        guard let signature = source.range(of: "func \(name)") else { return "" }
+        guard let open = source[signature.upperBound...].firstIndex(of: "{") else { return "" }
+        var depth = 0
+        var index = open
+        while index < source.endIndex {
+            let character = source[index]
+            if character == "{" { depth += 1 }
+            if character == "}" {
+                depth -= 1
+                if depth == 0 {
+                    return String(source[open...index])
+                }
+            }
+            index = source.index(after: index)
+        }
+        return ""
+    }
+}
+
+private actor ProbeFlag {
+    private var marked = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func mark() {
+        marked = true
+        let pending = waiters
+        waiters = []
+        pending.forEach { $0.resume() }
+    }
+
+    func wait() async {
+        if marked { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+}
+
+private actor ProbeHold {
+    private var parked: [CheckedContinuation<Void, Never>] = []
+
+    func park() async {
+        await withCheckedContinuation { parked.append($0) }
+    }
+
+    func release() {
+        let pending = parked
+        parked = []
+        pending.forEach { $0.resume() }
     }
 }

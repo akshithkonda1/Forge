@@ -285,6 +285,23 @@ struct DailyWaterTotal: Identifiable, Equatable {
 
 // MARK: - HealthKit Manager
 
+/// Drops a write-grant probe that finishes after a newer one has started.
+actor WriteGrantProbeSerializer {
+    private var latest: UInt64 = 0
+    private var published = false
+
+    var current: Bool { published }
+
+    func run(_ read: @Sendable () async -> Bool) async -> Bool {
+        latest += 1
+        let generation = latest
+        let granted = await read()
+        guard generation == latest else { return published }
+        published = granted
+        return granted
+    }
+}
+
 @MainActor
 class HealthKitManager: ObservableObject {
     static let shared = HealthKitManager()
@@ -442,8 +459,12 @@ class HealthKitManager: ObservableObject {
     /// writer. Reading this does not call HealthKit.
     private(set) var canWriteAnyRequestedType = false
 
+    private let writeGrantProbes = WriteGrantProbeSerializer()
+
     /// Write-status probe. `authorizationStatus(for:)` is synchronous healthd
-    /// IPC; it runs off the main actor. This actor only publishes the bool.
+    /// IPC; it runs off the main actor. Overlapping probes are serialized by
+    /// generation: a slower older result cannot overwrite a newer one.
+    /// This actor only publishes the bool the serializer still considers current.
     @discardableResult
     func probeCanWriteAnyRequestedType() async -> Bool {
         guard isHealthDataAvailable() else {
@@ -452,11 +473,22 @@ class HealthKitManager: ObservableObject {
         }
         let store = healthStore
         let types = Array(writeTypes)
-        let granted = await Task.detached(priority: .utility) {
-            types.contains { type in
-                store.authorizationStatus(for: type) == .sharingAuthorized
-            }
-        }.value
+        let granted = await publishWriteGrantProbe {
+            await Task.detached(priority: .utility) {
+                types.contains { type in
+                    store.authorizationStatus(for: type) == .sharingAuthorized
+                }
+            }.value
+        }
+        canWriteAnyRequestedType = granted
+        return granted
+    }
+
+    /// Test seam and production publisher. `read` is the off-main probe.
+    /// The returned bool is what was published, which is the newer probe
+    /// when `read` lost the race.
+    func publishWriteGrantProbe(_ read: @Sendable () async -> Bool) async -> Bool {
+        let granted = await writeGrantProbes.run(read)
         canWriteAnyRequestedType = granted
         return granted
     }

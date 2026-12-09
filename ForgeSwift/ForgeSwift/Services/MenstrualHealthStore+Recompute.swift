@@ -4,9 +4,23 @@ import HealthKit
 import ActivityKit
 import ForgeCore
 
+struct CycleRefreshComputation {
+    var snapshot: MenstrualCycleSnapshot
+    var report: CycleAccuracyReport
+}
+
 extension MenstrualHealthStore {
 
-    func recompute(readinessHRV: Int? = nil, baselineHRV: Int? = nil, restingHR: Int? = nil) {
+    /// Engine + accuracy report. No store writes, so the daily refresh can
+    /// run it off the main actor.
+    nonisolated static func makeSnapshot(
+        logs: [CycleDayLog],
+        settings: MenstrualTrackingSettings,
+        feedback: [CyclePredictionFeedback],
+        readinessHRV: Int? = nil,
+        baselineHRV: Int? = nil,
+        restingHR: Int? = nil
+    ) -> CycleRefreshComputation {
         var snap = MenstrualCycleEngine.evaluate(
             logs: logs,
             settings: settings,
@@ -15,7 +29,7 @@ extension MenstrualHealthStore {
             restingHR: restingHR
         )
         let report = CycleAccuracyReport.compute(
-            from: predictionFeedback,
+            from: feedback,
             calibrationOffset: settings.calibrationOffsetDays
         )
         snap.accuracyMAE = report.maeDays
@@ -28,7 +42,6 @@ extension MenstrualHealthStore {
                 at: 0
             )
         }
-        // TTC mode: attach goal + two-week wait progress to the snapshot.
         snap.cycleGoal = settings.cycleGoal
         snap.extraCareRequested = settings.extraCareIsActive(asOf: snap.asOfDayKey)
         if snap.phase == .luteal,
@@ -40,9 +53,27 @@ extension MenstrualHealthStore {
                 snap.twwDaysElapsed = elapsed
             }
         }
+        return CycleRefreshComputation(snapshot: snap, report: report)
+    }
 
+    func recompute(readinessHRV: Int? = nil, baselineHRV: Int? = nil, restingHR: Int? = nil) {
+        let made = Self.makeSnapshot(
+            logs: logs,
+            settings: settings,
+            feedback: predictionFeedback,
+            readinessHRV: readinessHRV,
+            baselineHRV: baselineHRV,
+            restingHR: restingHR
+        )
         // Defer @Published mutations to avoid publishing during a view update.
         Task { @MainActor in
+            await self.publishMadeSnapshot(made)
+        }
+    }
+
+    func publishMadeSnapshot(_ made: CycleRefreshComputation) async {
+        let snap = made.snapshot
+        let report = made.report
             accuracyReport = report
             snapshot = snap
             archiveOpenForecastIfNeeded(from: snap)
@@ -144,7 +175,6 @@ extension MenstrualHealthStore {
                     }
                 }
             }
-        }
     }
 
     /// Freeze one open forecast per anchor period start (honest MAE source).

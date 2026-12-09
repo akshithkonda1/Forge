@@ -10,57 +10,6 @@ import FoundationModels
 /// File-scope so the main-actor `AppStore` can hand work to it.
 private let chatPersistQueue = DispatchQueue(label: "com.forge.chat-persist", qos: .utility)
 
-/// Transcript snapshot persisted as `forge.chat.session.v3`. File-scope, not
-/// nested in `AppStore`, so encoding it cannot inherit the main actor.
-private struct ChatSessionDocument: Codable {
-    var version: Int
-    var messages: [ChatMessage]
-    var xp: Int
-    var level: Int
-    var durableAnchors: [String]
-    var updatedAt: Date
-}
-
-/// JSON encode + UserDefaults write for one chat snapshot. Not main-actor
-/// isolated: `chatPersistQueue` calls `perform()` on its own thread.
-private final class ChatSessionDiskWrite: @unchecked Sendable {
-    private let document: ChatSessionDocument
-    private let anchors: [String]
-    private let sessionKey: String
-    private let anchorsKey: String
-
-    init(
-        document: ChatSessionDocument,
-        anchors: [String],
-        sessionKey: String,
-        anchorsKey: String
-    ) {
-        self.document = document
-        self.anchors = anchors
-        self.sessionKey = sessionKey
-        self.anchorsKey = anchorsKey
-    }
-
-    func perform() {
-        guard let data = try? JSONEncoder().encode(document) else {
-            ReliabilityLog.noteFailure(.persistence, .chatSessionSave, kind: .encoding)
-            return
-        }
-        UserDefaults.standard.set(data, forKey: sessionKey)
-        if let anchorData = try? JSONEncoder().encode(anchors) {
-            UserDefaults.standard.set(anchorData, forKey: anchorsKey)
-        }
-    }
-}
-
-/// Enqueue from a nonisolated function. A closure formed inside `AppStore`
-/// (main actor) would encode on the main thread.
-private func enqueueChatSessionWrite(_ write: ChatSessionDiskWrite) {
-    chatPersistQueue.async {
-        write.perform()
-    }
-}
-
 extension AppStore {
 
     /// Enough transcript for real continuity, small enough to stay cheap to
@@ -78,6 +27,15 @@ extension AppStore {
     var chatXPProgress: Double { Double(chat.chatXP % Self.xpPerChatLevel) / Double(Self.xpPerChatLevel) }
 
     var chatXPToNextLevel: Int { Self.xpPerChatLevel - (chat.chatXP % Self.xpPerChatLevel) }
+
+    private struct ChatSessionDocument: Codable {
+        var version: Int
+        var messages: [ChatMessage]
+        var xp: Int
+        var level: Int
+        var durableAnchors: [String]
+        var updatedAt: Date
+    }
 
     /// Awards XP and returns `true` when the award crossed a level boundary,
     /// so the caller can fire the celebration without owning the numbers.
@@ -109,10 +67,9 @@ extension AppStore {
     }
 
     /// Saves the transcript. The snapshot and the storage key are taken here,
-    /// on the main actor. JSON encoding runs in `ChatSessionDiskWrite`, which
-    /// is not main-actor isolated, on `chatPersistQueue`. A closure formed in
-    /// this method would otherwise stay on the main actor and encode up to
-    /// 80 messages during the prep → chat handoff. Writes stay in call order.
+    /// on the main actor; JSON encoding and the data writes run on
+    /// `chatPersistQueue` so a send, reaction or stream end does not encode up
+    /// to 80 messages on the main thread. Writes stay in call order.
     ///
     /// The key is captured now on purpose: sign-out and sign-in call this and
     /// then change the user id the key is derived from.
@@ -137,13 +94,16 @@ extension AppStore {
         // a queued write must never land after a newer value.
         UserDefaults.standard.set(chat.chatXP, forKey: Self.chatXPKey)
         UserDefaults.standard.set(chat.chatLevel, forKey: Self.chatLevelKey)
-        let write = ChatSessionDiskWrite(
-            document: doc,
-            anchors: anchors,
-            sessionKey: sessionKey,
-            anchorsKey: anchorsKey
-        )
-        enqueueChatSessionWrite(write)
+        chatPersistQueue.async {
+            guard let data = try? JSONEncoder().encode(doc) else {
+                ReliabilityLog.noteFailure(.persistence, .chatSessionSave, kind: .encoding)
+                return
+            }
+            UserDefaults.standard.set(data, forKey: sessionKey)
+            if let anchorData = try? JSONEncoder().encode(anchors) {
+                UserDefaults.standard.set(anchorData, forKey: anchorsKey)
+            }
+        }
     }
 
     /// Blocks until queued chat writes have landed. Call before reading or

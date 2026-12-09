@@ -914,10 +914,6 @@ enum LaunchPromptGate {
     /// answered (or skipped), wait this long before ARIA's voice-download
     /// sheet, so it never lands on top of another prompt or Home's first build.
     static let voicePromptSettle: TimeInterval = 1.5
-    /// Prep → chat crossfade is `ForgeMotion.crossfade` (0.2s). The weekly
-    /// evaluation sheet waits this long so its first layout is not inside
-    /// that handoff, and still lands before the voice-download sheet.
-    static let chatHandoffSettle: TimeInterval = 0.45
     static func blocksPresentation(leftoverPrep: Bool, splashVisible: Bool) -> Bool {
         leftoverPrep || splashVisible
     }
