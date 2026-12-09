@@ -824,7 +824,18 @@ extension AriaForgePrep {
         // watchdog; the leftoverWatchdog is the backstop if a caller still
         // waits. ContentView asks for notification permission after the
         // first frame.
+        //
+        // Wait out launch-stability main_thread samples first. A second
+        // refreshDailyData mid-sample overlapped UISheet layout with
+        // FakeCalendarPack on prep_wedge (2.22s busy after AlarmKit was fixed).
         Task { @MainActor in
+            let remain = max(
+                0,
+                LaunchPromptGate.lifeIngestSettle - AriaForgePrep.elapsedSinceProcessStartForTests()
+            )
+            if remain > 0 {
+                try? await Task.sleep(nanoseconds: UInt64((remain * 1_000_000_000).rounded()))
+            }
             await store.refreshDailyData()
             if store.health.healthKitLive {
                 await HealthKitManager.shared.fetchTodayStats(force: true)
@@ -919,6 +930,10 @@ enum LaunchPromptGate {
     /// can stretch). Past `MEMORY_STEADY_AT_S` (30) with headroom. Wake-tab
     /// save still syncs immediately via `promptIfUndetermined: true`.
     static let wakeSyncSettle: TimeInterval = 40
+    /// Matches launch-gate `MEMORY_STEADY_AT_S`. Sample windows finish before
+    /// this; post-prep `refreshDailyData` must not start earlier or
+    /// FakeCalendar / plan rebuild land in prep_wedge main_thread samples.
+    static let lifeIngestSettle: TimeInterval = 30
     static func blocksPresentation(leftoverPrep: Bool, splashVisible: Bool) -> Bool {
         leftoverPrep || splashVisible
     }

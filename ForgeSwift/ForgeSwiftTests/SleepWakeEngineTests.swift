@@ -514,6 +514,7 @@ final class SleepWakeEngineTests: XCTestCase {
             "AlarmKit must stay weak-linked so process-start dyld stays under the launch gate"
         )
         XCTAssertEqual(LaunchPromptGate.wakeSyncSettle, 40)
+        XCTAssertEqual(LaunchPromptGate.lifeIngestSettle, 30)
     }
 
     func testReliabilityCopyStaysLifestyleNotClinical() {
