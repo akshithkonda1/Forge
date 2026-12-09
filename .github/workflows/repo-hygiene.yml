@@ -110,6 +110,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Dependabot PRs that each touch pnpm-lock.yaml have landed duplicate
       # mapping keys on main (#552 / #554 / #555 → #558). pnpm then dies at
@@ -120,6 +122,22 @@ jobs:
 
       - name: Lockfile hygiene tests
         run: python3 scripts/test_check_pnpm_lockfile.py
+
+  ci-workflow-gates:
+    name: CI workflow gates
+    needs: health-leak
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Required status checks, the launch gate, and Terraform apply live in
+      # workflow YAML. This fails a PR that drops a pull_request trigger,
+      # loosens a launch threshold, or lets apply run on push.
+      - name: Workflow gate tests
+        run: python3 scripts/test_ci_workflow_gates.py
 
   duplicate-decls:
     name: No duplicate Swift declarations
