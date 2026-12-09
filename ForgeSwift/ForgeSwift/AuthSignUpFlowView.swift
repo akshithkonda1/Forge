@@ -794,13 +794,13 @@ struct AuthSignUpFlowView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.35 : 1.15)) {
             store.applyAuthSession(session, isNewAccount: true)
             if !trimmedName.isEmpty {
-                store.userProfile.name = [trimmedName, lastName.trimmingCharacters(in: .whitespacesAndNewlines)]
+                store.profile.userProfile.name = [trimmedName, lastName.trimmingCharacters(in: .whitespacesAndNewlines)]
                     .filter { !$0.isEmpty }
                     .joined(separator: " ")
             }
             let core = spark.onboardingGoal.coreGoal
-            if !store.userProfile.fitnessGoals.contains(core) {
-                store.userProfile.fitnessGoals = [core]
+            if !store.profile.userProfile.fitnessGoals.contains(core) {
+                store.profile.userProfile.fitnessGoals = [core]
             }
             isBusy = false
             dismiss()

@@ -181,17 +181,13 @@ enum HealthKitAuthorizationPlan: Sendable {
         var types = Set<HKObjectType>()
         // Current inits (`HKQuantityType(_:)`, `HKCategoryType(_:)`,
         // `HKCharacteristicType(_:)`) abort when the runtime does not know the
-        // identifier. iOS 27 Simulator still does that for RMSSD — probe it
-        // through `HealthKitHRVQuantity.rmssdTypeIfAvailable`. Everything else
-        // in this catalog exists on the iOS 27 deployment target.
+        // identifier. iOS 27 Simulator does that for RMSSD, and the install
+        // floor is iOS 26, so every quantity goes through the optional probe:
+        // an identifier this OS does not know is skipped, never a crash.
         for id in quantityIdentifiers {
-            if id == HealthKitHRVQuantity.rmssdIdentifier {
-                if let rmssd = HealthKitHRVQuantity.rmssdTypeIfAvailable {
-                    types.insert(rmssd)
-                }
-                continue
+            if let type = HealthKitHRVQuantity.optionalQuantityType(id) {
+                types.insert(type)
             }
-            types.insert(HKQuantityType(id))
         }
         for id in categoryIdentifiers {
             types.insert(HKCategoryType(id))

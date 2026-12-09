@@ -30,7 +30,7 @@ struct MessageListView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     topContent
-                    if store.chatMessages.isEmpty {
+                    if store.chat.chatMessages.isEmpty {
                         ChatEmptyStateView(mood: ariaMood, onQuickActionTap: onQuickAction, onVoiceTap: onVoiceTap)
                     } else {
                         transcript
@@ -39,10 +39,10 @@ struct MessageListView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: store.chatMessages.count) { _, _ in scrollToBottom(proxy) }
+            .onChange(of: store.chat.chatMessages.count) { _, _ in scrollToBottom(proxy) }
             .onChange(of: isTyping) { _, typing in if typing { scrollToBottom(proxy) } }
-            .onChange(of: store.streamingVisibleCount) { _, _ in
-                if store.streamingMessageId != nil { scrollToBottom(proxy, animated: false) }
+            .onChange(of: store.chat.streamingVisibleCount) { _, _ in
+                if store.chat.streamingMessageId != nil { scrollToBottom(proxy, animated: false) }
             }
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { scrollToBottom(proxy, animated: false) }
@@ -51,7 +51,7 @@ struct MessageListView: View {
     }
 
     private var transcript: some View {
-        let messages = store.chatMessages
+        let messages = store.chat.chatMessages
         return LazyVStack(spacing: 0) {
             ForEach(Array(messages.enumerated()), id: \.element.id) { index, msg in
                 messageRow(index: index, message: msg, messages: messages)
@@ -101,7 +101,7 @@ struct MessageListView: View {
 
     /// Only the message being streamed reacts to the reveal counter.
     private func streamTick(for msg: ChatMessage) -> Int {
-        store.streamingMessageId == msg.id ? store.streamingVisibleCount : 0
+        store.chat.streamingMessageId == msg.id ? store.chat.streamingVisibleCount : 0
     }
 
     private func runPosition(at index: Int, in messages: [ChatMessage]) -> MessageRunPosition {
@@ -621,7 +621,7 @@ struct TypingIndicatorView: View {
     ]}
 
     private var summaryLabel: String {
-        let workers = store.lastCoachWorkers
+        let workers = store.chat.lastCoachWorkers
         if workers.isEmpty { return "ARIA is thinking" }
         return "ARIA is thinking, consulting " + workers.map(\.label).joined(separator: ", ")
     }
@@ -663,7 +663,7 @@ struct TypingIndicatorView: View {
 
     @ViewBuilder
     private var contextRow: some View {
-        let workers = store.lastCoachWorkers
+        let workers = store.chat.lastCoachWorkers
         if !workers.isEmpty {
             specialistBlock(workers)
         } else if showLabel {

@@ -23,7 +23,7 @@ enum AccountExportGather {
             purpose: purpose,
             exportedAt: now,
             membershipThroughDay: through,
-            profileName: store.userProfile.name,
+            profileName: store.profile.userProfile.name,
             learnings: learnings,
             health: health
         ).through(through)
@@ -58,14 +58,14 @@ enum AccountExportGather {
         cycle: MenstrualHealthStore,
         today: String
     ) -> AccountExportArchive.Health {
-        let nights = store.sleepData.compactMap { night -> AccountExportArchive.Night? in
+        let nights = store.health.sleepData.compactMap { night -> AccountExportArchive.Night? in
             guard let day = AccountExportDay.normalized(night.date) else { return nil }
             return AccountExportArchive.Night(
                 dayKey: day,
                 totalMinutes: Int((night.totalHours * 60).rounded())
             )
         }
-        let workouts = store.workoutHistory.compactMap { session -> AccountExportArchive.Workout? in
+        let workouts = store.health.workoutHistory.compactMap { session -> AccountExportArchive.Workout? in
             guard let day = AccountExportDay.normalized(session.date) else { return nil }
             return AccountExportArchive.Workout(
                 id: session.id,
@@ -94,8 +94,8 @@ enum AccountExportGather {
             nights: nights,
             workouts: workouts,
             cycleDays: cycleDays,
-            steps: includeToday ? store.dailyMetrics.steps : nil,
-            sleepMinutes: includeToday ? store.dailyMetrics.totalSleep : nil
+            steps: includeToday ? store.health.dailyMetrics.steps : nil,
+            sleepMinutes: includeToday ? store.health.dailyMetrics.totalSleep : nil
         )
     }
 }
