@@ -103,6 +103,55 @@ struct AuroraOrbView: View {
     }
 }
 
+/// The nest for the launch splash: the same geometry, idle motion and breath
+/// as `AuroraOrbView`, with none of its runtime hooks. It never reads
+/// `AriaPresence` and never plays the welcome chime. On a hero-sized orb that
+/// chime decodes `AriaContextStore` on the main thread and, on device, starts
+/// an audio engine and activates the playback session, all inside the
+/// launch window. The splash is brand, not ARIA arriving.
+struct AriaNestSplashMark: View {
+    var size: CGFloat
+    var amplitude: Float = 0.22
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.forgeMinimalAnimation) private var minimalAnimation
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var frozen: Bool {
+        reduceMotion
+            || minimalAnimation
+            || scenePhase != .active
+            || !AriaNestGeometry.shouldOrbit(size: Double(size), reduceMotion: false)
+    }
+
+    var body: some View {
+        TimelineView(.animation(
+            minimumInterval: frozen ? 1 : AuroraOrbView.idleTickInterval,
+            paused: frozen
+        )) { timeline in
+            let t = frozen
+                ? AriaNestGeometry.stillPose
+                : timeline.date.timeIntervalSinceReferenceDate
+            AriaNestFieldView(
+                time: t,
+                presence: AriaNestGeometry.presence(from: .idle),
+                amplitude: amplitude,
+                size: size,
+                reduceMotion: frozen
+            )
+            .scaleEffect(
+                AriaSigilLife.breathScale(
+                    time: t,
+                    hero: size >= AriaSigilGeometry.heroMinimumSize,
+                    reduceMotion: frozen
+                )
+            )
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Soft-hex nest + metal sun. Single Canvas — one live paint path.
 private struct AriaNestFieldView: View {
     let time: TimeInterval

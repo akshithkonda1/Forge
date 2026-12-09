@@ -33,12 +33,9 @@ enum ForgePlaybackSession: Equatable, Sendable {
     /// Hands-free Bluetooth bit. iOS 26's Swift overlay still names this
     /// `allowBluetooth` (deprecated); iOS 27 names it `allowBluetoothHFP`.
     /// Same raw value either way — never emit the deprecated symbol.
+    /// The raw bit works on the iOS 26 floor and on 27.
     static var bluetoothHFP: AVAudioSession.CategoryOptions {
-        #if compiler(>=6.4)
-        .allowBluetoothHFP
-        #else
         AVAudioSession.CategoryOptions(rawValue: 0x4)
-        #endif
     }
 
     func activate() async throws {
@@ -51,19 +48,11 @@ enum ForgePlaybackSession: Equatable, Sendable {
                 options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers]
             )
         case .spokenHandsFree:
-            #if compiler(>=6.4)
-            try session.setCategory(
-                .playAndRecord,
-                mode: .spokenAudio,
-                options: [.defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP, .duckOthers]
-            )
-            #else
             try session.setCategory(
                 .playAndRecord,
                 mode: .spokenAudio,
                 options: [.defaultToSpeaker, Self.bluetoothHFP, .allowBluetoothA2DP, .duckOthers]
             )
-            #endif
         case .sleepMix, .chime:
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         case .alarm:
@@ -82,24 +71,53 @@ enum ForgePlaybackSession: Equatable, Sendable {
     /// activate/deactivate overlay instead.
     static func setSessionActive(_ active: Bool, notifyOthers: Bool = false) async throws {
         let session = AVAudioSession.sharedInstance()
-        #if compiler(>=6.4)
-        if active {
-            _ = try await session.activate(options: [])
+        if #available(iOS 27, *) {
+            if active {
+                _ = try await session.activate(options: [])
+            } else {
+                let options: AVAudioSessionDeactivationOptions = notifyOthers
+                    ? [.notifyOthersOnDeactivation]
+                    : []
+                _ = try await session.deactivate(options: options)
+            }
         } else {
-            let options: AVAudioSessionDeactivationOptions = notifyOthers
-                ? [.notifyOthersOnDeactivation]
-                : []
-            _ = try await session.deactivate(options: options)
+            // iOS 26: no async overlay. Keep the blocking setActive off the
+            // main thread.
+            try await Task.detached(priority: .userInitiated) {
+                let session = AVAudioSession.sharedInstance()
+                if active {
+                    try session.setActive(true)
+                } else if notifyOthers {
+                    try session.setActive(false, options: .notifyOthersOnDeactivation)
+                } else {
+                    try session.setActive(false)
+                }
+            }.value
         }
-        #else
-        if active {
-            try session.setActive(true)
-        } else if notifyOthers {
-            try session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+// MARK: - iOS 26 / 27 audio graph shims
+
+extension AVAudioEngine {
+    /// iOS 27's throwing `connectNode`, or the classic `connect` on iOS 26.
+    func forgeConnect(_ node: AVAudioNode, to destination: AVAudioNode, format: AVAudioFormat?) throws {
+        if #available(iOS 27, *) {
+            try connectNode(node, to: destination, format: format)
         } else {
-            try session.setActive(false)
+            connect(node, to: destination, format: format)
         }
-        #endif
+    }
+}
+
+extension AVAudioPlayerNode {
+    /// iOS 27's throwing `playAudio`, or the classic `play` on iOS 26.
+    func forgePlay() throws {
+        if #available(iOS 27, *) {
+            try playAudio()
+        } else {
+            play()
+        }
     }
 }
 

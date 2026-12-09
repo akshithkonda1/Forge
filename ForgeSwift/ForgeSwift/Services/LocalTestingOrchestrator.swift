@@ -365,7 +365,7 @@ final class LocalTestingOrchestrator {
             if plan.shouldPersistTheme {
                 store.setTrainingTheme(plan.theme, source: "plan_engine")
             }
-            store.todayWorkout = plan.workoutPlan
+            store.workout.todayWorkout = plan.workoutPlan
             if base.richCard == nil || base.richCard?.type != .workoutPlan {
                 let body = AriaReplyVariety.distinct(
                     prompt: text,

@@ -297,9 +297,9 @@ extension MenstrualHealthStore {
 
     func refresh(from store: AppStore) {
         recompute(
-            readinessHRV: store.dailyMetrics.hrv,
-            baselineHRV: max(store.dailyMetrics.hrv, 40),
-            restingHR: store.dailyMetrics.restingHR
+            readinessHRV: store.health.dailyMetrics.hrv,
+            baselineHRV: max(store.health.dailyMetrics.hrv, 40),
+            restingHR: store.health.dailyMetrics.restingHR
         )
         recomputePartner()
         pushAriaTags()
