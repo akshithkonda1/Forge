@@ -5,10 +5,12 @@ import ForgeCore
 
 /// Public Apple APIs this wake path is allowed to use.
 ///
-/// AlarmKit needs no entitlement. `NSAlarmKitUsageDescription` must be present
-/// (`INFOPLIST_KEY_NSAlarmKitUsageDescription` + Info-Add.plist) or the system
-/// refuses to schedule. Hard wake uses AlarmKit; smart window uses
-/// UserNotifications on top.
+/// AlarmKit needs no entitlement (do not add `com.apple.developer.alarmkit`).
+/// `NSAlarmKitUsageDescription` must be present (`INFOPLIST_KEY_NSAlarmKitUsageDescription`
+/// + Info-Add.plist) or the system refuses to schedule. Hard wake uses AlarmKit;
+/// smart window uses UserNotifications on top. Silent AlarmKit probes wait for
+/// `SleepAlarmScheduler.releaseLaunchGateAndSync` so first paint stays under the
+/// launch-stability first_frame budget.
 enum SleepAlarmAppleAPI: Sendable {
     static var authorizationOptions: UNAuthorizationOptions { [.alert, .sound, .badge] }
     static var interruptionLevel: UNNotificationInterruptionLevel { .timeSensitive }

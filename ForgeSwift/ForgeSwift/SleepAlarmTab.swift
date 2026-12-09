@@ -50,9 +50,10 @@ final class ForgeAlarmStore: ObservableObject {
             routine = RoutineItem.defaults
         }
         SleepAlarmScheduler.registerCategories()
-        // Launch must not show the system permission sheet. Sleep tab
-        // onAppear / persistAndSchedule prompt through LaunchPromptGate.
-        Task { await SleepAlarmScheduler.sync(alarms, promptIfUndetermined: false) }
+        // Do not touch AlarmKit / UN scheduling here. ForgeAlarmStore can
+        // construct while Home mounts under the splash; a silent sync on
+        // that hop delayed cold/prep first_frame past the launch gate.
+        // ContentView releases the launch gate after firstFrameSettle.
     }
 
     func upsert(_ alarm: ForgeAlarm) {
@@ -119,10 +120,38 @@ enum SleepAlarmScheduler {
     private static let center = UNUserNotificationCenter.current()
     private static let pendingRearmLock = NSLock()
     nonisolated(unsafe) private static var pendingRearmAlarms: [ForgeAlarm]?
+    /// Silent AlarmKit / Live Activity work stays off until ContentView
+    /// opens this after `LaunchPromptGate.firstFrameSettle`.
+    nonisolated(unsafe) private static var launchGateOpen = false
 
     /// Launch used to ask here via `ForgeAlarmStore` init and cover the splash.
     /// The system sheet now waits for onboarding after sign-in.
     static let promptsWhenUndetermined = false
+
+    /// True once the launch first-frame window is past — silent wake sync
+    /// and Sleep Live Activity may run.
+    static var allowsLaunchDeferredWork: Bool {
+        pendingRearmLock.lock()
+        defer { pendingRearmLock.unlock() }
+        return launchGateOpen
+    }
+
+    /// Wait out the launch first-frame budget, then silently re-arm wakes.
+    /// Safe to call from leftover prep, splash dismiss, and unsigned paths.
+    static func releaseLaunchGateAndSync() async {
+        let remain = max(
+            0,
+            LaunchPromptGate.firstFrameSettle - AriaForgePrep.elapsedSinceProcessStartForTests()
+        )
+        if remain > 0 {
+            try? await Task.sleep(nanoseconds: UInt64((remain * 1_000_000_000).rounded()))
+        }
+        pendingRearmLock.lock()
+        launchGateOpen = true
+        pendingRearmLock.unlock()
+        let alarms = await MainActor.run { ForgeAlarmStore.shared.alarms }
+        await sync(alarms, promptIfUndetermined: false)
+    }
 
     static func registerCategories() {
         let snooze = UNNotificationAction(
@@ -145,6 +174,11 @@ enum SleepAlarmScheduler {
     }
 
     static func sync(_ alarms: [ForgeAlarm], promptIfUndetermined: Bool = false) async {
+        // User-driven Wake save / tab always proceeds. Silent probes wait for
+        // the launch gate so AlarmKit does not contend with first paint.
+        if !promptIfUndetermined, !allowsLaunchDeferredWork {
+            return
+        }
         let health = await arm(alarms, promptIfUndetermined: promptIfUndetermined)
         await MainActor.run { ForgeAlarmStore.shared.delivery = health }
     }

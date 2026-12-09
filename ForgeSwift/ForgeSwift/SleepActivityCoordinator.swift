@@ -16,6 +16,9 @@ enum SleepActivityCoordinator {
     private static var lastPublished: SleepLiveActivityAttributes.ContentState?
 
     static func publish(from snapshot: HomeWidgetSnapshot, now: Date = Date()) async {
+        // Home may refresh the widget snapshot while the splash still covers
+        // first paint — keep ActivityKit off that hop.
+        guard SleepAlarmScheduler.allowsLaunchDeferredWork else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             await endAll()
             return
