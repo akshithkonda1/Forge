@@ -47,6 +47,7 @@ struct ChatView: View {
     // Cancellable timers for transient UI so nothing fires after teardown.
     @State private var proactiveInsightTask:  Task<Void, Never>? = nil
     @State private var sendTask: Task<Void, Never>? = nil
+    @State private var weeklyReviewPresentTask: Task<Void, Never>? = nil
 
     @FocusState private var isInputFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -162,7 +163,7 @@ struct ChatView: View {
                 proactiveInsight = insight
             }
             consumePendingHomeHandoff()
-            weeklyReview.considerPresenting()
+            scheduleWeeklyReviewAfterTransition()
             store.startAriaFirstBondIfNeeded()
             if store.session.isInAriaFirstBond {
                 showQuickActions = true
@@ -194,6 +195,7 @@ struct ChatView: View {
             AriaVoiceSession.shared.stop()
             proactiveInsightTask?.cancel()
             sendTask?.cancel()
+            weeklyReviewPresentTask?.cancel()
             isTyping = false
             showVoiceOrb = false
         }
@@ -206,6 +208,17 @@ struct ChatView: View {
                 AriaNeuralVoiceGate.shared.refreshCatalog()
                 Task { await store.refreshDailyData() }
             }
+        }
+    }
+
+    /// Weekly evaluation still opens when it is due. It waits out the
+    /// prep → chat crossfade so the sheet is not built in that same turn.
+    private func scheduleWeeklyReviewAfterTransition() {
+        weeklyReviewPresentTask?.cancel()
+        weeklyReviewPresentTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(LaunchPromptGate.chatHandoffSettle))
+            guard !Task.isCancelled else { return }
+            weeklyReview.considerPresenting()
         }
     }
 

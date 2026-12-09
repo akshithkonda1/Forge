@@ -384,7 +384,7 @@ class HealthKitManager: ObservableObject {
             return false
         }
 
-        let canWrite = canWriteAnyRequestedType
+        let canWrite = await probeCanWriteAnyRequestedType()
         // HealthKit hides read authorization. A shown Allow sheet / UserDefaults
         // `HealthKitAuthorizationRequested` is not a grant — Deny and empty
         // reads must stay offline. Write-sharing or a real sample is live.
@@ -438,12 +438,27 @@ class HealthKitManager: ObservableObject {
         return snap?.hasData == true
     }
 
-    /// Cheap write-side grant. Does not probe samples or UserDefaults.
-    var canWriteAnyRequestedType: Bool {
-        guard isHealthDataAvailable() else { return false }
-        return writeTypes.contains { type in
-            healthStore.authorizationStatus(for: type) == .sharingAuthorized
+    /// Last write-side grant. `probeCanWriteAnyRequestedType()` is the only
+    /// writer. Reading this does not call HealthKit.
+    private(set) var canWriteAnyRequestedType = false
+
+    /// Write-status probe. `authorizationStatus(for:)` is synchronous healthd
+    /// IPC; it runs off the main actor. This actor only publishes the bool.
+    @discardableResult
+    func probeCanWriteAnyRequestedType() async -> Bool {
+        guard isHealthDataAvailable() else {
+            canWriteAnyRequestedType = false
+            return false
         }
+        let store = healthStore
+        let types = Array(writeTypes)
+        let granted = await Task.detached(priority: .utility) {
+            types.contains { type in
+                store.authorizationStatus(for: type) == .sharingAuthorized
+            }
+        }.value
+        canWriteAnyRequestedType = granted
+        return granted
     }
 
     /// iOS will not re-present Allow once a request has finished.

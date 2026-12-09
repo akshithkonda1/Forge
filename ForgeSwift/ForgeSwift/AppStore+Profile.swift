@@ -185,8 +185,9 @@ extension AppStore {
     /// Does not wait on `refreshDailyData` before returning — flip status first.
     func reconnectHealthKit() async {
         let hk = HealthKitManager.shared
+        let canWrite = await hk.probeCanWriteAnyRequestedType()
         let action = HealthKitLiveEvidence.reconnectAction(
-            isLive: self.health.healthKitLive || hk.canWriteAnyRequestedType,
+            isLive: self.health.healthKitLive || canWrite,
             canPresentSheet: hk.canPresentAuthorizationSheet
         )
         switch action {

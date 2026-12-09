@@ -94,6 +94,11 @@ final class LaunchStabilityGateTests: XCTestCase {
         // FIRST_FRAME_MAX_S (8) + SAMPLE_WINDOWS × SAMPLE_WINDOW_S (4×3).
         XCTAssertEqual(LaunchFirstFrame.mainThreadSampleBudget, 20)
         XCTAssertEqual(LaunchPromptGate.firstFrameSettle, 8)
+        XCTAssertGreaterThan(
+            LaunchPromptGate.chatHandoffSettle,
+            0.2,
+            "Weekly sheet waits out the 0.2s prep → chat crossfade"
+        )
         XCTAssertLessThan(
             LaunchFirstFrame.mainThreadSampleBudget,
             AriaForgePrep.leftoverFailOpen + 1,
