@@ -238,7 +238,9 @@ struct ForgeIconButton: View {
 /// States: `.disabled(true)` from the caller gives the one disabled look (a
 /// surfaceElevated fill and faint text). `isLoading` swaps the trailing glyph
 /// for a spinner and ignores taps without dimming, so a title such as
-/// "Signing in…" stays readable. Neither changes the button's size.
+/// "Signing in…" stays readable. Loading must not use `.disabled`: that
+/// clears `isEnabled` and paints the disabled palette, including an ink
+/// spinner on the dark fill. Neither state changes the button's size.
 struct ForgePrimaryButton: View {
     enum Variant: Sendable {
         /// Ember (or steel) fill: every screen with a hero.
@@ -261,7 +263,10 @@ struct ForgePrimaryButton: View {
     private var fill: LinearGradient { usesSteel ? FDS.Gradient.steel : FDS.Gradient.ember }
 
     var body: some View {
-        Button(action: action) {
+        Button(action: {
+            guard !isLoading else { return }
+            action()
+        }) {
             switch variant {
             case .energy: energyLabel
             case .paper: paperLabel
@@ -272,7 +277,8 @@ struct ForgePrimaryButton: View {
             pressHaptic: true,
             dimsWhenDisabled: false
         ))
-        .disabled(isLoading)
+        .allowsHitTesting(!isLoading)
+        .accessibilityRespondsToUserInteraction(!isLoading)
         .accessibilityLabel(title)
         .accessibilityHint(subtitle ?? "")
         .accessibilityValue(isLoading ? "Loading" : "")

@@ -56,6 +56,8 @@ struct ForgeSecondaryButton: View {
     var icon: String? = nil
     var accent: Color = .steel
     /// Shows a spinner in place of the icon and ignores taps, without dimming.
+    /// Do not mark the button disabled while loading: that clears `isEnabled`
+    /// and this button fades to `ForgeDS.disabledOpacity`.
     var isLoading: Bool = false
     var action: () -> Void
 
@@ -63,6 +65,7 @@ struct ForgeSecondaryButton: View {
 
     var body: some View {
         Button {
+            guard !isLoading else { return }
             action()
         } label: {
             HStack(spacing: FDS.Spacing.sm) {
@@ -91,7 +94,8 @@ struct ForgeSecondaryButton: View {
             .opacity(isEnabled ? 1 : ForgeDS.disabledOpacity)
         }
         .buttonStyle(.plain)
-        .disabled(isLoading)
+        .allowsHitTesting(!isLoading)
+        .accessibilityRespondsToUserInteraction(!isLoading)
         .accessibilityLabel(title)
         .accessibilityValue(isLoading ? "Loading" : "")
     }
