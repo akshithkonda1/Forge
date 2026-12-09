@@ -21,13 +21,13 @@ Status key: **BLOCKER** · **FLAG (Akshith)** · **QUALITY** · **CLEAN** · **O
 
 | # | Item | Status | Owner | Notes |
 |---|------|--------|-------|-------|
-| B1 | Hosted privacy-policy URL | **BLOCKER / FLAG (Akshith)** | Akshith | `ForgeLegalConfig.privacyPolicyURLString` in `SettingsPageView.swift` is `""`. Settings shows a **“Privacy Policy — Required”** badge. App Store Connect requires a public HTTPS privacy-policy URL for **external** TestFlight. There is no privacy-policy document in this repo to host. Do not invent a URL. |
-| B2 | iOS / watchOS 27.0 deployment target | **BLOCKER** | Follow-up (toolchain) | Every native target pins `IPHONEOS_DEPLOYMENT_TARGET` / `WATCHOS_DEPLOYMENT_TARGET` to `27.0`. Testers not already on the newest OS cannot install. #360 tried lowering to 26.0, hit compile-time `#if compiler(>=6.4)` gates in `SleepSoundEngine.swift` / `SpeechManager.swift` (one stored-property type switch), and reverted. Needs an Xcode-equipped pass. |
-| B3 | `NSAppleMusicUsageDescription` placeholder | **OWNED BY #360** | #360 | `project.pbxproj` still has *“This allows users to access the vast libraries of Apple Music ”* on `main`. #360 replaces it with first-person coach copy. Do not restage that string here. |
-| B4 | Push entitlement is `development` | **BLOCKER** (if remote notifications are used) | Signing | `ForgeSwift.entitlements` sets `aps-environment` = `development`. Cycle CloudKit share wake-ups need **production** for a TestFlight/App Store archive. Xcode usually rewrites this on archive; confirm on the exported IPA. |
-| B5 | No `ExportOptions.plist` / archive pipeline | **BLOCKER** (process) | Akshith / CI | Repo has no export options, no Fastlane, no `xcodebuild -exportArchive` recipe. Archive is a local Xcode step. Team ID `L85K85Q7MB`, Automatic signing, bundle IDs `com.forge.ForgeSwift` (+ `.watchkitapp`, `.widgets`, `.messages`). Confirm App Store Connect app record, devices, and provisioning before the first upload. |
-| B6 | `main` CI is red for inherited reasons | **OWNED BY #351 / #352** | Those PRs | Tip is red for SwiftPM sources list (`PromptGuardTests.swift` missing from `ForgeCoreTests`) and SimRunner. #360 also carries the Package.swift one-liner. **Do not fix those in this PR.** Dummy-offline TestFlight does not wait on SimRunner quality. |
-| B7 | #360 rebase / merge | **FLAG** | Akshith | #360 is the CTO TestFlight draft (hygiene + Apple Music string + catalog URL sanitization). Rebase onto tip after #351/#352, then this Home PR. Scopes do not overlap if that order is kept. |
+| B1 | Hosted privacy-policy URL | **CLEAN** | This PR | `docs/privacy-policy.md` is the public policy. `ForgeLegalConfig.privacyPolicyURLString` points at that file on `main`. The page is live once this lands on `main`. |
+| B2 | iOS / watchOS 27.0 deployment target | **BLOCKER** | Follow-up (toolchain) | Every native target pins `IPHONEOS_DEPLOYMENT_TARGET` / `WATCHOS_DEPLOYMENT_TARGET` to `27.0`. Testers not already on the newest OS cannot install. #360 tried lowering to 26.0, hit compile-time `#if compiler(>=6.4)` gates in `SleepSoundEngine.swift` / `SpeechManager.swift` (one stored-property type switch), and reverted. CI builds the floor the project declares. This PR does not lower it. |
+| B3 | `NSAppleMusicUsageDescription` placeholder | **CLEAN** | #360 | The placeholder is gone. Both app configs say “Forge uses Apple Music so you can play and control your music during workouts.” |
+| B4 | Push entitlement is `development` | **BLOCKER** (if remote notifications are used) | Signing | `ForgeSwift.entitlements` sets `aps-environment` = `development` so local debug push still works. Cycle CloudKit share wake-ups need **production** on a TestFlight IPA. `scripts/archive-forge.sh` checks the exported app and exits 1 when the entitlement is still `development`. |
+| B5 | No `ExportOptions.plist` / archive pipeline | **CLEAN** | This PR | `ForgeSwift/ExportOptions.plist` uses `method` `app-store-connect`, team `L85K85Q7MB`, automatic signing. `scripts/archive-forge.sh` archives scheme `ForgeSwift` and exports the IPA. Confirm the App Store Connect app record before the first upload. |
+| B6 | `main` CI is red for inherited reasons | **CLEAN** | #360 | `PromptGuardTests.swift` is in the ForgeCore test sources. The old missing-file failure is gone. Launch stability on `main` is a separate gate. |
+| B7 | #360 rebase / merge | **CLEAN** | #360 | Merged 29 Sep 2026. |
 
 ### Not blockers (confirmed clean)
 
@@ -180,10 +180,10 @@ Watch extras: always-location + motion. No `NSPhotoLibrary*` / Bluetooth usage s
 ### `privacyPolicyURLString`
 
 ```swift
-static let privacyPolicyURLString = ""
+static let privacyPolicyURLString = "https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md"
 ```
 
-**Akshith:** host a real policy (HTTPS, public, matches the manifest: Health, Fitness, account identifiers, chat content, on-device Health records, CloudKit cycle shares, no sale). Paste the URL into `ForgeLegalConfig`. Until then, external TestFlight cannot be enabled.
+The policy text is `docs/privacy-policy.md`. It matches the manifest (Health, Fitness, email, user id, other user content, no tracking) and the on-device promise in `ForgePrivacyCopy`.
 
 ---
 
@@ -199,7 +199,7 @@ static let privacyPolicyURLString = ""
 | Deploy | 27.0 | B2 |
 | `FORGEEnvironment` | `dummy` | Correct |
 | `FORGEAPIBaseURL` | empty | Correct — no loopback |
-| ExportOptions | missing | Add `method: app-store` when CI exists |
+| ExportOptions | `ForgeSwift/ExportOptions.plist` | `method` `app-store-connect`. `scripts/archive-forge.sh` |
 | Capability: Health Records | entitled | Matches usage strings |
 
 `scripts/generate_client_config.py --dummy-offline` is the TestFlight-safe plist path. A live archive is a later cutover (WS1), not this ship.

@@ -20,22 +20,22 @@ extension AppStore {
         ForgeAuthClient.shared.installTestReadySessionIfNeeded()
         AriaOperatingMode.refresh()
         if let session = ForgeAuthClient.shared.session {
-            isAuthenticated = true
-            authProvider = session.provider
-            authEmail = session.email
+            self.session.isAuthenticated = true
+            self.session.authProvider = session.provider
+            self.session.authEmail = session.email
             AriaContextStore.shared.configure(userId: session.userId)
         } else {
-            isAuthenticated = false
-            authProvider = UserDefaults.standard.string(forKey: Self.authProviderKey) ?? ""
-            authEmail = UserDefaults.standard.string(forKey: Self.authEmailKey) ?? ""
+            self.session.isAuthenticated = false
+            self.session.authProvider = UserDefaults.standard.string(forKey: Self.authProviderKey) ?? ""
+            self.session.authEmail = UserDefaults.standard.string(forKey: Self.authEmailKey) ?? ""
         }
         // Legacy: onboarded users from before auth gate count as signed in —
         // but only in a debug tester build, never as a silent production login.
-        if !isAuthenticated,
+        if !self.session.isAuthenticated,
            UserDefaults.standard.bool(forKey: Self.onboardedDefaultsKey),
            ForgeAuthClient.shared.canUseDevOverride {
-            isAuthenticated = true
-            authProvider = authProvider.isEmpty ? "legacy" : authProvider
+            self.session.isAuthenticated = true
+            self.session.authProvider = self.session.authProvider.isEmpty ? "legacy" : self.session.authProvider
         }
         guard UserDefaults.standard.bool(forKey: Self.onboardedDefaultsKey) else {
             // Keep a leftover interview flag. Clearing it because auth
@@ -47,13 +47,13 @@ extension AppStore {
             } else {
                 AriaForgePrepHandoff.validateFlag(
                     isOnboarded: false,
-                    isAuthenticated: isAuthenticated
+                    isAuthenticated: self.session.isAuthenticated
                 )
             }
             if AriaForgePrepHandoff.shouldFinishLeftoverPrepOnRestore(
                 isDebugSimulator: TestReadyLaunchPolicy.isRunningOnSimulator,
                 isTestHost: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil,
-                isAuthenticated: isAuthenticated,
+                isAuthenticated: self.session.isAuthenticated,
                 isInterviewComplete: AriaForgePrepHandoff.isInterviewComplete
             ) {
                 finishForgePrep()
@@ -61,34 +61,34 @@ extension AppStore {
             return
         }
         restoreUserProfileForCurrentUser()
-        isOnboarded = true
-        AriaForgePrepHandoff.validateFlag(isOnboarded: true, isAuthenticated: isAuthenticated)
+        self.session.isOnboarded = true
+        AriaForgePrepHandoff.validateFlag(isOnboarded: true, isAuthenticated: self.session.isAuthenticated)
     }
 
     func restoreUserProfileForCurrentUser() {
         let scoped = profileStorageKey()
         if let saved = Self.loadUserProfile(forKey: scoped) {
-            userProfile = saved
+            self.profile.userProfile = saved
             return
         }
         if scoped != Self.profileDefaultsKey,
            let saved = Self.loadUserProfile(forKey: Self.profileDefaultsKey) {
-            userProfile = saved
+            self.profile.userProfile = saved
         }
     }
 
     /// Sign-up path: mark authenticated then run onboarding (HealthKit + profile).
     func beginSignUp() {
-        isAuthenticated = true
-        authProvider = "signup"
+        self.session.isAuthenticated = true
+        self.session.authProvider = "signup"
         UserDefaults.standard.set("signup", forKey: Self.authProviderKey)
-        isOnboarded = false
-        onboardingStep = 0
+        self.session.isOnboarded = false
+        self.session.onboardingStep = 0
         AriaForgePrepHandoff.clearInterviewComplete()
     }
 
     func applyAuthSession(_ session: ForgeAuthSession, isNewAccount: Bool) {
-        if !chatMessages.isEmpty {
+        if !self.chat.chatMessages.isEmpty {
             persistChatSession()
         }
         AriaContextStore.shared.configure(userId: session.userId)
@@ -109,22 +109,22 @@ extension AppStore {
 
     /// Completes auth for returning or new social/email users.
     func authenticate(provider: String, email: String, displayName: String, isNewAccount: Bool) {
-        isAuthenticated = true
-        authProvider = provider
-        authEmail = email
+        self.session.isAuthenticated = true
+        self.session.authProvider = provider
+        self.session.authEmail = email
         UserDefaults.standard.set(provider, forKey: Self.authProviderKey)
         UserDefaults.standard.set(email, forKey: Self.authEmailKey)
-        if !displayName.isEmpty, userProfile.name.isEmpty || userProfile.name == "Alex" || isNewAccount {
-            userProfile.name = displayName
+        if !displayName.isEmpty, self.profile.userProfile.name.isEmpty || self.profile.userProfile.name == "Alex" || isNewAccount {
+            self.profile.userProfile.name = displayName
         }
         if isNewAccount || !UserDefaults.standard.bool(forKey: Self.onboardedDefaultsKey) {
-            isOnboarded = false
-            onboardingStep = 0
-            hasMetAria = false
-            showAriaMeetOnLaunch = true
+            self.session.isOnboarded = false
+            self.session.onboardingStep = 0
+            self.session.hasMetAria = false
+            self.session.showAriaMeetOnLaunch = true
             AriaForgePrepHandoff.clearInterviewComplete()
         } else {
-            isOnboarded = true
+            self.session.isOnboarded = true
             AriaForgePrepHandoff.clearInterviewComplete()
             Task { await refreshDailyData() }
         }
@@ -152,40 +152,40 @@ extension AppStore {
         coachingPersonality: ForgeCoachingPersonality.Choice? = nil,
         measurementSystem: MeasurementSystem? = nil
     ) {
-        if let name = name { userProfile.name = name }
-        if let style = coachingStyle { userProfile.coachingStyle = style }
-        if let goals = fitnessGoals { userProfile.fitnessGoals = goals }
-        if let level = experienceLevel { userProfile.experienceLevel = level }
-        if let preferredWorkouts { userProfile.preferredWorkouts = preferredWorkouts }
-        if let weeklySchedule { userProfile.weeklySchedule = weeklySchedule.sorted() }
+        if let name = name { self.profile.userProfile.name = name }
+        if let style = coachingStyle { self.profile.userProfile.coachingStyle = style }
+        if let goals = fitnessGoals { self.profile.userProfile.fitnessGoals = goals }
+        if let level = experienceLevel { self.profile.userProfile.experienceLevel = level }
+        if let preferredWorkouts { self.profile.userProfile.preferredWorkouts = preferredWorkouts }
+        if let weeklySchedule { self.profile.userProfile.weeklySchedule = weeklySchedule.sorted() }
         if let schedulePlanningMode {
-            userProfile.schedulePlanningMode = schedulePlanningMode
+            self.profile.userProfile.schedulePlanningMode = schedulePlanningMode
             // The Train suggestion box follows who owns the week: "rotate for
             // me" hands it to ARIA, "I'll pick the days" keeps it with the user.
-            var habits = trainingHabits
+            var habits = self.profile.trainingHabits
             habits.setMode(schedulePlanningMode == .rotate ? .ariaLeads : .userLeads)
-            trainingHabits = habits
+            self.profile.trainingHabits = habits
         }
-        if let weeklySplit { userProfile.weeklySplit = WeeklySplit.normalized(weeklySplit) }
-        if let trainingEquipment { userProfile.trainingEquipment = trainingEquipment }
-        if let equipmentNotes { userProfile.equipmentNotes = equipmentNotes }
-        if let connectedDevices { userProfile.connectedDevices = connectedDevices }
-        if let age { userProfile.age = age }
-        if let weightKg { userProfile.weight = weightKg }
-        if let heightCm { userProfile.height = heightCm }
-        if let gender { userProfile.gender = gender }
+        if let weeklySplit { self.profile.userProfile.weeklySplit = WeeklySplit.normalized(weeklySplit) }
+        if let trainingEquipment { self.profile.userProfile.trainingEquipment = trainingEquipment }
+        if let equipmentNotes { self.profile.userProfile.equipmentNotes = equipmentNotes }
+        if let connectedDevices { self.profile.userProfile.connectedDevices = connectedDevices }
+        if let age { self.profile.userProfile.age = age }
+        if let weightKg { self.profile.userProfile.weight = weightKg }
+        if let heightCm { self.profile.userProfile.height = heightCm }
+        if let gender { self.profile.userProfile.gender = gender }
         if let biologicalSex {
-            userProfile.biologicalSex = biologicalSex
+            self.profile.userProfile.biologicalSex = biologicalSex
             MenstrualHealthStore.shared.enableForBiologicalSexIfNeeded(biologicalSex)
         }
-        if let interestTags { userProfile.interestTags = interestTags }
+        if let interestTags { self.profile.userProfile.interestTags = interestTags }
         if let coachingPersonality {
-            userProfile.coachingPersonality = coachingPersonality
+            self.profile.userProfile.coachingPersonality = coachingPersonality
             if let preset = coachingPersonality.preset {
-                userProfile.coachingStyle = preset.legacyCoachingStyle
+                self.profile.userProfile.coachingStyle = preset.legacyCoachingStyle
             }
         }
-        if let measurementSystem { userProfile.measurementSystem = measurementSystem }
+        if let measurementSystem { self.profile.userProfile.measurementSystem = measurementSystem }
         if let trainingTheme {
             setTrainingTheme(trainingTheme, source: "profile")
             return
@@ -199,16 +199,16 @@ extension AppStore {
     func setProfilePhoto(_ image: UIImage) -> Bool {
         guard let fileName = ProfileAvatarStore.shared.save(
             image,
-            replacing: userProfile.avatarFileName
+            replacing: self.profile.userProfile.avatarFileName
         ) else { return false }
-        userProfile.avatarFileName = fileName
+        self.profile.userProfile.avatarFileName = fileName
         objectWillChange.send()
         return true
     }
 
     func removeProfilePhoto() {
-        ProfileAvatarStore.shared.delete(userProfile.avatarFileName)
-        userProfile.avatarFileName = nil
+        ProfileAvatarStore.shared.delete(self.profile.userProfile.avatarFileName)
+        self.profile.userProfile.avatarFileName = nil
         objectWillChange.send()
     }
     

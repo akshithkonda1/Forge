@@ -56,9 +56,9 @@ struct LifestyleView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: showInsights)
         .task {
             vm.applyPersonalization(
-                store.userProfile,
-                dailyDeepSleepMinutes: store.dailyMetrics.deepSleep,
-                readinessStressLevel: store.readiness.stressLevel
+                store.profile.userProfile,
+                dailyDeepSleepMinutes: store.health.dailyMetrics.deepSleep,
+                readinessStressLevel: store.health.readiness.stressLevel
             )
             await vm.load()
             await vm.refreshAIInsights(store: store, allowNetwork: false)
@@ -69,7 +69,7 @@ struct LifestyleView: View {
                 showLifestyleInterview = true
             }
         }
-        .onChange(of: store.pendingLifestyleSegment) { _, _ in
+        .onChange(of: store.navigation.pendingLifestyleSegment) { _, _ in
             consumePendingLifestyleSegment()
         }
         .onChange(of: selectedSegment) { _, segment in
@@ -106,8 +106,8 @@ struct LifestyleView: View {
     }
 
     private func consumePendingLifestyleSegment() {
-        guard let raw = store.pendingLifestyleSegment?.lowercased() else { return }
-        store.pendingLifestyleSegment = nil
+        guard let raw = store.navigation.pendingLifestyleSegment?.lowercased() else { return }
+        store.navigation.pendingLifestyleSegment = nil
         let mapped = LifestyleDeepLink.segment(from: raw)
         if let mapped {
             if reduceMotion {
@@ -192,7 +192,7 @@ struct LifestyleView: View {
     private var headerBlock: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
             LifestyleHeaderView(showInsights: $showInsights, metrics: vm.metrics)
-            if !store.healthKitLive {
+            if !store.health.healthKitLive {
                 offlineBanner
             }
         }
@@ -209,7 +209,7 @@ struct LifestyleView: View {
     }
 
     private var offlineBannerDetail: String {
-        store.isHealthKitPulling
+        store.health.isHealthKitPulling
             ? "Pulling…"
             : (reconnectingHK ? "Reconnecting…" : "Tap to reconnect for live nutrition and readiness")
     }
@@ -221,7 +221,7 @@ struct LifestyleView: View {
             Task {
                 await store.reconnectHealthKit()
                 reconnectingHK = false
-                ForgeHaptics.play(store.healthKitLive ? .success : .warning)
+                ForgeHaptics.play(store.health.healthKitLive ? .success : .warning)
             }
         } label: {
             HStack(spacing: ForgeLayout.rowGap) {
@@ -289,12 +289,12 @@ struct LifestyleView: View {
 
     @ViewBuilder
     private var segmentContent: some View {
-        if store.dataLoadState == .loading && !store.hasMeaningfulLifeSignal {
+        if store.health.dataLoadState == .loading && !store.hasMeaningfulLifeSignal {
             // Page-level loading: skeleton blocks at the card radius (spec §9).
             ForgeSkeletonBlock(height: 88, cornerRadius: FDS.Radius.xl)
             ForgeSkeletonBlock(height: 180, cornerRadius: FDS.Radius.xl)
             ForgeSkeletonBlock(height: 140, cornerRadius: FDS.Radius.xl)
-        } else if !store.healthKitLive && !store.hasMeaningfulLifeSignal {
+        } else if !store.health.healthKitLive && !store.hasMeaningfulLifeSignal {
             ForgeEmptyStateCard(
                 icon: "heart.text.square.fill",
                 title: "Connect Apple Health to unlock lifestyle",

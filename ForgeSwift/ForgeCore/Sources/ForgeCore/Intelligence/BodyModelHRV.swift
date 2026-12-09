@@ -296,7 +296,7 @@ extension HealthKitHRVQuantity {
     /// Optional HealthKit quantity lookup. Same behavior as the deprecated
     /// Swift overlay (`nil` when the OS catalog does not know the identifier)
     /// without emitting that deprecation warning.
-    static func optionalQuantityType(_ identifier: HKQuantityTypeIdentifier) -> HKQuantityType? {
+    public static func optionalQuantityType(_ identifier: HKQuantityTypeIdentifier) -> HKQuantityType? {
         let selector = NSSelectorFromString("quantityTypeForIdentifier:")
         guard HKQuantityType.responds(to: selector) else { return nil }
         return HKQuantityType.perform(selector, with: identifier.rawValue)?

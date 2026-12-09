@@ -89,11 +89,11 @@ final class TrainSleepUsableTests: XCTestCase {
 
     func testAddFeltSetDoesNotUndoScale() {
         let store = AppStore()
-        store.todayWorkout = samplePlan(sets: 3, weight: 100, duration: 30)
+        store.workout.todayWorkout = samplePlan(sets: 3, weight: 100, duration: 30)
         store.addFeltSet(exerciseId: "bench")
-        XCTAssertEqual(store.todayWorkout?.exercises.first?.sets, 4)
+        XCTAssertEqual(store.workout.todayWorkout?.exercises.first?.sets, 4)
         store.addFeltSet(exerciseId: "missing")
-        XCTAssertEqual(store.todayWorkout?.exercises.first?.sets, 4)
+        XCTAssertEqual(store.workout.todayWorkout?.exercises.first?.sets, 4)
     }
 
     func testTrainDayCallRestWinsOverHighReadiness() {
@@ -143,19 +143,19 @@ final class TrainSleepUsableTests: XCTestCase {
 
     func testOpenTrainHomeDoesNotStartTheWorkout() {
         let store = AppStore()
-        store.todayWorkout = samplePlan(sets: 3, weight: 100, duration: 30)
+        store.workout.todayWorkout = samplePlan(sets: 3, weight: 100, duration: 30)
         store.openTrainHome()
-        XCTAssertFalse(store.isWorkoutActive)
-        XCTAssertEqual(store.activeTab, .workout)
-        XCTAssertNotNil(store.todayWorkout)
+        XCTAssertFalse(store.workout.isWorkoutActive)
+        XCTAssertEqual(store.navigation.activeTab, .workout)
+        XCTAssertNotNil(store.workout.todayWorkout)
     }
 
     func testLifeShapedSessionLandsOnTrainIdle() {
         let store = AppStore()
         store.startLifeShapedSession()
-        XCTAssertFalse(store.isWorkoutActive)
-        XCTAssertEqual(store.activeTab, .workout)
-        XCTAssertNotNil(store.todayWorkout)
+        XCTAssertFalse(store.workout.isWorkoutActive)
+        XCTAssertEqual(store.navigation.activeTab, .workout)
+        XCTAssertNotNil(store.workout.todayWorkout)
     }
 
     func testHomePrimaryActionOpensSessionInsteadOfStarting() {
@@ -168,8 +168,8 @@ final class TrainSleepUsableTests: XCTestCase {
     func testWriteTodaysSessionDoesNotStartTheWorkout() {
         let store = AppStore()
         store.rebuildTodayPlanFromLife()
-        XCTAssertFalse(store.isWorkoutActive)
-        XCTAssertNotNil(store.todayWorkout)
+        XCTAssertFalse(store.workout.isWorkoutActive)
+        XCTAssertNotNil(store.workout.todayWorkout)
     }
 
     func testSleepEmptyCopyNeverAsksAriaWhenThereIsNoNight() {
@@ -180,8 +180,8 @@ final class TrainSleepUsableTests: XCTestCase {
 
     func testHomeEasySessionCopyIsCoachNotClinical() {
         let store = AppStore()
-        store.dailyMetrics.hrv = 55
-        store.readiness.overall = 40
+        store.health.dailyMetrics.hrv = 55
+        store.health.readiness.overall = 40
         let action = HomePrimaryAction.resolve(store: store)
         XCTAssertEqual(action.title, HomeCoachCopy.easySessionTitle)
         guard case .recoveryDay(let reason) = action else {
@@ -622,15 +622,15 @@ final class TrainSleepUsableTests: XCTestCase {
 
     func testPredictiveCoachPictureCachesUntilInputsChange() {
         let store = AppStore()
-        store.readiness.overall = 72
-        store.dailyMetrics.totalSleep = 420
-        store.dailyMetrics.hrv = 55
+        store.health.readiness.overall = 72
+        store.health.dailyMetrics.totalSleep = 420
+        store.health.dailyMetrics.hrv = 55
         let firstKey = PredictiveCoachPictureKey(store: store)
         _ = store.predictiveCoachPicture()
         XCTAssertEqual(store.cachedPredictiveCoachPictureKey, firstKey)
         _ = store.predictiveCoachPicture()
         XCTAssertEqual(store.cachedPredictiveCoachPictureKey, firstKey)
-        store.readiness.overall = 41
+        store.health.readiness.overall = 41
         _ = store.predictiveCoachPicture()
         XCTAssertNotEqual(store.cachedPredictiveCoachPictureKey, firstKey)
     }
