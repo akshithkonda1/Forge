@@ -610,6 +610,9 @@ final class LaunchStabilityGateTests: XCTestCase {
 
     func testStaleHealthKitProbeDoesNotOverwriteNewerGrant() async {
         let hk = HealthKitManager.shared
+        let primed = await hk.publishWriteGrantProbe { true }
+        XCTAssertTrue(primed)
+        XCTAssertTrue(hk.canWriteAnyRequestedType)
         let started = ProbeFlag()
         let hold = ProbeHold()
         let first = Task {
@@ -622,8 +625,9 @@ final class LaunchStabilityGateTests: XCTestCase {
         await started.wait()
         let newer = await hk.publishWriteGrantProbe { false }
         await hold.release()
-        _ = await first.value
+        let older = await first.value
         XCTAssertFalse(newer)
+        XCTAssertFalse(older)
         XCTAssertFalse(
             hk.canWriteAnyRequestedType,
             "an older probe that finishes last must not replace the newer grant"

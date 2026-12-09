@@ -285,23 +285,6 @@ struct DailyWaterTotal: Identifiable, Equatable {
 
 // MARK: - HealthKit Manager
 
-/// Drops a write-grant probe that finishes after a newer one has started.
-actor WriteGrantProbeSerializer {
-    private var latest: UInt64 = 0
-    private var published = false
-
-    var current: Bool { published }
-
-    func run(_ read: @Sendable () async -> Bool) async -> Bool {
-        latest += 1
-        let generation = latest
-        let granted = await read()
-        guard generation == latest else { return published }
-        published = granted
-        return granted
-    }
-}
-
 @MainActor
 class HealthKitManager: ObservableObject {
     static let shared = HealthKitManager()
@@ -437,8 +420,9 @@ class HealthKitManager: ObservableObject {
         let onboardingConnected = UserDefaults.standard.bool(
             forKey: HealthKitOnboardingAuthorization.connectedDefaultsKey
         )
+        let canWrite = await probeCanWriteAnyRequestedType()
         isAuthorized = HealthKitOnboardingAuthorization.isLive(
-            canWrite: canWriteAnyRequestedType,
+            canWrite: canWrite,
             hasReadableSamples: true,
             onboardingConnected: onboardingConnected
         )
@@ -455,40 +439,44 @@ class HealthKitManager: ObservableObject {
         return snap?.hasData == true
     }
 
-    /// Last write-side grant. `probeCanWriteAnyRequestedType()` is the only
-    /// writer. Reading this does not call HealthKit.
+    /// Last write-side grant. Reading this does not call HealthKit.
     private(set) var canWriteAnyRequestedType = false
 
-    private let writeGrantProbes = WriteGrantProbeSerializer()
+    /// Bumped on the main actor when a probe starts. A result is stored only
+    /// when this is still the caller's generation after the off-main read.
+    private var writeProbeGeneration: UInt64 = 0
 
     /// Write-status probe. `authorizationStatus(for:)` is synchronous healthd
-    /// IPC; it runs off the main actor. Overlapping probes are serialized by
-    /// generation: a slower older result cannot overwrite a newer one.
-    /// This actor only publishes the bool the serializer still considers current.
+    /// IPC; it runs off the main actor. The bool is stored on this actor only
+    /// if no newer probe has started.
     @discardableResult
     func probeCanWriteAnyRequestedType() async -> Bool {
         guard isHealthDataAvailable() else {
+            writeProbeGeneration &+= 1
             canWriteAnyRequestedType = false
             return false
         }
         let store = healthStore
         let types = Array(writeTypes)
-        let granted = await publishWriteGrantProbe {
+        return await publishWriteGrantProbe {
             await Task.detached(priority: .utility) {
                 types.contains { type in
                     store.authorizationStatus(for: type) == .sharingAuthorized
                 }
             }.value
         }
-        canWriteAnyRequestedType = granted
-        return granted
     }
 
-    /// Test seam and production publisher. `read` is the off-main probe.
-    /// The returned bool is what was published, which is the newer probe
-    /// when `read` lost the race.
+    /// Test seam and production publisher. `read` runs off the main actor.
+    /// A stale result is dropped: it is not written, even if `read` returns
+    /// after a newer probe has already published.
     func publishWriteGrantProbe(_ read: @Sendable () async -> Bool) async -> Bool {
-        let granted = await writeGrantProbes.run(read)
+        writeProbeGeneration &+= 1
+        let generation = writeProbeGeneration
+        let granted = await read()
+        guard generation == writeProbeGeneration else {
+            return canWriteAnyRequestedType
+        }
         canWriteAnyRequestedType = granted
         return granted
     }

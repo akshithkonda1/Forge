@@ -71,12 +71,17 @@ extension MenstrualHealthStore {
         }
     }
 
+    /// Store the engine snapshot before any deferred side effects. The home
+    /// widget reads `snapshot` as soon as the daily refresh returns.
+    func installSnapshot(_ made: CycleRefreshComputation) {
+        accuracyReport = made.report
+        snapshot = made.snapshot
+    }
+
     func publishMadeSnapshot(_ made: CycleRefreshComputation) async {
+        installSnapshot(made)
         let snap = made.snapshot
-        let report = made.report
-            accuracyReport = report
-            snapshot = snap
-            archiveOpenForecastIfNeeded(from: snap)
+        archiveOpenForecastIfNeeded(from: snap)
             lastEvaluation = CycleDataEvaluator.evaluate(
                 snapshot: snap,
                 settings: settings,

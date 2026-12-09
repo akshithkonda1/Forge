@@ -193,6 +193,7 @@ extension AppStore {
             _ = BiometricsObserveService.shared.applyIngest(ingest, store: self)
         }
         if let cycle = computed.cycle {
+            MenstrualHealthStore.shared.installSnapshot(cycle)
             Task { @MainActor in
                 await MenstrualHealthStore.shared.publishMadeSnapshot(cycle)
             }
