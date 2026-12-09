@@ -3,7 +3,8 @@ import UIKit
 import ForgeCore
 
 private enum ForgeLegalConfig {
-    static let privacyPolicyURLString = ""
+    /// Public policy in this repo. Live once the file is on main.
+    static let privacyPolicyURLString = "https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md"
     static var privacyPolicyURL: URL? { URL(string: privacyPolicyURLString) }
 }
 

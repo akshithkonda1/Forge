@@ -193,7 +193,7 @@ final class DataExportSurfaceTests: XCTestCase {
         XCTAssertFalse(blob.localizedCaseInsensitiveContains("http"))
     }
 
-    func testSurfaceOpensFromSettingsAndDoesNotInventAPrivacyURL() throws {
+    func testSurfaceOpensFromSettingsAndKeepsTheRepoPrivacyURL() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -204,7 +204,7 @@ final class DataExportSurfaceTests: XCTestCase {
         XCTAssertTrue(progress.contains("DataExportView()"))
         XCTAssertFalse(settings.contains("ShareLink(item: store.exportUserDataJSON())"))
         XCTAssertFalse(progress.contains("ShareLink(item: store.exportUserDataJSON())"))
-        XCTAssertTrue(settings.contains("static let privacyPolicyURLString = \"\""))
+        XCTAssertTrue(settings.contains("static let privacyPolicyURLString = \"https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md\""))
         XCTAssertFalse(surface.contains("http"))
         XCTAssertFalse(surface.contains("withAnimation"))
         XCTAssertTrue(surface.contains("accessibilityReduceMotion"))
