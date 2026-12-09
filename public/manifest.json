@@ -4,8 +4,8 @@
   "description": "Forge unifies your health signals. ARIA coaches from inside the life you already have.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0A0A0A",
-  "theme_color": "#FF4D00",
+  "background_color": "#08080C",
+  "theme_color": "#08080C",
   "orientation": "portrait",
   "icons": [
     {
