@@ -31,8 +31,8 @@ struct SleepMorningSummaryCard: View {
     @EnvironmentObject var hkService: HealthKitSleepService
 
     private var summary: SleepMorningSummary {
-        let last = SleepData.lastNight(in: store.sleepData)
-        let durations = Array(store.sleepData.map(\.totalHours).reversed())
+        let last = SleepData.lastNight(in: store.health.sleepData)
+        let durations = Array(store.health.sleepData.map(\.totalHours).reversed())
         let estimated = CircadianRhythm.sleepNeedHours(fromAsleepHours: durations)
         let stretch = CircadianRhythm.sleepDebtHours(asleepHours: durations, need: estimated)
         let need = SleepNeedParts.make(
@@ -41,13 +41,13 @@ struct SleepMorningSummaryCard: View {
             debtHours: stretch
         )
         let coach = SleepBedtimeCoach.make(
-            from: store.sleepData,
-            lowEnergyDay: store.readiness.overall < 60
+            from: store.health.sleepData,
+            lowEnergyDay: store.health.readiness.overall < 60
         )
         return SleepMorningSummary.make(
             lastNightHours: last?.totalHours,
             lastNightAwakeMinutes: Double(last?.awakeMinutes ?? 0),
-            scoredNightCount: store.sleepData.count,
+            scoredNightCount: store.health.sleepData.count,
             bedtimeLabel: last == nil ? nil : coach.bedtimeLabel,
             need: need
         )
@@ -116,7 +116,7 @@ struct SleepFeelingCheckIn: View {
     @EnvironmentObject var store: AppStore
     @State private var picked: SleepFeeling?
 
-    private var dateKey: String? { SleepData.lastNight(in: store.sleepData)?.date }
+    private var dateKey: String? { SleepData.lastNight(in: store.health.sleepData)?.date }
 
     var body: some View {
         if let dateKey {
@@ -155,7 +155,7 @@ struct SleepStreakCard: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var hkService: HealthKitSleepService
 
-    private var streak: Int { hkService.computeGoodSleepStreak(from: store.sleepData) }
+    private var streak: Int { hkService.computeGoodSleepStreak(from: store.health.sleepData) }
 
     var body: some View {
         if streak > 0 {
@@ -177,7 +177,7 @@ struct AISleepPredictionCard: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var hkService: HealthKitSleepService
 
-    private var schedule: EnergySchedule? { EnergySchedule.make(from: store.sleepData) }
+    private var schedule: EnergySchedule? { EnergySchedule.make(from: store.health.sleepData) }
 
     var body: some View {
         if let schedule {
@@ -189,7 +189,7 @@ struct AISleepPredictionCard: View {
             .forgeContentCard(tint: .steel)
             .task {
                 await hkService.refreshBedtimeNote(store: store, schedule: schedule)
-                if store.remoteSleepInsight == nil {
+                if store.health.remoteSleepInsight == nil {
                     await store.refreshCoachInsightsIfNeeded()
                 }
             }
@@ -214,7 +214,7 @@ struct AISleepPredictionCard: View {
 
     @ViewBuilder
     private func noteText(_ schedule: EnergySchedule) -> some View {
-        if let note = store.remoteSleepInsight {
+        if let note = store.health.remoteSleepInsight {
             noteSentence(note, color: .textSecondary)
         } else if let note = hkService.aiBedtimeNote {
             noteSentence(note, color: .textSecondary)
@@ -332,7 +332,7 @@ struct AIPersonalizedGoalsView: View {
     @EnvironmentObject var hkService: HealthKitSleepService
 
     var goals: [AdaptiveSleepGoal] {
-        hkService.computeAdaptiveGoals(from: store.sleepData)
+        hkService.computeAdaptiveGoals(from: store.health.sleepData)
     }
 
     var body: some View {
@@ -372,7 +372,7 @@ struct AISmartRecommendationsView: View {
     @EnvironmentObject var hkService: HealthKitSleepService
 
     var recs: [SleepRecommendation] {
-        hkService.chronotypeRecommendations(debt: hkService.computeSleepDebt(from: store.sleepData))
+        hkService.chronotypeRecommendations(debt: hkService.computeSleepDebt(from: store.health.sleepData))
     }
 
     var body: some View {
@@ -389,7 +389,7 @@ struct AISmartRecommendationsView: View {
         }
         .forgeContentCard(tint: .steel)
         .task {
-            let debt = hkService.computeSleepDebt(from: store.sleepData)
+            let debt = hkService.computeSleepDebt(from: store.health.sleepData)
             await hkService.refreshRecommendationsNote(store: store, debt: debt)
         }
     }

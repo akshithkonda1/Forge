@@ -491,7 +491,7 @@ struct CycleSharingView: View {
     private var resolvedName: String {
         let typed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !typed.isEmpty { return typed }
-        return store.userProfile.name.split(separator: " ").first.map(String.init) ?? ""
+        return store.profile.userProfile.name.split(separator: " ").first.map(String.init) ?? ""
     }
 
     private func createInvite() async {

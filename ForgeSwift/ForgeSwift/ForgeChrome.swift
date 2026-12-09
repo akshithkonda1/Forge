@@ -441,11 +441,24 @@ struct ForgeScreenStack<Content: View>: View {
     var spacing: CGFloat = ForgeLayout.sectionGap
     var top: CGFloat = 0
     var bottom: CGFloat = ForgeLayout.scrollBottomClearance
+    /// Build children only as they scroll into view. Opt-in for long pages
+    /// (Home): with a plain VStack every card below the fold is built on the
+    /// first mount. Leave it off for short pages and anything that measures
+    /// or scrolls to children before they are on screen.
+    var lazy: Bool = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: spacing) {
-            content()
+        Group {
+            if lazy {
+                LazyVStack(alignment: .leading, spacing: spacing) {
+                    content()
+                }
+            } else {
+                VStack(alignment: .leading, spacing: spacing) {
+                    content()
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .forgeScreenInsets(top: top, bottom: bottom)
@@ -473,6 +486,33 @@ private struct ForgeContentCard: ViewModifier {
             .background { shape.fill(Color.surface) }
             .clipShape(shape)
             .overlay { shape.strokeBorder(Color.borderHairline, lineWidth: 0.5) }
+    }
+}
+
+/// Cards ease back slightly as they leave or enter the scroll viewport, so a
+/// long screen reads as layered rather than flat. Tracks the scroll position
+/// continuously (`phase.value`, -1…1) instead of snapping. Compositor-only
+/// (scale + opacity, no blur, no per-frame redraw). Outside a vertical
+/// ScrollView it does nothing. Reduce Motion turns it off entirely.
+/// Opt-in per section (`.forgeScrollDepth()`), not on every card: a card
+/// taller than the viewport would otherwise never reach full opacity.
+struct ForgeScrollDepth: ViewModifier {
+    static let edgeScale: CGFloat = 0.98
+    static let edgeOpacity: Double = 0.9
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+        } else {
+            content.scrollTransition(.interactive, axis: .vertical) { view, phase in
+                let t = min(abs(phase.value), 1)
+                return view
+                    .scaleEffect(1 - (1 - Self.edgeScale) * t)
+                    .opacity(1 - (1 - Self.edgeOpacity) * t)
+            }
+        }
     }
 }
 
@@ -533,6 +573,11 @@ extension View {
     /// The one card anatomy: `ForgeLayout.cardPadding` plus a flat tessera at
     /// radius xl. There is no second plate API.
     /// `accent` / `tint` stay for call-site color in the content, not a wash.
+    /// Opt-in scroll depth for a card section. See `ForgeScrollDepth`.
+    func forgeScrollDepth() -> some View {
+        modifier(ForgeScrollDepth())
+    }
+
     func forgeContentCard(
         accent: Color? = nil,
         tint: Color? = nil,

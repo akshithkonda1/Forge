@@ -23,7 +23,7 @@ struct WorkoutHistoryListView: View {
     }
 
     var filteredWorkouts: [WorkoutHistory] {
-        var workouts = store.workoutHistory
+        var workouts = store.health.workoutHistory
 
         if let filterType = selectedFilterType {
             workouts = workouts.filter { $0.type == filterType }
@@ -158,7 +158,7 @@ struct WorkoutHistoryListView: View {
 
     @ViewBuilder
     private var emptyContent: some View {
-        if store.workoutHistory.isEmpty {
+        if store.health.workoutHistory.isEmpty {
             ForgeEmptyNote(
                 title: "No workouts yet",
                 message: "Your completed workouts will appear here.",

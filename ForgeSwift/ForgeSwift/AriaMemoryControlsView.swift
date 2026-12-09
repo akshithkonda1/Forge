@@ -207,10 +207,10 @@ struct AriaMemoryControlsView: View {
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 knownRow(
                     title: "Gym",
-                    value: store.userProfile.trainingEquipment.rawValue
+                    value: store.profile.userProfile.trainingEquipment.rawValue
                 )
-                if !store.userProfile.equipmentNotes.isEmpty {
-                    knownRow(title: "Equipment", value: store.userProfile.equipmentNotes)
+                if !store.profile.userProfile.equipmentNotes.isEmpty {
+                    knownRow(title: "Equipment", value: store.profile.userProfile.equipmentNotes)
                 }
                 ForgeTextLink(title: "Edit gym and equipment", accent: .ember) {
                     showGymEditor = true
@@ -220,14 +220,14 @@ struct AriaMemoryControlsView: View {
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 knownRow(
                     title: "Adaptive training model",
-                    value: store.userProfile.coachingPersonality.displayLabel
+                    value: store.profile.userProfile.coachingPersonality.displayLabel
                 )
                 ForgeTextLink(title: "Edit", accent: .ember) {
                     showTrainingModelEditor = true
                 }
                 .accessibilityAddTraits(.isButton)
             }
-            let conditions = store.userProfile.lifestyleProfile.healthConstraints
+            let conditions = store.profile.userProfile.lifestyleProfile.healthConstraints
             if conditions.isEmpty {
                 knownRow(title: "Health conditions", value: "None saved. Optional — offered, never demanded.")
             } else {
@@ -247,8 +247,8 @@ struct AriaMemoryControlsView: View {
                         }
                     }
                 }
-                if !store.userProfile.lifestyleProfile.healthNote.isEmpty {
-                    knownRow(title: "Health note", value: store.userProfile.lifestyleProfile.healthNote)
+                if !store.profile.userProfile.lifestyleProfile.healthNote.isEmpty {
+                    knownRow(title: "Health note", value: store.profile.userProfile.lifestyleProfile.healthNote)
                 }
             }
             HStack(spacing: ForgeLayout.groupBreak) {
@@ -257,7 +257,7 @@ struct AriaMemoryControlsView: View {
                 }
                 .accessibilityLabel(conditions.isEmpty ? "Add health conditions" : "Edit health conditions")
                 .accessibilityAddTraits(.isButton)
-                if !conditions.isEmpty || !store.userProfile.lifestyleProfile.healthNote.isEmpty {
+                if !conditions.isEmpty || !store.profile.userProfile.lifestyleProfile.healthNote.isEmpty {
                     ForgeTextLink(title: "Delete", accent: .danger) {
                         confirmDeleteConditions = true
                     }
@@ -490,33 +490,33 @@ struct AriaMemoryControlsView: View {
     }
 
     private func openConditionsEditor() {
-        conditionsDraft = Set(store.userProfile.lifestyleProfile.healthConstraints)
-        healthNoteDraft = store.userProfile.lifestyleProfile.healthNote
-        shareConditionsDraft = store.userProfile.lifestyleProfile.share.shareConditions
+        conditionsDraft = Set(store.profile.userProfile.lifestyleProfile.healthConstraints)
+        healthNoteDraft = store.profile.userProfile.lifestyleProfile.healthNote
+        shareConditionsDraft = store.profile.userProfile.lifestyleProfile.share.shareConditions
         showConditionsEditor = true
     }
 
     private func commitConditionsDraft() {
-        var snap = store.userProfile.lifestyleProfile
+        var snap = store.profile.userProfile.lifestyleProfile
         snap.healthConstraints = ForgeLifestyleProfile.HealthConstraint.allCases.filter {
             conditionsDraft.contains($0)
         }
         snap.healthNote = healthNoteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         snap.share.shareConditions = shareConditionsDraft
-        store.userProfile.lifestyleProfile = snap
+        store.profile.userProfile.lifestyleProfile = snap
     }
 
     private func clearHealthConditions() {
-        var snap = store.userProfile.lifestyleProfile
+        var snap = store.profile.userProfile.lifestyleProfile
         snap.clearHealthConstraints()
         snap.share.shareConditions = false
-        store.userProfile.lifestyleProfile = snap
+        store.profile.userProfile.lifestyleProfile = snap
     }
 
     private func removeHealthConstraint(_ constraint: ForgeLifestyleProfile.HealthConstraint) {
-        var snap = store.userProfile.lifestyleProfile
+        var snap = store.profile.userProfile.lifestyleProfile
         snap.removeHealthConstraint(constraint)
-        store.userProfile.lifestyleProfile = snap
+        store.profile.userProfile.lifestyleProfile = snap
     }
 
     private var personaCard: some View {

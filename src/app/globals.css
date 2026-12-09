@@ -87,6 +87,9 @@
     color-scheme: dark;
     overscroll-behavior: none;
     height: 100%;
+    /* Stop iOS from inflating text and zooming the page. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   body {
@@ -121,6 +124,20 @@
   input, textarea, p, span, h1, h2, h3, h4, h5, h6 {
     -webkit-user-select: text;
     user-select: text;
+  }
+
+  /*
+   * iPhone Safari zooms the page when a focused field is under 16px.
+   * Coarse pointers (phones) keep form controls at 16px even if a
+   * utility class set a smaller size.
+   */
+  @media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="button"]):not([type="submit"]),
+    textarea,
+    select {
+      /* Beat Tailwind text-sm so iPhone Safari does not zoom the page. */
+      font-size: 16px !important;
+    }
   }
 
   ::selection {

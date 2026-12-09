@@ -40,6 +40,7 @@ struct StatsMosaicCard: View {
     @EnvironmentObject var store: AppStore
     @ObservedObject private var health = HealthKitManager.shared
     @State private var showManual = false
+    @State private var selectedTrack: StatsMosaic.Track?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var mosaic: StatsMosaic.Snapshot {
@@ -49,8 +50,8 @@ struct StatsMosaicCard: View {
         if let logged = manual.sleepHours {
             sleepHours = logged
             sleepManual = true
-        } else if store.dailyMetrics.totalSleep > 0 {
-            sleepHours = Double(store.dailyMetrics.totalSleep) / 60
+        } else if store.health.dailyMetrics.totalSleep > 0 {
+            sleepHours = Double(store.health.dailyMetrics.totalSleep) / 60
             sleepManual = false
         } else if let hours = health.todayStats?.sleepHours, hours > 0 {
             sleepHours = hours
@@ -78,8 +79,8 @@ struct StatsMosaicCard: View {
         if let logged = manual.steps {
             steps = logged
             stepsManual = true
-        } else if store.dailyMetrics.steps > 0 {
-            steps = store.dailyMetrics.steps
+        } else if store.health.dailyMetrics.steps > 0 {
+            steps = store.health.dailyMetrics.steps
             stepsManual = false
         } else if let healthSteps = health.todayStats?.steps, healthSteps > 0 {
             steps = healthSteps
@@ -97,7 +98,7 @@ struct StatsMosaicCard: View {
             return f.string(from: Date())
         }()
         let contribution = HobbyFit.dayContribution(
-            hobbies: store.userProfile.lifestyleProfile.hobbies,
+            hobbies: store.profile.userProfile.lifestyleProfile.hobbies,
             todayISO: today
         )
         let input = HobbyFit.applyToMosaic(
@@ -116,13 +117,13 @@ struct StatsMosaicCard: View {
             contribution: contribution
         )
         let live = StatsMosaic.snapshot(input)
-        return ForgeTutorial.mosaic(for: store.mosaicTutorial, live: live)
+        return ForgeTutorial.mosaic(for: store.session.mosaicTutorial, live: live)
     }
 
     private var workoutsThisWeek: Int {
         let calendar = Calendar.current
         let start = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: Date())) ?? Date()
-        return store.workoutHistory.filter { workout in
+        return store.health.workoutHistory.filter { workout in
             guard let date = ForgeDates.parse(workout.date) else { return false }
             return date >= start
         }.count
@@ -134,9 +135,30 @@ struct StatsMosaicCard: View {
         VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
             mosaicHeader(snap)
             mosaicTiles(snap.tiles)
+            if let selectedTrack, let tile = snap.tiles.first(where: { $0.track == selectedTrack }) {
+                let beat = SurfaceTalk.mosaic(
+                    track: tile.track,
+                    headline: tile.headline,
+                    progress: tile.progress,
+                    empty: tile.source == .empty
+                )
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(beat.line)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForgeTextLink(title: beat.openTitle, accent: .ember) {
+                        store.openSurface(beat.place, ask: beat.ask)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .forgeWell()
+                .accessibilityElement(children: .contain)
+            }
             ForgeSecondaryButton(title: "Ask ARIA about this picture", accent: .ember) {
-                if store.mosaicTutorial.isComplete {
-                    store.openChat(with: snap.mosaicLine, voice: false)
+                if store.session.mosaicTutorial.isComplete {
+                    let prompt = selectedPrompt(in: snap) ?? snap.mosaicLine
+                    store.openChat(with: prompt, voice: false)
                 } else {
                     store.recordTutorial(.askedAria)
                 }
@@ -215,11 +237,28 @@ struct StatsMosaicCard: View {
         return Color.clear
     }
 
-    private func mosaicTile(_ tile: StatsMosaic.Tile) -> some View {
-        Button {
-            store.recordTutorial(.focusedTile)
+    private func focus(_ tile: StatsMosaic.Tile) {
+        ForgeHaptics.play(.selection)
+        withForgeMotion(ForgeMotion.smooth) {
+            selectedTrack = selectedTrack == tile.track ? nil : tile.track
+        }
+        guard !store.session.mosaicTutorial.isComplete else { return }
+        if store.session.mosaicTutorial.beat == .mosaicWin {
             store.recordTutorial(.expandedTile)
-            store.openChat(with: tile.ariaPrompt, voice: false)
+        } else {
+            store.recordTutorial(.focusedTile)
+        }
+    }
+
+    private func selectedPrompt(in snap: StatsMosaic.Snapshot) -> String? {
+        guard let selectedTrack else { return nil }
+        return snap.tiles.first(where: { $0.track == selectedTrack })?.ariaPrompt
+    }
+
+    private func mosaicTile(_ tile: StatsMosaic.Tile) -> some View {
+        let selected = selectedTrack == tile.track
+        return Button {
+            focus(tile)
         } label: {
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.xs) {
@@ -249,13 +288,17 @@ struct StatsMosaicCard: View {
             .forgeWell()
             .overlay(
                 RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
-                    .stroke(tileEdge(tile), lineWidth: ForgeUX.stroke)
+                    .stroke(
+                        selected ? Color.textPrimary.opacity(0.45) : tileEdge(tile),
+                        lineWidth: ForgeUX.stroke
+                    )
             )
         }
         .buttonStyle(ForgePressStyle())
         .accessibilityLabel("\(tile.track.title), \(tile.headline), \(tile.detail)")
         .accessibilityValue("\(Int((tile.progress * 100).rounded())) percent")
-        .accessibilityHint("Ask ARIA about this track")
+        .accessibilityHint(selected ? "Hides the note" : "Shows what this tile means")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -322,6 +365,7 @@ struct QuickStatsOverviewView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let timeRange: ProgressPageView.TimeRange
+    @State private var focus: SurfaceTalk.RangeFocus = .workouts
 
     private var filteredWorkouts: [WorkoutHistory] {
         let days: Int
@@ -331,7 +375,7 @@ struct QuickStatsOverviewView: View {
         case .year: days = 365
         }
         let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
-        return store.workoutHistory.filter { workout in
+        return store.health.workoutHistory.filter { workout in
             guard let date = ForgeDates.parse(workout.date) else { return false }
             return date >= cutoff
         }
@@ -363,13 +407,54 @@ struct QuickStatsOverviewView: View {
             ForgeCardHeader("Overview", meta: timeRange.rawValue, tint: .ember)
 
             ForgeStatGrid(columns: 3) {
-                QuickStatCard(icon: "figure.strengthtraining.traditional", value: workoutCountText, label: "Workouts", trend: nil, trendUp: true)
-                QuickStatCard(icon: "flame.fill", value: caloriesText, label: "Calories", trend: nil, trendUp: true)
-                QuickStatCard(icon: "timer", value: avgDurationText, label: "Avg Min", trend: nil, trendUp: true)
+                rangeStat(.workouts, icon: "figure.strengthtraining.traditional", value: workoutCountText, label: "Workouts")
+                rangeStat(.calories, icon: "flame.fill", value: caloriesText, label: "Calories")
+                rangeStat(.minutes, icon: "timer", value: avgDurationText, label: "Avg Min")
             }
+
+            Text(SurfaceTalk.rangeLine(focus: focus, value: focusValue, range: timeRange.rawValue))
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .forgeContentCard(tint: .ember)
         .animation(reduceMotion ? nil : ForgeMotion.smooth, value: timeRange)
+        .animation(reduceMotion ? nil : ForgeMotion.smooth, value: focus)
+    }
+
+    private var focusValue: String {
+        switch focus {
+        case .workouts: return workoutCountText
+        case .calories: return caloriesText
+        case .minutes: return avgDurationText
+        }
+    }
+
+    private func rangeStat(
+        _ kind: SurfaceTalk.RangeFocus,
+        icon: String,
+        value: String,
+        label: String
+    ) -> some View {
+        let selected = focus == kind
+        return Button {
+            ForgeHaptics.play(.selection)
+            withForgeMotion(ForgeMotion.smooth) { focus = kind }
+        } label: {
+            QuickStatCard(
+                icon: icon,
+                value: value,
+                label: label,
+                trend: nil,
+                trendUp: true,
+                selected: selected
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Explains this number")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -384,6 +469,7 @@ struct QuickStatCard: View {
     let trendUp: Bool
     var appeared: Bool = false
     var delay: Double = 0
+    var selected: Bool = false
 
     private var trendTint: Color {
         trendUp ? Color.vitality : ForgeProgressChrome.miss
@@ -410,12 +496,16 @@ struct QuickStatCard: View {
                     .contentTransition(.numericText())
                 Text(label)
                     .font(HomeType.micro)
-                    .foregroundStyle(Color.textTertiary)
+                    .foregroundStyle(selected ? Color.textPrimary : Color.textTertiary)
                     .lineLimit(2)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, maxHeight: .infinity, alignment: .topLeading)
         .forgeWell()
+        .overlay(
+            RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
+                .stroke(selected ? Color.textPrimary.opacity(0.35) : Color.clear, lineWidth: ForgeUX.hairline)
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(spokenLabel)
     }
@@ -448,7 +538,7 @@ struct StreaksAndMilestonesView: View {
     // Longest run of consecutive workout days in the loaded history.
     private var longestStreak: Int {
         let calendar = Calendar.current
-        let days = Set(store.workoutHistory.compactMap { workout in
+        let days = Set(store.health.workoutHistory.compactMap { workout in
             ForgeDates.parse(workout.date).map { calendar.startOfDay(for: $0) }
         })
         var longest = 0
@@ -463,11 +553,11 @@ struct StreaksAndMilestonesView: View {
             }
             longest = max(longest, length)
         }
-        return max(longest, store.currentStreak)
+        return max(longest, store.health.currentStreak)
     }
 
     private var streakMessage: String {
-        let current = store.currentStreak
+        let current = store.health.currentStreak
         let best = longestStreak
         if current == 0 {
             return "No session logged today. That’s fine — the stretch stays open."
@@ -501,12 +591,12 @@ struct StreaksAndMilestonesView: View {
 
     private var streakCount: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text("\(store.currentStreak)")
+            Text("\(store.health.currentStreak)")
                 .font(HomeType.metric)
                 .foregroundStyle(Color.textPrimary)
                 .forgeSingleLine()
                 .contentTransition(.numericText())
-            Text(store.currentStreak == 1 ? "day" : "days")
+            Text(store.health.currentStreak == 1 ? "day" : "days")
                 .font(HomeType.micro)
                 .foregroundStyle(Color.textTertiary)
                 .lineLimit(1)
@@ -534,16 +624,16 @@ struct StreaksAndMilestonesView: View {
         }
         .padding(.vertical, ForgeLayout.rowVerticalPadding)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Days trained in a row: \(store.currentStreak). \(streakMessage)")
+        .accessibilityLabel("Days trained in a row: \(store.health.currentStreak). \(streakMessage)")
     }
 
     // Milestones — next goal scales with actual progress
     private var milestoneRows: some View {
-        let workoutCount = store.workoutHistory.count
+        let workoutCount = store.health.workoutHistory.count
         let workoutTarget = nextTarget(above: workoutCount, ladder: [10, 25, 50, 100, 250, 500])
-        let totalVolume = store.workoutHistory.reduce(0) { $0 + $1.volume }
+        let totalVolume = store.health.workoutHistory.reduce(0) { $0 + $1.volume }
         let volumeTarget = nextTarget(above: totalVolume, ladder: [50_000, 100_000, 250_000, 500_000, 1_000_000])
-        let prCount = store.personalRecords.count
+        let prCount = store.health.personalRecords.count
         let prTarget = nextTarget(above: prCount, ladder: [3, 5, 10, 25, 50])
         let streakTarget = nextTarget(above: longestStreak, ladder: [7, 14, 30, 60, 90])
 
@@ -639,14 +729,14 @@ struct ShareProgressView: View {
 
     private var summaryText: String {
         var lines = ["My Forge progress 🔥"]
-        let workouts = store.progressSummary?.workoutsCompleted ?? store.workoutHistory.count
+        let workouts = store.progressSummary?.workoutsCompleted ?? store.health.workoutHistory.count
         if workouts > 0 {
             lines.append("• \(workouts) workouts this month")
         }
-        if store.currentStreak > 0 {
-            lines.append("• \(store.currentStreak)-day streak")
+        if store.health.currentStreak > 0 {
+            lines.append("• \(store.health.currentStreak)-day streak")
         }
-        for pr in store.personalRecords.prefix(3) {
+        for pr in store.health.personalRecords.prefix(3) {
             lines.append("• \(pr.exercise) PR: \(pr.formattedValue) \(pr.unit)")
         }
         return lines.joined(separator: "\n")

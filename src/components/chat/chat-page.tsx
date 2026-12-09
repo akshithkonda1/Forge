@@ -490,7 +490,7 @@ export function ChatPage() {
               readOnly={isTyping}
               autoComplete="off"
               className={cn(
-                "h-11 w-full rounded-2xl border border-border bg-surface-elevated px-4 pr-12 text-sm text-text-primary placeholder:text-text-muted",
+                "h-11 w-full rounded-2xl border border-border bg-surface-elevated px-4 pr-12 text-base text-text-primary placeholder:text-text-muted",
                 "outline-none transition-colors",
                 "focus:border-ember/50 focus:ring-1 focus:ring-ember/20",
                 isTyping && "opacity-70"

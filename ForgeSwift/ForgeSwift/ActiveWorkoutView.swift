@@ -70,8 +70,8 @@ struct ActiveWorkoutView: View {
     @State private var calTask:     Task<Void, Never>? = nil
     @State private var restTask:    Task<Void, Never>? = nil
 
-    private var exercises:       [Exercise] { store.todayWorkout?.exercises ?? [] }
-    private var currentExercise: Exercise?  { exercises.indices.contains(store.currentExerciseIndex) ? exercises[store.currentExerciseIndex] : nil }
+    private var exercises:       [Exercise] { store.workout.todayWorkout?.exercises ?? [] }
+    private var currentExercise: Exercise?  { exercises.indices.contains(store.workout.currentExerciseIndex) ? exercises[store.workout.currentExerciseIndex] : nil }
     private var currentZone: WorkoutHRZone { WorkoutHRZone.zone(for: simulatedHR) }
     /// Zone for the engines — nil without a live sample, never "Rest" from a 0 bpm placeholder.
     private var liveZone: Int? { heartRateIsLive ? currentZone.index : nil }
@@ -91,7 +91,7 @@ struct ActiveWorkoutView: View {
             definition: currentDef, targetReps: target, targetRPE: currentDef?.rpeTarget ?? 8,
             baseRest: ex?.restSeconds ?? 90, currentWeight: currentWeight,
             lastRPE: prev.last?.rpe, lastReps: prev.last?.repsPerformed,
-            readiness: store.readiness, experience: store.userProfile.experienceLevel,
+            readiness: store.health.readiness, experience: store.profile.userProfile.experienceLevel,
             currentHR: liveHeartRate, hrZone: liveZone, spO2: liveSpO2,
             painSeverity: pain, painLocation: painLoc)
     }
@@ -142,11 +142,11 @@ struct ActiveWorkoutView: View {
                 FormCheckCameraView(exercise: exercise, definition: currentDef, liveContext: liveContext(for: exercise))
             }
         }
-        .sheet(item: $store.pendingShowHow) { def in
+        .sheet(item: Bindable(store.workout).pendingShowHow) { def in
             ExerciseDetailSheet(def: def)
         }
         .onAppear  {
-            if store.todayWorkout == nil {
+            if store.workout.todayWorkout == nil {
                 store.rebuildTodayPlanFromLife()
             }
             sessionStartedAt = Date()
@@ -212,7 +212,7 @@ struct ActiveWorkoutView: View {
         }
         if showSetLogger, let exercise = currentExercise {
             SetLoggerPanel(
-                exercise: exercise, definition: currentDef, currentSet: store.currentSet,
+                exercise: exercise, definition: currentDef, currentSet: store.workout.currentSet,
                 recommendation: recommendation,
                 proposedReps: $loggedReps, proposedWeight: $currentWeight, proposedRPE: $loggedRPE,
                 onConfirm: { confirmSet(exercise: exercise) },
@@ -233,7 +233,7 @@ struct ActiveWorkoutView: View {
     private func liveContext(for exercise: Exercise) -> ARIALiveContext {
         ARIALiveContext(
             exerciseName: exercise.name,
-            setLabel: "Set \(store.currentSet) of \(exercise.sets)",
+            setLabel: "Set \(store.workout.currentSet) of \(exercise.sets)",
             weight: currentWeight, reps: exercise.reps,
             heartRate: liveHeartRate, hrZone: liveZone, spO2: liveSpO2,
             elapsed: formatTime(elapsedSecs, flashColon: true),
@@ -268,14 +268,14 @@ struct ActiveWorkoutView: View {
     }
 
     private var headerSubtitle: String {
-        let type = store.todayWorkout?.type.label ?? ""
-        let intensity = store.todayWorkout?.intensity.label ?? ""
+        let type = store.workout.todayWorkout?.type.label ?? ""
+        let intensity = store.workout.todayWorkout?.intensity.label ?? ""
         return "\(type) · \(intensity)"
     }
 
     private var headerTitleBlock: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
-            Text(store.todayWorkout?.name ?? "")
+            Text(store.workout.todayWorkout?.name ?? "")
                 .font(HomeType.status)
                 .foregroundStyle(Color.textPrimary)
                 .lineLimit(2)
@@ -337,15 +337,15 @@ struct ActiveWorkoutView: View {
         HStack(spacing: 3) {
             ForEach(exercises.indices, id: \.self) { idx in
                 Capsule()
-                    .fill(idx <= store.currentExerciseIndex ? Color.ember : Color.white.opacity(0.12))
+                    .fill(idx <= store.workout.currentExerciseIndex ? Color.ember : Color.white.opacity(0.12))
                     .frame(height: 4)
             }
         }
-        .animation(motionSnap, value: store.currentExerciseIndex)
+        .animation(motionSnap, value: store.workout.currentExerciseIndex)
         .padding(.horizontal, ForgeLayout.screenInset)
         .padding(.bottom, FDS.Spacing.sm)
         .accessibilityElement()
-        .accessibilityLabel("Exercise \(store.currentExerciseIndex + 1) of \(exercises.count)")
+        .accessibilityLabel("Exercise \(store.workout.currentExerciseIndex + 1) of \(exercises.count)")
         .accessibilityValue(currentExercise?.name ?? "")
     }
 
@@ -417,7 +417,7 @@ struct ActiveWorkoutView: View {
             }
         }
         .animation(motionStandard, value: isResting)
-        .animation(motionStandard, value: store.currentExerciseIndex)
+        .animation(motionStandard, value: store.workout.currentExerciseIndex)
     }
 
     // MARK: Exercise Card
@@ -458,14 +458,14 @@ struct ActiveWorkoutView: View {
     }
 
     private func setProgressPercent(exercise: Exercise) -> Int {
-        let done = max(0, store.currentSet - 1)
+        let done = max(0, store.workout.currentSet - 1)
         return min(100, done * 100 / max(1, exercise.sets))
     }
 
     private func setProgressRow(exercise: Exercise) -> some View {
         HStack(alignment: .center, spacing: ForgeLayout.rowGap) {
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                Text("Set \(store.currentSet) of \(exercise.sets)")
+                Text("Set \(store.workout.currentSet) of \(exercise.sets)")
                     .font(HomeType.cta)
                     .foregroundStyle(Color.ember)
                     .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
@@ -481,13 +481,13 @@ struct ActiveWorkoutView: View {
             ) { EmptyView() }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Set \(store.currentSet) of \(exercise.sets)")
-        .accessibilityValue("\(max(0, store.currentSet - 1)) sets done")
+        .accessibilityLabel("Set \(store.workout.currentSet) of \(exercise.sets)")
+        .accessibilityValue("\(max(0, store.workout.currentSet - 1)) sets done")
     }
 
     private func setDotColor(_ index: Int) -> Color {
-        if index < store.currentSet - 1 { return Color.vitality }
-        if index == store.currentSet - 1 { return Color.ember }
+        if index < store.workout.currentSet - 1 { return Color.vitality }
+        if index == store.workout.currentSet - 1 { return Color.ember }
         return Color.white.opacity(0.14)
     }
 
@@ -497,7 +497,7 @@ struct ActiveWorkoutView: View {
                 Circle()
                     .fill(setDotColor(i))
                     .frame(width: 10, height: 10)
-                    .animation(motionSnap, value: store.currentSet)
+                    .animation(motionSnap, value: store.workout.currentSet)
             }
         }
         .accessibilityHidden(true)
@@ -696,8 +696,8 @@ struct ActiveWorkoutView: View {
     // MARK: Action Buttons
 
     private func actionButtons(exercise: Exercise) -> some View {
-        let isLastSet = store.currentSet >= exercise.sets
-        let isLastEx  = store.currentExerciseIndex >= exercises.count - 1
+        let isLastSet = store.workout.currentSet >= exercise.sets
+        let isLastEx  = store.workout.currentExerciseIndex >= exercises.count - 1
         let isFinish  = isLastSet && isLastEx
         let title = isFinish ? "Log & Finish" : isLastSet ? "Log Set · Next Exercise" : "Log Set"
         let icon = isFinish ? "checkmark.circle.fill" : "pencil.and.list.clipboard"
@@ -752,9 +752,9 @@ struct ActiveWorkoutView: View {
 
     private func syncVoiceCoach() {
         voiceCoach.updateContext(WorkoutContext(
-            workoutName: store.todayWorkout?.name ?? "",
+            workoutName: store.workout.todayWorkout?.name ?? "",
             exerciseName: currentExercise?.name ?? "",
-            currentSet: store.currentSet,
+            currentSet: store.workout.currentSet,
             sets: currentExercise?.sets ?? 1,
             reps: currentExercise?.reps ?? "",
             weight: currentWeight > 0 ? "\(currentWeight)" : "",
@@ -769,7 +769,7 @@ struct ActiveWorkoutView: View {
 
     private func publishLiveActivity() {
         let type: ForgeWorkoutType = {
-            switch store.todayWorkout?.type {
+            switch store.workout.todayWorkout?.type {
             case .cardio: return .cardio
             case .hiit: return .hiit
             case .yoga: return .yoga
@@ -786,9 +786,9 @@ struct ActiveWorkoutView: View {
             zoneNumber: liveZone,
             activeCalories: estimatedCals,
             currentExerciseName: currentExercise?.name,
-            currentExerciseIndex: store.currentExerciseIndex,
+            currentExerciseIndex: store.workout.currentExerciseIndex,
             totalExercises: exercises.count,
-            currentSetIndex: store.currentSet,
+            currentSetIndex: store.workout.currentSet,
             totalSetsInExercise: currentExercise?.sets,
             restSecondsRemaining: isResting ? restTimeLeft : nil
         )
@@ -799,11 +799,11 @@ struct ActiveWorkoutView: View {
         VoiceCoachBar(coach: voiceCoach)
             .padding(.horizontal, ForgeLayout.screenInset)
             .padding(.vertical, FDS.Spacing.sm)
-            .onChange(of: store.currentExerciseIndex) { _, _ in
+            .onChange(of: store.workout.currentExerciseIndex) { _, _ in
                 syncVoiceCoach()
                 publishLiveActivity()
             }
-            .onChange(of: store.currentSet) { _, _ in
+            .onChange(of: store.workout.currentSet) { _, _ in
                 syncVoiceCoach()
                 publishLiveActivity()
             }
@@ -818,7 +818,7 @@ struct ActiveWorkoutView: View {
     private func confirmSet(exercise: Exercise) {
         withMotion { showSetLogger = false }
         voiceCoach.announceSetComplete(
-            setNumber: store.currentSet,
+            setNumber: store.workout.currentSet,
             totalSets: exercise.sets,
             restSeconds: exercise.restSeconds
         )
@@ -833,7 +833,7 @@ struct ActiveWorkoutView: View {
             autoRegLog.append("\(exercise.name): load \(last.weightUsed)→\(currentWeight) \(dir) (\(last.rpe >= 9 ? "RPE-capped" : "RPE-driven"))")
         }
 
-        let entry = SetLogEntry(exerciseName: exercise.name, setNumber: store.currentSet,
+        let entry = SetLogEntry(exerciseName: exercise.name, setNumber: store.workout.currentSet,
                                 repsPerformed: loggedReps, weightUsed: currentWeight, rpe: loggedRPE, isPersonalRecord: isPR)
         setLog.append(entry)
         totalVolume += entry.volume
@@ -844,8 +844,8 @@ struct ActiveWorkoutView: View {
             withMotion(ForgeMotion.gentle) { showPRBanner = true }
             Task { try? await Task.sleep(for: .seconds(2.5)); withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { showPRBanner = false } }
         }
-        let isLastSet = store.currentSet >= exercise.sets
-        let isLastEx  = store.currentExerciseIndex >= exercises.count - 1
+        let isLastSet = store.workout.currentSet >= exercise.sets
+        let isLastEx  = store.workout.currentExerciseIndex >= exercises.count - 1
         if isLastSet && isLastEx {
             voiceCoach.announceWorkoutComplete(
                 duration: formatTime(elapsedSecs, flashColon: false),
@@ -887,15 +887,15 @@ struct ActiveWorkoutView: View {
     }
 
     private func applySwap(_ def: ExerciseDefinition) {
-        guard exercises.indices.contains(store.currentExerciseIndex) else { return }
-        let old = exercises[store.currentExerciseIndex].name
-        let new = Exercise(id: UUID().uuidString, name: def.name, sets: exercises[store.currentExerciseIndex].sets,
+        guard exercises.indices.contains(store.workout.currentExerciseIndex) else { return }
+        let old = exercises[store.workout.currentExerciseIndex].name
+        let new = Exercise(id: UUID().uuidString, name: def.name, sets: exercises[store.workout.currentExerciseIndex].sets,
                            reps: def.repRangeLabel.replacingOccurrences(of: "–", with: "-"),
-                           weight: def.equipment == .bodyweight ? nil : max(20, (exercises[store.currentExerciseIndex].weight ?? 45) * 7 / 10),
+                           weight: def.equipment == .bodyweight ? nil : max(20, (exercises[store.workout.currentExerciseIndex].weight ?? 45) * 7 / 10),
                            restSeconds: def.restSeconds, notes: def.cues.first, videoURL: nil, has3DModel: false)
         withMotion {
-            store.todayWorkout?.exercises[store.currentExerciseIndex] = new
-            store.currentSet = 1
+            store.workout.todayWorkout?.exercises[store.workout.currentExerciseIndex] = new
+            store.workout.currentSet = 1
             showSwapBanner = false
         }
         autoRegLog.append("Swapped \(old) → \(def.name) (\(swapReason))")
@@ -920,9 +920,9 @@ struct ActiveWorkoutView: View {
             duration: elapsedSecs, totalVolume: totalVolume, totalSets: setLog.count,
             totalReps: setLog.reduce(0) { $0 + $1.repsPerformed }, peakHR: sessionPeakHR, avgHR: avgHR,
             peakO2: 0, minO2: 0, caloriesBurned: Int(estimatedCals), personalRecords: prs,
-            exercisesCompleted: min(store.currentExerciseIndex + 1, exercises.count), avgRPE: avgRPE, hrHistory: hrHistory,
+            exercisesCompleted: min(store.workout.currentExerciseIndex + 1, exercises.count), avgRPE: avgRPE, hrHistory: hrHistory,
             muscleVolume: mvStr, autoRegLog: autoRegLog, painFlags: painFlags,
-            readiness: store.readiness.overall, workoutName: store.todayWorkout?.name ?? "Train")
+            readiness: store.health.readiness.overall, workoutName: store.workout.todayWorkout?.name ?? "Train")
         store.endWorkout(
             startedAt: sessionStartedAt,
             elapsedSeconds: elapsedSecs,
@@ -933,7 +933,7 @@ struct ActiveWorkoutView: View {
     }
 
     private func skipExercise() {
-        if store.currentExerciseIndex >= exercises.count - 1 { endWorkout() }
+        if store.workout.currentExerciseIndex >= exercises.count - 1 { endWorkout() }
         else { store.nextExercise(); isResting = false; restTimeLeft = 0; restTask?.cancel(); setupCurrentWeight() }
     }
     private func skipRest() {
@@ -973,14 +973,14 @@ struct ActiveWorkoutView: View {
         }
     }
     private func nextLabel(exercise: Exercise) -> String {
-        let isLastSet = store.currentSet >= exercise.sets
-        let isLastEx  = store.currentExerciseIndex >= exercises.count - 1
+        let isLastSet = store.workout.currentSet >= exercise.sets
+        let isLastEx  = store.workout.currentExerciseIndex >= exercises.count - 1
         if isLastSet && isLastEx { return "Session complete" }
         if isLastSet {
-            let next = exercises.indices.contains(store.currentExerciseIndex + 1) ? exercises[store.currentExerciseIndex + 1].name : "Done"
+            let next = exercises.indices.contains(store.workout.currentExerciseIndex + 1) ? exercises[store.workout.currentExerciseIndex + 1].name : "Done"
             return "Next: \(next)"
         }
-        return "Set \(store.currentSet) of \(exercise.sets) done"
+        return "Set \(store.workout.currentSet) of \(exercise.sets) done"
     }
 
     private func startHealthHeartRate() {
@@ -1023,7 +1023,7 @@ struct ActiveWorkoutView: View {
             }
         }
         calTask = Task {
-            let weightKg = store.userProfile.weight ?? 80
+            let weightKg = store.profile.userProfile.weight ?? 80
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1)); guard !Task.isCancelled else { return }
                 // MET-based expenditure: kcal/sec = MET · 3.5 · kg / 200 / 60, scaled by HR drive.

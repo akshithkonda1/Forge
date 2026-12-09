@@ -214,10 +214,10 @@ enum SleepLifestyleCopy {
 extension AppStore {
     var sleepSurface: SleepSurfacePresence {
         SleepSurfacePresence.make(
-            healthConnected: healthKitLive,
-            isLoading: sleepData.isEmpty && (dataLoadState == .loading || isHealthKitPulling),
-            hasScoredNight: !sleepData.isEmpty,
-            metricSources: metricSources
+            healthConnected: health.healthKitLive,
+            isLoading: health.sleepData.isEmpty && (health.dataLoadState == .loading || health.isHealthKitPulling),
+            hasScoredNight: !health.sleepData.isEmpty,
+            metricSources: self.health.metricSources
         )
     }
 }

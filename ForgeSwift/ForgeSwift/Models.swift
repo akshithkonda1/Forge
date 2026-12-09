@@ -587,7 +587,7 @@ struct SleepData: Identifiable {
     /// nights have none, so efficiency, stage minutes and a hypnogram would be invented.
     var hasStages: Bool { deepMinutes + remMinutes + lightMinutes > 0 }
 
-    /// The newest night in `nights` (newest first, as `AppStore.sleepData` is kept)
+    /// The newest night in `nights` (newest first, as `AppStore.health.sleepData` is kept)
     /// only when it belongs to today or yesterday in the local calendar. An older
     /// night is not "last night" and callers should show their empty state instead.
     static func lastNight(in nights: [SleepData], now: Date = Date(), calendar: Calendar = .current) -> SleepData? {

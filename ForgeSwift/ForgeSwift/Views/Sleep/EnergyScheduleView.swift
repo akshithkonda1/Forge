@@ -245,8 +245,8 @@ struct EnergyScheduleCard: View {
     /// re-score, or a HealthKit refresh, without hashing fourteen structs on
     /// every render pass.
     private var historyFingerprint: String {
-        let latest = store.sleepData.first
-        return "\(store.sleepData.count)|\(latest?.date ?? "")|\(latest?.totalHours ?? 0)"
+        let latest = store.health.sleepData.first
+        return "\(store.health.sleepData.count)|\(latest?.date ?? "")|\(latest?.totalHours ?? 0)"
     }
 
     var body: some View {
@@ -288,7 +288,7 @@ struct EnergyScheduleCard: View {
     /// tick cannot depend on when a `@State` write becomes visible to a read in
     /// the same closure.
     private func refresh(at instant: Date) {
-        schedule = EnergySchedule.make(from: store.sleepData, now: instant)
+        schedule = EnergySchedule.make(from: store.health.sleepData, now: instant)
     }
 
     // ------------------------------------------------------------

@@ -24,7 +24,7 @@ struct LifestyleLifetimeView: View {
             }
 
             BiologicalAgeCard(snapshot: aging)
-            if store.metabolicHealthEnabled {
+            if store.profile.metabolicHealthEnabled {
                 MetabolicStoryCard(snapshot: metabolic)
                 if !metabolic.pairs.isEmpty {
                     MealGlucoseStoryCard(pairs: metabolic.pairs)

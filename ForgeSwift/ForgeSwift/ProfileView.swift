@@ -11,16 +11,16 @@ struct ProfileTabView: View {
             .forgeScreenBackground(accent: .steel)
             .onAppear {
                 // Legacy deep links: Progress / Lifestyle sub-tabs now map to root tabs.
-                if let pending = store.pendingProfileSubTab {
+                if let pending = store.navigation.pendingProfileSubTab {
                     switch pending.lowercased() {
                     case "progress":
-                        store.activeTab = .progress
+                        store.navigation.activeTab = .progress
                     case "lifestyle":
-                        store.activeTab = .lifestyle
+                        store.navigation.activeTab = .lifestyle
                     default:
                         break
                     }
-                    store.pendingProfileSubTab = nil
+                    store.navigation.pendingProfileSubTab = nil
                 }
             }
     }
@@ -78,7 +78,7 @@ struct ProfileHeroHeader: View {
     @ObservedObject private var reminders = RemindersManager.shared
     @ScaledMetric(relativeTo: .largeTitle) private var avatarSize: CGFloat = 92
 
-    private var profile: UserProfile { store.userProfile }
+    private var profile: UserProfile { store.profile.userProfile }
 
     private var displayName: String {
         let trimmed = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -92,7 +92,7 @@ struct ProfileHeroHeader: View {
             personality: soul.config.blend.dominant.label,
             voice: voiceProfiles.selectedLabel,
             goals: profile.fitnessGoals.map(\.label),
-            healthConnected: store.healthKitLive,
+            healthConnected: store.health.healthKitLive,
             medicineShared: MedicationPharmacy.shareWithAria,
             medicineCount: MedicationPharmacy.savedNames().count,
             cycleShared: cycleStore.settings.shareWithAria,
