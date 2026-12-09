@@ -3,5 +3,6 @@
 -r requirements.txt
 moto>=5.0,<6
 pytest>=8.0
-# AES-256-GCM for cycle vault / report boxes. Lazy-imported; not required to mint a URL.
+# AES-256-GCM for cycle vault / report boxes. Lazy-imported. A URL is minted
+# only after this library checks the GCM tag.
 cryptography>=42.0.0
