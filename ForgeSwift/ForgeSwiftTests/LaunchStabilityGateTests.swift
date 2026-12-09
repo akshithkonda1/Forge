@@ -136,7 +136,7 @@ final class LaunchStabilityGateTests: XCTestCase {
 
         let store = AppStore()
         // Repeat the cap check. Awaiting `resumePrep` follows the injected
-        // clock to the hung-work ceiling; there is no wall-clock deadline.
+        // clock. 30s is only a hang guard; a pass finishes in milliseconds.
         for iteration in 1...20 {
             AriaForgePrep.resetLeftoverSessionForTests()
             store.session.isAuthenticated = true
@@ -153,7 +153,11 @@ final class LaunchStabilityGateTests: XCTestCase {
             let hang = HungPrepWork()
             coordinator.prepWorkOverride = { await hang.park() }
             let prep = coordinator.resumePrep(in: store)
-            await prep?.value
+            guard await awaitWithinHangGuard(
+                prep,
+                test: "testWatchdogCapFinishesEvenWhenWorkNeverReturns",
+                iteration: iteration
+            ) else { return }
 
             XCTAssertNotNil(prep)
             XCTAssertFalse(
@@ -331,10 +335,14 @@ final class LaunchStabilityGateTests: XCTestCase {
             AriaForgePrepHandoff.markInterviewComplete()
             XCTAssertFalse(store.needsForgePrep)
 
-            // `after: 0` is the existing injected hop. Await the fail-open
-            // task; there is no Date() deadline.
+            // `after: 0` is the existing injected hop. The 30s bound is a
+            // hang guard; a healthy hop finishes on the next queue turn.
             let finished = AriaForgePrep.armLeftoverTimeout(store: store, after: 0)
-            await finished?.value
+            guard await awaitWithinHangGuard(
+                finished,
+                test: "testLeftoverTimeoutArmsWithoutRestoredAuth",
+                iteration: iteration
+            ) else { return }
             XCTAssertNotNil(finished)
             XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
             XCTAssertFalse(store.session.isOnboarded)
@@ -357,7 +365,11 @@ final class LaunchStabilityGateTests: XCTestCase {
 
             // Injected hop — not the 55s product cap.
             let finished = AriaForgePrep.armLeftoverTimeout(store: store, after: 0)
-            await finished?.value
+            guard await awaitWithinHangGuard(
+                finished,
+                test: "testLeftoverTimeoutWithoutSessionDoesNotSkipAuth",
+                iteration: iteration
+            ) else { return }
             XCTAssertNotNil(finished)
 
             XCTAssertFalse(AriaForgePrepHandoff.isInterviewComplete)
@@ -447,9 +459,13 @@ final class LaunchStabilityGateTests: XCTestCase {
             XCTAssertTrue(store.needsForgePrep)
 
             // Await the hop. Flush still clears interview off-actor before
-            // finishForgePrep sets isOnboarded. No Date() deadline.
+            // finishForgePrep sets isOnboarded. 30s is a hang guard only.
             let finished = AriaForgePrep.armLeftoverTimeout(store: store, after: 0)
-            await finished?.value
+            guard await awaitWithinHangGuard(
+                finished,
+                test: "testLeftoverTimeoutFinishesWhenHoldNeverStarts",
+                iteration: iteration
+            ) else { return }
             XCTAssertNotNil(finished)
             XCTAssertTrue(store.session.isOnboarded)
             XCTAssertFalse(store.needsForgePrep)
@@ -486,9 +502,11 @@ final class LaunchStabilityGateTests: XCTestCase {
             AriaForgePrep.failOpenObservedOffMainForTests = { flushed.signal() }
             let finished = AriaForgePrep.armLeftoverTimeout(store: store, after: 0)
             XCTAssertNotNil(finished)
-            if finished != nil {
-                flushed.wait()
-            }
+            guard waitForOffMainFlush(
+                flushed,
+                test: "testLeftoverTimeoutFlushesHandoffOffMainActor",
+                iteration: iteration
+            ) else { return }
             XCTAssertFalse(
                 AriaForgePrepHandoff.isInterviewComplete,
                 "Leftover fail-open must flush CFPreferences without waiting on MainActor"
@@ -498,7 +516,11 @@ final class LaunchStabilityGateTests: XCTestCase {
                 "Authenticated leftover fail-open marks onboarded on disk"
             )
             print("leftover-off-main iteration \(iteration) interview=\(AriaForgePrepHandoff.isInterviewComplete)")
-            await finished?.value
+            guard await awaitWithinHangGuard(
+                finished,
+                test: "testLeftoverTimeoutFlushesHandoffOffMainActor",
+                iteration: iteration
+            ) else { return }
         }
     }
 
@@ -535,9 +557,11 @@ final class LaunchStabilityGateTests: XCTestCase {
             AriaForgePrep.failOpenObservedOffMainForTests = { flushed.signal() }
             let finished = AriaForgePrep.armWatchdogTimer(store: store, after: 0)
             XCTAssertNotNil(finished)
-            if finished != nil {
-                flushed.wait()
-            }
+            guard waitForOffMainFlush(
+                flushed,
+                test: "testWatchdogExitsPrepWhileKokoroSheetIsShowing",
+                iteration: iteration
+            ) else { return }
             XCTAssertFalse(
                 AriaForgePrepHandoff.isInterviewComplete,
                 "Prep watchdog must flush the handoff while the Kokoro sheet is showing"
@@ -559,7 +583,11 @@ final class LaunchStabilityGateTests: XCTestCase {
                 "watchdog exit must not wait on MainActor"
             )
             print("watchdog-off-main iteration \(iteration) delta=\(String(format: "%.3f", delta))")
-            await finished?.value
+            guard await awaitWithinHangGuard(
+                finished,
+                test: "testWatchdogExitsPrepWhileKokoroSheetIsShowing",
+                iteration: iteration
+            ) else { return }
         }
     }
 
@@ -585,6 +613,56 @@ final class LaunchStabilityGateTests: XCTestCase {
             "210 MB download prompt must not present during leftover prep"
         )
         XCTAssertFalse(gate.isDownloading)
+    }
+
+    /// Hang guard only. A healthy iteration finishes in milliseconds, so
+    /// this 30s bound is not a timing assertion and does not flap.
+    private func awaitWithinHangGuard(
+        _ task: Task<Void, Never>?,
+        test: String,
+        iteration: Int,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) async -> Bool {
+        let expectation = XCTestExpectation(description: "\(test) iteration \(iteration)")
+        Task { @MainActor in
+            await task?.value
+            expectation.fulfill()
+        }
+        let result = await withCheckedContinuation { (cont: CheckedContinuation<XCTWaiter.Result, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                cont.resume(returning: XCTWaiter.wait(for: [expectation], timeout: 30))
+            }
+        }
+        if result != .completed {
+            XCTFail(
+                "\(test) iteration \(iteration) hung past the 30s hang guard",
+                file: file,
+                line: line
+            )
+            return false
+        }
+        return true
+    }
+
+    /// Blocks the main thread until the off-main flush signals. The signal
+    /// does not need the main thread, so the 30s timeout cannot hide a hop.
+    private func waitForOffMainFlush(
+        _ flushed: DispatchSemaphore,
+        test: String,
+        iteration: Int,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) -> Bool {
+        if flushed.wait(timeout: .now() + 30) == .timedOut {
+            XCTFail(
+                "\(test) iteration \(iteration) hung past the 30s hang guard",
+                file: file,
+                line: line
+            )
+            return false
+        }
+        return true
     }
 }
 
