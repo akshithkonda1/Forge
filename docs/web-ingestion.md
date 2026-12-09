@@ -153,7 +153,7 @@ Web ingest reuses those exact gates:
 - `untrusted: true`
 - `sourceUrl` — final URL after safe redirects
 
-The client sends this as a **sidecar** on the next `POST /ai/chat` (`ariaFeed`), not as forged `recent_metrics`. The route drops it when that domain is denied, when `untrusted` is not `true`, or when the turn is in a safety lock. It never enters `fuse_turn`. Dummy and deterministic ARIA append “You shared a page about …”. The live prompt isolates the same block as `WEB PAGE (untrusted)`. No Bedrock call is made by ingest. When `ariaFeed` was sent and dropped, the chat response includes `sharedPage: null`.
+The client sends this as a **sidecar** on the next `POST /ai/chat` (`ariaFeed`), not as forged `recent_metrics`. The route drops it when that domain is denied, when `untrusted` is not `true`, when the turn is in a safety lock, or when the page text is an instruction override or a diagnosis or medication claim. The engine accepts the page again before it is spoken or placed in the live prompt. It never enters `fuse_turn`. Dummy and deterministic ARIA append “You shared a page about …”. The live prompt isolates the same block as `WEB PAGE (untrusted)`. No Bedrock call is made by ingest. When `ariaFeed` was sent and dropped, the chat response includes `sharedPage: null`.
 
 ---
 
