@@ -367,6 +367,10 @@ extension AriaForgePrep {
     @MainActor
     private static var leftoverTimeoutArmed = false
     private static var leftoverTimeoutWork: DispatchWorkItem?
+    /// Resumed on cancel so a timer that never fires does not leave the hop task parked.
+    @MainActor
+    private static var leftoverFailOpenWaiter: PrepFailOpenWaiter?
+    private static var watchdogFailOpenWaiter: PrepFailOpenWaiter?
     private static var processWatchdogWork: DispatchWorkItem?
     /// Product `watchdog` (60s) deadline. Runs on `watchdogQueue`, not MainActor,
     /// so a sheet or notification cannot starve the launch-gate plist flush.
@@ -420,8 +424,7 @@ extension AriaForgePrep {
         bootstrapUptime = ProcessInfo.processInfo.systemUptime
         testClockOrigin = Date()
         leftoverTimeoutArmed = false
-        leftoverTimeoutWork?.cancel()
-        leftoverTimeoutWork = nil
+        cancelLeftoverTimeoutWork()
         processWatchdogWork?.cancel()
         processWatchdogWork = nil
         cancelPrepWatchdog()
@@ -448,8 +451,7 @@ extension AriaForgePrep {
         testClockOrigin = nil
         bootstrapUptime = ProcessInfo.processInfo.systemUptime
         leftoverTimeoutArmed = false
-        leftoverTimeoutWork?.cancel()
-        leftoverTimeoutWork = nil
+        cancelLeftoverTimeoutWork()
         processWatchdogWork?.cancel()
         processWatchdogWork = nil
         cancelPrepWatchdog()
@@ -553,8 +555,9 @@ extension AriaForgePrep {
         // so dyld / AppStore-init slop and the harness poll still beat
         // PREP_WATCHDOG_S with real margin. Does not change `watchdog`.
         let remaining = leftoverRemaining(requested: seconds, elapsed: elapsed)
-        leftoverTimeoutWork?.cancel()
+        cancelLeftoverTimeoutWork()
         let finished = PrepFailOpenWaiter()
+        leftoverFailOpenWaiter = finished
         let task = Task { await finished.park() }
         let work = DispatchWorkItem { [store] in
             // Harness reads the container plist. Flush it here so a busy
@@ -614,6 +617,7 @@ extension AriaForgePrep {
         let armed: Bool = watchdogQueue.sync {
             guard !watchdogArmed else { return false }
             watchdogArmed = true
+            watchdogFailOpenWaiter = finished
             let source = DispatchSource.makeTimerSource(queue: watchdogQueue)
             source.schedule(deadline: .now() + remaining, leeway: .milliseconds(50))
             source.setEventHandler {
@@ -629,12 +633,22 @@ extension AriaForgePrep {
         return task
     }
 
+    @MainActor
+    private static func cancelLeftoverTimeoutWork() {
+        leftoverTimeoutWork?.cancel()
+        leftoverTimeoutWork = nil
+        leftoverFailOpenWaiter?.finish()
+        leftoverFailOpenWaiter = nil
+    }
+
     private static func cancelPrepWatchdog() {
         watchdogQueue.sync {
             watchdogSource?.setEventHandler(handler: nil)
             watchdogSource?.cancel()
             watchdogSource = nil
             watchdogArmed = false
+            watchdogFailOpenWaiter?.finish()
+            watchdogFailOpenWaiter = nil
         }
     }
 
