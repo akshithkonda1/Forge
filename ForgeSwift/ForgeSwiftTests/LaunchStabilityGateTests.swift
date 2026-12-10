@@ -758,7 +758,6 @@ final class LaunchStabilityGateTests: XCTestCase {
         let computed = await AppStore.computeDailyRefreshOffMain(dailyRefreshFixture(store))
         XCTAssertFalse(computed.ranOnMainThread)
         store.commitDailyRefresh(
-            authorized: false,
             seeded: false,
             hasSignal: false,
             readinessContext: nil,
@@ -832,6 +831,57 @@ final class LaunchStabilityGateTests: XCTestCase {
             hk.canWriteAnyRequestedType,
             "an older probe that finishes last must not replace the newer grant"
         )
+    }
+
+    func testDailyRefreshPublishUsesTheCurrentGrantNotTheEarlierProbe() async {
+        let hk = HealthKitManager.shared
+        let store = AppStore()
+        defer {
+            _ = hk.publishLiveAuthorization(hasReadableSamples: false, onboardingConnected: false)
+        }
+        _ = await hk.publishWriteGrantProbe { true }
+        let published = hk.publishLiveAuthorization(hasReadableSamples: false, onboardingConnected: false)
+        XCTAssertTrue(published)
+        XCTAssertTrue(hk.isAuthorized)
+
+        _ = await hk.publishWriteGrantProbe { false }
+        let computed = await AppStore.computeDailyRefreshOffMain(dailyRefreshFixture(store))
+        store.commitDailyRefresh(
+            seeded: false,
+            hasSignal: false,
+            readinessContext: nil,
+            snapshot: nil,
+            pack: nil,
+            computed: computed
+        )
+        XCTAssertFalse(hk.canWriteAnyRequestedType)
+        XCTAssertFalse(
+            hk.isAuthorized,
+            "publishing live status must read the current grant, not the earlier true probe"
+        )
+        XCTAssertFalse(store.health.healthKitLive)
+    }
+
+    func testPrepHandoffWaitSuspendsUntilSettled() async {
+        let store = AppStore()
+        store.prepHandoffSettled = false
+        let finished = ProbeFlag()
+        let task = Task {
+            await store.waitUntilPrepHandoffSettled()
+            await finished.mark()
+        }
+        var spins = 0
+        while store.prepHandoffWaiters.isEmpty && spins < 100 {
+            await Task.yield()
+            spins += 1
+        }
+        XCTAssertEqual(store.prepHandoffWaiters.count, 1)
+        XCTAssertFalse(await finished.isMarked())
+        store.settlePrepHandoff()
+        await task.value
+        XCTAssertTrue(await finished.isMarked())
+        XCTAssertTrue(store.prepHandoffSettled)
+        XCTAssertTrue(store.prepHandoffWaiters.isEmpty)
     }
 
     private func dailyRefreshFixture(_ store: AppStore) -> DailyRefreshInput {
@@ -920,6 +970,10 @@ private actor ProbeFlag {
         let pending = waiters
         waiters = []
         pending.forEach { $0.resume() }
+    }
+
+    func isMarked() -> Bool {
+        marked
     }
 
     func wait() async {

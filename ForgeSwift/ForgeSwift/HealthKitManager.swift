@@ -380,11 +380,12 @@ class HealthKitManager: ObservableObject {
     
     func checkAuthorizationStatus() async -> Bool {
         guard isHealthDataAvailable() else {
-            isAuthorized = false
-            return false
+            writeProbeGeneration &+= 1
+            canWriteAnyRequestedType = false
+            return publishLiveAuthorization(hasReadableSamples: false, onboardingConnected: false)
         }
 
-        let canWrite = await probeCanWriteAnyRequestedType()
+        _ = await probeCanWriteAnyRequestedType()
         // HealthKit hides read authorization. A shown Allow sheet / UserDefaults
         // `HealthKitAuthorizationRequested` is not a grant — Deny and empty
         // reads must stay offline. Write-sharing or a real sample is live.
@@ -397,18 +398,16 @@ class HealthKitManager: ObservableObject {
         // Launch never calls this until after the first frame. A cache
         // hit skips the store probe; otherwise read samples.
         let readable = cachedReadable ? true : await hasReadableHealthEvidence()
-        isAuthorized = HealthKitOnboardingAuthorization.isLive(
-            canWrite: canWrite,
+        // The probe result is not captured across that await. Publish reads
+        // the current grant, which a newer probe may already have replaced.
+        let live = publishLiveAuthorization(
             hasReadableSamples: readable,
             onboardingConnected: onboardingConnected
         )
-        if isAuthorized {
-            startBidirectionalSync()
-        } else {
-            stopBidirectionalSync()
+        if !live {
             Task { await self.upgradeLiveStatusFromHealthEvidence() }
         }
-        return isAuthorized
+        return live
     }
 
     /// Sample queries stay off the first-frame path. If they later prove
@@ -417,18 +416,14 @@ class HealthKitManager: ObservableObject {
         guard isHealthDataAvailable(), !isAuthorized else { return }
         let probed = await hasReadableHealthEvidence()
         guard probed else { return }
+        _ = await probeCanWriteAnyRequestedType()
         let onboardingConnected = UserDefaults.standard.bool(
             forKey: HealthKitOnboardingAuthorization.connectedDefaultsKey
         )
-        let canWrite = await probeCanWriteAnyRequestedType()
-        isAuthorized = HealthKitOnboardingAuthorization.isLive(
-            canWrite: canWrite,
+        _ = publishLiveAuthorization(
             hasReadableSamples: true,
             onboardingConnected: onboardingConnected
         )
-        if isAuthorized {
-            startBidirectionalSync()
-        }
     }
 
     /// True when today's cached stats or a probe snapshot actually has samples.
@@ -440,7 +435,43 @@ class HealthKitManager: ObservableObject {
     }
 
     /// Last write-side grant. Reading this does not call HealthKit.
+    /// `publishLiveAuthorization` reads it at the assignment. A bool saved
+    /// from an earlier probe is not a permission to publish.
     private(set) var canWriteAnyRequestedType = false
+
+    /// Sample and onboarding evidence from the last live check. The write
+    /// grant is not kept here.
+    private var lastReadableSamples = false
+    private var lastOnboardingConnected = false
+
+    /// Publishes `isAuthorized` from the current write grant plus this
+    /// check's sample and onboarding evidence. Call it after any await, so
+    /// the grant is the one a newer probe has already stored.
+    @discardableResult
+    func publishLiveAuthorization(hasReadableSamples: Bool, onboardingConnected: Bool) -> Bool {
+        lastReadableSamples = hasReadableSamples
+        lastOnboardingConnected = onboardingConnected
+        return republishLiveAuthorization()
+    }
+
+    /// Publishes `isAuthorized` again from the current grant. Sample evidence
+    /// stays what the last check observed. Daily refresh uses this at
+    /// `commitDailyRefresh` instead of the bool captured when the refresh began.
+    @discardableResult
+    func republishLiveAuthorization() -> Bool {
+        let live = HealthKitOnboardingAuthorization.isLive(
+            canWrite: canWriteAnyRequestedType,
+            hasReadableSamples: lastReadableSamples,
+            onboardingConnected: lastOnboardingConnected
+        )
+        isAuthorized = live
+        if live {
+            startBidirectionalSync()
+        } else {
+            stopBidirectionalSync()
+        }
+        return live
+    }
 
     /// Bumped on the main actor when a probe starts. A result is stored only
     /// when this is still the caller's generation after the off-main read.

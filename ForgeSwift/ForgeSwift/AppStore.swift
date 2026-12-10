@@ -302,7 +302,9 @@ final class AppStore: ObservableObject {
     /// False from `finishForgePrep` until leftover ingest (including
     /// `refreshDailyData`) has finished. Chat waits on this before the
     /// weekly sheet, so the sheet is not built inside the handoff.
+    /// Waiters resume only from `settlePrepHandoff`.
     var prepHandoffSettled = true
+    var prepHandoffWaiters: [CheckedContinuation<Void, Never>] = []
     /// 30-day HealthKit history, cloud dashboard, and deferred Test-Ready
     /// HealthKit pack write. Home does not wait on this.
     var backgroundLifeHydrateTask: Task<Void, Never>?
@@ -413,7 +415,7 @@ final class AppStore: ObservableObject {
             // ingest task — not on a fixed timer.
             prepHandoffSettled = false
             Task { @MainActor in
-                defer { self.prepHandoffSettled = true }
+                defer { self.settlePrepHandoff() }
                 await Task.yield()
                 AriaForgePrep.startLeftoverIngest(into: self)
                 await AriaForgePrep.awaitLeftoverIngest()

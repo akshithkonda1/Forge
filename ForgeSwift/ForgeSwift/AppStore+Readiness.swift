@@ -78,12 +78,26 @@ extension AppStore {
     }
 
     /// Chat's weekly sheet waits here. The flag flips only after leftover
-    /// ingest, including this refresh, has finished.
+    /// ingest, including this refresh, has finished. This suspends until
+    /// `settlePrepHandoff`. A yield loop would spin the main actor while the
+    /// ingest task is still nil.
     func waitUntilPrepHandoffSettled() async {
-        while !prepHandoffSettled {
-            await Task.yield()
-            await AriaForgePrep.awaitLeftoverIngest()
+        if prepHandoffSettled { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            if self.prepHandoffSettled {
+                continuation.resume()
+                return
+            }
+            self.prepHandoffWaiters.append(continuation)
         }
+    }
+
+    /// Lets every chat waiter proceed. Only this path resumes them.
+    func settlePrepHandoff() {
+        prepHandoffSettled = true
+        let waiters = prepHandoffWaiters
+        prepHandoffWaiters.removeAll()
+        waiters.forEach { $0.resume() }
     }
 
     private func executeRefreshDailyData(force: Bool) async {
@@ -140,7 +154,6 @@ extension AppStore {
         }
         let computed = await computedTask
         commitDailyRefresh(
-            authorized: authorized,
             seeded: seeded,
             hasSignal: signal,
             readinessContext: readinessContext,
@@ -160,7 +173,6 @@ extension AppStore {
 
     /// One main-actor assignment for the refresh. `.loading` is not published.
     func commitDailyRefresh(
-        authorized: Bool,
         seeded: Bool,
         hasSignal: Bool,
         readinessContext: ReadinessHealthContext?,
@@ -168,7 +180,9 @@ extension AppStore {
         pack: FakeHealthPack?,
         computed: DailyRefreshComputed
     ) {
-        health.healthKitLive = authorized
+        // Publish the current write grant. The bool from the start of the
+        // refresh is not an argument: a newer probe may have replaced it.
+        health.healthKitLive = HealthKitManager.shared.republishLiveAuthorization()
         if let readinessContext {
             self.readinessHealthContext = readinessContext
         }
@@ -390,7 +404,6 @@ extension AppStore {
 
         let hk = HealthKitManager.shared
         let authorized = await hk.checkAuthorizationStatus()
-        health.healthKitLive = authorized
 
         if authorized {
             if let snapshot = await hk.fetchRecentSnapshot(requireAuthorization: false),
@@ -436,6 +449,7 @@ extension AppStore {
         }
 
         lastAriaTurnHydrate = Date()
+        health.healthKitLive = hk.republishLiveAuthorization()
         AriaLiveGroundingHub.shared.publish(from: self, force: true)
     }
 
