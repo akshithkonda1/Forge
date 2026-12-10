@@ -3,8 +3,10 @@ import UIKit
 import ForgeCore
 
 private enum ForgeLegalConfig {
-    /// Public policy in this repo. Live once the file is on main.
-    static let privacyPolicyURLString = "https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md"
+    /// Public page. GitHub Pages serves `docs/privacy.html` after the
+    /// privacy-pages workflow is the Pages source. Settings still shows
+    /// the same text on the phone.
+    static let privacyPolicyURLString = "https://akshithkonda1.github.io/Forge/privacy.html"
     static var privacyPolicyURL: URL? { URL(string: privacyPolicyURLString) }
 }
 
@@ -36,6 +38,7 @@ struct SettingsPageView: View {
     @State private var showShareSheet = false
     @State private var showAbout = false
     @State private var showLocalPrivacy = false
+    @State private var showDataExport = false
     @State private var confirmSignOut = false
     @State private var confirmDeleteAccount = false
     @State private var backendURLDraft = AriaService.shared.baseURL.absoluteString
@@ -151,6 +154,10 @@ struct SettingsPageView: View {
             DataPermissionsView()
                 .environmentObject(store)
         }
+        .sheet(isPresented: $showDataExport) {
+            DataExportView()
+                .environmentObject(store)
+        }
         .sheet(isPresented: $showGoalsEditor) {
             FitnessGoalsEditorView()
                 .environmentObject(store)
@@ -210,7 +217,7 @@ struct SettingsPageView: View {
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
-                    Text("Personal patterns and ARIA memory stay on this phone too. Claude and Grok get computed facts only: sleep band, readiness band, gym, and whether a safety rule changed the plan. Never samples. Never condition names.")
+                    Text("Personal patterns and ARIA memory stay on this phone too. Claude and Grok get computed facts only: sleep band, readiness band, gym, and whether a safety rule changed the plan. Never samples. Never condition names. Bedroom photos stay on this iPhone.")
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
@@ -218,6 +225,14 @@ struct SettingsPageView: View {
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
+                    if let privacyPolicyURL = ForgeLegalConfig.privacyPolicyURL {
+                        Link(destination: privacyPolicyURL) {
+                            Text("Public policy")
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.ember)
+                        }
+                        .accessibilityHint("Opens the public privacy policy")
+                    }
                     ForgeTextLink(title: "What left your phone today", accent: .ember) {
                         showLocalPrivacy = false
                         showPrivacyLog = true
@@ -559,31 +574,24 @@ struct SettingsPageView: View {
                 ) { showDataPermissions = true }
 
                 SettingsHairline()
-                ShareLink(item: store.exportUserDataJSON()) {
-                    SettingsRow(
-                        icon: "square.and.arrow.up",
-                        iconColor: .ember,
-                        label: "Export my data",
-                        trailingText: "JSON",
-                        showChevron: true
-                    )
-                }
-                .buttonStyle(SettingsRowButtonStyle())
+                settingsLink(
+                    icon: "square.and.arrow.up",
+                    iconColor: .ember,
+                    label: "Export my data",
+                    trailingText: "JSON",
+                    hint: "Opens your data file"
+                ) { showDataExport = true }
 
                 SettingsHairline()
                 settingsLink(
                     icon: "doc.text.fill",
                     iconColor: .textSecondary,
                     label: "Privacy Policy",
-                    trailingText: ForgeLegalConfig.privacyPolicyURL == nil ? "On this iPhone" : nil,
-                    showChevron: ForgeLegalConfig.privacyPolicyURL != nil,
+                    trailingText: "On this iPhone",
+                    showChevron: true,
                     hint: "Opens the privacy policy"
                 ) {
-                    if let privacyPolicyURL = ForgeLegalConfig.privacyPolicyURL {
-                        openURL(privacyPolicyURL)
-                    } else {
-                        showLocalPrivacy = true
-                    }
+                    showLocalPrivacy = true
                 }
             }
             ingestErrorBanner
@@ -1004,40 +1012,6 @@ struct SettingsPageView: View {
         }
     }
 
-    private var dataPrivacyGroup: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader("Data & Privacy")
-            SectionCard {
-                settingsLink(
-                    icon: "lock.shield.fill",
-                    iconColor: .steel,
-                    label: "ARIA Data Permissions",
-                    trailingText: "Manage"
-                ) { showDataPermissions = true }
-
-                SettingsHairline()
-                settingsLink(
-                    icon: "iphone.and.arrow.forward",
-                    iconColor: .steel,
-                    label: "What left your phone today",
-                    footnote: "Computed facts only. Health stays here."
-                ) { showPrivacyLog = true }
-
-                SettingsHairline()
-                ShareLink(item: store.exportUserDataJSON()) {
-                    SettingsRow(
-                        icon: "square.and.arrow.up",
-                        iconColor: .ember,
-                        label: "Export my data",
-                        trailingText: "JSON",
-                        showChevron: true
-                    )
-                }
-                .buttonStyle(SettingsRowButtonStyle())
-            }
-        }
-    }
-
     private var accountKind: String {
         if store.session.authProvider == LocalDeviceAccount.provider { return "On this iPhone" }
         return store.session.authProvider.isEmpty ? "Session" : store.session.authProvider.capitalized
@@ -1064,7 +1038,7 @@ struct SettingsPageView: View {
                 staticRow(
                     icon: "clock.arrow.circlepath",
                     iconColor: .steel,
-                    label: "Last sync",
+                    label: cloudLive ? "Last sync" : "Last Health refresh",
                     trailingText: lastSyncText
                 )
                 SettingsHairline()
@@ -1115,19 +1089,36 @@ struct SettingsPageView: View {
                     label: "Replay Health tutorial",
                     hint: "Unused Health → personal indexes → ARIA → mosaic win"
                 ) { store.replayMosaicTutorial() }
-                SettingsHairline()
-                settingsLink(
-                    icon: "server.rack",
-                    iconColor: .steel,
-                    label: "ARIA backend URL",
-                    trailingText: "Bedrock"
-                ) { showBackendURL = true }
+                if showsBackendURL {
+                    SettingsHairline()
+                    settingsLink(
+                        icon: "server.rack",
+                        iconColor: .steel,
+                        label: "ARIA backend URL",
+                        trailingText: "Bedrock"
+                    ) { showBackendURL = true }
+                }
             }
         }
     }
 
+    private var cloudLive: Bool {
+        ForgeAuthClient.shared.config.awsLiveEnabled
+    }
+
+    private var showsBackendURL: Bool {
+        #if DEBUG
+        true
+        #else
+        cloudLive
+        #endif
+    }
+
     private var lastSyncText: String {
-        if let at = store.health.lastCloudSyncAt ?? store.health.lastMetricsRefresh {
+        let at = cloudLive
+            ? (store.health.lastCloudSyncAt ?? store.health.lastMetricsRefresh)
+            : store.health.lastMetricsRefresh
+        if let at {
             return at.formatted(date: .omitted, time: .shortened)
         }
         return "Not yet"
