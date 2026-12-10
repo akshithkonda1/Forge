@@ -27,6 +27,12 @@ public protocol SecureStore: AnyObject {
     func removeAll() throws
 }
 
+/// A store that can list what it holds. The context-file export needs this:
+/// it copies every item without knowing each feature's key names.
+public protocol EnumerableSecureStore: SecureStore {
+    func allKeys() throws -> [String]
+}
+
 public enum SecureStoreError: Error, Equatable {
     /// A non-success OSStatus from the Security framework, carried verbatim so a
     /// caller can distinguish "no entitlement" from "user locked the device".
@@ -163,7 +169,33 @@ public final class KeychainStore: SecureStore {
             throw SecureStoreError.keychain(status: status)
         }
     }
+
+    /// Every account saved under this service.
+    public func allKeys() throws -> [String] {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        if let accessGroup {
+            query[kSecAttrAccessGroup as String] = accessGroup
+        }
+        var items: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &items)
+        switch status {
+        case errSecSuccess:
+            let rows = items as? [[String: Any]] ?? []
+            return rows.compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
+        case errSecItemNotFound:
+            return []
+        default:
+            throw SecureStoreError.keychain(status: status)
+        }
+    }
 }
+
+extension KeychainStore: EnumerableSecureStore {}
 
 #endif
 
@@ -217,4 +249,8 @@ public final class InMemorySecureStore: SecureStore {
         lock.lock(); defer { lock.unlock() }
         return storage.keys.sorted()
     }
+}
+
+extension InMemorySecureStore: EnumerableSecureStore {
+    public func allKeys() throws -> [String] { keys }
 }

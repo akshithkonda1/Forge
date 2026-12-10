@@ -140,6 +140,14 @@ extension AppStore {
         // talkativeness and server voice.
         AriaCompanionPreferencesStore.erase()
         signOut(keepingChat: false)
+        // Then everything else Forge keeps on this iPhone: every setting,
+        // Keychain item and file, scheduled notifications and web caches.
+        // Only the kept context-file copy and the voice-model download stay.
+        // The next launch sweeps again before any store loads, so nothing
+        // still held in memory can show or save back what was erased; until
+        // then Forge shows only the close-and-reopen screen.
+        ForgeLocalData.eraseEverything()
+        self.session.restartNotice = .erased
     }
 
     /// `keepingChat`: an ordinary sign-out saves the transcript under this

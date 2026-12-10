@@ -94,6 +94,15 @@ def scan_persist() -> None:
     cycle = read(ROOT / "backend/infra/lambda/routes/cycle.py")
     if 'application/pdf' in cycle and "octet-stream" not in cycle:
         fail("cycle report still mints a plaintext PDF content type")
+    # The context file holds everything Forge knew. The server may only ever
+    # hold it encrypted on the phone, with the key left in the link fragment.
+    context_link = read(ROOT / "backend/infra/lambda/routes/context_link.py")
+    if 'CIPHER_TYPE = "application/octet-stream"' not in context_link:
+        fail("context link accepts a content type other than ciphertext")
+    if "encrypted=true is required" not in context_link:
+        fail("context link no longer refuses uploads that aren't client-encrypted")
+    if "put_item" in context_link:
+        fail("context link writes to DynamoDB")
 
 
 def run_canary_tests() -> None:

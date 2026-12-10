@@ -573,6 +573,30 @@ resource "aws_s3_bucket_lifecycle_configuration" "uploads" {
       days_after_initiation = 1
     }
   }
+
+  # 30-day context-file links: client-encrypted ciphertext only. The route
+  # refuses a link at exactly 30 days; S3 then deletes the object at the next
+  # daily lifecycle pass.
+  rule {
+    id     = "expire-context-files"
+    status = "Enabled"
+
+    filter {
+      prefix = "context-files/"
+    }
+
+    expiration {
+      days = 30
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
 }
 
 resource "aws_cloudwatch_log_group" "backend_lambda" {
@@ -774,6 +798,24 @@ resource "aws_apigatewayv2_route" "devices_catalog" {
   authorization_type = "NONE"
 }
 
+# 30-day context-file links open without sign-in: the person may have just
+# deleted their data, or be on a new phone. The decryption key is in the
+# link's fragment and never reaches the API. These routes only check the
+# link's age, serve a small page, and redirect to ciphertext.
+resource "aws_apigatewayv2_route" "context_link_page" {
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "GET /context/link/{id}"
+  target             = "integrations/${aws_apigatewayv2_integration.backend.id}"
+  authorization_type = "NONE"
+}
+
+resource "aws_apigatewayv2_route" "context_link_file" {
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "GET /context/link/{id}/file"
+  target             = "integrations/${aws_apigatewayv2_integration.backend.id}"
+  authorization_type = "NONE"
+}
+
 resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.http.id
   name        = "$default"
@@ -812,6 +854,18 @@ resource "aws_apigatewayv2_stage" "default" {
     route_key              = aws_apigatewayv2_route.health.route_key
     throttling_burst_limit = var.health_throttling_burst_limit
     throttling_rate_limit  = var.health_throttling_rate_limit
+  }
+
+  route_settings {
+    route_key              = aws_apigatewayv2_route.context_link_page.route_key
+    throttling_burst_limit = var.context_link_throttling_burst_limit
+    throttling_rate_limit  = var.context_link_throttling_rate_limit
+  }
+
+  route_settings {
+    route_key              = aws_apigatewayv2_route.context_link_file.route_key
+    throttling_burst_limit = var.context_link_throttling_burst_limit
+    throttling_rate_limit  = var.context_link_throttling_rate_limit
   }
 
   # ARIA Scout research route (scout.tf) — only when enable_scout is true.
