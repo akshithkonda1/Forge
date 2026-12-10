@@ -63,8 +63,18 @@ final class ForgeOutboundSanitizerTests: XCTestCase {
 
     func testPrivacySentenceIsExact() {
         XCTAssertEqual(
-            ForgePrivacyCopy.healthStaysOnDevice,
+            ForgePrivacyCopy.healthPromise,
             "Health data always stays on device, never goes to a server."
+        )
+        XCTAssertEqual(
+            ForgePrivacyCopy.healthStaysOnDevice,
+            "Health data always stays on device, never goes to a server. "
+                + "The one exception is a context-file link you choose to make. "
+                + "It's encrypted on this iPhone first, so Forge can't read it."
+        )
+        XCTAssertTrue(
+            ForgePrivacyCopy.healthStaysOnDevice.hasPrefix(ForgePrivacyCopy.healthPromise),
+            "The locked promise leads, word for word"
         )
     }
 }
