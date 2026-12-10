@@ -58,7 +58,7 @@ final class SpeechManagerCancelTests: XCTestCase {
         XCTAssertEqual(speech.audioEngineTeardownCount, 1)
     }
 
-    func testCancelDuringSpeechPermissionAwaitDoesNotStartRecognition() async {
+    func testCancelDuringSpeechPermissionAwaitDoesNotStartRecognition() async throws {
         let entered = expectation(description: "permission await")
         let gate = OSAllocatedUnfairLock<CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>?>(initialState: nil)
         defer {
