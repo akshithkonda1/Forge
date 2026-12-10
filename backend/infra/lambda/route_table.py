@@ -142,7 +142,7 @@ ROUTES: tuple[Route, ...] = (
     ),
     _route(
         "POST", "/devices/catalog/seen", "routes.devices",
-        lambda m, r: m.handle_post_devices_seen(r.body),
+        lambda m, r: m.handle_post_devices_seen(r.body, user_id=r.user_id),
         group=GROUP_WRITE, rate_limit=_WRITE("devices-seen", 60),
         body=(("devices", "array"),),
     ),
