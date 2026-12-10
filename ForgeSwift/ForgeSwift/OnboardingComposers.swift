@@ -338,7 +338,7 @@ struct DetailsComposer: View {
                 "Date of birth",
                 sourced: coordinator.profile.healthSourcedFields.contains(.birthday)
             )
-            OnboardingFootnote("Heart-rate zones, recovery norms, and 13+ safety.")
+            OnboardingFootnote("Heart-rate zones, sleep norms, and 13+ safety.")
             birthdayEntry
         }
         .forgeContentCard()

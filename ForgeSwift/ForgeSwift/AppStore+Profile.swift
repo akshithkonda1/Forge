@@ -21,7 +21,7 @@ extension AppStore {
             return date >= monthStart && date <= now
         }
         let recoveryDelta = Double(self.health.readiness.recoveryScore - self.health.readiness.sleepQuality)
-        let summary = "You completed \(monthlyWorkouts.count) workouts this month with \(monthlyRecords.count) new PRs. Recovery is \(self.health.readiness.recoveryScore >= self.health.readiness.sleepQuality ? "trending up" : "asking for more attention")."
+        let summary = "You completed \(monthlyWorkouts.count) workouts this month with \(monthlyRecords.count) new PRs. \(self.health.readiness.recoveryScore >= self.health.readiness.sleepQuality ? "Today your readiness is at or above your sleep score." : "Today your readiness is below your sleep score.")"
 
         return ProgressSummary(
             workoutsCompleted: monthlyWorkouts.count,
@@ -37,20 +37,20 @@ extension AppStore {
         switch readinessTrend {
         case .improving:
             return TrainingInsight(
-                title: "Recovery Trend Improving",
+                title: "Readiness Ahead of Sleep",
                 observation: "Your readiness is running above your recent sleep-score baseline.",
                 recommendation: "This is a good window for progressive overload if soreness is manageable."
             )
         case .declining:
             return TrainingInsight(
-                title: "Recovery Needs Attention",
+                title: "Sleep Needs Attention",
                 observation: "Your readiness is trailing your recent sleep-score baseline.",
                 recommendation: "Keep intensity controlled and prioritize sleep before the next hard session."
             )
         case .stable:
             return TrainingInsight(
                 title: "Consistency Pattern",
-                observation: "Your training and recovery signals are holding steady.",
+                observation: "Your training and sleep signals are holding steady.",
                 recommendation: "Maintain the current rhythm and look for small weekly volume increases."
             )
         }

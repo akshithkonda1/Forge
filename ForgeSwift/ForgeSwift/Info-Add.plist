@@ -15,7 +15,7 @@
 	     Duplicating them here means a missing build-setting merge cannot
 	     ship an app that aborts on the first Allow tap. -->
 	<key>NSHealthShareUsageDescription</key>
-	<string>Forge reads Health app data such as activity, workouts, sleep, heart metrics, body measurements, cycle health, mobility, hydration, nutrition, and structured records to personalize training, recovery, and coaching.</string>
+	<string>Forge reads Health app data such as activity, workouts, sleep, heart metrics, body measurements, cycle health, mobility, hydration, nutrition, and structured records to personalize training, rest, and coaching.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Forge saves workouts, nutrition, hydration, and energy data to the Health app so your fitness history stays complete and personalized.</string>
 	<key>NSHealthClinicalHealthRecordsUsageDescription</key>
