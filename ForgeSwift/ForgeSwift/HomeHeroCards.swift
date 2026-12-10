@@ -220,7 +220,7 @@ struct HomeTodayHero: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(aging.oneBreathLine)
-                .accessibilityHint("Opens Lifestyle Lifetime for the age comparison")
+                .accessibilityHint("Opens Lifetime in Life for the age comparison")
             }
 
             if showScore {

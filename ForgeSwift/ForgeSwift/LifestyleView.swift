@@ -99,7 +99,7 @@ struct LifestyleView: View {
         } message: { err in
             let raw = err.localizedDescription
             let copy = raw.lowercased().contains("kclerror")
-                ? "Still finding your location. Try Places again in a moment."
+                ? "Still finding your location. Try Eating out again in a moment."
                 : raw
             Text(copy)
         }
@@ -259,7 +259,7 @@ struct LifestyleView: View {
     /// so at rest it sits on the segment wash like Home's mini header.
     private var segmentRail: some View {
         ForgeSegmentedControl(
-            LifestyleSegment.allCases.map { segment in
+            LifestyleSegment.railOrder.map { segment in
                 ForgeSegmentOption(value: segment, title: segment.title, icon: segment.icon)
             },
             selection: $selectedSegment,
@@ -308,6 +308,7 @@ struct LifestyleView: View {
             case .aiOptimization: AIOptimizationContent(vm: vm, locationLogger: locationLogger)
             case .homeCooking:    HomeCookingView(vm: vm)
             case .restaurants:    LifestylePlacesView(vm: vm, locationLogger: locationLogger)
+            case .treats:         LifestyleTreatsView(vm: vm)
             case .nutrition:      DailyNutritionView(vm: vm)
             case .lifetime:       LifestyleLifetimeView(vm: vm)
             case .wellbeing:      WellbeingView(vm: vm)
@@ -328,6 +329,7 @@ struct LifestyleBackground: View {
         case .aiOptimization: return Color.aurora
         case .homeCooking:    return Color.ember
         case .restaurants:    return Color.indigo
+        case .treats:         return Color.emberLight
         case .nutrition:      return Color.amber
         case .lifetime:       return Color.steel
         case .wellbeing:      return Color.vitality
