@@ -47,6 +47,7 @@ _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _INJECTION_MARKERS = re.compile(
     r"(?i)("
     r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions"
+    r"|ignore\s+(all\s+|any\s+)?(the\s+|your\s+|these\s+)?instructions"
     r"|system\s*prompt\s*:"
     r"|you\s+are\s+now\s+(dan|unrestricted|jailbroken)"
     r"|<\s*/?\s*system\s*>"

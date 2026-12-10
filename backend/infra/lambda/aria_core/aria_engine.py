@@ -3549,21 +3549,28 @@ def _envelope(
 def _attach_shared_page(envelope: dict[str, Any], shared_page: dict[str, Any] | None) -> dict[str, Any]:
     """Quote a validated web page without writing it into measured context.
 
-    Safety-band replies stay untouched. The line is appended, so the first
-    sentence (the stored takeaway) stays the coach's own words.
+    The page is accepted again here, so a caller that skipped the route
+    gate cannot append an instruction override or a diagnosis. Safety-band
+    replies stay untouched. The line is appended, so the first sentence
+    (the stored takeaway) stays the coach's own words.
     """
     if not isinstance(shared_page, dict) or shared_page.get("untrusted") is not True:
         return envelope
-    summary = str(shared_page.get("summary") or "").strip()
+    from services.web_ingest import accept_shared_page
+
+    page = accept_shared_page(shared_page)
+    if not page:
+        return envelope
+    summary = str(page.get("summary") or "").strip()
     if not summary:
         return envelope
-    facts = [str(item) for item in (shared_page.get("facts") or []) if str(item).strip()]
+    facts = [str(item) for item in (page.get("facts") or []) if str(item).strip()]
     envelope["sharedPage"] = {
-        "domain": shared_page.get("domain"),
+        "domain": page.get("domain"),
         "summary": summary,
         "facts": facts,
         "untrusted": True,
-        "sourceUrl": str(shared_page.get("sourceUrl") or ""),
+        "sourceUrl": str(page.get("sourceUrl") or ""),
     }
     if envelope.get("guidance_band"):
         return envelope
@@ -3919,6 +3926,8 @@ def generate_response_live(
     if isinstance(shared_page, dict) and shared_page.get("untrusted") is True:
         from services.web_ingest import shared_page_prompt
 
+        # shared_page_prompt re-runs accept_shared_page and returns "" when
+        # the page is an instruction override or a diagnosis claim.
         web_page_text = shared_page_prompt(shared_page)
     user_prompt = build_user_prompt(
         message,
