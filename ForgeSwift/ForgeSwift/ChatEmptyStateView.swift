@@ -100,7 +100,7 @@ struct ChatEmptyStateView: View {
 
     private var promptsCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader(title: "OR BEGIN HERE") {
+            ForgeCardHeader(title: onVoiceTap == nil ? "Start with a question" : "Or start with a question") {
                 Text(mood.displayName.lowercased())
                     .font(HomeType.micro)
                     .foregroundStyle(mood.accentColor)
