@@ -53,6 +53,17 @@ final class MenstrualHealthStore: ObservableObject {
     @Published var cycleUnlockedThisSession: Bool = false
     var vaultPersistTask: Task<Void, Never>?
     var lastWrittenVaultState: CycleVaultLiveState?
+    /// HealthKit physiology for the current process. Not written to the vault.
+    var physiologySamples: [CyclePhysiologySample] = []
+
+    /// On-device workout scaling. Off until the owner shares cycle with ARIA.
+    var trainingSnapshot: MenstrualCycleSnapshot? {
+        guard settings.enabled, settings.shareWithAria, snapshot.trackingEnabled else { return nil }
+        return snapshot
+    }
+    var lastReadinessHRV: Int?
+    var lastBaselineHRV: Int?
+    var lastRestingHR: Int?
 
     /// ~24 months of daily logs.
     static let maxRetainedLogs = 800

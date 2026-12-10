@@ -78,6 +78,37 @@ final class CycleVaultTests: XCTestCase {
         XCTAssertEqual(try vault.monthKeys(), [])
     }
 
+    func testWrappingKeyIsAES256InTheKeychainStore() throws {
+        let key = try vault.wrappingKey()
+        XCTAssertEqual(key.count, 32)
+        XCTAssertEqual(CycleVault.keyBits, 256)
+        XCTAssertEqual(CycleVault.algorithm, "AES-256-GCM")
+        XCTAssertEqual(try store.data(forKey: CycleVault.wrappingKeyAccount)?.count, 32)
+    }
+
+    /// Same box Python `cycle_crypto.seal` writes: version || nonce || ciphertext || tag.
+    func testOpensPythonAES256GCMBox() throws {
+        let key = Data((0..<32).map { UInt8($0) })
+        try store.set(key, forKey: CycleVault.wrappingKeyAccount)
+        let boxed = Self.hex("01303132333435363738396162517e2014330aea7ef4533696ca04f2d3fc5880db5979a5fc14c2090fc9e02c")
+        try FileManager.default.createDirectory(at: vault.rootDirectory, withIntermediateDirectories: true)
+        try boxed.write(to: vault.liveURL)
+        XCTAssertEqual(try vault.readLive(), Data("forge-cycle-box".utf8))
+        let raw = try Data(contentsOf: vault.liveURL)
+        XCTAssertFalse(raw.contains(Data("forge-cycle-box".utf8)))
+    }
+
+    private static func hex(_ text: String) -> Data {
+        var data = Data()
+        var index = text.startIndex
+        while index < text.endIndex {
+            let next = text.index(index, offsetBy: 2)
+            data.append(UInt8(text[index..<next], radix: 16)!)
+            index = next
+        }
+        return data
+    }
+
     func testMonthKeyFormat() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!

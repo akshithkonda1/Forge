@@ -232,13 +232,24 @@ final class AriaContextStore: ObservableObject {
             recoveryConsistencyDelta: nil
         )
         let cyclePhaseDirective: String? = {
+            let domain = CyclePhaseCoachingDirective.classifyDomain(from: query ?? "")
+            let snap = MenstrualHealthStore.shared.snapshot
+            if snap.trackingEnabled, snap.lifeStage != .cycling {
+                let text = CyclePhaseCoachingDirective.directive(
+                    for: snap.phase,
+                    domain: domain,
+                    confidence: snap.confidence,
+                    ovulationMethod: nil,
+                    lifeStage: snap.lifeStage,
+                    physiologySignal: snap.physiologySignal
+                )
+                return text.isEmpty ? nil : text
+            }
             guard let phaseTag = context.lifestyleTags.first(where: { $0.hasPrefix("cycle_phase:") }) else {
                 return nil
             }
             let phaseRaw = String(phaseTag.dropFirst("cycle_phase:".count))
             guard let phase = MenstrualPhase(rawValue: phaseRaw), phase != .unknown else { return nil }
-            let domain = CyclePhaseCoachingDirective.classifyDomain(from: query ?? "")
-            let snap = MenstrualHealthStore.shared.snapshot
             let confidence: Double = {
                 if snap.trackingEnabled, snap.phase == phase, snap.confidence > 0 {
                     return snap.confidence
@@ -254,7 +265,9 @@ final class AriaContextStore: ObservableObject {
                 for: phase,
                 domain: domain,
                 confidence: confidence,
-                ovulationMethod: method
+                ovulationMethod: method,
+                lifeStage: snap.lifeStage,
+                physiologySignal: snap.physiologySignal
             )
             return text.isEmpty ? nil : text
         }()

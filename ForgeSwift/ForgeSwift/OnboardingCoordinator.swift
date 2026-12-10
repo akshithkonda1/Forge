@@ -211,8 +211,13 @@ final class OnboardingCoordinator {
 
     /// Kill-app mid-prep: interview is already persisted, so skip the questions
     /// and continue loading profiles / Health like a console boot.
-    func resumePrep(in store: AppStore) {
-        guard !isPrepping else { return }
+    ///
+    /// Returns the in-flight prep task. Launch ignores it. Tests await it so
+    /// the injected clock can reach the cap without a wall-clock poll sharing
+    /// the main actor with `runPrep`.
+    @discardableResult
+    func resumePrep(in store: AppStore) -> Task<Void, Never>? {
+        guard !isPrepping else { return nil }
         hasStarted = true
         clearDraft()
         isCompleting = true
@@ -220,7 +225,7 @@ final class OnboardingCoordinator {
         interruptInterviewVoice()
         ariaOrbState = .processing
         prepHealthConnected = store.health.healthKitLive || healthKitState == .authorized
-        Task { await runPrep(in: store, leftoverResume: true) }
+        return Task { await runPrep(in: store, leftoverResume: true) }
     }
 
     /// Pulls name, last name, and first quest chosen during Day 0 sign-up.
