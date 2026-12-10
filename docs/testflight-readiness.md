@@ -54,7 +54,7 @@ Ranked by user-visible impact on a TestFlight first session.
 | Q4 | Reduce Motion on Home entrance / charts / streaks | **This PR** | Home | Aurora, ring, and vitals already froze. `homeEntrance`, streak-cell stagger, and chart grow-from-zero did not. They do now. |
 | Q5 | VoiceOver on Home | **This PR** | Home | Header / CTA / vitals were partial. Field, trend, agenda rows, win card, and secondary actions now have labels/hints. |
 | Q6 | “Recovery-first” Home copy | **This PR** | Home | `HomePrimaryAction` said “Recovery-first day…”. Banned by lock. Now friend-coach “Easy session” / “Keep today light.” Enum case `recoveryDay` is internal only. |
-| Q7 | Sleep tab polish | **QUALITY** | Sleep | Night / alarm / sounds / wake are feature-rich. Empty night uses `ForgeEmptyStateCard`. Charts and type still feel denser than Oura Sleep. Wake hold-to-dismiss is strong. Next dedicated PR. |
+| Q7 | Sleep tab polish | **Landed (night hero)** | Sleep | Day leads with last night: score when calibrated, duration, and a stage ribbon (share of time, not a fake bout order). Empty and loading stay on the day tab. Hold-to-dismiss fill snaps under Reduce Motion. Bout-level timeline still waits on `SleepResearchHook.timeline`. |
 | Q8 | Train tab polish | **Landed (chrome)** | Train | Idle intensity uses `TrainIntensityChrome` (ember / amber / steel, not alert red). Exercise rows show planned set marks. Live Train leads with the clock. Summary leads with duration, volume, and sets. Suggestion-engine contracts are unchanged. |
 | Q9 | Lifestyle tab polish | **QUALITY** | Lifestyle | Nutrition / wellbeing / lifetime / places. Has Charts and empty cards. Spacing and type drift from Home tokens. |
 | Q10 | Chat polish | **Landed (transcript)** | Chat | ARIA's replies sit on the page. Your messages stay in one quiet well. Thinking uses a paused clock (≤12 Hz), not a looping label. Chart cards say when there is nothing to draw. The header names the readiness band instead of painting a second ring. Dummy ARIA stays default. |
@@ -245,7 +245,7 @@ This PR: `docs/testflight-readiness.md` + Home Swift + existing `TrainSleepUsabl
 
 See the Home PR body for the same list. Short form:
 
-1. **Sleep** — night hierarchy, stage chart, empty/loading, Dynamic Type, Reduce Motion.
+1. **Sleep** — landed: last-night hero and stage ribbon (share of time). Bout timeline still waits on `SleepResearchHook.timeline`.
 2. **Train** — landed: idle / live / summary chrome. Suggestion-engine contracts unchanged. |
 3. **Lifestyle** — wellbeing charts + QoL hero; same tokens as Home.
 4. **Chat** — landed: the transcript reads as a page. Dummy stays.
