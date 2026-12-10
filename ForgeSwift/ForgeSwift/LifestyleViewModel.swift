@@ -14,6 +14,9 @@ final class LifestyleViewModel: ObservableObject {
     @Published var weeklyTrends: [WeeklyHealthTrend] = []
     @Published var mindfulTrend: [MindfulDay] = []
     @Published var qolHistory: [QOLDay] = []
+    /// Lifetime's six-month trends (sleep, training, protein). nil until read.
+    @Published var longTermHabits: [LongTermTrend]?
+    private var longTermReadAt: Date?
     /// 0...1 — share of life's pillars that had data behind the latest QoL score.
     /// The UI presents the number as an estimate when this is low.
     @Published private(set) var qolConfidence: Double = 0
@@ -33,9 +36,6 @@ final class LifestyleViewModel: ObservableObject {
     @Published var aiNutritionInsight: String?
     @Published var aiBestPicksNote: String?
     @Published var aiMealNote: String?
-    /// Lifetime's six-month trends (sleep, training, protein). nil until read.
-    @Published var longTermHabits: [LongTermTrend]?
-    private var longTermReadAt: Date?
     @Published var aiInsightsLive = false      // true when the last refresh came from the remote engine
     @Published var aiInsightsLoading = false
 

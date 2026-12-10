@@ -144,6 +144,7 @@
 		1ARIA1032F9FF867004091AA /* AriaMeetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ARIA1022F9FF867004091AA /* AriaMeetView.swift */; };
 
 		1TEST01600000000000000A /* AriaCoachAgentRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01500000000000000A /* AriaCoachAgentRouterTests.swift */; };
+		3DAE76E6DEF830343D4231BF /* LongTermHabitsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69B74EC0E85BB0199F220CB0 /* LongTermHabitsTests.swift */; };
 		AA00010000000000000000B2 /* PartnerCycleSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00020000000000000000B2 /* PartnerCycleSharing.swift */; };
 		1ARIA0082F9FF867004091AA /* AriaContextStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ARIA0072F9FF867004091AA /* AriaContextStore.swift */; };
 		1ARIA0102F9FF867004091AA /* FeedbackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ARIA0092F9FF867004091AA /* FeedbackService.swift */; };
@@ -446,7 +447,6 @@
 		1HOME06400000000000000A /* ForgeProgressChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1HOME06300000000000000A /* ForgeProgressChrome.swift */; };
 		62CE64B31B7E57543467B23F /* ForgeChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82C1B6969F84C56786E87B84 /* ForgeChrome.swift */; };
 		1TEST05200000000000000A /* HomeTodayProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST05100000000000000A /* HomeTodayProgressTests.swift */; };
-		3DAE76E6DEF830343D4231BF /* LongTermHabitsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69B74EC0E85BB0199F220CB0 /* LongTermHabitsTests.swift */; };
 		666F4F458697C7BD1B87E3C4 /* AriaMorningPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9DC708FE3D904C2986AE232 /* AriaMorningPrivacyTests.swift */; };
 		5C953C07E2A3364865863079 /* ForgeChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */; };
 		C7MED0020000000000000001 /* CycleHealthKitPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7MED0010000000000000001 /* CycleHealthKitPolicy.swift */; };
@@ -663,6 +663,7 @@
 		1ARIA1022F9FF867004091AA /* AriaMeetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaMeetView.swift; sourceTree = "<group>"; };
 
 		1TEST01500000000000000A /* AriaCoachAgentRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaCoachAgentRouterTests.swift; sourceTree = "<group>"; };
+		69B74EC0E85BB0199F220CB0 /* LongTermHabitsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongTermHabitsTests.swift; sourceTree = "<group>"; };
 		1TEST01700000000000000A /* OnboardingGraphLockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingGraphLockTests.swift; sourceTree = "<group>"; };
 		1TEST03100000000000000A /* AriaForgePrepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaForgePrepTests.swift; sourceTree = "<group>"; };
 		1TEST07100000000000000A /* LaunchSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchSmokeTests.swift; sourceTree = "<group>"; };
@@ -703,7 +704,6 @@
 		1HOME06300000000000000A /* ForgeProgressChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeProgressChrome.swift; sourceTree = "<group>"; };
 		82C1B6969F84C56786E87B84 /* ForgeChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeChrome.swift; sourceTree = "<group>"; };
 		1TEST05100000000000000A /* HomeTodayProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeTodayProgressTests.swift; sourceTree = "<group>"; };
-		69B74EC0E85BB0199F220CB0 /* LongTermHabitsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongTermHabitsTests.swift; sourceTree = "<group>"; };
 		B9DC708FE3D904C2986AE232 /* AriaMorningPrivacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaMorningPrivacyTests.swift; sourceTree = "<group>"; };
 		C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeChromeTests.swift; sourceTree = "<group>"; };
 		C7MED0010000000000000001 /* CycleHealthKitPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthKitPolicy.swift; sourceTree = "<group>"; };
@@ -1559,6 +1559,7 @@
 				C7C1E1070000000000000001 /* CycleVaultAppTests.swift */,
 				C7C1E1150000000000000001 /* IntimacyFlowTests.swift */,
 				1TEST01500000000000000A /* AriaCoachAgentRouterTests.swift */,
+				69B74EC0E85BB0199F220CB0 /* LongTermHabitsTests.swift */,
 				1TEST01700000000000000A /* OnboardingGraphLockTests.swift */,
 				1TEST03100000000000000A /* AriaForgePrepTests.swift */,
 				1TEST07100000000000000A /* LaunchSmokeTests.swift */,
@@ -1597,7 +1598,6 @@
 				1TEST04900000000000000A /* WorkoutHistoryWindowTests.swift */,
 				1TEST04B00000000000000A /* TrainingHabitsTests.swift */,
 				1TEST05100000000000000A /* HomeTodayProgressTests.swift */,
-				69B74EC0E85BB0199F220CB0 /* LongTermHabitsTests.swift */,
 				B9DC708FE3D904C2986AE232 /* AriaMorningPrivacyTests.swift */,
 				C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */,
 				1MED03000000000000000A /* MedicationPharmacyTests.swift */,
@@ -2322,6 +2322,7 @@
 				C7C1E1080000000000000001 /* CycleVaultAppTests.swift in Sources */,
 				C7C1E1160000000000000001 /* IntimacyFlowTests.swift in Sources */,
 				1TEST01600000000000000A /* AriaCoachAgentRouterTests.swift in Sources */,
+				3DAE76E6DEF830343D4231BF /* LongTermHabitsTests.swift in Sources */,
 				1TEST01800000000000000A /* OnboardingGraphLockTests.swift in Sources */,
 				1TEST03200000000000000A /* AriaForgePrepTests.swift in Sources */,
 				1TEST07200000000000000A /* LaunchSmokeTests.swift in Sources */,
@@ -2360,7 +2361,6 @@
 				1TEST04A00000000000000A /* WorkoutHistoryWindowTests.swift in Sources */,
 				1TEST04C00000000000000A /* TrainingHabitsTests.swift in Sources */,
 				1TEST05200000000000000A /* HomeTodayProgressTests.swift in Sources */,
-				3DAE76E6DEF830343D4231BF /* LongTermHabitsTests.swift in Sources */,
 				666F4F458697C7BD1B87E3C4 /* AriaMorningPrivacyTests.swift in Sources */,
 				5C953C07E2A3364865863079 /* ForgeChromeTests.swift in Sources */,
 				1MED04000000000000000A /* MedicationPharmacyTests.swift in Sources */,
