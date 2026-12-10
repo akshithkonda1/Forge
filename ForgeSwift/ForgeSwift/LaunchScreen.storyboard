@@ -24,7 +24,7 @@
                             </imageView>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="forge-launch-safe"/>
-                        <color key="backgroundColor" red="0.03137254901960784" green="0.03137254901960784" blue="0.047058823529411764" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <color key="backgroundColor" red="0.03529411764705882" green="0.03529411764705882" blue="0.043137254901960784" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
                             <constraint firstItem="forge-launch-aria" firstAttribute="centerX" secondItem="forge-launch-view" secondAttribute="centerX" id="forge-launch-aria-cx"/>
                             <constraint firstItem="forge-launch-aria" firstAttribute="centerY" secondItem="forge-launch-view" secondAttribute="centerY" id="forge-launch-aria-cy"/>
