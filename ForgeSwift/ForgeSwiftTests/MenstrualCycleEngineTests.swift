@@ -1,4 +1,5 @@
 import XCTest
+import ForgeCore
 @testable import ForgeSwift
 
 /// The first tests in the app target.
@@ -406,5 +407,135 @@ final class MenstrualCycleEngineEvaluateTests: XCTestCase {
         XCTAssertEqual(CycleDayKey.daysBetween("2024-02-28", "2024-03-01"), 2)
         XCTAssertNotNil(CycleDayKey.date(from: "2024-02-29"))
         XCTAssertNil(CycleDayKey.date(from: "2025-02-29"), "non-leap Feb 29 must not roll over")
+    }
+}
+
+final class CyclePhysiologyAndLifeStageTests: XCTestCase {
+
+    private func enabled(_ stage: CycleLifeStage = .cycling) -> MenstrualTrackingSettings {
+        var settings = MenstrualTrackingSettings.default
+        settings.enabled = true
+        settings.lifeStage = stage
+        settings.averageCycleOverride = 28
+        settings.typicalLutealDays = 14
+        return settings
+    }
+
+    func testThickWristTemperaturePlacesOvulationBelowARealBBT() {
+        let start = "2026-03-01"
+        let logs = (0..<5).map { offset in
+            CycleDayLog(dayKey: CycleDayKey.addDays(start, offset)!, flow: .medium)
+        }
+        var samples: [CyclePhysiologySample] = []
+        for offset in 0..<12 {
+            let delta = offset >= 8 ? 0.35 : 0.0
+            samples.append(CyclePhysiologySample(
+                dayKey: CycleDayKey.addDays(start, offset)!,
+                wristTemperatureDeltaC: delta
+            ))
+        }
+        let snap = MenstrualCycleEngine.evaluate(
+            logs: logs,
+            settings: enabled(),
+            asOf: CycleDayKey.date(from: "2026-03-16")!,
+            physiology: samples
+        )
+        XCTAssertEqual(snap.ovulationMethod, "wrist_temperature")
+        XCTAssertEqual(snap.physiologySignal, "wrist_temperature")
+        XCTAssertGreaterThanOrEqual(snap.physiologyNights, 10)
+        XCTAssertNotNil(snap.nextPeriod)
+        XCTAssertFalse(snap.insights.joined(separator: " ").localizedCaseInsensitiveContains("98%"))
+        XCTAssertTrue(snap.insights.joined(separator: " ").localizedCaseInsensitiveContains("not birth control"))
+    }
+
+    func testThinPhysiologyDoesNotMoveThePrediction() {
+        let start = "2026-03-01"
+        let logs = [
+            CycleDayLog(dayKey: start, flow: .medium),
+            CycleDayLog(dayKey: "2026-03-02", flow: .medium),
+        ]
+        let samples = (0..<3).map { offset in
+            CyclePhysiologySample(
+                dayKey: CycleDayKey.addDays(start, offset)!,
+                wristTemperatureDeltaC: 0.4,
+                restingHeartRate: 80
+            )
+        }
+        let snap = MenstrualCycleEngine.evaluate(
+            logs: logs,
+            settings: enabled(),
+            asOf: CycleDayKey.date(from: "2026-03-16")!,
+            physiology: samples
+        )
+        XCTAssertEqual(snap.physiologySignal, "thin")
+        XCTAssertNotEqual(snap.ovulationMethod, "wrist_temperature")
+        XCTAssertFalse(snap.physiologyPullsLoad)
+        XCTAssertTrue(snap.insights.joined(separator: " ").localizedCaseInsensitiveContains("too sparse"))
+        let scale = MenstrualCycleEngine.coachingScale(for: snap)
+        XCTAssertLessThanOrEqual(scale.intensityMultiplier, 1)
+        XCTAssertTrue(scale.cappedForLowConfidence || scale.intensityMultiplier <= 1)
+    }
+
+    func testHeartStreamEasesLoadWithoutSettingOvulation() {
+        let start = "2026-03-01"
+        let logs = (0..<4).map { CycleDayLog(dayKey: CycleDayKey.addDays(start, $0)!, flow: .medium) }
+        let samples = (0..<9).map { offset in
+            CyclePhysiologySample(
+                dayKey: CycleDayKey.addDays(start, offset)!,
+                restingHeartRate: offset >= 6 ? 72 : 54
+            )
+        }
+        let snap = MenstrualCycleEngine.evaluate(
+            logs: logs,
+            settings: enabled(),
+            asOf: CycleDayKey.date(from: "2026-03-12")!,
+            physiology: samples
+        )
+        XCTAssertEqual(snap.physiologySignal, "heart")
+        XCTAssertTrue(snap.physiologyPullsLoad)
+        XCTAssertNotEqual(snap.ovulationMethod, "wrist_temperature")
+        XCTAssertLessThanOrEqual(MenstrualCycleEngine.coachingScale(for: snap).intensityMultiplier, 0.92)
+    }
+
+    func testPregnancyAndMenopauseAreTrackingStatesNotPredictions() {
+        let logs = [CycleDayLog(dayKey: "2026-03-01", flow: .light)]
+        let asOf = CycleDayKey.date(from: "2026-03-10")!
+        for stage in [CycleLifeStage.pregnant, .postpartum, .menopause] {
+            let snap = MenstrualCycleEngine.evaluate(logs: logs, settings: enabled(stage), asOf: asOf)
+            XCTAssertNil(snap.nextPeriod, stage.rawValue)
+            XCTAssertNil(snap.ovulationDayInCycle, stage.rawValue)
+            XCTAssertNil(snap.fertileScore, stage.rawValue)
+            let text = snap.insights.joined(separator: " ")
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("98%"), stage.rawValue)
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("perfect use"), stage.rawValue)
+            XCTAssertTrue(text.localizedCaseInsensitiveContains("not"), stage.rawValue)
+            let digest = PartnerCycleDigest(redacting: snap, tier: .timing)
+            let json = String(data: (try? JSONEncoder().encode(digest)) ?? Data(), encoding: .utf8) ?? ""
+            XCTAssertFalse(json.localizedCaseInsensitiveContains("pregnan"), stage.rawValue)
+            XCTAssertFalse(json.localizedCaseInsensitiveContains("menopause"), stage.rawValue)
+        }
+    }
+
+    func testSymptomPatternsClusterLateLutealWindows() {
+        var start = "2026-01-01"
+        var starts = [start]
+        for _ in 0..<5 {
+            start = CycleDayKey.addDays(start, 28)!
+            starts.append(start)
+        }
+        var logs: [CycleDayLog] = []
+        for day in starts {
+            logs.append(CycleDayLog(dayKey: day, flow: .medium))
+            logs.append(CycleDayLog(dayKey: CycleDayKey.addDays(day, 1)!, flow: .medium))
+        }
+        for next in starts.dropFirst().dropLast() {
+            logs.append(CycleDayLog(
+                dayKey: CycleDayKey.addDays(next, -3)!,
+                flow: .none,
+                symptoms: [.cramps]
+            ))
+        }
+        let patterns = MenstrualCycleEngine.symptomPatterns(logs: logs)
+        XCTAssertEqual(patterns.first?.line, "Cramps in 4 of the last 5 late-luteal windows.")
     }
 }
