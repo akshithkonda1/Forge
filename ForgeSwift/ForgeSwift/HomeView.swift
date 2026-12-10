@@ -15,11 +15,6 @@ struct HomeView: View {
         HomePrimaryAction.resolve(store: store)
     }
 
-    /// Cycle entry lives on Home for everyone who may track self or support someone.
-    private var showsCycleEntry: Bool {
-        true
-    }
-
     var body: some View {
         ZStack(alignment: .top) {
             Color.background
@@ -41,10 +36,9 @@ struct HomeView: View {
                             }
                         }
 
-                        if showsCycleEntry {
-                            HomeCycleModule {
-                                store.openCycleHealth()
-                            }
+                        // Cycle entry lives on Home for everyone who may track self or support someone.
+                        HomeCycleModule {
+                            store.openCycleHealth()
                         }
 
                         ForgeTextLink(title: "The rest of today", accent: .steel, expanded: showMoreToday) {
@@ -220,7 +214,7 @@ struct HomeHeaderView: View {
                     Text(store.health.metricSources.prefix(3).map { CloudSourceLabel.displayName(for: $0) }.joined(separator: " · "))
                         .font(HomeType.micro)
                         .foregroundColor(.textTertiary)
-                        .lineLimit(1)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
                 }
                 if store.health.usingTestReadyHealthPack {
                     let life = AriaLifeRead.from(tags: ariaContext.context.lifestyleTags)
@@ -233,7 +227,8 @@ struct HomeHeaderView: View {
                     Text("\(habit.category.rawValue.capitalized) · \(habit.evidence)")
                         .font(HomeType.micro)
                         .foregroundColor(.textTertiary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -254,7 +249,10 @@ struct HomeHeaderView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(store.profile.quietMode ? "Quiet mode on" : "Quiet mode off")
+            .accessibilityLabel("Quiet mode")
+            .accessibilityValue(store.profile.quietMode ? "On" : "Off")
+            .accessibilityAddTraits(.isToggle)
+            .accessibilityHint("Holds back ARIA's suggestions and alerts")
 
             Button {
                 store.navigation.activeTab = .profile
