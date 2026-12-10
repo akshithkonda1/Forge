@@ -49,7 +49,7 @@ extension AppStore {
             await HealthKitManager.shared.refreshHydration()
             publishHomeWidgets()
             if openHydrationOnSuccess {
-                pendingHydrationOpen = true
+                navigation.pendingHydrationOpen = true
             }
         } catch {
             PendingWaterLog.enqueue(pending)
@@ -57,7 +57,7 @@ extension AppStore {
     }
 
     func publishHomeWidgets() {
-        let nights = sleepData.compactMap { entry -> CircadianRhythm.Night? in
+        let nights = health.sleepData.compactMap { entry -> CircadianRhythm.Night? in
             guard let onset = entry.onset, let wake = entry.wake, wake > onset else { return nil }
             return CircadianRhythm.Night(onset: onset, wake: wake, asleepHours: entry.totalHours)
         }.sorted { $0.wake < $1.wake }
@@ -68,9 +68,9 @@ extension AppStore {
         let cycle = MenstrualHealthStore.shared
         let waterMl = HealthKitManager.shared.todayWaterMilliliters
         let waterTarget = LifestyleTargets.hydrationMilliliters(
-            profile: userProfile,
-            overrides: nutritionPreferences,
-            activeCalories: Double(dailyMetrics.activeCalories),
+            profile: profile.userProfile,
+            overrides: profile.nutritionPreferences,
+            activeCalories: Double(health.dailyMetrics.activeCalories),
             cycle: {
                 guard cycle.settings.enabled else { return .none }
                 switch cycle.snapshot.phase {
@@ -82,15 +82,15 @@ extension AppStore {
         )
 
         let windDown = WindDownPredictor.plan(
-            recentOnsets: sleepData.compactMap(\.onset),
-            recentSleepMinutes: sleepData.map { $0.totalHours * 60 }
+            recentOnsets: health.sleepData.compactMap(\.onset),
+            recentSleepMinutes: health.sleepData.map { $0.totalHours * 60 }
         )
         HomeWidgetSnapshotStore.save(
             HomeWidgetSnapshot(
-                readiness: readiness.overall,
-                readinessLabel: readiness.hasScore ? ReadinessBand(score: readiness.overall).label : "—",
-                sleepHours: SleepData.lastNight(in: sleepData)?.totalHours ?? Double(dailyMetrics.totalSleep) / 60,
-                sleepScore: SleepData.lastNight(in: sleepData)?.score,
+                readiness: health.readiness.overall,
+                readinessLabel: health.readiness.hasScore ? ReadinessBand(score: health.readiness.overall).label : "—",
+                sleepHours: SleepData.lastNight(in: health.sleepData)?.totalHours ?? Double(health.dailyMetrics.totalSleep) / 60,
+                sleepScore: SleepData.lastNight(in: health.sleepData)?.score,
                 sleepWindowTitle: windowTitle,
                 tonightWindDown: windDown?.windDownStart,
                 hydrationMl: waterMl,
@@ -99,35 +99,35 @@ extension AppStore {
                 cycleDay: cycle.settings.enabled ? cycle.snapshot.dayInCycle : nil,
                 qol: LifestyleWidgetBridge.currentQOL(),
                 topRecommendation: LifestyleWidgetBridge.currentRecommendation(),
-                workoutName: todayWorkout?.name
+                workoutName: workout.todayWorkout?.name
             )
         )
     }
 
     func openChat(with prompt: String, voice: Bool = false, isProactive: Bool = false) {
-        if quietMode, !voice, isProactive { return }
-        ariaPendingChatPrompt = prompt
-        ariaVoiceMode = voice
-        ariaVoiceLaunch = voice
-        activeTab = .chat
+        if profile.quietMode, !voice, isProactive { return }
+        chat.ariaPendingChatPrompt = prompt
+        chat.ariaVoiceMode = voice
+        chat.ariaVoiceLaunch = voice
+        navigation.activeTab = .chat
     }
 
     /// Sexual Health & Intimacy CTAs. ARIA speaks first; the human's opener stays short.
     func startIntimacyFlow(_ session: IntimacyChatSession) {
-        if isInAriaFirstBond {
+        if self.session.isInAriaFirstBond {
             completeAriaFirstBond()
         }
-        pendingIntimacySession = session
-        ariaVoiceMode = false
-        ariaVoiceLaunch = false
-        activeTab = .chat
+        chat.pendingIntimacySession = session
+        chat.ariaVoiceMode = false
+        chat.ariaVoiceLaunch = false
+        navigation.activeTab = .chat
     }
 
     /// Train → library card + ARIA talking the athlete through the lift.
     func showHowToPerform(_ name: String, speakLocally: Bool = true, openChat: Bool = false) {
         let def = ExerciseLibrary.match(name)
         if let def {
-            pendingShowHow = def
+            workout.pendingShowHow = def
             if speakLocally {
                 AriaTrainVoice.speakHowTo(def)
             }
@@ -148,26 +148,32 @@ extension AppStore {
             requested: pane,
             selfTrackingEnabled: MenstrualHealthStore.shared.settings.enabled,
             hasConsentedPeople: !MenstrualHealthStore.shared.consentedPeople.isEmpty,
-            defaultToSupport: userProfile.gender != .female
-                && userProfile.biologicalSex?.cycleAutoEnabled != true
+            defaultToSupport: profile.userProfile.gender != .female
+                && profile.userProfile.biologicalSex?.cycleAutoEnabled != true
         )
-        pendingCyclePane = resolved.rawValue
-        pendingCycleSharingOpen = sharing
-        pendingCycleHealthOpen = true
+        navigation.pendingCyclePane = resolved.rawValue
+        navigation.pendingCycleSharingOpen = sharing
+        navigation.pendingCycleHealthOpen = true
     }
 
     func openHydration() {
-        pendingHydrationOpen = true
+        navigation.pendingHydrationOpen = true
     }
 
     func openClinicalData() {
-        pendingClinicalOpen = true
+        navigation.pendingClinicalOpen = true
     }
 
     func logGlassFromWidget() async {
-        try? await HealthKitManager.shared.logWater(
-            milliliters: HydrationEngine.glassMilliliters
-        )
+        do {
+            try await HealthKitManager.shared.logWater(
+                milliliters: HydrationEngine.glassMilliliters
+            )
+        } catch {
+            // The widget cannot show an error. Record it so Settings →
+            // Reliability explains a glass that never landed.
+            ReliabilityLog.noteFailure(.healthKit, .healthWrite, error: error)
+        }
         await HealthKitManager.shared.refreshHydration()
         publishHomeWidgets()
     }
@@ -201,24 +207,24 @@ extension AppStore {
             openHydration()
             return true
         case "home":
-            activeTab = .home
+            navigation.activeTab = .home
             return true
         case "sleep":
-            activeTab = .sleep
+            navigation.activeTab = .sleep
             if let leaf = segments.dropFirst().first {
                 switch leaf {
                 case "wake", "alarms":
-                    pendingSleepTab = "alarms"
+                    navigation.pendingSleepTab = "alarms"
                 case "night", "tonight", "wind-down", "winddown":
-                    pendingSleepTab = "night"
+                    navigation.pendingSleepTab = "night"
                 default:
                     break
                 }
             }
             return true
         case "wake":
-            activeTab = .sleep
-            pendingSleepTab = "alarms"
+            navigation.activeTab = .sleep
+            navigation.pendingSleepTab = "alarms"
             let alarmID = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name.lowercased() == "alarm" })?
                 .value
@@ -226,22 +232,22 @@ extension AppStore {
             SleepWakeStore.shared.ringFromNotification(alarmID: alarmID)
             return true
         case "workout", "train":
-            activeTab = .workout
+            navigation.activeTab = .workout
             return true
         case "lifestyle":
-            activeTab = .lifestyle
+            navigation.activeTab = .lifestyle
             if let leaf = segments.dropFirst().first {
-                pendingLifestyleSegment = leaf
+                navigation.pendingLifestyleSegment = leaf
             }
             return true
         case "clinical", "medicine", "pharmacy", "meds", "medications":
             openClinicalData()
             return true
         case "progress":
-            activeTab = .progress
+            navigation.activeTab = .progress
             return true
         case "profile", "settings":
-            activeTab = .profile
+            navigation.activeTab = .profile
             return true
         case "aria", "chat":
             if segments.dropFirst().first == "weekly" {
@@ -250,7 +256,7 @@ extension AppStore {
                 if let opener = AriaHealthRiskBridge.consumePendingChatOpener() {
                     openChat(with: opener, isProactive: false)
                 } else {
-                    activeTab = .chat
+                    navigation.activeTab = .chat
                 }
             } else {
                 let prompt = URLComponents(url: url, resolvingAgainstBaseURL: false)?
@@ -264,7 +270,27 @@ extension AppStore {
         }
     }
 
+    /// Opens the place a tessera is talking about. Train lands on today's
+    /// plan without starting it. Chat uses `ask` as the first line.
+    func openSurface(_ place: SurfaceTalk.Place, ask: String = "") {
+        switch place {
+        case .sleep:
+            openDestination(.sleep)
+        case .train:
+            openTrainHome()
+        case .water:
+            openDestination(.hydration)
+        case .move:
+            openDestination(.progress)
+        case .habits:
+            openDestination(.lifestyle, lifestyleSegment: "wellbeing")
+        case .chat:
+            let line = ask.trimmingCharacters(in: .whitespacesAndNewlines)
+            openChat(with: line.isEmpty ? "Help me with today." : line, voice: false)
+        }
+    }
+
     func setQuietMode(_ on: Bool) {
-        quietMode = on
+        profile.quietMode = on
     }
 }

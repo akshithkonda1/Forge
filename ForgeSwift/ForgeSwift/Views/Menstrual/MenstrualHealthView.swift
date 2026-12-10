@@ -574,18 +574,18 @@ struct MenstrualHealthView: View {
     }
 
     private func handleAppear() {
-        if let sex = store.userProfile.biologicalSex {
+        if let sex = store.profile.userProfile.biologicalSex {
             cycleStore.enableForBiologicalSexIfNeeded(sex)
         }
-        cycleStore.enableForFemaleProfileIfNeeded(gender: store.userProfile.gender)
-        if let sex = store.userProfile.biologicalSex {
+        cycleStore.enableForFemaleProfileIfNeeded(gender: store.profile.userProfile.gender)
+        if let sex = store.profile.userProfile.biologicalSex {
             cycleStore.enableForBiologicalSexIfNeeded(sex)
         }
         if !didApplyLaunchPane {
             if let initialPane {
                 pane = initialPane
-            } else if store.userProfile.gender != .female,
-                      store.userProfile.biologicalSex?.cycleAutoEnabled != true,
+            } else if store.profile.userProfile.gender != .female,
+                      store.profile.userProfile.biologicalSex?.cycleAutoEnabled != true,
                       !cycleStore.settings.enabled {
                 pane = .partner
             }
@@ -595,9 +595,9 @@ struct MenstrualHealthView: View {
         partnerRelDraft = cycleStore.partnerSettings.relationshipLabel
         supportRole = cycleStore.partnerSettings.resolvedRole
         privacyAccepted = cycleStore.settings.privacyAcknowledged
-        if store.pendingCycleSharingOpen {
+        if store.navigation.pendingCycleSharingOpen {
             showSharing = true
-            store.pendingCycleSharingOpen = false
+            store.navigation.pendingCycleSharingOpen = false
         }
         cycleStore.seedTestReadyCycleIfNeeded(testReady: AriaService.shouldUseTestReadyDummy)
         cycleStore.refresh(from: store)
@@ -964,8 +964,8 @@ struct MenstrualHealthView: View {
     // MARK: Enable self
 
     private var isCyclePhysiologyProfile: Bool {
-        store.userProfile.biologicalSex?.cycleAutoEnabled == true
-            || store.userProfile.gender == .female
+        store.profile.userProfile.biologicalSex?.cycleAutoEnabled == true
+            || store.profile.userProfile.gender == .female
     }
 
     private var enableCard: some View {
@@ -1016,7 +1016,7 @@ struct MenstrualHealthView: View {
                     $0.privacyAcknowledged = true
                 }
                 if !isCyclePhysiologyProfile {
-                    store.userProfile.educationalCycleMode = true
+                    store.profile.userProfile.educationalCycleMode = true
                 }
                 showToast("Cycle tracking on", haptic: false)
                 Task { await cycleStore.syncFromHealthKit() }
@@ -2557,7 +2557,7 @@ struct MenstrualHealthView: View {
                     // The role comes from the share, not from local settings.
                     lens: PartnerSupportLens(
                         role: received.role,
-                        supporterSex: store.userProfile.biologicalSex
+                        supporterSex: store.profile.userProfile.biologicalSex
                     ),
                     personName: received.ownerName
                 )

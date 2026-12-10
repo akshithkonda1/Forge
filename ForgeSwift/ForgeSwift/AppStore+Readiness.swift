@@ -21,19 +21,19 @@ extension AppStore {
 
     private func executeRefreshDailyData(force: Bool) async {
         if !force,
-           dataLoadState == .loaded,
-           let last = lastMetricsRefresh,
+           health.dataLoadState == .loaded,
+           let last = health.lastMetricsRefresh,
            Date().timeIntervalSince(last) < TestReadyLaunchPolicy.launchRefreshCoalesceSeconds {
             return
         }
-        dataLoadState = .loading
-        lastLifeIngestError = nil
+        health.dataLoadState = .loading
+        health.lastLifeIngestError = nil
         await Task.yield()
         let hk = HealthKitManager.shared
         let seeded = await seedTestReadyHealthKitIfNeeded()
         await Task.yield()
         let authorized = await hk.checkAuthorizationStatus()
-        healthKitLive = authorized
+        health.healthKitLive = authorized
 
         if authorized {
             await hk.refreshHydration()
@@ -47,8 +47,8 @@ extension AppStore {
                     deepSleep: nil,
                     totalSleep: snapshot.sleepHours.map { Int($0 * 60) }
                 )
-                if let weight = userProfile.weight {
-                    userProfile.weight = weight
+                if let weight = profile.userProfile.weight {
+                    profile.userProfile.weight = weight
                 }
             }
         }
@@ -56,8 +56,8 @@ extension AppStore {
         let samples = await BiometricsObserveService.shared.samplesFromStore(self)
         _ = await BiometricsObserveService.shared.observe(store: self, samples: samples)
 
-        MenstrualHealthStore.shared.enableForFemaleProfileIfNeeded(gender: userProfile.gender)
-        if let sex = userProfile.biologicalSex {
+        MenstrualHealthStore.shared.enableForFemaleProfileIfNeeded(gender: profile.userProfile.gender)
+        if let sex = profile.userProfile.biologicalSex {
             MenstrualHealthStore.shared.enableForBiologicalSexIfNeeded(sex)
         }
         if MenstrualHealthStore.shared.settings.enabled {
@@ -70,16 +70,16 @@ extension AppStore {
         if !seeded || !hasMeaningfulLifeSignal {
             await installFakeHealthPackIfNeeded()
         } else {
-            usingTestReadyHealthPack = true
+            health.usingTestReadyHealthPack = true
         }
         learnFromFirstHealthConnectIfNeeded()
 
         await ingestTestReadyCalendarIfNeeded()
         await RemindersManager.shared.ingestIfAuthorized()
 
-        lastMetricsRefresh = Date()
+        health.lastMetricsRefresh = Date()
         invalidatePredictiveCoachPicture()
-        if todayWorkout == nil || todayWorkout?.exercises.isEmpty == true {
+        if workout.todayWorkout == nil || workout.todayWorkout?.exercises.isEmpty == true {
             rebuildTodayPlanFromLife()
         }
         recomputeStreak()
@@ -88,7 +88,7 @@ extension AppStore {
         if TestReadyLaunchPolicy.homeWaitsForMedicationCatalog {
             await MedicationPharmacy.prepare()
         }
-        dataLoadState = .loaded
+        health.dataLoadState = .loaded
         objectWillChange.send()
         AriaLiveGroundingHub.shared.publish(from: self, force: true)
 
@@ -115,7 +115,7 @@ extension AppStore {
 
         let hk = HealthKitManager.shared
         let authorized = await hk.checkAuthorizationStatus()
-        healthKitLive = authorized
+        health.healthKitLive = authorized
 
         if authorized {
             if let snapshot = await hk.fetchRecentSnapshot(requireAuthorization: false),
@@ -127,8 +127,8 @@ extension AppStore {
                     || (snapshot.activeCalories ?? 0) > 0
                 if meaningful {
                     // Real samples win over the Test-Ready pack once they exist.
-                    if usingTestReadyHealthPack {
-                        usingTestReadyHealthPack = false
+                    if health.usingTestReadyHealthPack {
+                        health.usingTestReadyHealthPack = false
                     }
                     updateMetrics(
                         steps: snapshot.steps.flatMap { $0 > 0 ? $0 : nil },
@@ -138,9 +138,9 @@ extension AppStore {
                         deepSleep: nil,
                         totalSleep: snapshot.sleepHours.flatMap { $0 > 0 ? Int(($0 * 60).rounded()) : nil }
                     )
-                    if sleepData.isEmpty, let hours = snapshot.sleepHours, hours > 0 {
+                    if health.sleepData.isEmpty, let hours = snapshot.sleepHours, hours > 0 {
                         let day = Self.isoDayStamp(Date())
-                        sleepData = [
+                        health.sleepData = [
                             SleepData(
                                 date: day,
                                 totalHours: hours,
@@ -154,7 +154,7 @@ extension AppStore {
                     }
                 }
             }
-            if sleepData.isEmpty {
+            if health.sleepData.isEmpty {
                 let nights = await HealthKitSleepService.shared.fetchRecentSleepData(days: 1)
                 mergeSleepDataLocally(nights)
             }
@@ -241,7 +241,7 @@ extension AppStore {
             installedSeed: HealthKitManager.shared.installedTestReadySeed,
             sessionSeed: seed
         ) {
-            usingTestReadyHealthPack = true
+            health.usingTestReadyHealthPack = true
             recordLifeIngestError(HealthKitManager.shared.lastPackWriteError)
             return true
         }
@@ -249,7 +249,7 @@ extension AppStore {
             FakeHealthPack.generate(seed: seed)
         }.value
         apply(pack)
-        usingTestReadyHealthPack = true
+        health.usingTestReadyHealthPack = true
         // Home must not wait on the Health sheet or the pack rewrite.
         // Connect Health during onboarding is the user-initiated Allow path.
         if TestReadyLaunchPolicy.homeWaitsForHealthKitAuthorizationSheet {
@@ -309,7 +309,7 @@ extension AppStore {
         guard !workouts.isEmpty else { return }
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
-        var merged = Dictionary(workoutHistory.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
+        var merged = Dictionary(health.workoutHistory.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         for workout in workouts {
             let date = String(formatter.string(from: workout.startDate).prefix(10))
             let name = (workout.metadata?[HealthKitManager.testReadySessionNameKey] as? String)
@@ -341,7 +341,7 @@ extension AppStore {
             )
             merged[record.id] = record
         }
-        workoutHistory = merged.values.sorted { $0.date > $1.date }
+        health.workoutHistory = merged.values.sorted { $0.date > $1.date }
     }
 
     /// SimRunner-shaped 30-day pack from ForgeCore. In-memory fallback when
@@ -432,8 +432,8 @@ extension AppStore {
 
     func apply(_ pack: FakeHealthPack) {
         guard let today = pack.today else { return }
-        usingTestReadyHealthPack = true
-        dailyMetrics = DailyMetrics(
+        health.usingTestReadyHealthPack = true
+        health.dailyMetrics = DailyMetrics(
             steps: today.steps,
             activeCalories: today.activeCalories,
             hrv: today.hrvMs,
@@ -442,14 +442,14 @@ extension AppStore {
             totalSleep: Int(today.night.totalMinutes.rounded())
         )
         let score = ReadinessCalculator.score(from: pack.readinessInputs)
-        readiness = ReadinessData(
+        health.readiness = ReadinessData(
             overall: score.overall,
             sleepQuality: score.sleepQuality,
             recoveryScore: score.recovery,
             stressLevel: max(0, 100 - score.recovery),
             energyBank: score.overall
         )
-        sleepData = pack.days.map { day in
+        health.sleepData = pack.days.map { day in
             SleepData(
                 date: day.isoDate,
                 totalHours: day.night.totalMinutes / 60,
@@ -470,7 +470,7 @@ extension AppStore {
             with: pack.knowledgeFacts(source: "test-ready-pack")
         )
 
-        workoutHistory = pack.days.compactMap { day in
+        health.workoutHistory = pack.days.compactMap { day in
             guard let session = day.workout else { return nil }
             return WorkoutHistory(
                 id: "fake-\(day.isoDate)-\(session.name)",
@@ -490,10 +490,10 @@ extension AppStore {
 
     /// Sleep, HRV, or any Health write that means today's number is theirs — not a blank launch.
     var hasMeaningfulLifeSignal: Bool {
-        dailyMetrics.totalSleep > 0
-            || dailyMetrics.hrv > 0
-            || sleepData.contains(where: { $0.totalHours > 0 })
-            || (healthKitLive && (dailyMetrics.steps > 0 || dailyMetrics.activeCalories > 0))
+        health.dailyMetrics.totalSleep > 0
+            || health.dailyMetrics.hrv > 0
+            || health.sleepData.contains(where: { $0.totalHours > 0 })
+            || (health.healthKitLive && (health.dailyMetrics.steps > 0 || health.dailyMetrics.activeCalories > 0))
     }
 
     /// Tomorrow-readiness + how-this-person-works. Home, ARIA context, and
@@ -515,7 +515,7 @@ extension AppStore {
     }
 
     private func buildPredictiveCoachPicture() -> PredictiveCoach.Picture {
-        let sessions = workoutHistory.compactMap { entry -> TrainingLoadModel.Session? in
+        let sessions = health.workoutHistory.compactMap { entry -> TrainingLoadModel.Session? in
             guard let date = WorkoutHistoryWindow.parseDate(entry.date) else { return nil }
             return TrainingLoadModel.Session(
                 date: date,
@@ -526,7 +526,7 @@ extension AppStore {
         let loadPicture = TrainingLoadModel.picture(sessions: sessions)
         let todayStrain = loadPicture.days.last?.strain ?? 0
         let plannedStrain: Double = {
-            guard let plan = todayWorkout, !didTrainToday else { return 0 }
+            guard let plan = workout.todayWorkout, !didTrainToday else { return 0 }
             return TrainingLoadModel.Session(
                 date: Date(),
                 durationMinutes: plan.duration,
@@ -547,11 +547,11 @@ extension AppStore {
             return cycle.snapshot.phase == .luteal
         }()
         let forecastInput = ReadinessForecastEngine.Input(
-            currentReadiness: readiness.overall,
-            sleepMinutes: dailyMetrics.totalSleep,
-            hrvMs: dailyMetrics.hrv,
+            currentReadiness: health.readiness.overall,
+            sleepMinutes: health.dailyMetrics.totalSleep,
+            hrvMs: health.dailyMetrics.hrv,
             hrvBaselineMs: hrvBaseline,
-            restingHR: dailyMetrics.restingHR,
+            restingHR: health.dailyMetrics.restingHR,
             restingHRBaseline: readinessHealthContext.restingHRBaseline.map { Int($0.mean.rounded()) },
             todayStrain: todayStrain,
             plannedStrain: plannedStrain,
@@ -566,21 +566,21 @@ extension AppStore {
         let completion: Double? = habits.isEmpty
             ? nil
             : Double(habits.filter(\.done).count) / Double(habits.count)
-        let scores = sleepData.prefix(14).map(\.score)
-        let weekdayScores = sleepData.compactMap { entry -> Int? in
+        let scores = health.sleepData.prefix(14).map(\.score)
+        let weekdayScores = health.sleepData.compactMap { entry -> Int? in
             guard let date = WorkoutHistoryWindow.parseDate(entry.date) else { return nil }
             let weekday = Calendar.current.component(.weekday, from: date) // 1 Sun
             if weekday == 1 || weekday == 7 { return nil }
             return entry.score
         }
-        let weekendScores = sleepData.compactMap { entry -> Int? in
+        let weekendScores = health.sleepData.compactMap { entry -> Int? in
             guard let date = WorkoutHistoryWindow.parseDate(entry.date) else { return nil }
             let weekday = Calendar.current.component(.weekday, from: date)
             if weekday == 1 || weekday == 7 { return entry.score }
             return nil
         }
         var heavyOnThin = 0
-        let sleepByDay = Dictionary(sleepData.map { ($0.date, $0.score) }, uniquingKeysWith: { _, new in new })
+        let sleepByDay = Dictionary(health.sleepData.map { ($0.date, $0.score) }, uniquingKeysWith: { _, new in new })
         for day in loadPicture.days {
             guard day.strain >= 16 else { continue }
             if let score = sleepByDay[day.dayKey], score < 70 { heavyOnThin += 1 }
@@ -592,40 +592,40 @@ extension AppStore {
             weeklyMood0to10: AriaKnowledgeLedgerStore.load().latestWeeklyMood(),
             acwr: loadPicture.acwr,
             sleepScores: Array(scores),
-            readinessToday: readiness.overall,
+            readinessToday: health.readiness.overall,
             highStrainLowRecoveryDays: heavyOnThin,
             weekdaySleepAvg: weekdayScores.isEmpty ? nil : Double(weekdayScores.reduce(0, +)) / Double(weekdayScores.count),
             weekendSleepAvg: weekendScores.isEmpty ? nil : Double(weekendScores.reduce(0, +)) / Double(weekendScores.count)
         )
         let persona = QualityOfLifeLivingStore.loadPersonaForCoaching()
-        let nights = sleepData.compactMap { entry -> CircadianRhythm.Night? in
+        let nights = health.sleepData.compactMap { entry -> CircadianRhythm.Night? in
             guard let onset = entry.onset, let wake = entry.wake, wake > onset else { return nil }
             return CircadianRhythm.Night(onset: onset, wake: wake, asleepHours: entry.totalHours)
         }.sorted { $0.wake < $1.wake }
         let wakeHour = CircadianRhythm.phase(from: nights)?.wakeHour
-        let hints = workoutHistory.prefix(20).map {
+        let hints = health.workoutHistory.prefix(20).map {
             HobbyFit.WorkoutHint(name: $0.name, type: $0.type.rawValue, dateISO: $0.date)
         }
         let fitHobbies = HobbyFit.engage(
             fromWorkouts: Array(hints),
             existing: HobbyFit.normalizeHobbies(
-                HobbyFit.hobbies(from: persona.hobbies ?? []) + userProfile.lifestyleProfile.hobbies
+                HobbyFit.hobbies(from: persona.hobbies ?? []) + profile.userProfile.lifestyleProfile.hobbies
             )
         )
         let hour = Calendar.current.component(.hour, from: Date())
         let live = HobbyFit.LiveSignals(
-            sleepHoursLastNight: dailyMetrics.totalSleep > 0 ? Double(dailyMetrics.totalSleep) / 60.0 : nil,
+            sleepHoursLastNight: health.dailyMetrics.totalSleep > 0 ? Double(health.dailyMetrics.totalSleep) / 60.0 : nil,
             hrvTrend: {
                 guard let base = hrvBaseline, base > 0 else { return nil }
-                return ((Double(dailyMetrics.hrv) - Double(base)) / Double(base)) * 100
+                return ((Double(health.dailyMetrics.hrv) - Double(base)) / Double(base)) * 100
             }(),
             hour: hour,
-            conversation: chatMessages.suffix(6).map(\.content)
+            conversation: chat.chatMessages.suffix(6).map(\.content)
         )
         return PredictiveCoach.picture(
             forecastInput: forecastInput,
             workingInput: workingInput,
-            socialEnergy0to10: persona.socialEnergy0to10 ?? userProfile.lifestyleProfile.socialEnergy0to10,
+            socialEnergy0to10: persona.socialEnergy0to10 ?? profile.userProfile.lifestyleProfile.socialEnergy0to10,
             currentHobbies: persona.hobbies ?? [],
             wakeHour: wakeHour,
             knownPeople: PeopleDirectoryStore.load().coachingPeople,
@@ -646,7 +646,7 @@ extension AppStore {
     /// Rebuild today's session from readiness, cycle, equipment, constraints, theme.
     /// Skipped while a session is in progress so we don't yank the floor out.
     func rebuildTodayPlanFromLife() {
-        guard !isWorkoutActive else { return }
+        guard !workout.isWorkoutActive else { return }
         let plan = AriaPlanEngine.evaluate(
             input: "Build today's session from my sleep, readiness, cycle, equipment, and the time I actually have.",
             context: makeTrainerContext()
@@ -660,17 +660,17 @@ extension AppStore {
             return f.string(from: Date())
         }()
         workout.id = "life-\(dayKey)-\(workout.name)"
-        todayWorkout = AdaptiveEngine.apply(
+        self.workout.todayWorkout = AdaptiveEngine.apply(
             to: workout,
-            readiness: readiness,
-            experience: userProfile.experienceLevel
+            readiness: health.readiness,
+            experience: profile.userProfile.experienceLevel
         )
         invalidatePredictiveCoachPicture()
     }
 
     /// Open a specific weekday (or yesterday) from the walking week.
     func adoptSplitSession(weekday: Int? = nil, replayPrior: Bool = false) {
-        guard !isWorkoutActive else { return }
+        guard !workout.isWorkoutActive else { return }
         let input: String
         if replayPrior {
             input = "Do yesterday's session"
@@ -689,15 +689,15 @@ extension AppStore {
             return f.string(from: Date())
         }()
         workout.id = "life-\(dayKey)-\(workout.name)"
-        todayWorkout = AdaptiveEngine.apply(
+        self.workout.todayWorkout = AdaptiveEngine.apply(
             to: workout,
-            readiness: readiness,
-            experience: userProfile.experienceLevel
+            readiness: health.readiness,
+            experience: profile.userProfile.experienceLevel
         )
     }
 
     func syncHealthBatchAndDashboard() async {
-        lastMetricsRefresh = Date()
+        health.lastMetricsRefresh = Date()
         guard ForgeCloudSync.shared.isRemoteEligible else { return }
         do {
             let metrics = ForgeCloudSync.healthMetrics(from: self)
@@ -706,14 +706,14 @@ extension AppStore {
             }
             let dashboard = try await ForgeCloudSync.shared.fetchDashboard()
             applyDashboard(dashboard)
-            lastCloudSyncError = nil
-            lastCloudSyncAt = Date()
+            health.lastCloudSyncError = nil
+            health.lastCloudSyncAt = Date()
         } catch let failure as ForgeAPI.Failure {
             if !failure.deservesOfflineFallback {
-                lastCloudSyncError = failure.userMessage
+                health.lastCloudSyncError = failure.userMessage
             }
         } catch {
-            lastCloudSyncError = LifeIngestError.explain(
+            health.lastCloudSyncError = LifeIngestError.explain(
                 error,
                 doing: "Couldn't sync today's dashboard"
             )
@@ -721,17 +721,17 @@ extension AppStore {
     }
 
     func applyRemoteDailyPlan() async {
-        guard ForgeCloudSync.shared.isRemoteEligible, !isWorkoutActive else { return }
+        guard ForgeCloudSync.shared.isRemoteEligible, !workout.isWorkoutActive else { return }
         do {
             let plan = try await ForgeCloudSync.shared.generateWorkoutPlan()
             applyCoachWorkoutPlan(plan)
-            lastCloudSyncError = nil
+            health.lastCloudSyncError = nil
         } catch let failure as ForgeAPI.Failure {
             if !failure.deservesOfflineFallback {
-                lastCloudSyncError = failure.userMessage
+                health.lastCloudSyncError = failure.userMessage
             }
         } catch {
-            lastCloudSyncError = LifeIngestError.explain(
+            health.lastCloudSyncError = LifeIngestError.explain(
                 error,
                 doing: "Couldn't load today's training plan"
             )
@@ -740,14 +740,14 @@ extension AppStore {
 
     func refreshCoachInsightsIfNeeded() async {
         guard ForgeCloudSync.shared.isRemoteEligible else { return }
-        if remoteSleepInsight == nil {
+        if health.remoteSleepInsight == nil {
             if let insight = try? await ForgeCloudSync.shared.fetchSleepInsight(), !insight.insight.isEmpty {
-                remoteSleepInsight = insight.insight
+                health.remoteSleepInsight = insight.insight
             }
         }
-        if remoteProgressReview == nil {
+        if health.remoteProgressReview == nil {
             if let review = try? await ForgeCloudSync.shared.fetchProgressReview(), !review.review.isEmpty {
-                remoteProgressReview = review.review
+                health.remoteProgressReview = review.review
             }
         }
     }
@@ -756,38 +756,38 @@ extension AppStore {
         // Same rule as daily metrics below: with Health live, the on-device
         // number (overnight HRV, staged sleep, personal baselines) is the more
         // complete read, so the server's copy only fills in when there is none.
-        let localReadiness = healthKitLive && readiness.overall > 0
+        let localReadiness = health.healthKitLive && health.readiness.overall > 0
         if !localReadiness,
            let readinessPayload = dashboard.readiness, readinessPayload.isUsable, let overall = readinessPayload.overall {
-            readiness.overall = overall
-            if let value = readinessPayload.sleepQuality { readiness.sleepQuality = value }
-            if let value = readinessPayload.recoveryScore { readiness.recoveryScore = value }
-            if let value = readinessPayload.stressLevel { readiness.stressLevel = value }
-            if let value = readinessPayload.energyBank { readiness.energyBank = value }
-            usingTestReadyHealthPack = false
+            health.readiness.overall = overall
+            if let value = readinessPayload.sleepQuality { health.readiness.sleepQuality = value }
+            if let value = readinessPayload.recoveryScore { health.readiness.recoveryScore = value }
+            if let value = readinessPayload.stressLevel { health.readiness.stressLevel = value }
+            if let value = readinessPayload.energyBank { health.readiness.energyBank = value }
+            health.usingTestReadyHealthPack = false
         }
 
         var sources = dashboard.dailyMetrics?.sources ?? []
         sources.append(contentsOf: dashboard.connections.map(\.provider).filter { !$0.isEmpty })
-        if healthKitLive { sources.insert("apple-health", at: 0) }
+        if health.healthKitLive { sources.insert("apple-health", at: 0) }
         var seen = Set<String>()
-        metricSources = sources.filter { seen.insert($0).inserted }
+        health.metricSources = sources.filter { seen.insert($0).inserted }
 
         if let metrics = dashboard.dailyMetrics {
-            let preferServer = !healthKitLive
-            if preferServer || dailyMetrics.steps == 0, let value = metrics.steps { dailyMetrics.steps = value }
-            if preferServer || dailyMetrics.activeCalories == 0, let value = metrics.activeCalories { dailyMetrics.activeCalories = value }
-            if preferServer || dailyMetrics.hrv == 0, let value = metrics.hrv { dailyMetrics.hrv = value }
-            if preferServer || dailyMetrics.restingHR == 0, let value = metrics.restingHR { dailyMetrics.restingHR = value }
-            if preferServer || dailyMetrics.deepSleep == 0, let value = metrics.deepSleep { dailyMetrics.deepSleep = value }
-            if preferServer || dailyMetrics.totalSleep == 0, let value = metrics.totalSleep { dailyMetrics.totalSleep = value }
+            let preferServer = !health.healthKitLive
+            if preferServer || health.dailyMetrics.steps == 0, let value = metrics.steps { health.dailyMetrics.steps = value }
+            if preferServer || health.dailyMetrics.activeCalories == 0, let value = metrics.activeCalories { health.dailyMetrics.activeCalories = value }
+            if preferServer || health.dailyMetrics.hrv == 0, let value = metrics.hrv { health.dailyMetrics.hrv = value }
+            if preferServer || health.dailyMetrics.restingHR == 0, let value = metrics.restingHR { health.dailyMetrics.restingHR = value }
+            if preferServer || health.dailyMetrics.deepSleep == 0, let value = metrics.deepSleep { health.dailyMetrics.deepSleep = value }
+            if preferServer || health.dailyMetrics.totalSleep == 0, let value = metrics.totalSleep { health.dailyMetrics.totalSleep = value }
         }
 
-        if !isWorkoutActive, let plan = dashboard.todayWorkout, !plan.exercises.isEmpty {
-            todayWorkout = mapCloudWorkoutPlan(plan)
+        if !workout.isWorkoutActive, let plan = dashboard.todayWorkout, !plan.exercises.isEmpty {
+            workout.todayWorkout = mapCloudWorkoutPlan(plan)
         }
 
-        if !healthKitLive {
+        if !health.healthKitLive {
             let nights = dashboard.recentSleep.compactMap { night -> SleepData? in
                 guard !night.date.isEmpty else { return nil }
                 return SleepData(
@@ -802,8 +802,8 @@ extension AppStore {
             }
             mergeSleepDataLocally(nights)
 
-            if workoutHistory.isEmpty {
-                workoutHistory = dashboard.recentWorkouts.map { item in
+            if health.workoutHistory.isEmpty {
+                health.workoutHistory = dashboard.recentWorkouts.map { item in
                     WorkoutHistory(
                         id: item.id,
                         date: item.date,
@@ -817,8 +817,8 @@ extension AppStore {
             }
         }
 
-        if personalRecords.isEmpty {
-            personalRecords = dashboard.personalRecords.filter { !$0.exercise.isEmpty }.map { record in
+        if health.personalRecords.isEmpty {
+            health.personalRecords = dashboard.personalRecords.filter { !$0.exercise.isEmpty }.map { record in
                 PersonalRecord(
                     exercise: record.exercise,
                     value: record.value,
@@ -831,15 +831,15 @@ extension AppStore {
     }
 
     func applyCoachWorkoutPlan(_ plan: CloudCoachWorkoutPlan) {
-        guard !isWorkoutActive else { return }
+        guard !workout.isWorkoutActive else { return }
         if let remote = plan.todayPlan, !remote.exercises.isEmpty {
-            todayWorkout = mapCloudWorkoutPlan(remote)
+            workout.todayWorkout = mapCloudWorkoutPlan(remote)
             return
         }
-        if todayWorkout == nil {
+        if workout.todayWorkout == nil {
             rebuildTodayPlanFromLife()
         }
-        if var workout = todayWorkout {
+        if var workout = self.workout.todayWorkout {
             if let name = plan.todayPlan?.name, !name.isEmpty {
                 workout.name = name
             } else if let focus = plan.baseline?.focus, !focus.isEmpty {
@@ -849,7 +849,7 @@ extension AppStore {
                let mapped = WorkoutIntensity(rawValue: intensity) {
                 workout.intensity = mapped
             }
-            todayWorkout = workout
+            self.workout.todayWorkout = workout
         }
     }
 
@@ -875,8 +875,8 @@ extension AppStore {
         )
         return AdaptiveEngine.apply(
             to: mapped,
-            readiness: readiness,
-            experience: userProfile.experienceLevel,
+            readiness: health.readiness,
+            experience: profile.userProfile.experienceLevel,
             cycle: MenstrualHealthStore.shared.trainingSnapshot
         )
     }
@@ -884,10 +884,10 @@ extension AppStore {
     /// Write the session from *this* moment's life, then open Train idle.
     /// Recovery and "build" both land here — not in chat, and not already started.
     func startLifeShapedSession() {
-        if !isWorkoutActive {
+        if !workout.isWorkoutActive {
             rebuildTodayPlanFromLife()
         }
-        activeTab = .workout
+        navigation.activeTab = .workout
     }
 
     /// Update user metrics (typically from HealthKit integration)
@@ -899,12 +899,12 @@ extension AppStore {
         deepSleep: Int? = nil,
         totalSleep: Int? = nil
     ) {
-        if let steps = steps { dailyMetrics.steps = steps }
-        if let activeCalories = activeCalories { dailyMetrics.activeCalories = activeCalories }
-        if let hrv = hrv { dailyMetrics.hrv = hrv }
-        if let restingHR = restingHR { dailyMetrics.restingHR = restingHR }
-        if let deepSleep = deepSleep { dailyMetrics.deepSleep = deepSleep }
-        if let totalSleep = totalSleep { dailyMetrics.totalSleep = totalSleep }
+        if let steps = steps { health.dailyMetrics.steps = steps }
+        if let activeCalories = activeCalories { health.dailyMetrics.activeCalories = activeCalories }
+        if let hrv = hrv { health.dailyMetrics.hrv = hrv }
+        if let restingHR = restingHR { health.dailyMetrics.restingHR = restingHR }
+        if let deepSleep = deepSleep { health.dailyMetrics.deepSleep = deepSleep }
+        if let totalSleep = totalSleep { health.dailyMetrics.totalSleep = totalSleep }
 
         // Recalculate readiness based on new metrics
         recalculateReadiness()
@@ -928,33 +928,33 @@ extension AppStore {
         }
         // The overnight HRV read for the context beats the daytime average
         // `DailyMetrics` carries; today's metrics fill whatever it lacks.
-        if (context.hrvMs ?? 0) <= 0, dailyMetrics.hrv > 0 {
-            context.hrvMs = Double(dailyMetrics.hrv)
+        if (context.hrvMs ?? 0) <= 0, health.dailyMetrics.hrv > 0 {
+            context.hrvMs = Double(health.dailyMetrics.hrv)
         }
-        if (context.restingHR ?? 0) <= 0, dailyMetrics.restingHR > 0 {
-            context.restingHR = Double(dailyMetrics.restingHR)
+        if (context.restingHR ?? 0) <= 0, health.dailyMetrics.restingHR > 0 {
+            context.restingHR = Double(health.dailyMetrics.restingHR)
         }
         var inputs = context.inputs(yesterdayStrain: yesterdayStrain0to1())
-        if inputs.sleepMinutes == nil, dailyMetrics.totalSleep > 0 {
-            inputs.sleepMinutes = Double(dailyMetrics.totalSleep)
-            if dailyMetrics.deepSleep > 0 { inputs.deepSleepMinutes = Double(dailyMetrics.deepSleep) }
+        if inputs.sleepMinutes == nil, health.dailyMetrics.totalSleep > 0 {
+            inputs.sleepMinutes = Double(health.dailyMetrics.totalSleep)
+            if health.dailyMetrics.deepSleep > 0 { inputs.deepSleepMinutes = Double(health.dailyMetrics.deepSleep) }
         }
 
         let score = ReadinessCalculator.score(from: inputs)
         // Nothing measurable: keep whatever was there rather than painting a
         // red 0 on Home for a morning that simply has not synced yet.
         guard score.confidence > 0 else { return }
-        readiness.overall = score.overall
-        readiness.sleepQuality = score.sleepQuality
-        readiness.recoveryScore = score.recovery
-        readiness.stressLevel = max(0, 100 - score.recovery)
-        readiness.energyBank = score.overall
+        health.readiness.overall = score.overall
+        health.readiness.sleepQuality = score.sleepQuality
+        health.readiness.recoveryScore = score.recovery
+        health.readiness.stressLevel = max(0, 100 - score.recovery)
+        health.readiness.energyBank = score.overall
     }
 
     /// Yesterday's training strain on the calculator's 0–1 scale (21 = 1).
     private func yesterdayStrain0to1() -> Double? {
-        guard !workoutHistory.isEmpty else { return nil }
-        let sessions = workoutHistory.compactMap { entry -> TrainingLoadModel.Session? in
+        guard !health.workoutHistory.isEmpty else { return nil }
+        let sessions = health.workoutHistory.compactMap { entry -> TrainingLoadModel.Session? in
             guard let date = WorkoutHistoryWindow.parseDate(entry.date) else { return nil }
             return TrainingLoadModel.Session(
                 date: date,
@@ -971,34 +971,34 @@ extension AppStore {
     // MARK: - Profile Management
 
     func connectHealthDevice(_ id: String) {
-        var ids = HealthDeviceCatalog.migrateStoredIDs(userProfile.connectedDevices)
+        var ids = HealthDeviceCatalog.migrateStoredIDs(profile.userProfile.connectedDevices)
         if !ids.contains(id) { ids.append(id) }
-        userProfile.connectedDevices = ids
+        profile.userProfile.connectedDevices = ids
     }
 
     func disconnectHealthDevice(_ id: String) {
-        var ids = HealthDeviceCatalog.migrateStoredIDs(userProfile.connectedDevices)
+        var ids = HealthDeviceCatalog.migrateStoredIDs(profile.userProfile.connectedDevices)
         ids.removeAll { $0 == id }
-        userProfile.connectedDevices = ids
+        profile.userProfile.connectedDevices = ids
     }
 
     func mergeSleepDataLocally(_ local: [SleepData]) {
         guard !local.isEmpty else { return }
-        var merged = Dictionary(sleepData.map { ($0.date, $0) }, uniquingKeysWith: { _, new in new })
+        var merged = Dictionary(health.sleepData.map { ($0.date, $0) }, uniquingKeysWith: { _, new in new })
         for night in local {
             merged[night.date] = night
         }
-        sleepData = merged.values.sorted { $0.date > $1.date }
-        HealthKitSleepService.shared.rememberSleepSignals(from: sleepData)
+        health.sleepData = merged.values.sorted { $0.date > $1.date }
+        HealthKitSleepService.shared.rememberSleepSignals(from: health.sleepData)
         invalidatePredictiveCoachPicture()
-        if isOnboarded, !needsForgePrep {
+        if session.isOnboarded, !needsForgePrep {
             Task { await SleepAlarmScheduler.sync(ForgeAlarmStore.shared.alarms, promptIfUndetermined: false) }
         }
         // Only last night counts toward today. After a night without the
         // watch the newest entry can be days old, and that is not today's sleep.
-        if let latest = sleepData.first, Self.isLastNight(latest) {
-            dailyMetrics.totalSleep = Int(latest.totalHours * 60)
-            dailyMetrics.deepSleep = latest.deepMinutes
+        if let latest = health.sleepData.first, Self.isLastNight(latest) {
+            health.dailyMetrics.totalSleep = Int(latest.totalHours * 60)
+            health.dailyMetrics.deepSleep = latest.deepMinutes
             recalculateReadiness()
         }
     }
@@ -1011,11 +1011,11 @@ extension AppStore {
     }
 
     func addSleepData(_ sleep: SleepData) {
-        sleepData.insert(sleep, at: 0)
+        health.sleepData.insert(sleep, at: 0)
         
         // Update daily metrics
-        dailyMetrics.totalSleep = Int(sleep.totalHours * 60)
-        dailyMetrics.deepSleep = sleep.deepMinutes
+        health.dailyMetrics.totalSleep = Int(sleep.totalHours * 60)
+        health.dailyMetrics.deepSleep = sleep.deepMinutes
         
         // Recalculate readiness
         recalculateReadiness()
@@ -1064,21 +1064,21 @@ struct PredictiveCoachPictureKey: Equatable {
 
     @MainActor
     init(store: AppStore) {
-        overall = store.readiness.overall
-        sleepMinutes = store.dailyMetrics.totalSleep
-        hrv = store.dailyMetrics.hrv
-        restingHR = store.dailyMetrics.restingHR
-        steps = store.dailyMetrics.steps
-        stress = store.readiness.stressLevel
-        workoutCount = store.workoutHistory.count
-        lastWorkout = store.workoutHistory.first.map {
+        overall = store.health.readiness.overall
+        sleepMinutes = store.health.dailyMetrics.totalSleep
+        hrv = store.health.dailyMetrics.hrv
+        restingHR = store.health.dailyMetrics.restingHR
+        steps = store.health.dailyMetrics.steps
+        stress = store.health.readiness.stressLevel
+        workoutCount = store.health.workoutHistory.count
+        lastWorkout = store.health.workoutHistory.first.map {
             "\($0.date)|\($0.duration)|\($0.intensity.rawValue)"
         } ?? ""
-        todayPlan = store.todayWorkout.map {
+        todayPlan = store.workout.todayWorkout.map {
             "\($0.id)|\($0.duration)|\($0.intensity.rawValue)"
         } ?? ""
         didTrainToday = store.didTrainToday
-        sleepSig = store.sleepData.prefix(14).map {
+        sleepSig = store.health.sleepData.prefix(14).map {
             "\($0.date):\($0.score):\($0.totalHours)"
         }.joined(separator: ",")
         let habits = LifestyleWellbeingStore.loadHabits()
