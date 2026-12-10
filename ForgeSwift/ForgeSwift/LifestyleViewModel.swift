@@ -33,6 +33,9 @@ final class LifestyleViewModel: ObservableObject {
     @Published var aiNutritionInsight: String?
     @Published var aiBestPicksNote: String?
     @Published var aiMealNote: String?
+    /// Lifetime's six-month trends (sleep, training, protein). nil until read.
+    @Published var longTermHabits: [LongTermTrend]?
+    private var longTermReadAt: Date?
     @Published var aiInsightsLive = false      // true when the last refresh came from the remote engine
     @Published var aiInsightsLoading = false
 
@@ -207,6 +210,24 @@ final class LifestyleViewModel: ObservableObject {
     func loadWorkoutsIfNeeded() async {
         guard aiWorkouts.isEmpty else { return }
         aiWorkouts = await generateAIWorkouts(from: healthStats)
+    }
+
+    /// Six months of sleep, workouts and protein from Apple Health, read at most
+    /// hourly. Without Health access every trend says it has no data yet.
+    func loadLongTermHabitsIfNeeded(now: Date = Date()) async {
+        if let at = longTermReadAt, now.timeIntervalSince(at) < 3600, longTermHabits != nil { return }
+        longTermReadAt = now
+        let calendar = Calendar.current
+        let days = LongTermHabits.lookbackDays(now: now, calendar: calendar)
+        async let nights = healthManager.fetchLongTermNightlySleep(days: days)
+        async let workouts = healthManager.fetchLongTermWorkoutDays(days: days)
+        async let protein = healthManager.fetchLongTermDailyProtein(days: days)
+        let (nightly, workoutDays, dailyProtein) = await (nights, workouts, protein)
+        longTermHabits = [
+            LongTermHabits.sleep(nightly: nightly, now: now, calendar: calendar),
+            LongTermHabits.training(workoutDays: workoutDays, now: now, calendar: calendar),
+            LongTermHabits.food(dailyProtein: dailyProtein, now: now, calendar: calendar),
+        ]
     }
 
     func loadGlucoseIfNeeded(force: Bool = false) async {
