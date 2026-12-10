@@ -84,7 +84,7 @@ final class DataExportSurfaceTests: XCTestCase {
         XCTAssertEqual(row("Sessions", document).value, "1")
         XCTAssertEqual(row("Records", document).value, "1")
         XCTAssertEqual(row("Sources", document).value, "2")
-        XCTAssertEqual(row("Sources", document).detail, "Apple Health, WHOOP via Terra")
+        XCTAssertEqual(row("Sources", document).detail, "Apple Health, WHOOP via Open Wearables")
 
         let object = try jsonObject(document.json)
         XCTAssertNil(object["userId"])
