@@ -33,6 +33,9 @@ final class LifestyleViewModel: ObservableObject {
     @Published var aiNutritionInsight: String?
     @Published var aiBestPicksNote: String?
     @Published var aiMealNote: String?
+    /// ARIA's one line on a food pick, by recipe id. Missing → the pick's own
+    /// reason is all the card shows.
+    @Published var ariaFoodNotes: [String: String] = [:]
     @Published var aiInsightsLive = false      // true when the last refresh came from the remote engine
     @Published var aiInsightsLoading = false
 
@@ -383,6 +386,23 @@ final class LifestyleViewModel: ObservableObject {
         """
         let resp = await store.ariaInsight(prompt: prompt)
         aiBestPicksNote = resp.map { $0.proseSummary ?? $0.message }
+    }
+
+    /// Lazy ARIA line for a Cooking or Treats pick: why this recipe, today. Asked
+    /// once per recipe; a failed or empty answer leaves the card on its own reason.
+    func refreshAriaFoodNote(for pick: FoodPick, occasion: String, store: AppStore) async {
+        guard ariaFoodNotes[pick.meal.id] == nil else { return }
+        let t = store.lifestyleTargets
+        let gap = max(0, t.proteinGrams - Int(healthStats?.protein ?? 0))
+        let kcalLeft = max(0, t.calorieTarget - (healthStats?.totalCalories ?? 0))
+        let prompt = """
+        In one sentence, tell me why \(pick.meal.name) (\(pick.meal.calories) kcal, \(pick.meal.protein) g protein) \
+        is a good \(occasion) for me today. I have about \(kcalLeft) kcal and \(gap) g protein left.
+        """
+        let resp = await store.ariaInsight(prompt: prompt)
+        if let line = resp.map({ $0.proseSummary ?? $0.message }), !line.isEmpty {
+            ariaFoodNotes[pick.meal.id] = line
+        }
     }
 
     /// Lazy ARIA dish suggestion for the Nutrition tab's meal-suggestions card.

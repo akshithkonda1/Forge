@@ -58,6 +58,7 @@
 		AA00010000000000000000F2 /* HomeWidgetBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00020000000000000000F2 /* HomeWidgetBoard.swift */; };
 		AA00010000000000000000F3 /* LifestyleLocationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00020000000000000000F3 /* LifestyleLocationStore.swift */; };
 		AA00010000000000000000F4 /* LifestylePlacesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00020000000000000000F4 /* LifestylePlacesView.swift */; };
+		FFF6CEB87A4DF6E8508F89CC /* LifestyleFoodViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 184300ADED72CF6CD7A8E58C /* LifestyleFoodViews.swift */; };
 		AA00010000000000000000F5 /* ConnectedDevicesLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00020000000000000000F5 /* ConnectedDevicesLibraryView.swift */; };
 		1F0FD2C5E0008D83FE452842 /* StandByCustomizationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEB7E457A83EF795D58C7AF3 /* StandByCustomizationView.swift */; };
 		AA00010000000000000000F6 /* WeeklyAriaReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00020000000000000000F6 /* WeeklyAriaReview.swift */; };
@@ -159,6 +160,8 @@
 		1ARIA0342F9FF867004091AA /* AriaVoiceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ARIA0352F9FF867004091AA /* AriaVoiceEngine.swift */; };
 		720BDCB7970B26F219A0E3A6 /* AriaVoiceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58F793F880B626970035DF6E /* AriaVoiceModels.swift */; };
 		1HCM0022F9FF867004091AA /* HomeCookedMeals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1HCM0012F9FF867004091AA /* HomeCookedMeals.swift */; };
+		C0F33CE3FB94DF546187FE79 /* HomeTreats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463199D7580C8ECB4E20B0A0 /* HomeTreats.swift */; };
+		9E79DAC58BD32BC24BAEB239 /* FoodOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5566448DA2D171F39E7AF82D /* FoodOptions.swift */; };
 		591B27D73B4A288393E5A331 /* Pantry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99FDA05F6363949CB75E8AE /* Pantry.swift */; };
 		4B4F89B0711EF41F88F47F5A /* HomeMealModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14DE5A5C804FC14866CB0A03 /* HomeMealModels.swift */; };
 		1HCV0022F9FF867004091AA /* HomeCookingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1HCV0012F9FF867004091AA /* HomeCookingView.swift */; };
@@ -443,6 +446,7 @@
 		1HOME06400000000000000A /* ForgeProgressChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1HOME06300000000000000A /* ForgeProgressChrome.swift */; };
 		62CE64B31B7E57543467B23F /* ForgeChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82C1B6969F84C56786E87B84 /* ForgeChrome.swift */; };
 		1TEST05200000000000000A /* HomeTodayProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST05100000000000000A /* HomeTodayProgressTests.swift */; };
+		4FC5CD2EC4C171F1CB7DE85B /* LifeFoodTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB1391286EBA95D473B4DE5 /* LifeFoodTests.swift */; };
 		666F4F458697C7BD1B87E3C4 /* AriaMorningPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9DC708FE3D904C2986AE232 /* AriaMorningPrivacyTests.swift */; };
 		5C953C07E2A3364865863079 /* ForgeChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */; };
 		C7MED0020000000000000001 /* CycleHealthKitPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7MED0010000000000000001 /* CycleHealthKitPolicy.swift */; };
@@ -569,6 +573,7 @@
 		AA00020000000000000000F2 /* HomeWidgetBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Home/HomeWidgetBoard.swift"; sourceTree = "<group>"; };
 		AA00020000000000000000F3 /* LifestyleLocationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleLocationStore.swift; sourceTree = "<group>"; };
 		AA00020000000000000000F4 /* LifestylePlacesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Lifestyle/LifestylePlacesView.swift"; sourceTree = "<group>"; };
+		184300ADED72CF6CD7A8E58C /* LifestyleFoodViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Lifestyle/LifestyleFoodViews.swift"; sourceTree = "<group>"; };
 		AA00020000000000000000F5 /* ConnectedDevicesLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Profile/ConnectedDevicesLibraryView.swift"; sourceTree = "<group>"; };
 		AEB7E457A83EF795D58C7AF3 /* StandByCustomizationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Profile/StandByCustomizationView.swift"; sourceTree = "<group>"; };
 		AA00020000000000000000F6 /* WeeklyAriaReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyAriaReview.swift; sourceTree = "<group>"; };
@@ -699,6 +704,7 @@
 		1HOME06300000000000000A /* ForgeProgressChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeProgressChrome.swift; sourceTree = "<group>"; };
 		82C1B6969F84C56786E87B84 /* ForgeChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeChrome.swift; sourceTree = "<group>"; };
 		1TEST05100000000000000A /* HomeTodayProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeTodayProgressTests.swift; sourceTree = "<group>"; };
+		CAB1391286EBA95D473B4DE5 /* LifeFoodTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeFoodTests.swift; sourceTree = "<group>"; };
 		B9DC708FE3D904C2986AE232 /* AriaMorningPrivacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaMorningPrivacyTests.swift; sourceTree = "<group>"; };
 		C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeChromeTests.swift; sourceTree = "<group>"; };
 		C7MED0010000000000000001 /* CycleHealthKitPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthKitPolicy.swift; sourceTree = "<group>"; };
@@ -719,6 +725,8 @@
 		1ARIA0352F9FF867004091AA /* AriaVoiceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaVoiceEngine.swift; sourceTree = "<group>"; };
 		58F793F880B626970035DF6E /* AriaVoiceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaVoiceModels.swift; sourceTree = "<group>"; };
 		1HCM0012F9FF867004091AA /* HomeCookedMeals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeCookedMeals.swift; sourceTree = "<group>"; };
+		463199D7580C8ECB4E20B0A0 /* HomeTreats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeTreats.swift; sourceTree = "<group>"; };
+		5566448DA2D171F39E7AF82D /* FoodOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodOptions.swift; sourceTree = "<group>"; };
 		A99FDA05F6363949CB75E8AE /* Pantry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pantry.swift; sourceTree = "<group>"; };
 		14DE5A5C804FC14866CB0A03 /* HomeMealModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeMealModels.swift; sourceTree = "<group>"; };
 		1HCV0012F9FF867004091AA /* HomeCookingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeCookingView.swift; sourceTree = "<group>"; };
@@ -1067,6 +1075,7 @@
 				AA00020000000000000000F1 /* HydrationView.swift */,
 				AA00020000000000000000F2 /* HomeWidgetBoard.swift */,
 				AA00020000000000000000F4 /* LifestylePlacesView.swift */,
+				184300ADED72CF6CD7A8E58C /* LifestyleFoodViews.swift */,
 				AA00020000000000000000F5 /* ConnectedDevicesLibraryView.swift */,
 				AEB7E457A83EF795D58C7AF3 /* StandByCustomizationView.swift */,
 				AA00020000000000000000F7 /* DeviceProductImage.swift */,
@@ -1081,6 +1090,8 @@
 			isa = PBXGroup;
 			children = (
 				1HCM0012F9FF867004091AA /* HomeCookedMeals.swift */,
+				463199D7580C8ECB4E20B0A0 /* HomeTreats.swift */,
+				5566448DA2D171F39E7AF82D /* FoodOptions.swift */,
 				A99FDA05F6363949CB75E8AE /* Pantry.swift */,
 				14DE5A5C804FC14866CB0A03 /* HomeMealModels.swift */,
 			);
@@ -1586,6 +1597,7 @@
 				1TEST04900000000000000A /* WorkoutHistoryWindowTests.swift */,
 				1TEST04B00000000000000A /* TrainingHabitsTests.swift */,
 				1TEST05100000000000000A /* HomeTodayProgressTests.swift */,
+				CAB1391286EBA95D473B4DE5 /* LifeFoodTests.swift */,
 				B9DC708FE3D904C2986AE232 /* AriaMorningPrivacyTests.swift */,
 				C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */,
 				1MED03000000000000000A /* MedicationPharmacyTests.swift */,
@@ -1965,6 +1977,7 @@
 				AA00010000000000000000F2 /* HomeWidgetBoard.swift in Sources */,
 				AA00010000000000000000F3 /* LifestyleLocationStore.swift in Sources */,
 				AA00010000000000000000F4 /* LifestylePlacesView.swift in Sources */,
+				FFF6CEB87A4DF6E8508F89CC /* LifestyleFoodViews.swift in Sources */,
 				AA00010000000000000000F5 /* ConnectedDevicesLibraryView.swift in Sources */,
 				1F0FD2C5E0008D83FE452842 /* StandByCustomizationView.swift in Sources */,
 				AA00010000000000000000F6 /* WeeklyAriaReview.swift in Sources */,
@@ -2056,6 +2069,8 @@
 				1ARIA0502F9FF867004091AA /* AriaPersonAdaptation.swift in Sources */,
 				1ARIA0382F9FF867004091AA /* MenstrualCycleEngine.swift in Sources */,
 				1HCM0022F9FF867004091AA /* HomeCookedMeals.swift in Sources */,
+				C0F33CE3FB94DF546187FE79 /* HomeTreats.swift in Sources */,
+				9E79DAC58BD32BC24BAEB239 /* FoodOptions.swift in Sources */,
 				591B27D73B4A288393E5A331 /* Pantry.swift in Sources */,
 				4B4F89B0711EF41F88F47F5A /* HomeMealModels.swift in Sources */,
 				1HCV0022F9FF867004091AA /* HomeCookingView.swift in Sources */,
@@ -2345,6 +2360,7 @@
 				1TEST04A00000000000000A /* WorkoutHistoryWindowTests.swift in Sources */,
 				1TEST04C00000000000000A /* TrainingHabitsTests.swift in Sources */,
 				1TEST05200000000000000A /* HomeTodayProgressTests.swift in Sources */,
+				4FC5CD2EC4C171F1CB7DE85B /* LifeFoodTests.swift in Sources */,
 				666F4F458697C7BD1B87E3C4 /* AriaMorningPrivacyTests.swift in Sources */,
 				5C953C07E2A3364865863079 /* ForgeChromeTests.swift in Sources */,
 				1MED04000000000000000A /* MedicationPharmacyTests.swift in Sources */,

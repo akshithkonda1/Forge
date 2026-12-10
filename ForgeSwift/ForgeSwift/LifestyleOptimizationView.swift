@@ -121,7 +121,7 @@ struct LocationMealConfirmationSheet: View {
                     if items.isEmpty {
                         ForgeEmptyNote(
                             title: "No menu items found",
-                            message: "Try Places to browse and log a meal.",
+                            message: "Try Eating out to browse and log a meal.",
                             systemImage: "fork.knife",
                             tint: .amber
                         )

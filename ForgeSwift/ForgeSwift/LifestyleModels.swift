@@ -243,12 +243,22 @@ struct QOLDay: Identifiable, Codable {
 }
 
 enum LifestyleSegment: Int, CaseIterable {
-    case aiOptimization, homeCooking, restaurants, nutrition, lifetime, wellbeing
+    // Raw values are stable (deep links accept the number). Add new segments at
+    // the end and place them with `railOrder`.
+    case aiOptimization = 0, homeCooking = 1, restaurants = 2, nutrition = 3, lifetime = 4, wellbeing = 5
+    case treats = 6
+
+    /// Left-to-right order on the segment rail: the three food segments sit together.
+    static let railOrder: [LifestyleSegment] = [
+        .aiOptimization, .homeCooking, .restaurants, .treats, .nutrition, .lifetime, .wellbeing,
+    ]
+
     var title: String {
         switch self {
         case .aiOptimization: return "Optimize"
-        case .homeCooking:    return "Cook"
-        case .restaurants:    return "Places"
+        case .homeCooking:    return "Cooking"
+        case .restaurants:    return "Eating out"
+        case .treats:         return "Treats"
         case .nutrition:      return "Nutrition"
         case .lifetime:       return "Lifetime"
         case .wellbeing:      return "Wellbeing"
@@ -259,6 +269,7 @@ enum LifestyleSegment: Int, CaseIterable {
         case .aiOptimization: return "slider.horizontal.3"
         case .homeCooking:    return "frying.pan.fill"
         case .restaurants:    return "map.fill"
+        case .treats:         return "birthday.cake.fill"
         case .nutrition:      return "chart.pie.fill"
         case .lifetime:       return "clock.arrow.2.circlepath"
         case .wellbeing:      return "heart.fill"
