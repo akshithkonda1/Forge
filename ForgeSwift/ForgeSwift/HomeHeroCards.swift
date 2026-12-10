@@ -76,6 +76,7 @@ struct HomeTodayHero: View {
     @State private var showScore = false
     @State private var eventGlow = false
     @State private var pulseTrackID: String?
+    @State private var selectedTrackID: String?
 
     private var showInArcMeta: Bool {
         HomeReadinessTokens.showsInArcMeta(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
@@ -116,8 +117,31 @@ struct HomeTodayHero: View {
                 tracks: snap.tracks,
                 closingTrackID: snap.closingTrackID,
                 pulseTrackID: pulseTrackID,
-                energy: energy
+                energy: energy,
+                selectedID: selectedTrackID,
+                onSelect: { track in
+                    ForgeHaptics.play(.selection)
+                    withForgeMotion(ForgeMotion.smooth) {
+                        selectedTrackID = selectedTrackID == track.id ? nil : track.id
+                    }
+                }
             )
+
+            if let selectedTrackID,
+               let track = snap.tracks.first(where: { $0.id == selectedTrackID }) {
+                let beat = SurfaceTalk.dayTrack(id: track.id, detail: track.detail, done: track.done)
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(beat.line)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForgeTextLink(title: beat.openTitle, accent: energy) {
+                        store.openSurface(beat.place, ask: beat.ask)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+            }
 
             ForgeProgressRing(
                 progress: snap.percent,
@@ -248,35 +272,45 @@ private struct TodayTrackRow: View {
     var closingTrackID: String? = nil
     var pulseTrackID: String? = nil
     var energy: Color = .ember
+    var selectedID: String? = nil
+    var onSelect: ((TodayProgress.Track) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: ForgeLayout.tileGap) {
             ForEach(tracks) { track in
                 let closing = track.id == closingTrackID
-                VStack(spacing: FDS.Spacing.xs) {
-                    ForgeTessera(
-                        lit: track.done,
-                        energy: energy,
-                        closing: closing,
-                        pulsing: track.id == pulseTrackID,
-                        size: 32,
-                        systemImage: track.done ? "checkmark" : track.icon
-                    )
-                    Text(track.title)
-                        .font(HomeType.micro)
-                        .foregroundColor(
-                            track.done || closing ? .textPrimary : .textTertiary
+                let selected = track.id == selectedID
+                Button {
+                    onSelect?(track)
+                } label: {
+                    VStack(spacing: FDS.Spacing.xs) {
+                        ForgeTessera(
+                            lit: track.done,
+                            energy: energy,
+                            closing: closing,
+                            pulsing: track.id == pulseTrackID,
+                            size: 32,
+                            systemImage: track.done ? "checkmark" : track.icon
                         )
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        Text(track.title)
+                            .font(HomeType.micro)
+                            .foregroundColor(
+                                selected || track.done || closing ? .textPrimary : .textTertiary
+                            )
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
+                .buttonStyle(.plain)
                 .accessibilityLabel(
                     closing
                         ? "\(track.title), \(track.detail). One left — close the picture."
                         : "\(track.title), \(track.detail)"
                 )
+                .accessibilityHint("Shows what this part of today means")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }
@@ -320,16 +354,36 @@ private struct HomeReadinessDetailStrip: View {
 }
 
 private struct HomeLifeChipRow: View {
+    @EnvironmentObject private var store: AppStore
     let chips: [HomeLifeSentence.Chip]
 
     var body: some View {
-        ForgeFlowLayout(spacing: ForgeLayout.chipGap) {
+        ForgeFlowLayout(
+            spacing: ForgeLayout.chipGap,
+            lineSpacing: ForgeLayout.interactiveChipLineGap
+        ) {
             ForEach(chips) { chip in
-                ForgeChip(label: chip.label, icon: chip.icon, energy: .ember)
+                ForgeChipButton(label: chip.label, icon: chip.icon, energy: .ember) {
+                    switch chip.id {
+                    case "sleep":
+                        store.openSurface(.sleep)
+                    case "cycle":
+                        store.openCycleHealth()
+                    default:
+                        store.openDestination(.profile)
+                    }
+                }
+                .accessibilityHint(chipHint(chip.id))
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(chips.map(\.label).joined(separator: ", "))
+    }
+
+    private func chipHint(_ id: String) -> String {
+        switch id {
+        case "sleep": return "Opens Sleep"
+        case "cycle": return "Opens cycle"
+        default: return "Opens You, where your gear lives"
+        }
     }
 }
 
