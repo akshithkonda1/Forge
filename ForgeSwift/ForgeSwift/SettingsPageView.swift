@@ -1006,37 +1006,6 @@ struct SettingsPageView: View {
         }
     }
 
-    private var dataPrivacyGroup: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader("Data & Privacy")
-            SectionCard {
-                settingsLink(
-                    icon: "lock.shield.fill",
-                    iconColor: .steel,
-                    label: "ARIA Data Permissions",
-                    trailingText: "Manage"
-                ) { showDataPermissions = true }
-
-                SettingsHairline()
-                settingsLink(
-                    icon: "iphone.and.arrow.forward",
-                    iconColor: .steel,
-                    label: "What left your phone today",
-                    footnote: "Computed facts only. Health stays here."
-                ) { showPrivacyLog = true }
-
-                SettingsHairline()
-                settingsLink(
-                    icon: "square.and.arrow.up",
-                    iconColor: .ember,
-                    label: "Export my data",
-                    trailingText: "JSON",
-                    hint: "Opens your data file"
-                ) { showDataExport = true }
-            }
-        }
-    }
-
     private var accountKind: String {
         if store.session.authProvider == LocalDeviceAccount.provider { return "On this iPhone" }
         return store.session.authProvider.isEmpty ? "Session" : store.session.authProvider.capitalized

@@ -175,8 +175,8 @@ struct StatsMosaicCard: View {
 
     private func mosaicHeader(_ snap: StatsMosaic.Snapshot) -> some View {
         let headline = snap.closing
-            ? "\(snap.dayPercent)% · one track left"
-            : "\(snap.dayPercent)% · \(snap.doneCount)/5 tracks"
+            ? "\(snap.dayPercent)% · one left to close"
+            : "\(snap.dayPercent)% · \(snap.doneCount) of 5 done"
         return ForgeAdaptiveStack(spacing: FDS.Spacing.sm, alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 Text("TODAY’S MOSAIC")
@@ -189,7 +189,7 @@ struct StatsMosaicCard: View {
                     .contentTransition(.numericText())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            ForgeTextLink(title: "Log", accent: .ember) {
+            ForgeTextLink(title: "Log manually", accent: .ember) {
                 showManual = true
             }
             .accessibilityLabel("Log today’s stats manually")
@@ -265,7 +265,7 @@ struct StatsMosaicCard: View {
                     Text(tile.track.title)
                         .font(HomeType.micro)
                         .foregroundStyle(Color.textTertiary)
-                        .lineLimit(1)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
                     Spacer(minLength: 0)
                     RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                         .fill(tileDotColor(tile))
@@ -310,7 +310,7 @@ struct StatsManualEntrySheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("Apple Health is the ingest path. Log here only when the day is missing — lifestyle numbers, not a clinical chart.")
+                    Text("Forge reads these from Apple Health. Log here only for a day Health missed. These are lifestyle numbers, not a medical record.")
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
@@ -522,7 +522,7 @@ struct QuickStatCard: View {
                 .accessibilityHidden(true)
             Text(trend)
                 .font(HomeType.micro)
-                .lineLimit(1)
+                .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
         }
         .foregroundStyle(trendTint)
         .padding(.horizontal, FDS.Spacing.sm)
@@ -782,14 +782,14 @@ struct ShareProgressView: View {
             ForgeIconWell(systemImage: "square.and.arrow.up", tint: .ember, diameter: 56)
 
             VStack(spacing: ForgeLayout.pairGap) {
-                Text("Share Your Progress")
+                Text("Share your progress")
                     .font(ForgeType.title)
                     .foregroundStyle(Color.textPrimary)
                     .multilineTextAlignment(.center)
                     .forgeWrapping()
                     .accessibilityAddTraits(.isHeader)
 
-                Text("Show off your achievements and inspire others!")
+                Text("Send your numbers to someone you train with.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textSecondary)
                     .multilineTextAlignment(.center)
