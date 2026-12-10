@@ -270,6 +270,26 @@ extension AppStore {
         }
     }
 
+    /// Opens the place a tessera is talking about. Train lands on today's
+    /// plan without starting it. Chat uses `ask` as the first line.
+    func openSurface(_ place: SurfaceTalk.Place, ask: String = "") {
+        switch place {
+        case .sleep:
+            openDestination(.sleep)
+        case .train:
+            openTrainHome()
+        case .water:
+            openDestination(.hydration)
+        case .move:
+            openDestination(.progress)
+        case .habits:
+            openDestination(.lifestyle, lifestyleSegment: "wellbeing")
+        case .chat:
+            let line = ask.trimmingCharacters(in: .whitespacesAndNewlines)
+            openChat(with: line.isEmpty ? "Help me with today." : line, voice: false)
+        }
+    }
+
     func setQuietMode(_ on: Bool) {
         profile.quietMode = on
     }
