@@ -67,6 +67,25 @@ final class AriaMemoryControlsTests: XCTestCase {
         XCTAssertTrue(AriaKnowledgeLedgerStore.load(defaults: defaults).facts.isEmpty)
     }
 
+    /// "Delete local data" erases every note, including ones the user wrote
+    /// and ones kept while memory is off.
+    func testEraseRemovesEveryNoteEvenWithMemoryOff() {
+        var controls = AriaMemoryControls.load(defaults: defaults)
+        XCTAssertNotNil(controls.addFact(
+            category: .goals,
+            summary: "I want earlier nights.",
+            defaults: defaults
+        ))
+        controls.setMemoryEnabled(false, defaults: defaults)
+        XCTAssertEqual(AriaKnowledgeLedgerStore.load(defaults: defaults).facts.count, 1)
+
+        AriaKnowledgeLedgerStore.erase(defaults: defaults)
+
+        XCTAssertNil(defaults.data(forKey: AriaKnowledgeLedgerStore.defaultsKey))
+        XCTAssertTrue(AriaKnowledgeLedgerStore.load(defaults: defaults).facts.isEmpty)
+        XCTAssertTrue(AriaMemoryControls.load(defaults: defaults).listedFacts(in: .goals).isEmpty)
+    }
+
     func testLegacyFactsShowUpInManagedFolders() {
         AriaKnowledgeLedgerStore.file(
             AriaKnowledgeFact(

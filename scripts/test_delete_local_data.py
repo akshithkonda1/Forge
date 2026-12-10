@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-""""Delete local data" erases this account's ARIA chat transcript.
+""""Delete local data" erases this account's ARIA chat and ARIA's memory.
 
 `AppStore.deleteLocalAccount()` calls `signOut()`, which re-keys the chat
 storage to a fresh local id. It must clear the chat first, while the key
 still names the account, and must not save the transcript on the way out:
 that save is what let signing back in restore the whole conversation.
 
+It then erases ARIA's memory (`AriaContextStore.eraseMemory()`). That comes
+after the chat clear, because erasing resets the ARIA user id the chat key
+is built from. Memory-file saves run on a serial queue so the erase can
+delete the file after every save already queued.
+
 A unit test cannot call `deleteLocalAccount()` without signing the shared
-test host out of its Keychain session, so the wiring is checked here and
-`ChatHistoryEraseTests` checks that `clearChatHistory()` really erases.
+test host out of its Keychain session, so the wiring is checked here.
+`ChatHistoryEraseTests` and `AriaMemoryEraseTests` check that the two
+erases really erase.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "ForgeSwift" / "ForgeSwift" / "AppStore+Profile.swift"
+ARIA_CONTEXT = ROOT / "ForgeSwift" / "ForgeSwift" / "Services" / "AriaContextStore.swift"
 
 
 def _function_body(src: str, signature: str) -> str:
@@ -57,6 +64,52 @@ class DeleteLocalDataErasesChat(unittest.TestCase):
         self.assertIsNotNone(guard, "persistChatSession() must sit behind `if keepingChat`")
         self.assertLess(guard.start(), save)
         self.assertEqual(body.count("persistChatSession()"), 1)
+
+
+class DeleteLocalDataErasesAriaMemory(unittest.TestCase):
+    def setUp(self) -> None:
+        self.profile = PROFILE.read_text(encoding="utf-8")
+        self.aria = ARIA_CONTEXT.read_text(encoding="utf-8")
+
+    def test_delete_erases_aria_memory_between_chat_clear_and_sign_out(self):
+        body = _function_body(self.profile, "func deleteLocalAccount()")
+        erase = body.index("AriaContextStore.shared.eraseMemory()")
+        self.assertLess(
+            body.index("clearChatHistory()"),
+            erase,
+            "Erasing resets the ARIA user id the chat storage key is built from",
+        )
+        self.assertLess(erase, body.index("signOut(keepingChat: false)"))
+
+    def test_erase_covers_every_saved_piece_of_aria_memory(self):
+        body = _function_body(self.aria, "func eraseMemory()")
+        for piece in (
+            "defaults.removeObject(forKey: storageKey)",
+            "defaults.removeObject(forKey: userIdKey)",
+            "defaults.removeObject(forKey: continuityKey)",
+            "AriaKnowledgeLedgerStore.erase()",
+            "memory = AriaContextMemory.Snapshot()",
+            "lastProactiveInsight = nil",
+            "lastObservedContext = nil",
+            "lastDailyStory = nil",
+            "lastHealthScout = nil",
+        ):
+            self.assertIn(piece, body)
+        remove = re.search(
+            r"memoryWriteQueue\.sync\s*\{[^}]*AriaContextMemoryStore\.remove\(\)",
+            body,
+        )
+        self.assertIsNotNone(remove, "Delete the file on the write queue, after queued saves")
+
+    def test_memory_file_saves_are_serial(self):
+        body = _function_body(self.aria, "private func persistMemory()")
+        self.assertIn("memoryWriteQueue.async", body)
+        self.assertNotIn("DispatchQueue.global", body)
+        self.assertRegex(
+            self.aria,
+            r"private let memoryWriteQueue = DispatchQueue\(label: \"[^\"]+\", qos: \.utility\)",
+            "A labelled queue without `.concurrent` is serial",
+        )
 
 
 if __name__ == "__main__":

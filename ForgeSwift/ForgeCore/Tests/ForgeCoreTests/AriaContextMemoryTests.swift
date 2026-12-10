@@ -275,4 +275,20 @@ final class AriaContextMemoryTests: XCTestCase {
         XCTAssertTrue(AriaContextMemory.bedrockOff)
         try? FileManager.default.removeItem(at: root)
     }
+
+    func testRemoveDeletesTheSavedSnapshot() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("aria-memory-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var snap = AriaContextMemory.Snapshot()
+        snap = AriaContextMemory.ingest(snap, text: "pottery nights", source: "chat", now: day)
+        let url = try XCTUnwrap(AriaContextMemoryStore.save(snap, to: root))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+
+        XCTAssertTrue(AriaContextMemoryStore.remove(from: root))
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(AriaContextMemoryStore.load(from: root), AriaContextMemory.Snapshot())
+        XCTAssertTrue(AriaContextMemoryStore.remove(from: root), "Nothing left to delete still counts as erased")
+    }
 }

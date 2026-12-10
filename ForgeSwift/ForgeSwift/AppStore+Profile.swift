@@ -128,6 +128,10 @@ extension AppStore {
         // fresh local id, and it used to save the transcript first, so
         // signing back in to the same account brought the whole chat back.
         clearChatHistory()
+        // Then ARIA's memory: context, insights, context-memory file and
+        // knowledge notes. After the chat clear, because erasing resets the
+        // ARIA user id that the chat storage key is built from.
+        AriaContextStore.shared.eraseMemory()
         signOut(keepingChat: false)
     }
 

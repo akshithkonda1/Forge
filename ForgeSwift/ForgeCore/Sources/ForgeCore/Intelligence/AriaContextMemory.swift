@@ -864,6 +864,16 @@ public enum AriaContextMemoryStore: Sendable {
         return url
     }
 
+    /// Deletes the saved snapshot. Returns true when no file is left, which
+    /// includes the case where there was nothing to delete.
+    @discardableResult
+    public static func remove(from directory: URL? = nil) -> Bool {
+        let root = directory ?? defaultDirectory()
+        let url = root.appendingPathComponent(fileName)
+        try? FileManager.default.removeItem(at: url)
+        return !FileManager.default.fileExists(atPath: url.path)
+    }
+
     public static func fitToFileBudget(
         _ snap: AriaContextMemory.Snapshot,
         maxBytes: Int = ForgeRuntimeGuard.maxFileBytes
