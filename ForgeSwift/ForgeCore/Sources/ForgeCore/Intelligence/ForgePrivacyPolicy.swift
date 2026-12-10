@@ -24,7 +24,7 @@ public enum ForgePrivacyPolicy: Sendable {
     public static let sections: [Section] = [
         Section(
             title: "Who this is for",
-            body: "Forge is for people 17 and older. ARIA is a lifestyle coach, not a doctor. Forge does not diagnose, treat, cure, or prescribe. For an emergency, call 911. In the US, call or text 988 if you are in crisis."
+            body: "Forge is for people 13 and older. ARIA is a lifestyle coach, not a doctor. Forge does not diagnose, treat, cure, or prescribe. For an emergency, call 911. In the US, call or text 988 if you are in crisis."
         ),
         Section(
             title: "Health data stays on this iPhone",

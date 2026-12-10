@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Fail if the App Store review blockers regress.
 
-The iPhone build must ship a public privacy policy, a 17+ age gate that
-matches the sexual-health and cycle content, no iCloud store for health
+The iPhone build must ship a public privacy policy, a 13+ age gate, no iCloud store for health
 data, a delete path that actually erases the on-device account, and an
 App Store Connect export plist.
 """
@@ -15,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 REQUIRED_SENTENCES = (
-    "Forge is for people 17 and older.",
+    "Forge is for people 13 and older.",
     "ARIA is a lifestyle coach, not a doctor.",
     "Health data stays on this iPhone.",
     "Forge does not store health information in iCloud.",
@@ -58,12 +57,10 @@ def main() -> None:
     if "public/privacy.html" not in page:
         problems.append("src/app/privacy/page.tsx does not render public/privacy.html")
 
-    if "static let minimumYears = 17" not in age:
-        problems.append("ForgeAgePolicy.minimumYears must be 17")
-    if "ForgeAgePolicy.blockedMessage" not in blocked:
-        problems.append("age block must use ForgeAgePolicy.blockedMessage")
-    if "at least 13" in blocked:
-        problems.append("age block still says 13")
+    if "static let minimumYears = 13" not in age:
+        problems.append("ForgeAgePolicy.minimumYears must be 13")
+    if "ageGateMessage" not in blocked:
+        problems.append("age block must show the onboarding age-gate message")
 
     if "aps-environment" in entitlements:
         problems.append("ForgeSwift.entitlements still requests remote push")

@@ -41,6 +41,11 @@ final class TestReadyLaunchPolicyTests: XCTestCase {
         XCTAssertEqual(TestReadyLaunchPolicy.calendarInstalledSeedKey, "forge.testReady.calendar.installedSeed.v1")
     }
 
+    func testGenerateOffMainActorRunsWork() async {
+        let value = await TestReadyLaunchPolicy.generateOffMainActor { 17 }
+        XCTAssertEqual(value, 17)
+    }
+
     func testRewriteSkippedWhenInstalledSeedMatches() {
         XCTAssertFalse(TestReadyLaunchPolicy.shouldRewrite(installedSeed: 7, sessionSeed: 7))
         XCTAssertTrue(TestReadyLaunchPolicy.shouldRewrite(installedSeed: nil, sessionSeed: 7))

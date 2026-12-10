@@ -43,11 +43,11 @@ private struct AgeBlockedView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             ForgeEmptyStateCard(
-                icon: "lock.shield.fill",
-                title: "Access Restricted",
-                message: ForgeAgePolicy.blockedMessage,
+                icon: "person.fill",
+                title: AriaInterviewVoice.ageGateTitle,
+                message: AriaInterviewVoice.ageGateMessage,
                 accent: .steel,
-                cta: "Review birthday",
+                cta: AriaInterviewVoice.ageGateCTA,
                 action: onReset
             )
             .forgeScreenInsets(top: ForgeLayout.screenTop)

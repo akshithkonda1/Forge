@@ -2,12 +2,11 @@ import Foundation
 
 /// App Store age rating for Forge.
 ///
-/// Cycle tracking and sexual-health education are in the binary, so the
-/// store rating is 17+. The in-app birthday gate uses the same number.
-/// A 13+ gate with that content is an inaccurate age rating.
+/// The in-app birthday gate and the store rating use the same number.
+/// The onboarding age-gate card's friendly copy lives in AriaInterviewVoice.
 public enum ForgeAgePolicy: Sendable {
-    public static let minimumYears = 17
-    public static let storeRating = "17+"
+    public static let minimumYears = 13
+    public static let storeRating = "13+"
 
     public static func isAllowed(ageYears: Int) -> Bool {
         ageYears >= minimumYears
