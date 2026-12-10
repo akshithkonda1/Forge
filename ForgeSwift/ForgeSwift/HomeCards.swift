@@ -50,9 +50,10 @@ struct HomeWinCard: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right")
+                Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.ember)
+                    .foregroundColor(.textMuted)
+                    .accessibilityHidden(true)
             }
             .forgeContentCard()
             .contentShape(Rectangle())
@@ -60,7 +61,13 @@ struct HomeWinCard: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title). \(subtitle)")
-        .accessibilityHint("Opens the matching tab")
+        .accessibilityHint(destinationHint)
+    }
+
+    private var destinationHint: String {
+        if store.workout.isWorkoutActive { return "Opens your session in Train" }
+        if store.didTrainToday { return "Opens tonight's plan in Sleep" }
+        return "Opens Train"
     }
 }
 
@@ -155,48 +162,37 @@ struct HomeAgendaCard: View {
         // ForEach. Bind it once.
         let rows = items
         return VStack(alignment: .leading, spacing: FDS.Spacing.md) {
-            HStack {
-                Text("TODAY'S AGENDA")
-                    .forgeSectionLabel()
-                Spacer()
-                Text("\(rows.count) items")
-                    .font(HomeType.micro)
-                    .foregroundColor(.textTertiary)
-            }
+            ForgeCardHeader("TODAY'S AGENDA")
 
             ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
                 Button {
                     item.action()
                 } label: {
                     HStack(spacing: FDS.Spacing.md) {
-                        ZStack {
-                            Circle()
-                                .fill(item.color.opacity(0.16))
-                                .frame(width: 36, height: 36)
-                            Image(systemName: item.icon)
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(item.color)
-                        }
+                        ForgeIconWell(systemImage: item.icon, tint: item.color)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title)
                                 .font(HomeType.status)
                                 .foregroundColor(.textPrimary)
-                                .lineLimit(1)
+                                .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
                             Text(item.sub)
                                 .font(HomeType.body)
                                 .foregroundColor(.textTertiary)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(.textMuted)
+                            .accessibilityHidden(true)
                     }
                     .padding(.vertical, FDS.Spacing.xs)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(item.title)
-                .accessibilityHint(item.sub)
+                // The detail line is content ("45 min · Moderate"), not a hint.
+                .accessibilityLabel("\(item.title). \(item.sub)")
             }
         }
         .forgeContentCard()
@@ -240,12 +236,12 @@ struct HomeLifestylePreviewCard: View {
                     lifestyleChip(
                         icon: "flame.fill",
                         value: store.health.dailyMetrics.activeCalories > 0 ? "\(store.health.dailyMetrics.activeCalories)" : "—",
-                        label: "Active",
+                        label: "Active cal",
                         color: .ember
                     )
                     lifestyleChip(
                         icon: "heart.fill",
-                        value: store.health.dailyMetrics.hrv > 0 ? "\(store.health.dailyMetrics.hrv)" : "—",
+                        value: store.health.dailyMetrics.hrv > 0 ? "\(store.health.dailyMetrics.hrv) ms" : "—",
                         label: "HRV",
                         color: .danger
                     )
@@ -336,28 +332,12 @@ struct HomeLifestylePreviewCard: View {
 
 struct HomeDayPreviewStrip: View {
     @EnvironmentObject var store: AppStore
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.md) {
-            if dynamicTypeSize >= .accessibility3 {
-                VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-                    Text("DAY PREVIEW")
-                        .forgeSectionLabel()
-                    Button("Sleep") { store.navigation.activeTab = .sleep }
-                        .font(ForgeFont.sans(12, weight: .medium, relativeTo: .caption))
-                        .foregroundColor(.ember)
-                        .forgeTapOutset(vertical: 14, horizontal: 8)
-                }
-            } else {
-                HStack {
-                    Text("DAY PREVIEW")
-                        .forgeSectionLabel()
-                    Spacer()
-                    Button("Sleep") { store.navigation.activeTab = .sleep }
-                        .font(ForgeFont.sans(12, weight: .medium, relativeTo: .caption))
-                        .foregroundColor(.ember)
-                        .forgeTapOutset(vertical: 14, horizontal: 8)
+            ForgeCardHeader(title: "DAY PREVIEW") {
+                ForgeTextLink(title: "Open Sleep") {
+                    store.navigation.activeTab = .sleep
                 }
             }
 
@@ -376,7 +356,7 @@ struct HomeDayPreviewStrip: View {
                     HomeMetricTile(
                         icon: "waveform.path.ecg",
                         iconColor: .danger,
-                        value: store.health.dailyMetrics.hrv > 0 ? "\(store.health.dailyMetrics.hrv)ms" : "—",
+                        value: store.health.dailyMetrics.hrv > 0 ? "\(store.health.dailyMetrics.hrv) ms" : "—",
                         label: "HRV"
                     )
                     HomeMetricTile(
@@ -389,7 +369,7 @@ struct HomeDayPreviewStrip: View {
                         icon: "flame.fill",
                         iconColor: .ember,
                         value: store.health.dailyMetrics.activeCalories > 0 ? "\(store.health.dailyMetrics.activeCalories)" : "—",
-                        label: "Active Cal"
+                        label: "Active cal"
                     )
                 }
                 .padding(.horizontal, HomeMetrics.inset)

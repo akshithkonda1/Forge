@@ -22,11 +22,7 @@ struct ReadinessForecastCard: View {
         let budgets = picture.budgets
         let energy = postureColor(forecast.posture)
         VStack(alignment: .leading, spacing: compact ? 12 : 14) {
-            HStack {
-                Text("TOMORROW'S READINESS")
-                    .forgeSectionLabel()
-                    .foregroundStyle(ForgeProgressChrome.plate)
-                Spacer()
+            ForgeCardHeader(title: "TOMORROW'S READINESS", tint: ForgeProgressChrome.plate) {
                 confidencePill(forecast.confidence)
             }
 

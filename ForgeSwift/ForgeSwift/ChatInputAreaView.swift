@@ -41,6 +41,9 @@ private struct CoachAgentChipRow: View {
             store.chat.pinnedCoachAgent = agent
             if let agent { store.chat.lastRoutedCoachAgent = agent }
         }
+        .accessibilityHint(agent == nil
+            ? "ARIA picks the coach for each message"
+            : "Keeps the \(title) coach on this chat")
     }
 }
 
