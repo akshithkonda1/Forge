@@ -201,7 +201,7 @@ struct DataChartRichCardView: View {
             if let insight = card.chartInsight {
                 HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
                     Image(systemName: "lightbulb.fill")
-                        .font(.system(size: 12))
+                        .font(.system(size: FDS.Icon.xs))
                         .foregroundStyle(barColor.opacity(0.75))
                         .accessibilityHidden(true)
                     Text(insight)

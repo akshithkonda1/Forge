@@ -630,14 +630,15 @@ struct AuthSignUpFlowView: View {
         icon: String,
         action: @escaping () -> Void
     ) -> some View {
-        PremiumPrimaryButton(
+        ForgePrimaryButton(
             title: title,
             icon: icon,
-            enabled: enabled,
-            busy: isBusy && enabled
+            variant: .paper,
+            isLoading: isBusy && enabled
         ) {
             action()
         }
+        .disabled(!enabled)
     }
 
     private func authField(

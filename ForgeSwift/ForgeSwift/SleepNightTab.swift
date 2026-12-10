@@ -90,7 +90,7 @@ struct SleepNightTab: View {
                 }
                 Spacer(minLength: ForgeLayout.pairGap)
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
             }
@@ -508,7 +508,7 @@ struct SleepWindDownRitual: View {
                 .fill(Color.steel.opacity(0.16))
             if done {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: FDS.Icon.xs, weight: .bold))
                     .foregroundStyle(Color.steel)
             } else {
                 Text(step)

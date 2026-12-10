@@ -671,7 +671,7 @@ struct ActiveWorkoutView: View {
             Spacer(minLength: FDS.Spacing.sm)
             if entry.isPersonalRecord {
                 Image(systemName: "crown.fill")
-                    .font(.system(size: 12))
+                    .font(.system(size: FDS.Icon.xs))
                     .foregroundStyle(Color.amber)
                     .accessibilityLabel("Personal record")
             }

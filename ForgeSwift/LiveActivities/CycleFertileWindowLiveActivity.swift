@@ -31,7 +31,7 @@ struct CycleFertileWindowLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: ForgeDS.Spacing.md) {
                         if state.isActiveFertileWindow {
                             Label("Fertile window open", systemImage: "waveform.path.ecg")
                                 .font(ForgeFont.sans(12))
@@ -82,10 +82,10 @@ private struct LockScreenCycleView: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: phaseIcon(state.phase))
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: ForgeDS.Icon.xl, weight: .semibold))
                 .foregroundStyle(Color.orange)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
                 Text(phaseLabel(state.phase))
                     .font(ForgeFont.sans(14, weight: .semibold))
                     .foregroundStyle(.white)
@@ -103,7 +103,7 @@ private struct LockScreenCycleView: View {
             Spacer()
 
             if let day = state.dayInCycle {
-                VStack(alignment: .trailing, spacing: 2) {
+                VStack(alignment: .trailing, spacing: ForgeDS.Spacing.xxs) {
                     Text("Day \(day)")
                         .font(ForgeFont.sans(22, weight: .bold))
                         .foregroundStyle(.white)

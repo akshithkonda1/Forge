@@ -81,7 +81,7 @@ struct CyclePhaseWidgetView: View {
         return Group {
             switch family {
             case .accessoryCircular:
-                VStack(spacing: 2) {
+                VStack(spacing: ForgeDS.Spacing.xxs) {
                     Image(systemName: "heart.fill")
                         .font(.caption)
                     Text("Easy")
@@ -91,7 +91,7 @@ struct CyclePhaseWidgetView: View {
                 Label(line, systemImage: "heart.fill")
                     .font(ForgeFont.sans(.caption))
             default:
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
                     Text("CYCLE")
                         .font(ForgeFont.sans(10, weight: .bold))
                         .tracking(0.6)
@@ -99,7 +99,7 @@ struct CyclePhaseWidgetView: View {
                         .font(ForgeFont.sans(.headline, weight: .semibold))
                     Spacer(minLength: 0)
                 }
-                .padding(16)
+                .padding(ForgeDS.Spacing.lg)
             }
         }
         .accessibilityLabel(line)
@@ -110,7 +110,7 @@ struct CyclePhaseWidgetView: View {
         if let snap = entry.snapshot, snap.cyclePhase != nil {
             switch family {
             case .accessoryCircular:
-                VStack(spacing: 2) {
+                VStack(spacing: ForgeDS.Spacing.xxs) {
                     Image(systemName: phaseIcon)
                         .font(.title3)
                         .foregroundStyle(Color.orange)
@@ -134,7 +134,7 @@ struct CyclePhaseWidgetView: View {
                     }
                 }
             default:
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
                     HStack(spacing: 5) {
                         Text("CYCLE")
                             .font(ForgeFont.sans(10, weight: .bold))
@@ -154,7 +154,7 @@ struct CyclePhaseWidgetView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(16)
+                .padding(ForgeDS.Spacing.lg)
             }
         } else {
             Image(systemName: "circle.dashed")

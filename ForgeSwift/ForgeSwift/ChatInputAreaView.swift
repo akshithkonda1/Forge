@@ -251,10 +251,10 @@ struct ChatInputAreaView: View {
             ZStack {
                 Circle()
                     .fill(canSend
-                        ? AnyShapeStyle(FDS.Gradient.emberDeep)
+                        ? AnyShapeStyle(FDS.Gradient.ember)
                         : AnyShapeStyle(Color.white.opacity(0.06)))
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: FDS.Icon.md, weight: .bold))
                     .foregroundColor(canSend ? .white : .textMuted)
             }
             .frame(width: 40, height: 40)

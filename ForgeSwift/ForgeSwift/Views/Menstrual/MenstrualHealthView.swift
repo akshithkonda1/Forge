@@ -1898,7 +1898,7 @@ struct MenstrualHealthView: View {
             HStack(spacing: ForgeLayout.rowGap) {
                 ZStack {
                     Circle()
-                        .fill(LinearGradient.premiumSurface)
+                        .fill(Color.clear)
                         .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                     ARIAIdentityMark(state: .idle, mood: .energized, size: 26, amplitude: 0.24)
                 }

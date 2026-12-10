@@ -9,6 +9,7 @@ import SwiftUI
 public enum ForgeDS {
 
     public enum Spacing {
+        public static let xxs: CGFloat = CGFloat(ForgeDesignTokens.Spacing.xxs)
         public static let xs:  CGFloat = CGFloat(ForgeDesignTokens.Spacing.xs)
         public static let sm:  CGFloat = CGFloat(ForgeDesignTokens.Spacing.sm)
         public static let md:  CGFloat = CGFloat(ForgeDesignTokens.Spacing.md)
@@ -35,9 +36,20 @@ public enum ForgeDS {
         public static let compactRing: CGFloat = CGFloat(ForgeDesignTokens.Stroke.compactRing)
     }
 
+    /// SF Symbol sizes: `.font(.system(size: ForgeDS.Icon.sm, weight: .semibold))`.
+    public enum Icon {
+        public static let xxs: CGFloat = CGFloat(ForgeDesignTokens.Icon.xxs)
+        public static let xs:  CGFloat = CGFloat(ForgeDesignTokens.Icon.xs)
+        public static let sm:  CGFloat = CGFloat(ForgeDesignTokens.Icon.sm)
+        public static let md:  CGFloat = CGFloat(ForgeDesignTokens.Icon.md)
+        public static let lg:  CGFloat = CGFloat(ForgeDesignTokens.Icon.lg)
+        public static let xl:  CGFloat = CGFloat(ForgeDesignTokens.Icon.xl)
+    }
+
     public static let minTap: CGFloat = CGFloat(ForgeDesignTokens.UX.minTap)
     public static let iconSize: CGFloat = CGFloat(ForgeDesignTokens.UX.iconSize)
     public static let safeInset: CGFloat = CGFloat(ForgeDesignTokens.UX.safeInset)
+    public static let disabledOpacity: Double = ForgeDesignTokens.UX.disabledOpacity
 }
 
 // MARK: - Named type scale
@@ -50,25 +62,79 @@ public enum ForgeDS {
 
 public enum ForgeType {
     /// Editorial display — greeting, hero headlines. Serif.
-    public static let display = ForgeFont.serif(30, relativeTo: .title2)
-    public static let title = ForgeFont.sans(20, weight: .semibold, relativeTo: .title3)
-    public static let headline = ForgeFont.sans(17, weight: .semibold, relativeTo: .headline)
-    public static let body = ForgeFont.sans(15, weight: .regular, relativeTo: .subheadline)
+    public static let display = font(.display)
+    public static let title = font(.title)
+    public static let headline = font(.headline)
+    public static let body = font(.body)
     /// Body with emphasis — replaces `body.weight(.medium)` (static faces).
-    public static let bodyMedium = ForgeFont.sans(15, weight: .medium, relativeTo: .subheadline)
-    public static let bodyStrong = ForgeFont.sans(15, weight: .semibold, relativeTo: .subheadline)
-    public static let caption = ForgeFont.sans(12, weight: .medium, relativeTo: .caption)
-    public static let metric = ForgeFont.sans(20, weight: .semibold, relativeTo: .title3).monospacedDigit()
+    public static let bodyMedium = font(.bodyMedium)
+    public static let bodyStrong = font(.bodyStrong)
+    public static let caption = font(.caption)
+    public static let metric = font(.metric)
     /// Screen titles. Serif, large, quiet.
-    public static let pageTitle = ForgeFont.serif(36, relativeTo: .title)
+    public static let pageTitle = font(.pageTitle)
     /// The one number a screen is about (readiness, sleep score). Light
     /// weight at size — confident without shouting.
-    public static let heroScore = ForgeFont.sans(40, weight: .light, relativeTo: .largeTitle).monospacedDigit()
-    public static let micro = ForgeFont.sans(11, weight: .medium, relativeTo: .caption2)
+    public static let heroScore = font(.heroScore)
+    public static let micro = font(.micro)
     /// Uppercase section eyebrows (pair with `eyebrowTracking`).
-    public static let eyebrow = ForgeFont.sans(11, weight: .semibold, relativeTo: .caption2)
+    public static let eyebrow = font(.eyebrow)
     /// ARIA's voice line — what the coach says, set as text, not an orb.
-    public static let ariaVoice = ForgeFont.serif(24, relativeTo: .title3)
+    public static let ariaVoice = font(.ariaVoice)
+
+    /// A role's font, built from `ForgeDesignTokens` (and so from
+    /// `shared/design-tokens.json`). Scales with Dynamic Type.
+    public static func font(_ role: ForgeDesignTokens.TypeRole) -> Font {
+        build(family: role.family, size: role.size, weight: role.weight,
+              textStyle: role.textStyle, tabular: role.tabular)
+    }
+
+    public static func font(_ extra: ForgeDesignTokens.TypeExtra) -> Font {
+        build(family: extra.family, size: extra.size, weight: extra.weight,
+              textStyle: extra.textStyle, tabular: extra.tabular)
+    }
+
+    private static func build(
+        family: String,
+        size: Double,
+        weight: String,
+        textStyle: String,
+        tabular: Bool
+    ) -> Font {
+        let style = Self.textStyle(named: textStyle)
+        let font = family == "serif"
+            ? ForgeFont.serif(CGFloat(size), relativeTo: style)
+            : ForgeFont.sans(CGFloat(size), weight: Self.weight(named: weight), relativeTo: style)
+        return tabular ? font.monospacedDigit() : font
+    }
+
+    /// Token weight names ("regular", "semibold", …) as SwiftUI weights.
+    public static func weight(named name: String) -> Font.Weight {
+        switch name {
+        case "light": return .light
+        case "medium": return .medium
+        case "semibold": return .semibold
+        case "bold": return .bold
+        default: return .regular
+        }
+    }
+
+    /// Token text-style names ("title2", "subheadline", …) as SwiftUI styles.
+    public static func textStyle(named name: String) -> Font.TextStyle {
+        switch name {
+        case "largeTitle": return .largeTitle
+        case "title": return .title
+        case "title2": return .title2
+        case "title3": return .title3
+        case "headline": return .headline
+        case "subheadline": return .subheadline
+        case "callout": return .callout
+        case "footnote": return .footnote
+        case "caption": return .caption
+        case "caption2": return .caption2
+        default: return .body
+        }
+    }
 
     public static func tracking(_ role: ForgeDesignTokens.TypeRole) -> CGFloat {
         CGFloat(role.tracking)
@@ -81,31 +147,20 @@ public enum ForgeType {
     /// Watch / widget / complication sizes — same role names, smaller canvas.
     /// All sans: the serif is too delicate at wrist sizes.
     public enum Compact {
-        public static let display = ForgeFont.sans(
-            CGFloat(ForgeDesignTokens.TypeRole.display.compactSize),
-            weight: .semibold
+        public static let display = compact(.display)
+        public static let title = compact(.title)
+        public static let headline = compact(.headline)
+        public static let body = compact(.body)
+        public static let caption = compact(.caption)
+        public static let metric = compact(.metric).monospacedDigit()
+        public static let micro = ForgeFont.sans(
+            CGFloat(ForgeDesignTokens.TypeExtra.micro.compactSize ?? 9),
+            weight: ForgeType.weight(named: ForgeDesignTokens.TypeExtra.micro.compactWeight ?? "medium")
         )
-        public static let title = ForgeFont.sans(
-            CGFloat(ForgeDesignTokens.TypeRole.title.compactSize),
-            weight: .semibold
-        )
-        public static let headline = ForgeFont.sans(
-            CGFloat(ForgeDesignTokens.TypeRole.headline.compactSize),
-            weight: .semibold
-        )
-        public static let body = ForgeFont.sans(
-            CGFloat(ForgeDesignTokens.TypeRole.body.compactSize),
-            weight: .regular
-        )
-        public static let caption = ForgeFont.sans(
-            CGFloat(ForgeDesignTokens.TypeRole.caption.compactSize),
-            weight: .medium
-        )
-        public static let metric = ForgeFont.sans(
-            CGFloat(ForgeDesignTokens.TypeRole.metric.compactSize),
-            weight: .semibold
-        ).monospacedDigit()
-        public static let micro = ForgeFont.sans(9, weight: .medium)
+
+        private static func compact(_ role: ForgeDesignTokens.TypeRole) -> Font {
+            ForgeFont.sans(CGFloat(role.compactSize), weight: ForgeType.weight(named: role.compactWeight))
+        }
     }
 
     /// Legacy size helpers — prefer the named roles above. Fixed size, like

@@ -54,13 +54,13 @@ private struct SupportGlanceWidgetView: View {
     private var glance: PartnerSupportGlance? { entry.glance }
     private var tint: Color {
         guard let glance, !glance.isPaused, !glance.isStale else { return ForgePalette.textTertiary }
-        return glance.extraThoughtfulnessHelps ? ForgePalette.jade : ForgePalette.indigo
+        return glance.extraThoughtfulnessHelps ? ForgePalette.success : ForgePalette.indigo
     }
 
     var body: some View {
         switch family {
         case .accessoryCircular:
-            VStack(spacing: 2) {
+            VStack(spacing: ForgeDS.Spacing.xxs) {
                 Image(systemName: "heart.fill")
                     .font(.title3)
                     .foregroundStyle(tint)
@@ -88,7 +88,7 @@ private struct SupportGlanceWidgetView: View {
     }
 
     private var homeCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
             WidgetChrome.eyebrow("Support today", color: tint)
             if let glance {
                 Text(glance.firstName.isEmpty ? "Someone you support" : glance.firstName)
@@ -103,7 +103,7 @@ private struct SupportGlanceWidgetView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(16)
+        .padding(ForgeDS.Spacing.lg)
         .accessibilityLabel(glance?.headline ?? "Support glance is empty")
     }
 

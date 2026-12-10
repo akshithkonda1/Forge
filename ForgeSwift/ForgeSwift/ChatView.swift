@@ -251,7 +251,7 @@ struct ChatView: View {
                 .layoutPriority(1)
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }

@@ -274,7 +274,7 @@ struct HealthMetricTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: FDS.Icon.sm, weight: .semibold))
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
 
@@ -424,7 +424,7 @@ struct RecoveryMetricsCard: View {
         VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
             HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
                 Image(systemName: isReadyToTrain ? "checkmark.circle.fill" : "leaf.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(isReadyToTrain ? Color.vitality : ForgeProgressChrome.miss)
                     .accessibilityHidden(true)
                 Text(isReadyToTrain ? "Ready to Train" : "Consider Active Recovery")
@@ -846,7 +846,7 @@ struct BiologicalAgeCard: View {
             HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.lg) {
                 ageColumn(title: "Calendar", value: snapshot.chronologicalAge)
                 Image(systemName: "arrow.left.arrow.right")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: FDS.Icon.sm, weight: .bold))
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
                 ageColumn(

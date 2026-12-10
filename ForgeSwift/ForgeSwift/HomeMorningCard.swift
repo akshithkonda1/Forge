@@ -24,7 +24,7 @@ struct HomeMorningCard: View {
             ForgeCardHeader("Today", meta: AriaPersonalPatternStore.gymLabel(store.profile.userProfile.trainingEquipment))
 
             if card.empty {
-                ForgeEmptyState(
+                ForgeEmptyStateCard(
                     icon: "sun.haze",
                     title: card.call,
                     message: card.reason

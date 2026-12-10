@@ -379,7 +379,7 @@ struct MessageBubbleView: View {
         ZStack(alignment: isTrainer ? .trailing : .leading) {
             // Reply icon revealed on swipe
             Image(systemName: "arrowshape.turn.up.left.fill")
-                .font(.system(size: 14))
+                .font(.system(size: FDS.Icon.sm))
                 .foregroundStyle(mood.accentColor.opacity(min(1.0, abs(dragOffset) / 44.0)))
                 .scaleEffect(min(1.2, abs(dragOffset) / 36.0))
                 .offset(x: isTrainer ? 8 : -8)
@@ -582,7 +582,7 @@ struct ReplyPreviewBar: View {
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 18))
+                    .font(.system(size: FDS.Icon.lg))
                     .foregroundStyle(Color.textTertiary)
                     .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                     .contentShape(Rectangle())
@@ -674,7 +674,7 @@ struct TypingIndicatorView: View {
     private var cycleLabel: some View {
         HStack(spacing: FDS.Spacing.sm) {
             Image(systemName: stateIcon)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: FDS.Icon.xxs, weight: .medium))
                 .foregroundStyle(stateColor)
                 .accessibilityHidden(true)
             Text(stateLabel)

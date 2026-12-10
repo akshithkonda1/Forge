@@ -30,7 +30,7 @@ struct ForgeWorkoutLiveActivity: Widget {
                         .foregroundStyle(.white)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: ForgeDS.Spacing.md) {
                         if let bpm = live.heartRate {
                             Label("\(Int(bpm))", systemImage: "heart.fill")
                                 .font(ForgeFont.sans(12))
@@ -81,10 +81,10 @@ private struct LockScreenWorkoutView: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: state.workoutType.symbolName)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: ForgeDS.Icon.xl, weight: .semibold))
                 .foregroundStyle(accent)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
                 Text(title)
                     .font(ForgeFont.sans(14, weight: .semibold))
                     .foregroundStyle(.white)
@@ -96,7 +96,7 @@ private struct LockScreenWorkoutView: View {
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .trailing, spacing: ForgeDS.Spacing.xxs) {
                 Text(state.elapsedLabel)
                     .font(ForgeFont.sans(22, weight: .bold))
                     .monospacedDigit()

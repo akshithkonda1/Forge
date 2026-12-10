@@ -785,7 +785,7 @@ struct AriaMemoryControlsView: View {
         } label: {
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: FDS.Icon.lg, weight: .semibold))
                     .foregroundStyle(selected ? Color.ember : Color.textTertiary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
