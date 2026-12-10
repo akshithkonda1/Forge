@@ -455,20 +455,26 @@ class HealthKitManager: ObservableObject {
     }
 
     /// Publishes `isAuthorized` again from the current grant. Sample evidence
-    /// stays what the last check observed. Daily refresh uses this at
-    /// `commitDailyRefresh` instead of the bool captured when the refresh began.
+    /// stays what the last check observed.
+    ///
+    /// `syncObservers` is false on the daily-refresh and chat-turn publish.
+    /// Those run inside the launch sample windows. Registering HealthKit
+    /// observers there is a main-thread healthd loop (prep_wedge measured
+    /// 2.67s). `checkAuthorizationStatus` still passes true.
     @discardableResult
-    func republishLiveAuthorization() -> Bool {
+    func republishLiveAuthorization(syncObservers: Bool = true) -> Bool {
         let live = HealthKitOnboardingAuthorization.isLive(
             canWrite: canWriteAnyRequestedType,
             hasReadableSamples: lastReadableSamples,
             onboardingConnected: lastOnboardingConnected
         )
         isAuthorized = live
-        if live {
-            startBidirectionalSync()
-        } else {
-            stopBidirectionalSync()
+        if syncObservers {
+            if live {
+                startBidirectionalSync()
+            } else {
+                stopBidirectionalSync()
+            }
         }
         return live
     }

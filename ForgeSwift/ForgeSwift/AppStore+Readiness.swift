@@ -182,7 +182,7 @@ extension AppStore {
     ) {
         // Publish the current write grant. The bool from the start of the
         // refresh is not an argument: a newer probe may have replaced it.
-        health.healthKitLive = HealthKitManager.shared.republishLiveAuthorization()
+        health.healthKitLive = HealthKitManager.shared.republishLiveAuthorization(syncObservers: false)
         if let readinessContext {
             self.readinessHealthContext = readinessContext
         }
@@ -449,7 +449,7 @@ extension AppStore {
         }
 
         lastAriaTurnHydrate = Date()
-        health.healthKitLive = hk.republishLiveAuthorization()
+        health.healthKitLive = hk.republishLiveAuthorization(syncObservers: false)
         AriaLiveGroundingHub.shared.publish(from: self, force: true)
     }
 
