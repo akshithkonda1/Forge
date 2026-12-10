@@ -15,6 +15,9 @@ final class MenstrualHealthStore: ObservableObject {
     @Published var settings: MenstrualTrackingSettings
     @Published var logs: [CycleDayLog]
     @Published var snapshot: MenstrualCycleSnapshot
+    /// Bumped by `installSnapshot`. Deferred side effects write only while
+    /// they still own this generation.
+    var cyclePublishGeneration: UInt64 = 0
 
     /// Every person this user supports. First-class — partner and daughter
     /// are separate rows, not a costume on one slot.

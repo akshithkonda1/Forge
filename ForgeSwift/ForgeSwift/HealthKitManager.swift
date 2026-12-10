@@ -384,7 +384,7 @@ class HealthKitManager: ObservableObject {
             return false
         }
 
-        let canWrite = await canWriteAnyRequestedType()
+        let canWrite = await probeCanWriteAnyRequestedType()
         // HealthKit hides read authorization. A shown Allow sheet / UserDefaults
         // `HealthKitAuthorizationRequested` is not a grant — Deny and empty
         // reads must stay offline. Write-sharing or a real sample is live.
@@ -420,8 +420,9 @@ class HealthKitManager: ObservableObject {
         let onboardingConnected = UserDefaults.standard.bool(
             forKey: HealthKitOnboardingAuthorization.connectedDefaultsKey
         )
+        let canWrite = await probeCanWriteAnyRequestedType()
         isAuthorized = HealthKitOnboardingAuthorization.isLive(
-            canWrite: await canWriteAnyRequestedType(),
+            canWrite: canWrite,
             hasReadableSamples: true,
             onboardingConnected: onboardingConnected
         )
@@ -438,22 +439,49 @@ class HealthKitManager: ObservableObject {
         return snap?.hasData == true
     }
 
-    /// Cheap write-side grant. Does not probe samples or UserDefaults.
-    /// The `authorizationStatus(for:)` loop runs off the main actor: each
-    /// call is a synchronous XPC round-trip to healthd (up to 13 write
-    /// types), and on the main actor it stalls launch — Launch Stability
-    /// caught the main thread busy 2.49s in one cold window (PR #571).
+    /// Last write-side grant. Reading this does not call HealthKit.
+    private(set) var canWriteAnyRequestedType = false
+
+    /// Bumped on the main actor when a probe starts. A result is stored only
+    /// when this is still the caller's generation after the off-main read.
+    private var writeProbeGeneration: UInt64 = 0
+
+    /// Write-status probe. `authorizationStatus(for:)` is a synchronous XPC
+    /// round-trip to healthd per write type (up to 13); on the main actor it
+    /// stalled launch (main thread busy 2.49s in one cold window, PR #571).
     /// `HKHealthStore` is thread-safe, so the loop runs on a detached task.
-    func canWriteAnyRequestedType() async -> Bool {
-        guard isHealthDataAvailable() else { return false }
+    /// The bool is stored on this actor only if no newer probe has started.
+    @discardableResult
+    func probeCanWriteAnyRequestedType() async -> Bool {
+        guard isHealthDataAvailable() else {
+            writeProbeGeneration &+= 1
+            canWriteAnyRequestedType = false
+            return false
+        }
         let store = healthStore
-        return await Task.detached(priority: .utility) {
-            Self.probeWriteAuthorization(store: store)
-        }.value
+        return await publishWriteGrantProbe {
+            await Task.detached(priority: .utility) {
+                Self.probeWriteAuthorization(store: store)
+            }.value
+        }
+    }
+
+    /// Test seam and production publisher. `read` runs off the main actor.
+    /// A stale result is dropped: it is not written, even if `read` returns
+    /// after a newer probe has already published.
+    func publishWriteGrantProbe(_ read: @Sendable () async -> Bool) async -> Bool {
+        writeProbeGeneration &+= 1
+        let generation = writeProbeGeneration
+        let granted = await read()
+        guard generation == writeProbeGeneration else {
+            return canWriteAnyRequestedType
+        }
+        canWriteAnyRequestedType = granted
+        return granted
     }
 
     /// iOS will not re-present Allow once a request has finished.
-    /// Probes off the main actor, same as `canWriteAnyRequestedType()`.
+    /// Probes off the main actor, same as `probeCanWriteAnyRequestedType()`.
     func canPresentAuthorizationSheet() async -> Bool {
         guard isHealthDataAvailable() else { return false }
         guard !UserDefaults.standard.bool(forKey: authorizationRequestedKey) else { return false }

@@ -188,7 +188,7 @@ extension AppStore {
         // `await` cannot sit on the right of `||` (autoclosure), so evaluate
         // the probe first, preserving the short-circuit: skip the XPC loop
         // entirely when HealthKit is already live.
-        let canWrite = self.health.healthKitLive ? true : await hk.canWriteAnyRequestedType()
+        let canWrite = self.health.healthKitLive ? true : await hk.probeCanWriteAnyRequestedType()
         let action = HealthKitLiveEvidence.reconnectAction(
             isLive: self.health.healthKitLive || canWrite,
             canPresentSheet: await hk.canPresentAuthorizationSheet()

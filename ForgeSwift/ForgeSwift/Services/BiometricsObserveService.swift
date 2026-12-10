@@ -7,6 +7,21 @@ import ForgeCore
 /// Flow: HealthKit batch → dedup → Health Scout (gaps + re-gather) →
 /// clean canonical batch → on-device BodyModel / daily story → ARIA.
 /// Nothing here talks to a server.
+struct PreparedHealthIngest: Sendable {
+    var incoming: [HealthIngestSample]
+    var connected: [String]
+    var expected: Set<HealthIngestMetric>
+    var learner: HealthIngestLearner
+    var fill: [String: [HealthIngestSample]]
+    var day: Date
+}
+
+struct ProcessedHealthIngest: Sendable {
+    var batch: HealthCanonicalBatch
+    var learner: HealthIngestLearner
+    var ranOnMainThread: Bool
+}
+
 @MainActor
 final class BiometricsObserveService {
     static let shared = BiometricsObserveService()
@@ -73,7 +88,64 @@ final class BiometricsObserveService {
         let incoming = samples.isEmpty
             ? await localIngestSamples(from: store)
             : samples.compactMap(Self.ingestSample(from:))
-        let batch = ingestLocally(store: store, incoming: incoming)
+        let prepared = prepareIngest(store: store, incoming: incoming)
+        let processed = await Self.processIngestOffMain(prepared)
+        return applyIngest(processed, store: store)
+    }
+
+    /// Snapshot the inputs `HealthIngestLayer.process` needs so the process
+    /// itself can run off the main actor. Re-gather reads this cache, not
+    /// the live store.
+    func ingestSamples(from payloads: [HealthSamplePayload]) -> [HealthIngestSample] {
+        payloads.compactMap(Self.ingestSample(from:))
+    }
+
+    func prepareIngest(store: AppStore, incoming: [HealthIngestSample]) -> PreparedHealthIngest {
+        let connected = store.health.metricSources + ["apple-health"]
+        let learner = HealthIngestLearner.load()
+        let expected = HealthScout.expectedMetrics(
+            connectedSources: connected,
+            samples: incoming
+        ).union([.sleep, .hrv, .restingHR, .steps])
+        let day = Date()
+        var fill: [String: [HealthIngestSample]] = [:]
+        for field in ["hrv", "sleep", "restingHR", "steps", "workout", "workoutHR"] {
+            let gap = HealthScoutGap(field: field, day: day, status: .missing, note: "")
+            fill[field] = Self.fillFromOnDeviceHealthKit(gap, store: store)
+        }
+        return PreparedHealthIngest(
+            incoming: incoming,
+            connected: connected,
+            expected: expected,
+            learner: learner,
+            fill: fill,
+            day: day
+        )
+    }
+
+    nonisolated static func processIngestOffMain(_ prepared: PreparedHealthIngest) async -> ProcessedHealthIngest {
+        await Task.detached(priority: .utility) {
+            let (batch, next) = HealthIngestLayer.process(
+                incoming: prepared.incoming,
+                connectedSources: prepared.connected,
+                expected: prepared.expected,
+                day: prepared.day,
+                learner: prepared.learner,
+                reGather: { gap in prepared.fill[gap.field] ?? [] }
+            )
+            return ProcessedHealthIngest(
+                batch: batch,
+                learner: next,
+                ranOnMainThread: Thread.isMainThread
+            )
+        }.value
+    }
+
+    func applyIngest(_ processed: ProcessedHealthIngest, store: AppStore) -> ObserveResponsePayload? {
+        let batch = processed.batch
+        HealthIngestLearner.save(processed.learner)
+        contextStore.applyHealthScout(batch.scout)
+        contextStore.persistContinuity(learner: processed.learner, scout: batch.scout)
         applyProjection(store: store, batch: batch)
         return ObserveResponsePayload(
             ariaContext: contextStore.lastObservedContext,
@@ -103,24 +175,20 @@ final class BiometricsObserveService {
 
     @discardableResult
     func ingestLocally(store: AppStore, incoming: [HealthIngestSample]) -> HealthCanonicalBatch {
-        let connected = store.health.metricSources + ["apple-health"]
-        var learner = HealthIngestLearner.load()
-        let expected = HealthScout.expectedMetrics(
-            connectedSources: connected,
-            samples: incoming
-        ).union([.sleep, .hrv, .restingHR, .steps])
+        let prepared = prepareIngest(store: store, incoming: incoming)
+        // Synchronous callers stay correct. The launch refresh uses
+        // `processIngestOffMain` so this CPU is not on the main actor there.
         let (batch, next) = HealthIngestLayer.process(
-            incoming: incoming,
-            connectedSources: connected,
-            expected: expected,
-            day: Date(),
-            learner: learner,
-            reGather: { gap in Self.fillFromOnDeviceHealthKit(gap, store: store) }
+            incoming: prepared.incoming,
+            connectedSources: prepared.connected,
+            expected: prepared.expected,
+            day: prepared.day,
+            learner: prepared.learner,
+            reGather: { gap in prepared.fill[gap.field] ?? [] }
         )
-        learner = next
-        HealthIngestLearner.save(learner)
+        HealthIngestLearner.save(next)
         contextStore.applyHealthScout(batch.scout)
-        contextStore.persistContinuity(learner: learner, scout: batch.scout)
+        contextStore.persistContinuity(learner: next, scout: batch.scout)
         return batch
     }
 

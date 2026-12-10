@@ -1,6 +1,25 @@
 import SwiftUI
 import ForgeCore
 
+/// Weekly sheet opens only after chat has a frame and the prep handoff is done.
+enum ChatHandoffIdle {
+    static func mayPresentWeeklyReview(firstChatFrameCommitted: Bool, handoffSettled: Bool) -> Bool {
+        firstChatFrameCommitted && handoffSettled
+    }
+}
+
+/// Next main-queue turn: the chat view's first frame has been committed.
+enum ChatFirstFrame {
+    @MainActor
+    static func waitForCommit() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+    }
+}
+
 /// Legacy press style, kept for call sites outside the chat transcript.
 /// Delegates to the shared `ForgePressStyle` (0.98, snap, Reduce Motion aware).
 struct ScaleButtonStyle: ButtonStyle {
@@ -47,6 +66,7 @@ struct ChatView: View {
     // Cancellable timers for transient UI so nothing fires after teardown.
     @State private var proactiveInsightTask:  Task<Void, Never>? = nil
     @State private var sendTask: Task<Void, Never>? = nil
+    @State private var weeklyReviewPresentTask: Task<Void, Never>? = nil
 
     @FocusState private var isInputFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -162,7 +182,7 @@ struct ChatView: View {
                 proactiveInsight = insight
             }
             consumePendingHomeHandoff()
-            weeklyReview.considerPresenting()
+            presentWeeklyReviewWhenChatIdle()
             store.startAriaFirstBondIfNeeded()
             if store.session.isInAriaFirstBond {
                 showQuickActions = true
@@ -194,6 +214,7 @@ struct ChatView: View {
             AriaVoiceSession.shared.stop()
             proactiveInsightTask?.cancel()
             sendTask?.cancel()
+            weeklyReviewPresentTask?.cancel()
             isTyping = false
             showVoiceOrb = false
         }
@@ -206,6 +227,25 @@ struct ChatView: View {
                 AriaNeuralVoiceGate.shared.refreshCatalog()
                 Task { await store.refreshDailyData() }
             }
+        }
+    }
+
+    /// Weekly evaluation still opens when it is due. It waits until the first
+    /// chat frame has committed and leftover prep ingest has finished — not
+    /// a fixed delay, which still landed inside the same 3s sample window.
+    private func presentWeeklyReviewWhenChatIdle() {
+        weeklyReviewPresentTask?.cancel()
+        weeklyReviewPresentTask = Task { @MainActor in
+            await ChatFirstFrame.waitForCommit()
+            guard !Task.isCancelled else { return }
+            await store.waitUntilPrepHandoffSettled()
+            guard !Task.isCancelled else { return }
+            let idle = ChatHandoffIdle.mayPresentWeeklyReview(
+                firstChatFrameCommitted: true,
+                handoffSettled: store.prepHandoffSettled
+            )
+            guard idle else { return }
+            weeklyReview.considerPresenting()
         }
     }
 
