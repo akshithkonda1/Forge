@@ -33,6 +33,10 @@ final class LifestyleViewModel: ObservableObject {
     @Published var aiNutritionInsight: String?
     @Published var aiBestPicksNote: String?
     @Published var aiMealNote: String?
+    /// ARIA's line on where to start in Optimize's life breakdown, and the area
+    /// it was asked about (a new start area asks again).
+    @Published var ariaBreakdownNote: String?
+    private var ariaBreakdownNoteArea: LifeArea?
     @Published var aiInsightsLive = false      // true when the last refresh came from the remote engine
     @Published var aiInsightsLoading = false
 
@@ -383,6 +387,25 @@ final class LifestyleViewModel: ObservableObject {
         """
         let resp = await store.ariaInsight(prompt: prompt)
         aiBestPicksNote = resp.map { $0.proseSummary ?? $0.message }
+    }
+
+    /// Lazy ARIA line for the breakdown's "Start here": ARIA sees every area's
+    /// read and answers in one sentence. A failed or empty answer leaves the
+    /// card on its own change line.
+    func refreshBreakdownNote(start: LifeAreaRead, reads: [LifeAreaRead], store: AppStore) async {
+        guard ariaBreakdownNoteArea != start.area else { return }
+        ariaBreakdownNoteArea = start.area
+        ariaBreakdownNote = nil
+        let picture = reads.map { "\($0.area.title): \($0.now) (\($0.level.label))" }.joined(separator: "; ")
+        let prompt = """
+        Here is my day by area: \(picture). I'm starting with \(start.area.title.lowercased()). \
+        In one sentence, tell me the single change to make there today and why it matters most right now.
+        """
+        let resp = await store.ariaInsight(prompt: prompt)
+        guard ariaBreakdownNoteArea == start.area else { return }
+        if let line = resp.map({ $0.proseSummary ?? $0.message }), !line.isEmpty {
+            ariaBreakdownNote = line
+        }
     }
 
     /// Lazy ARIA dish suggestion for the Nutrition tab's meal-suggestions card.
