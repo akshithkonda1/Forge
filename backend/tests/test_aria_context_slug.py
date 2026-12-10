@@ -25,7 +25,7 @@ class SlugTests(unittest.TestCase):
         self.assertEqual(_slug("sister's wedding"), SISTER_WEDDING)
         self.assertEqual(
             SISTER_WEDDING,
-            hashlib.sha1(b"sister's wedding").hexdigest()[:16],
+            hashlib.sha1(b"sister's wedding", usedforsecurity=False).hexdigest()[:16],
         )
 
     def test_normalization_does_not_change_existing_ids(self):

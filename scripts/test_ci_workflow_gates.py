@@ -49,6 +49,9 @@ LAUNCH_LIMITS = {
     "MEMORY_MAX_MB": ("max", 450.0),
     "MEMORY_GROWTH_MAX_MB": ("max", 80.0),
     "PREP_WATCHDOG_S": ("max", 60.0),
+    # Fresh install must still be in the interview this long. Lower is looser:
+    # the app's own prep watchdog is 60s, and main holds until 75s.
+    "FRESH_INSTALL_HOLD_S": ("min", 75.0),
 }
 
 HEALTH_LEAK_ENV = {

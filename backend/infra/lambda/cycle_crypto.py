@@ -186,7 +186,9 @@ def upload_contract(body: dict) -> dict:
         raise CycleCryptoError("byteLength must match the sealed box.") from exc
     if claimed != len(blob):
         raise CycleCryptoError("byteLength must match the sealed box.")
-    digest = base64.b64encode(hashlib.md5(blob).digest()).decode("ascii")
+    # S3 Content-MD5 of the sealed box. Integrity checksum for the upload,
+    # not a security hash. AES-256-GCM above is the confidentiality control.
+    digest = base64.b64encode(hashlib.md5(blob, usedforsecurity=False).digest()).decode("ascii")
     return {
         "cipher": CIPHER,
         "keyBits": KEY_BITS,
