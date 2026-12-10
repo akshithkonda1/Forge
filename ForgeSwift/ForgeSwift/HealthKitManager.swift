@@ -319,6 +319,9 @@ class HealthKitManager: ObservableObject {
     var liveHeartRateQuery: HKQuery?
     private var liveRefreshTask: Task<Void, Never>?
     private var isObserving = false
+    /// Bumped when a sync start or stop is requested. A setup that finishes
+    /// after a stop does not keep its queries.
+    private var observerSyncGeneration: UInt64 = 0
     /// Last Test-Ready pack successfully written. Persisted so Simulator
     /// relaunch does not delete and rewrite HealthKit.
     var installedTestReadySeed: Int? {
@@ -802,30 +805,49 @@ class HealthKitManager: ObservableObject {
 
     /// Live HealthKit → Forge. Observer queries fire when Apple Health, Watch,
     /// or another app writes a type we also write, then we re-read the ledger.
+    ///
+    /// The execute / background-delivery loop is healthd IPC. On the main
+    /// actor it filled a prep_wedge sample window (2.70s of 3s). The queries
+    /// are built off the main thread; delivery still hops back here.
     func startBidirectionalSync() {
         guard isAuthorized, !isObserving else { return }
         isObserving = true
-
-        for type in Self.bidirectionalSampleTypes {
-            let query = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, completion, error in
-                Task { @MainActor in
-                    await self?.handleObserverDelivery(error: error, completion: completion)
+        observerSyncGeneration &+= 1
+        let generation = observerSyncGeneration
+        let store = healthStore
+        let types = Self.bidirectionalSampleTypes
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var built: [HKObserverQuery] = []
+            for type in types {
+                let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completion, error in
+                    Task { @MainActor in
+                        await self?.handleObserverDelivery(error: error, completion: completion)
+                    }
+                }
+                store.execute(query)
+                built.append(query)
+                store.enableBackgroundDelivery(for: type, frequency: .immediate) { success, deliveryError in
+                    if let deliveryError {
+                        HealthKitObserverGate.recordBackgroundDeliveryFailure(
+                            typeIdentifier: type.identifier,
+                            error: deliveryError
+                        )
+                    } else if !success {
+                        HealthKitObserverGate.recordBackgroundDeliveryFailure(
+                            typeIdentifier: type.identifier,
+                            error: nil
+                        )
+                    }
                 }
             }
-            healthStore.execute(query)
-            observerQueries.append(query)
-            healthStore.enableBackgroundDelivery(for: type, frequency: .immediate) { success, deliveryError in
-                if let deliveryError {
-                    HealthKitObserverGate.recordBackgroundDeliveryFailure(
-                        typeIdentifier: type.identifier,
-                        error: deliveryError
-                    )
-                } else if !success {
-                    HealthKitObserverGate.recordBackgroundDeliveryFailure(
-                        typeIdentifier: type.identifier,
-                        error: nil
-                    )
+            DispatchQueue.main.async {
+                guard let self, self.isObserving, self.observerSyncGeneration == generation else {
+                    for query in built {
+                        store.stop(query)
+                    }
+                    return
                 }
+                self.observerQueries.append(contentsOf: built)
             }
         }
     }
@@ -833,13 +855,18 @@ class HealthKitManager: ObservableObject {
     func stopBidirectionalSync() {
         liveRefreshTask?.cancel()
         liveRefreshTask = nil
+        observerSyncGeneration &+= 1
         for query in observerQueries {
             healthStore.stop(query)
         }
         observerQueries.removeAll()
         if isObserving {
-            for type in Self.bidirectionalSampleTypes {
-                healthStore.disableBackgroundDelivery(for: type) { _, _ in }
+            let store = healthStore
+            let types = Self.bidirectionalSampleTypes
+            DispatchQueue.global(qos: .utility).async {
+                for type in types {
+                    store.disableBackgroundDelivery(for: type) { _, _ in }
+                }
             }
         }
         isObserving = false
