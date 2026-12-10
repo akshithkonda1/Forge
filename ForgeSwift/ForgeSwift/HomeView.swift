@@ -329,7 +329,7 @@ private struct HomeDataStatusPill: View {
         .buttonStyle(.plain)
         .disabled(isLive || reconnecting)
         .accessibilityLabel(statusText(now: now))
-        .accessibilityHint(isLive ? "" : "Double tap to reconnect Apple Health")
+        .accessibilityHint(isLive ? "" : "Reconnects Apple Health")
     }
 
     private func statusText(now: Date) -> String {
