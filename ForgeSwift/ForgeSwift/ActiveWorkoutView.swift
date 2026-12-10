@@ -243,15 +243,15 @@ struct ActiveWorkoutView: View {
     // MARK: Session header
 
     private var sessionHeader: some View {
-        ForgeAdaptiveStack(spacing: FDS.Spacing.md) {
-            HStack(spacing: FDS.Spacing.md) {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            HStack(alignment: .center, spacing: FDS.Spacing.md) {
+                elapsedTime
+                Spacer(minLength: FDS.Spacing.sm)
+                endButton
+            }
+            HStack(alignment: .top, spacing: FDS.Spacing.md) {
                 zoneAccentBar
                 headerTitleBlock
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: FDS.Spacing.md) {
-                elapsedTime
-                endButton
             }
         }
         .padding(.horizontal, ForgeLayout.screenInset)
@@ -267,34 +267,46 @@ struct ActiveWorkoutView: View {
             .accessibilityHidden(true)
     }
 
-    private var headerSubtitle: String {
-        let type = store.workout.todayWorkout?.type.label ?? ""
-        let intensity = store.workout.todayWorkout?.intensity.label ?? ""
-        return "\(type) · \(intensity)"
-    }
-
     private var headerTitleBlock: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
             Text(store.workout.todayWorkout?.name ?? "")
                 .font(HomeType.status)
                 .foregroundStyle(Color.textPrimary)
                 .lineLimit(2)
-            Text(headerSubtitle)
-                .font(HomeType.micro)
-                .foregroundStyle(Color.textTertiary)
-                .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+            HStack(spacing: FDS.Spacing.sm) {
+                if let type = store.workout.todayWorkout?.type.label, !type.isEmpty {
+                    Text(type)
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+                }
+                if let intensity = store.workout.todayWorkout?.intensity {
+                    ForgeVibeChip(
+                        label: intensity.label,
+                        energy: TrainIntensityChrome.tone(intensity)
+                    )
+                }
+            }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(sessionTitleLabel)
     }
 
-    /// Plain metric text. The colon is stable, so numericText animates once a second.
+    private var sessionTitleLabel: String {
+        let name = store.workout.todayWorkout?.name ?? "Session"
+        let type = store.workout.todayWorkout?.type.label ?? ""
+        let intensity = store.workout.todayWorkout?.intensity.label ?? ""
+        return [name, type, intensity].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The clock is the live glance. Reduce Motion keeps the digits still between seconds.
     private var elapsedTime: some View {
         Text(formatTime(elapsedSecs, flashColon: true))
-            .font(HomeType.metric)
+            .font(dynamicTypeSize.isAccessibilitySize ? HomeType.metric : HomeType.heroScore)
             .monospacedDigit()
             .foregroundStyle(Color.textPrimary)
             .forgeSingleLine()
-            .contentTransition(.numericText())
+            .contentTransition(reduceMotion ? .identity : .numericText())
             .layoutPriority(1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Elapsed time")

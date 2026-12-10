@@ -278,7 +278,7 @@ struct WorkoutIdleView: View {
         ForgeStatGrid(columns: 3) {
             ForgeStatTile(label: "Duration", value: "\(workout.duration)", unit: "min", energy: .ember, icon: "clock.fill")
             ForgeStatTile(label: "Exercises", value: "\(workout.exercises.count)", energy: .ember, icon: "list.bullet")
-            ForgeStatTile(label: "Intensity", value: workout.intensity.label, energy: workout.intensity.color, icon: "flame.fill")
+            ForgeStatTile(label: "Intensity", value: workout.intensity.label, energy: TrainIntensityChrome.tone(workout.intensity), icon: "flame.fill")
         }
     }
 
@@ -519,6 +519,17 @@ struct AgeCompareChip: View {
     }
 }
 
+/// Train intensity color. The word carries the level. Max is not an alert.
+enum TrainIntensityChrome {
+    static func tone(_ intensity: WorkoutIntensity) -> Color {
+        switch intensity {
+        case .low: return .steel
+        case .moderate: return .amber
+        case .high, .max: return .ember
+        }
+    }
+}
+
 struct WorkoutExerciseRow: View {
     let exercise: Exercise; let index: Int
     let isExpanded: Bool; let onTap: () -> Void
@@ -575,6 +586,7 @@ struct WorkoutExerciseRow: View {
                     .foregroundStyle(Color.textTertiary)
                     .monospacedDigit()
                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                plannedSetMarks
             }
             .layoutPriority(1)
             Spacer(minLength: FDS.Spacing.xs)
@@ -600,6 +612,26 @@ struct WorkoutExerciseRow: View {
                 .forgeGlanceText()
         }
         .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    /// Planned sets, not logged ones. Idle Train has not started the session.
+    private var plannedSetMarks: some View {
+        let shown = min(max(exercise.sets, 0), 8)
+        let extra = max(0, exercise.sets - shown)
+        return HStack(spacing: 3) {
+            ForEach(0..<shown, id: \.self) { _ in
+                Capsule()
+                    .fill(accent.opacity(0.5))
+                    .frame(width: 12, height: 4)
+            }
+            if extra > 0 {
+                Text("+\(extra)")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                    .monospacedDigit()
+            }
+        }
         .accessibilityHidden(true)
     }
 

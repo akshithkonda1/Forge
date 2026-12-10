@@ -157,7 +157,10 @@ final class ForgeCloudContractsTests: XCTestCase {
         XCTAssertEqual(dash.dailyMetrics?.sources, ["apple-health"])
         XCTAssertEqual(dash.todayWorkout?.name, "Recovery Flow")
         XCTAssertEqual(CloudSourceLabel.displayName(for: "apple-health"), "Apple Health")
-        XCTAssertEqual(CloudSourceLabel.displayName(for: "oura"), "Oura via Terra")
+        XCTAssertEqual(CloudSourceLabel.displayName(for: "oura"), "Oura via Open Wearables")
+        XCTAssertEqual(CloudSourceLabel.displayName(for: "whoop"), "WHOOP via Open Wearables")
+        XCTAssertFalse(CloudSourceLabel.displayName(for: "garmin").localizedCaseInsensitiveContains("terra"))
+        XCTAssertFalse(CloudSourceLabel.displayName(for: "strava").localizedCaseInsensitiveContains("terra"))
     }
 
     func testEmptyReadinessIsNotUsable() throws {

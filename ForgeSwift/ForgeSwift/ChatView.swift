@@ -222,6 +222,7 @@ struct ChatView: View {
                     ProactiveCardView(
                         insight: insight,
                         relationshipLevel: ariaContext.context.relationshipLevel,
+                        actionTitle: "Ask about this",
                         onTap: { sendMessage("Tell me more about: \(insight)") }
                     )
                 }
