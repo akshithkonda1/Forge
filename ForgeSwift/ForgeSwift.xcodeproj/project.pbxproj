@@ -227,6 +227,7 @@
 		F078C27D73A1DEA1123D9173 /* CycleHealthKitSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 870756CD4179D1861DA97F65 /* CycleHealthKitSyncTests.swift */; };
 		761F209BE44786B69AA6FF96 /* CycleCoachingCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A264446AB49F50776C1BCD7 /* CycleCoachingCopyTests.swift */; };
 		7BF320B27695E776FE58B845 /* YouPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCEB97FD21037F09FC9D9075 /* YouPageTests.swift */; };
+		5CCF73C6F89397540E191A81 /* LifeBreakdownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */; };
 		C82BC7E19F20D94DAE955D97 /* OnboardingInterviewModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20D268E8FF0C6A26FB005236 /* OnboardingInterviewModels.swift */; };
 		1E9C57122F915D9800F365E3 /* VoiceCoachManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9C57112F915D9800F365E3 /* VoiceCoachManager.swift */; };
 		1E9C57142F915DB900F365E3 /* VoiceCoachViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9C57132F915DB900F365E3 /* VoiceCoachViews.swift */; };
@@ -445,7 +446,6 @@
 		1HOME06400000000000000A /* ForgeProgressChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1HOME06300000000000000A /* ForgeProgressChrome.swift */; };
 		62CE64B31B7E57543467B23F /* ForgeChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82C1B6969F84C56786E87B84 /* ForgeChrome.swift */; };
 		1TEST05200000000000000A /* HomeTodayProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST05100000000000000A /* HomeTodayProgressTests.swift */; };
-		5CCF73C6F89397540E191A81 /* LifeBreakdownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */; };
 		666F4F458697C7BD1B87E3C4 /* AriaMorningPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9DC708FE3D904C2986AE232 /* AriaMorningPrivacyTests.swift */; };
 		5C953C07E2A3364865863079 /* ForgeChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */; };
 		C7MED0020000000000000001 /* CycleHealthKitPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7MED0010000000000000001 /* CycleHealthKitPolicy.swift */; };
@@ -673,6 +673,7 @@
 		870756CD4179D1861DA97F65 /* CycleHealthKitSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthKitSyncTests.swift; sourceTree = "<group>"; };
 		1A264446AB49F50776C1BCD7 /* CycleCoachingCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleCoachingCopyTests.swift; sourceTree = "<group>"; };
 		DCEB97FD21037F09FC9D9075 /* YouPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouPageTests.swift; sourceTree = "<group>"; };
+		F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeBreakdownTests.swift; sourceTree = "<group>"; };
 		1TEST01900000000000000A /* ExerciseLibraryFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseLibraryFilterTests.swift; sourceTree = "<group>"; };
 		1TEST01B00000000000000A /* CycleHealthLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthLaunchTests.swift; sourceTree = "<group>"; };
 		1TEST01D00000000000000A /* FakeCyclePackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeCyclePackTests.swift; sourceTree = "<group>"; };
@@ -702,7 +703,6 @@
 		1HOME06300000000000000A /* ForgeProgressChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeProgressChrome.swift; sourceTree = "<group>"; };
 		82C1B6969F84C56786E87B84 /* ForgeChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeChrome.swift; sourceTree = "<group>"; };
 		1TEST05100000000000000A /* HomeTodayProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeTodayProgressTests.swift; sourceTree = "<group>"; };
-		F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeBreakdownTests.swift; sourceTree = "<group>"; };
 		B9DC708FE3D904C2986AE232 /* AriaMorningPrivacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaMorningPrivacyTests.swift; sourceTree = "<group>"; };
 		C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeChromeTests.swift; sourceTree = "<group>"; };
 		C7MED0010000000000000001 /* CycleHealthKitPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthKitPolicy.swift; sourceTree = "<group>"; };
@@ -1567,6 +1567,7 @@
 				870756CD4179D1861DA97F65 /* CycleHealthKitSyncTests.swift */,
 				1A264446AB49F50776C1BCD7 /* CycleCoachingCopyTests.swift */,
 				DCEB97FD21037F09FC9D9075 /* YouPageTests.swift */,
+				F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */,
 				1TEST01900000000000000A /* ExerciseLibraryFilterTests.swift */,
 				1TEST01B00000000000000A /* CycleHealthLaunchTests.swift */,
 				1TEST01D00000000000000A /* FakeCyclePackTests.swift */,
@@ -1594,7 +1595,6 @@
 				1TEST04900000000000000A /* WorkoutHistoryWindowTests.swift */,
 				1TEST04B00000000000000A /* TrainingHabitsTests.swift */,
 				1TEST05100000000000000A /* HomeTodayProgressTests.swift */,
-				F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */,
 				B9DC708FE3D904C2986AE232 /* AriaMorningPrivacyTests.swift */,
 				C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */,
 				1MED03000000000000000A /* MedicationPharmacyTests.swift */,
@@ -2329,6 +2329,7 @@
 				F078C27D73A1DEA1123D9173 /* CycleHealthKitSyncTests.swift in Sources */,
 				761F209BE44786B69AA6FF96 /* CycleCoachingCopyTests.swift in Sources */,
 				7BF320B27695E776FE58B845 /* YouPageTests.swift in Sources */,
+				5CCF73C6F89397540E191A81 /* LifeBreakdownTests.swift in Sources */,
 				1TEST01A00000000000000A /* ExerciseLibraryFilterTests.swift in Sources */,
 				1TEST01C00000000000000A /* CycleHealthLaunchTests.swift in Sources */,
 				1TEST01E00000000000000A /* FakeCyclePackTests.swift in Sources */,
@@ -2356,7 +2357,6 @@
 				1TEST04A00000000000000A /* WorkoutHistoryWindowTests.swift in Sources */,
 				1TEST04C00000000000000A /* TrainingHabitsTests.swift in Sources */,
 				1TEST05200000000000000A /* HomeTodayProgressTests.swift in Sources */,
-				5CCF73C6F89397540E191A81 /* LifeBreakdownTests.swift in Sources */,
 				666F4F458697C7BD1B87E3C4 /* AriaMorningPrivacyTests.swift in Sources */,
 				5C953C07E2A3364865863079 /* ForgeChromeTests.swift in Sources */,
 				1MED04000000000000000A /* MedicationPharmacyTests.swift in Sources */,
