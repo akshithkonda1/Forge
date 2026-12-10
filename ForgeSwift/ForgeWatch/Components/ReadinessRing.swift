@@ -3,58 +3,161 @@ import ForgeCore
 
 // MARK: - ReadinessRing
 //
-// Glanceable readiness score ring. Mirrors the iOS readiness ring bands
-// (Theme+Readiness.swift) via ForgeCore's ReadinessBand. Designed to stay
-// legible in the always-on dimmed state: the ring survives, decoration
-// fades.
+// Watch Home's readiness mark. One arc, tinted by the shared band
+// (Peak / Good / Fair / Low). No nest, no ember orb, no tick clock.
+// The track stays up in always-on; the arc dims.
 
 struct ReadinessRing<Center: View>: View {
     let score: Int?
-    /// Below ~0.4 the score renders as an estimate (hollow ring cap + "~").
+    /// Below `WatchHomeReadiness.estimateConfidence` the arc is dashed.
     var confidence: Double = 1.0
-    var lineWidth: CGFloat = 9
+    var lineWidth: CGFloat = CGFloat(WatchHomeReadiness.stroke)
     @ViewBuilder var center: () -> Center
 
     @Environment(\.isLuminanceReduced) private var luminanceReduced
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var band: ReadinessBand? { score.map(ReadinessBand.init(score:)) }
-    private var isEstimate: Bool { confidence < 0.4 }
+    private var glance: WatchHomeReadiness.Glance {
+        WatchHomeReadiness.glance(score: score, confidence: confidence)
+    }
+
+    private var bandTint: Color {
+        if let hex = glance.bandHex {
+            return Color(forgeHex: hex)
+        }
+        return ForgePalette.textTertiary
+    }
 
     var body: some View {
         ZStack {
             Circle()
-                .stroke(ForgePalette.surfaceElevated, lineWidth: lineWidth)
+                .stroke(trackColor, lineWidth: lineWidth)
 
-            if let score, let band {
+            if let displayed = glance.displayedScore {
                 Circle()
-                    .trim(from: 0, to: CGFloat(score) / 100)
+                    .trim(from: 0, to: CGFloat(displayed) / 100)
                     .stroke(
-                        band.color,
+                        bandTint,
                         style: StrokeStyle(
                             lineWidth: lineWidth,
                             lineCap: .round,
-                            dash: isEstimate ? [lineWidth * 1.3, lineWidth * 0.9] : []
+                            dash: glance.isEstimate
+                                ? [lineWidth * 1.3, lineWidth * 0.9]
+                                : []
                         )
                     )
                     .rotationEffect(.degrees(-90))
-                    .opacity(luminanceReduced ? 0.55 : 1)
-                    .animation(reduceMotion ? nil : ForgeMotion.gentle, value: score)
+                    .opacity(luminanceReduced ? WatchHomeReadiness.dimmedArcOpacity : 1)
+                    .animation(reduceMotion ? nil : ForgeMotion.gentle, value: displayed)
             }
 
             center()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Readiness")
-        .accessibilityValue(accessibilityValueText)
+        .accessibilityValue(glance.spoken)
         .accessibilityHint("Opens today's recommended reset.")
     }
 
-    private var accessibilityValueText: String {
-        guard let score, let band else {
-            return "Not enough data yet. Wear your watch a little longer and Forge will catch up."
-        }
-        let prefix = isEstimate ? "Roughly " : ""
-        return "\(prefix)\(score) out of 100. \(band.label)."
+    private var trackColor: Color {
+        guard glance.measured else { return ForgePalette.surfaceElevated }
+        return bandTint.opacity(WatchHomeReadiness.trackOpacity)
     }
+}
+
+// MARK: - Watch Home hero
+
+/// Score in the ring, band word with it. At accessibility sizes the word
+/// moves under the ring so it is not clipped. The ring does not run a clock.
+struct WatchReadinessHero: View {
+    let score: Int?
+    let confidence: Double
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var glance: WatchHomeReadiness.Glance {
+        WatchHomeReadiness.glance(score: score, confidence: confidence)
+    }
+
+    private var bandInside: Bool {
+        WatchHomeReadiness.showsBandInsideRing(
+            isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+        )
+    }
+
+    private var tint: Color {
+        if let hex = glance.bandHex {
+            return Color(forgeHex: hex)
+        }
+        return ForgePalette.textTertiary
+    }
+
+    var body: some View {
+        VStack(spacing: ForgeDS.Spacing.xs) {
+            ReadinessRing(
+                score: score,
+                confidence: confidence,
+                lineWidth: CGFloat(WatchHomeReadiness.stroke)
+            ) {
+                VStack(spacing: 0) {
+                    Text(glance.scoreText)
+                        .font(
+                            ForgeFont.sans(
+                                CGFloat(WatchHomeReadiness.scorePointSize),
+                                weight: .semibold,
+                                relativeTo: .title
+                            )
+                            .monospacedDigit()
+                        )
+                        .minimumScaleFactor(CGFloat(WatchHomeReadiness.minimumScale))
+                        .lineLimit(1)
+                        .foregroundStyle(tint)
+                    if bandInside {
+                        bandText
+                    }
+                }
+                .padding(.horizontal, CGFloat(WatchHomeReadiness.stroke) + 6)
+            }
+            .frame(
+                width: CGFloat(WatchHomeReadiness.ringSize),
+                height: CGFloat(WatchHomeReadiness.ringSize)
+            )
+
+            if !bandInside {
+                bandText
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Readiness")
+        .accessibilityValue(glance.spoken)
+        .accessibilityHint("Opens the guided reset. Workout and sleep are further down Home.")
+    }
+
+    private var bandText: some View {
+        Text(glance.bandLabel)
+            .font(
+                ForgeFont.sans(
+                    CGFloat(WatchHomeReadiness.bandPointSize),
+                    weight: .medium,
+                    relativeTo: .caption2
+                )
+            )
+            .foregroundStyle(tint)
+            .lineLimit(1)
+            .minimumScaleFactor(CGFloat(WatchHomeReadiness.minimumScale))
+    }
+}
+
+#Preview("Peak") {
+    WatchReadinessHero(score: 91, confidence: 0.9)
+}
+
+#Preview("Not yet") {
+    WatchReadinessHero(score: nil, confidence: 0)
+}
+
+#Preview("Estimate") {
+    WatchReadinessHero(score: 72, confidence: 0.2)
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import ForgeCore
 
 enum ARIAMood: Equatable {
     case energized   // High readiness + morning
@@ -127,6 +128,168 @@ enum VoiceState: Equatable {
         case .processing: return "Analyzing your biometrics"
         case .speaking:   return "Tap to interrupt"
         case .error:      return "Try again"
+        }
+    }
+}
+
+/// How the Chat transcript sits on the page. ARIA's words are the page.
+/// Yours sit in one quiet well. The header names readiness; it does not
+/// paint a second ring. Thinking is an event clock, not a looping label.
+enum ChatTranscriptChrome {
+    struct Turn: Equatable {
+        var date: Date
+        var isTrainer: Bool
+    }
+
+    struct RunPosition: Equatable {
+        var isFirst: Bool
+        var isLast: Bool
+        var startsNewDay: Bool
+    }
+
+    /// Inside a same-speaker run.
+    static var runGap: CGFloat { FDS.Spacing.xs }
+    /// Between speakers.
+    static var turnGap: CGFloat { ForgeLayout.sectionGap }
+
+    static func runPosition(
+        at index: Int,
+        in turns: [Turn],
+        calendar: Calendar = .current
+    ) -> RunPosition {
+        let current = turns[index]
+        var startsNewDay = true
+        var isFirst = true
+        if index > 0 {
+            let previous = turns[index - 1]
+            startsNewDay = !calendar.isDate(previous.date, inSameDayAs: current.date)
+            isFirst = startsNewDay || previous.isTrainer != current.isTrainer
+        }
+        var isLast = true
+        if index < turns.count - 1 {
+            let next = turns[index + 1]
+            let nextStartsNewDay = !calendar.isDate(next.date, inSameDayAs: current.date)
+            isLast = nextStartsNewDay || next.isTrainer != current.isTrainer
+        }
+        return RunPosition(isFirst: isFirst, isLast: isLast, startsNewDay: startsNewDay)
+    }
+
+    /// First bubble of a day sits under the date rule with no extra gap.
+    static func bubbleTopGap(index: Int, position: RunPosition) -> CGFloat {
+        if index == 0 || position.startsNewDay { return 0 }
+        return position.isFirst ? turnGap : runGap
+    }
+
+    static func typingTopGap(lastIsTrainer: Bool?) -> CGFloat {
+        guard let lastIsTrainer else { return 0 }
+        return lastIsTrainer ? runGap : turnGap
+    }
+
+    /// ARIA speaks as text on the page. Your turn keeps the quiet well.
+    static func usesPageText(isTrainer: Bool) -> Bool { isTrainer }
+
+    enum HeaderReadiness {
+        /// Home owns the ring-field. Chat names the band.
+        static let paintsRing = false
+        static let unmeasuredWord = "Not yet"
+        static let unmeasuredFigure = "—"
+
+        static func word(hasScore: Bool, score: Int) -> String {
+            hasScore ? HomeReadiness.label(score) : unmeasuredWord
+        }
+
+        static func figure(hasScore: Bool, score: Int) -> String {
+            hasScore ? "\(score)" : unmeasuredFigure
+        }
+    }
+
+    enum Thinking {
+        /// Under the 12 Hz decorative ceiling. Pauses off-screen.
+        static let tickHz: Double = 5
+        static let tickInterval: Double = 1.0 / tickHz
+        static let line = "Thinking"
+
+        static func isClockPaused(reduceMotion: Bool, sceneActive: Bool, onscreen: Bool) -> Bool {
+            ForgeMotion.isDecorativeClockPaused(
+                reduceMotion: reduceMotion,
+                sceneActive: sceneActive,
+                onscreen: onscreen
+            )
+        }
+
+        static func status(workerLabels: [String]) -> String {
+            switch workerLabels.count {
+            case 0: return line
+            case 1: return "Thinking with \(workerLabels[0])"
+            default: return "Consulting your specialists"
+            }
+        }
+
+        static func accessibilityLabel(workerLabels: [String]) -> String {
+            if workerLabels.isEmpty { return "ARIA is thinking" }
+            return "ARIA is thinking, consulting " + workerLabels.joined(separator: ", ")
+        }
+    }
+
+    enum Chart {
+        static let emptyLine = "Not enough to draw yet"
+        static let minimumBar: CGFloat = 2
+
+        /// Each value as a share of the tallest bar. Empty stays empty.
+        /// A non-positive peak draws a flat floor.
+        static func fractions(_ values: [Double]) -> [Double] {
+            guard let peak = values.max(), peak > 0 else {
+                return values.map { _ in 0 }
+            }
+            return values.map { value in max(0, value) / peak }
+        }
+
+        /// Unsettled bars stay at the floor. Reduce Motion counts as settled.
+        static func barHeight(fraction: Double, plotHeight: CGFloat, settled: Bool) -> CGFloat {
+            let shown: CGFloat = settled ? CGFloat(max(0, fraction)) : 0
+            return max(minimumBar, plotHeight * shown)
+        }
+    }
+
+    enum Composer {
+        static let ask = "Ask ARIA anything…"
+        static let replying = "ARIA is replying…"
+
+        static func placeholder(isReplying: Bool) -> String {
+            isReplying ? replying : ask
+        }
+
+        static func canSend(text: String, isReplying: Bool) -> Bool {
+            !isReplying && !text.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+    }
+
+    enum Empty {
+        static let prompts: [(title: String, icon: String)] = [
+            ("Who are you?", "person.crop.circle"),
+            ("How did I sleep?", "moon.fill"),
+            ("What should I train?", "figure.strengthtraining.traditional"),
+            ("How do I show up?", "heart.fill"),
+        ]
+
+        static func greeting(mood: ARIAMood, firstName: String) -> String {
+            let who = firstName.isEmpty ? "" : ", \(firstName)"
+            switch mood {
+            case .energized: return "The window's open\(who).\nWant to step through it?"
+            case .focused:   return "I'm already listening\(who).\nYou don't have to know what to ask."
+            case .calm:      return "Quiet has a shape tonight\(who).\nWe can stay inside it."
+            case .pushed:    return "I felt that.\nWe don't have to name it yet."
+            }
+        }
+
+        static func subtext(mood: ARIAMood, lifeStory: String?) -> String {
+            if let story = lifeStory, !story.isEmpty { return story }
+            switch mood {
+            case .energized: return "You've got a window. We can train if you want."
+            case .focused:   return "I'll use last night and today's load — just talk."
+            case .calm:      return "We can keep tonight light."
+            case .pushed:    return "We go at your pace. No pressure."
+            }
         }
     }
 }

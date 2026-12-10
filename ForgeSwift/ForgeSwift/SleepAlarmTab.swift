@@ -50,9 +50,10 @@ final class ForgeAlarmStore: ObservableObject {
             routine = RoutineItem.defaults
         }
         SleepAlarmScheduler.registerCategories()
-        // Launch must not show the system permission sheet. Sleep tab
-        // onAppear / persistAndSchedule prompt through LaunchPromptGate.
-        Task { await SleepAlarmScheduler.sync(alarms, promptIfUndetermined: false) }
+        // Do not touch AlarmKit / UN scheduling here. ForgeAlarmStore can
+        // construct while Home mounts under the splash; a silent sync on
+        // that hop delayed cold/prep first_frame past the launch gate.
+        // ContentView releases the launch gate after firstFrameSettle.
     }
 
     func upsert(_ alarm: ForgeAlarm) {
@@ -110,7 +111,7 @@ final class ForgeAlarmStore: ObservableObject {
         }
         Task {
             await ForgeNotificationScheduler.promptAuthorization()
-            await SleepAlarmScheduler.sync(alarms, promptIfUndetermined: false)
+            await SleepAlarmScheduler.sync(alarms, promptIfUndetermined: true)
         }
     }
 }
@@ -119,10 +120,39 @@ enum SleepAlarmScheduler {
     private static let center = UNUserNotificationCenter.current()
     private static let pendingRearmLock = NSLock()
     nonisolated(unsafe) private static var pendingRearmAlarms: [ForgeAlarm]?
+    /// Silent AlarmKit / Live Activity work stays off until ContentView
+    /// opens this after `LaunchPromptGate.wakeSyncSettle`.
+    nonisolated(unsafe) private static var launchGateOpen = false
 
     /// Launch used to ask here via `ForgeAlarmStore` init and cover the splash.
     /// The system sheet now waits for onboarding after sign-in.
     static let promptsWhenUndetermined = false
+
+    /// True once the launch wake-sync window is past — silent wake sync
+    /// and Sleep Live Activity may run.
+    static var allowsLaunchDeferredWork: Bool {
+        pendingRearmLock.lock()
+        defer { pendingRearmLock.unlock() }
+        return launchGateOpen
+    }
+
+    /// Wait out the launch main-thread sample windows, then silently re-arm.
+    /// AlarmKit is weak-linked; first symbol use loads the framework — that
+    /// must not land inside launch-stability's `sample` windows.
+    static func releaseLaunchGateAndSync() async {
+        let remain = max(
+            0,
+            LaunchPromptGate.wakeSyncSettle - AriaForgePrep.elapsedSinceProcessStartForTests()
+        )
+        if remain > 0 {
+            try? await Task.sleep(nanoseconds: UInt64((remain * 1_000_000_000).rounded()))
+        }
+        pendingRearmLock.lock()
+        launchGateOpen = true
+        pendingRearmLock.unlock()
+        let alarms = await MainActor.run { ForgeAlarmStore.shared.alarms }
+        await sync(alarms, promptIfUndetermined: false)
+    }
 
     static func registerCategories() {
         let snooze = UNNotificationAction(
@@ -145,13 +175,18 @@ enum SleepAlarmScheduler {
     }
 
     static func sync(_ alarms: [ForgeAlarm], promptIfUndetermined: Bool = false) async {
+        // User-driven Wake save / tab always proceeds. Silent probes wait for
+        // the launch gate so AlarmKit does not contend with first paint.
+        if !promptIfUndetermined, !allowsLaunchDeferredWork {
+            return
+        }
         let health = await arm(alarms, promptIfUndetermined: promptIfUndetermined)
         await MainActor.run { ForgeAlarmStore.shared.delivery = health }
     }
 
     /// Schedules every enabled alarm, then fail-closes if iPhone cannot deliver.
-    /// Read-only: never requests authorization. If notifications are not
-    /// granted, remember the alarms and re-arm after `LaunchPromptGate` opens.
+    /// Hard wake → AlarmKit. Smart window → UserNotifications. If notifications
+    /// are not granted, remember the alarms and re-arm after `LaunchPromptGate`.
     private static func arm(
         _ alarms: [ForgeAlarm],
         promptIfUndetermined: Bool
@@ -159,7 +194,19 @@ enum SleepAlarmScheduler {
         let settings = await center.notificationSettings()
         let authorization = settings.authorizationStatus
         let timeSensitive = settings.timeSensitiveSetting
-        let expected = SleepAlarmScheduleMath.expectedPendingCount(in: alarms)
+        let enabledCount = alarms.filter(\.isEnabled).count
+
+        let kit = await SleepAlarmKitBridge.syncHardAlarms(
+            alarms,
+            requestAuth: promptIfUndetermined
+        )
+        // Skip UN hard duplicates whenever AlarmKit still holds standing wakes
+        // (including preserved wakes during a denied / notDetermined probe).
+        let systemArmed = kit.hasStandingSystemAlarms || enabledCount == 0
+        let expected = SleepAlarmScheduleMath.expectedPendingCount(
+            in: alarms,
+            systemAlarmArmed: systemArmed
+        )
 
         let pending = await center.pendingNotificationRequests()
         let stale = pending.map(\.identifier).filter(SleepWakeEngine.isWakeNotification)
@@ -173,7 +220,11 @@ enum SleepAlarmScheduler {
                 expected: expected,
                 pending: 0,
                 addFailures: 0,
-                authError: nil
+                authError: nil,
+                systemAlarm: kit.auth,
+                systemScheduled: kit.scheduled,
+                systemFailures: kit.failures,
+                enabledAlarmCount: enabledCount
             )
         }
         rememberPendingRearm(nil)
@@ -186,7 +237,11 @@ enum SleepAlarmScheduler {
 
         var addFailures = 0
         for alarm in alarms where alarm.isEnabled {
-            addFailures += await schedule(alarm, smartWindow: windows[alarm.id] ?? alarm.smartWakeWindow)
+            addFailures += await schedule(
+                alarm,
+                smartWindow: windows[alarm.id] ?? alarm.smartWakeWindow,
+                systemAlarmArmed: systemArmed
+            )
         }
 
         let remaining = await center.pendingNotificationRequests()
@@ -197,7 +252,11 @@ enum SleepAlarmScheduler {
             expected: expected,
             pending: standing,
             addFailures: addFailures,
-            authError: nil
+            authError: nil,
+            systemAlarm: kit.auth,
+            systemScheduled: kit.scheduled,
+            systemFailures: kit.failures,
+            enabledAlarmCount: enabledCount
         )
     }
 
@@ -213,7 +272,7 @@ enum SleepAlarmScheduler {
         let alarms = pendingRearmAlarms
         pendingRearmLock.unlock()
         guard let alarms else { return }
-        _ = await arm(alarms, promptIfUndetermined: false)
+        _ = await arm(alarms, promptIfUndetermined: true)
     }
 
     @discardableResult
@@ -267,22 +326,29 @@ enum SleepAlarmScheduler {
     }
 
     @discardableResult
-    private static func schedule(_ alarm: ForgeAlarm, smartWindow: Int) async -> Int {
+    private static func schedule(
+        _ alarm: ForgeAlarm,
+        smartWindow: Int,
+        systemAlarmArmed: Bool
+    ) async -> Int {
         let (hour, minute) = SleepWakeEngine.hourMinute(of: alarm.time)
         let days = alarm.days.isEmpty ? Array(1...7) : alarm.days
         var failures = 0
         for weekday in days {
-            let hardOK = await addRepeating(
-                id: SleepWakeEngine.hardNotificationId(for: alarm.id) + ".\(weekday)",
-                weekday: weekday,
-                hour: hour,
-                minute: minute,
-                title: alarm.label,
-                body: "Get up. The day already started.",
-                alarmID: alarm.id.uuidString,
-                kind: "hard"
-            )
-            if !hardOK { failures += 1 }
+            // AlarmKit owns the hard wake when armed — avoid a double ring.
+            if !systemAlarmArmed {
+                let hardOK = await addRepeating(
+                    id: SleepWakeEngine.hardNotificationId(for: alarm.id) + ".\(weekday)",
+                    weekday: weekday,
+                    hour: hour,
+                    minute: minute,
+                    title: alarm.label,
+                    body: "Get up. The day already started.",
+                    alarmID: alarm.id.uuidString,
+                    kind: "hard"
+                )
+                if !hardOK { failures += 1 }
+            }
             if alarm.isSmartWake {
                 let smart = SleepWakeEngine.repeatingSmartClock(
                     weekday: weekday,
@@ -296,7 +362,9 @@ enum SleepAlarmScheduler {
                     hour: smart.hour,
                     minute: smart.minute,
                     title: "Smart wake · \(alarm.label)",
-                    body: "If Apple has you in light sleep, get up now. Hard alarm still fires at the set time.",
+                    body: systemAlarmArmed
+                        ? "If Apple has you in light sleep, get up now. System alarm still fires at the set time."
+                        : "If Apple has you in light sleep, get up now. Hard alarm still fires at the set time.",
                     alarmID: alarm.id.uuidString,
                     kind: "smart"
                 )
@@ -540,7 +608,7 @@ struct AlarmTab: View {
         .onAppear {
             Task {
                 await ForgeNotificationScheduler.promptAuthorization()
-                await SleepAlarmScheduler.sync(store.alarms, promptIfUndetermined: false)
+                await SleepAlarmScheduler.sync(store.alarms, promptIfUndetermined: true)
             }
         }
         .sheet(isPresented: $showEditor) {

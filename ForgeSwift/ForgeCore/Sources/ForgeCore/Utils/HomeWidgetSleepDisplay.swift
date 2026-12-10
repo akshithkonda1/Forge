@@ -73,4 +73,33 @@ public enum HomeWidgetSleepDisplay: Sendable {
     public static func hoursText(_ snapshot: HomeWidgetSnapshot, style: HoursStyle) -> String {
         hoursText(snapshot.sleepHours, style: style)
     }
+
+    /// Need / short-stretch / energy glance lines for widgets + Live Activity.
+    /// Lifestyle coach copy — never “recovery” or clinical debt language.
+    public static func needText(_ hours: Double?) -> String? {
+        guard let hours, hours.isFinite, hours > 0 else { return nil }
+        return String(format: "%.1fh need", hours)
+    }
+
+    public static func shortStretchText(_ hours: Double?) -> String? {
+        guard let hours, hours.isFinite, hours > 0.05 else { return nil }
+        return String(format: "%.1fh short stretch", hours)
+    }
+
+    public static func debtNeedLine(_ snapshot: HomeWidgetSnapshot) -> String? {
+        let stretch = shortStretchText(snapshot.shortStretchHours)
+        let need = needText(snapshot.sleepNeedHours)
+        switch (stretch, need) {
+        case let (stretch?, need?): return "\(stretch) · \(need)"
+        case let (stretch?, nil): return stretch
+        case let (nil, need?): return need
+        case (nil, nil): return nil
+        }
+    }
+
+    public static func energyGlanceLine(_ snapshot: HomeWidgetSnapshot) -> String? {
+        guard let title = snapshot.sleepWindowTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !title.isEmpty else { return nil }
+        return title
+    }
 }

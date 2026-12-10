@@ -1,5 +1,12 @@
 # Keeps dependencies and GitHub Actions current. The github-actions ecosystem
 # also surfaces/updates floating action versions toward pinned SHAs.
+#
+# npm minor and patch bumps arrive as two PRs a week (production and
+# development dependencies). Separate PRs each
+# rewrote the same region of pnpm-lock.yaml. Merged one after another, git
+# combined those hunks textually into a lockfile with repeated keys that pnpm
+# refuses (fixed in #589). Majors stay one PR each, since they can need code
+# changes. Actions bumps are grouped for the same reason: one PR, one review.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -7,20 +14,26 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    groups:
+      github-actions:
+        patterns: ["*"]
 
   - package-ecosystem: npm
     directory: "/"
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
-    # One production PR and one development PR per week, instead of a stack
-    # of single-package PRs that merge-conflict inside pnpm-lock.yaml and
-    # duplicate mapping keys (#552 / #554 / #555, then #558).
+    # One production PR and one development PR per week for minor and patch
+    # bumps, instead of a stack of single-package PRs that merge-conflict
+    # inside pnpm-lock.yaml and duplicate mapping keys (#552 / #554 / #555,
+    # then #558). Majors stay one PR each, since they can need code changes.
     groups:
       npm-production:
         dependency-type: production
+        update-types: [minor, patch]
       npm-development:
         dependency-type: development
+        update-types: [minor, patch]
 
   - package-ecosystem: terraform
     directory: "/backend/infra"

@@ -200,6 +200,21 @@ def _ctx_from_payload(body: dict[str, Any]) -> SimpleNamespace:
     )
 
 
+def _id_without_needles(prefix: str, needles: list[str], length: int = 12) -> str:
+    """Mint an opaque id that does not contain a health or name needle.
+
+    Caller-supplied ids are not passed through here. Short fragments (under
+    three characters) are ignored so a digit like ``4`` cannot make minting
+    impossible. ``777`` inside ``sess-6d11d87b7779`` is long enough to reject.
+    """
+    blocked = [n for n in needles if isinstance(n, str) and len(n) >= 3]
+    for _ in range(16):
+        token = prefix + uuid.uuid4().hex[:length]
+        if not any(needle in token for needle in blocked):
+            return token
+    return prefix + uuid.uuid4().hex[:length]
+
+
 def _cpu_seconds() -> float | None:
     try:
         import resource
@@ -355,8 +370,13 @@ def run_turn(
     cpu1 = _cpu_seconds()
     cpu_ms = int((cpu1 - cpu0) * 1000) if cpu0 is not None and cpu1 is not None else 0
 
-    turn_id = f"{session_id or 'anon'}-{turn_index + 1:04d}-{uuid.uuid4().hex[:8]}"
-    sid = session_id or f"sess-{uuid.uuid4().hex[:12]}"
+    # Fresh ids only. A caller-supplied session id is left alone so a health
+    # needle cannot rewrite an existing turn id. Generated hex must not carry
+    # a needle either: the log keeps session_id verbatim, and "777" inside
+    # sess-6d11d87b7779 is still the canary leaving the turn.
+    sid = session_id or _id_without_needles("sess-", needles)
+    turn_suffix = _id_without_needles("", needles, length=8)
+    turn_id = f"{session_id or 'anon'}-{turn_index + 1:04d}-{turn_suffix}"
     sha = str(commit_sha or chatlog.git_commit_sha() or chatlog._UNKNOWN_SHA)
     record = chatlog.build_record(
         session_id=sid,
