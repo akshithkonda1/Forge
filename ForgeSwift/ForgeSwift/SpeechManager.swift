@@ -219,8 +219,12 @@ final class SpeechManager: ObservableObject {
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
         guard let recognitionRequest else { return }
+        guard let recognizer = speechRecognizer, recognizer.supportsOnDeviceRecognition else {
+            voiceState = .error("On-device speech isn't available")
+            return
+        }
         recognitionRequest.shouldReportPartialResults = true
-        recognitionRequest.requiresOnDeviceRecognition = false
+        recognitionRequest.requiresOnDeviceRecognition = true
 
         // Main-thread engine access from here through `audioEngine.start()`
         // is safe only because this span does not await. A `cancel()` cannot
@@ -240,7 +244,7 @@ final class SpeechManager: ObservableObject {
             inputTapInstalled = false
         }
 
-        recognitionTask = speechRecognizer?.recognitionTask(with: recognitionRequest) { [weak self] result, error in
+        recognitionTask = recognizer.recognitionTask(with: recognitionRequest) { [weak self] result, error in
             guard let self else { return }
             Task { @MainActor in
                 guard self.recognitionGeneration == generation else { return }

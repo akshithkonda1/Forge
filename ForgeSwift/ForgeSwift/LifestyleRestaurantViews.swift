@@ -557,7 +557,7 @@ struct AIPickCard: View {
                     Text(pick.restaurant)
                         .font(HomeType.micro)
                         .foregroundStyle(Color.textTertiary)
-                        .lineLimit(1)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
                     Text(pick.item)
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)

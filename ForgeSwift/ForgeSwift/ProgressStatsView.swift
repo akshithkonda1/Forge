@@ -726,6 +726,7 @@ struct ShareProgressView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var store: AppStore
     @State private var copied = false
+    @State private var showDataExport = false
 
     private var summaryText: String {
         var lines = ["My Forge progress 🔥"]
@@ -770,6 +771,10 @@ struct ShareProgressView: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showDataExport) {
+            DataExportView()
+                .environmentObject(store)
+        }
     }
 
     private var shareIntro: some View {
@@ -818,14 +823,17 @@ struct ShareProgressView: View {
             }
             .buttonStyle(.plain)
 
-            ShareLink(item: store.exportUserDataJSON()) {
+            Button {
+                showDataExport = true
+            } label: {
                 ShareOptionRow(
                     icon: "doc.text.fill",
-                    title: "Export JSON",
-                    subtitle: "Workouts, PRs, and today's metrics"
+                    title: "Export my data",
+                    subtitle: "The file Forge keeps on this iPhone"
                 )
             }
             .buttonStyle(.plain)
+            .accessibilityHint("Opens your data file")
         }
         .forgeContentCard()
     }
