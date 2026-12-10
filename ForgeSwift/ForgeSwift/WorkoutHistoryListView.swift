@@ -305,8 +305,8 @@ struct WorkoutHistoryListView: View {
                 StatBadge(label: "Duration", value: "\(workout.duration)", unit: "min")
                 StatBadge(
                     label: "Volume",
-                    value: workout.volume > 0 ? String(format: "%.1fk", Double(workout.volume) / 1000) : "—",
-                    unit: workout.volume > 0 ? "lbs" : ""
+                    value: workout.volume > 0 ? TrainingWeight.volume(workout.volume, store.profile.userProfile.measurementSystem) : "—",
+                    unit: workout.volume > 0 ? TrainingWeight.unit(store.profile.userProfile.measurementSystem) : ""
                 )
                 StatBadge(label: "Intensity", value: workout.intensity.label, unit: "")
             }
