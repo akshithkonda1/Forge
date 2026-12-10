@@ -7,21 +7,34 @@ import ForgeCore
 struct CycleRefreshComputation {
     var snapshot: MenstrualCycleSnapshot
     var report: CycleAccuracyReport
+    /// HRV inputs this snapshot was scored with. `installSnapshot` keeps the
+    /// non-nil ones, so a later `recompute()` (a log edit, a physiology
+    /// refresh) scores with them instead of none.
+    var readinessHRV: Int? = nil
+    var baselineHRV: Int? = nil
+    var restingHR: Int? = nil
 }
 
 extension MenstrualHealthStore {
 
-    func recompute(readinessHRV: Int? = nil, baselineHRV: Int? = nil, restingHR: Int? = nil) {
-        if readinessHRV != nil { lastReadinessHRV = readinessHRV }
-        if baselineHRV != nil { lastBaselineHRV = baselineHRV }
-        if restingHR != nil { lastRestingHR = restingHR }
+    /// Engine + accuracy report. No store writes, so the daily refresh can
+    /// run it off the main actor.
+    nonisolated static func makeSnapshot(
+        logs: [CycleDayLog],
+        settings: MenstrualTrackingSettings,
+        feedback: [CyclePredictionFeedback],
+        readinessHRV: Int? = nil,
+        baselineHRV: Int? = nil,
+        restingHR: Int? = nil,
+        physiology: [CyclePhysiologySample] = []
+    ) -> CycleRefreshComputation {
         var snap = MenstrualCycleEngine.evaluate(
             logs: logs,
             settings: settings,
-            recentHRV: lastReadinessHRV,
-            baselineHRV: lastBaselineHRV,
-            restingHR: lastRestingHR,
-            physiology: physiologySamples
+            recentHRV: readinessHRV,
+            baselineHRV: baselineHRV,
+            restingHR: restingHR,
+            physiology: physiology
         )
         let report = CycleAccuracyReport.compute(
             from: feedback,
@@ -48,17 +61,27 @@ extension MenstrualHealthStore {
                 snap.twwDaysElapsed = elapsed
             }
         }
-        return CycleRefreshComputation(snapshot: snap, report: report)
+        return CycleRefreshComputation(
+            snapshot: snap,
+            report: report,
+            readinessHRV: readinessHRV,
+            baselineHRV: baselineHRV,
+            restingHR: restingHR
+        )
     }
 
     func recompute(readinessHRV: Int? = nil, baselineHRV: Int? = nil, restingHR: Int? = nil) {
+        if readinessHRV != nil { lastReadinessHRV = readinessHRV }
+        if baselineHRV != nil { lastBaselineHRV = baselineHRV }
+        if restingHR != nil { lastRestingHR = restingHR }
         let made = Self.makeSnapshot(
             logs: logs,
             settings: settings,
             feedback: predictionFeedback,
-            readinessHRV: readinessHRV,
-            baselineHRV: baselineHRV,
-            restingHR: restingHR
+            readinessHRV: lastReadinessHRV,
+            baselineHRV: lastBaselineHRV,
+            restingHR: lastRestingHR,
+            physiology: physiologySamples
         )
         // Defer @Published mutations to avoid publishing during a view update.
         Task { @MainActor in
@@ -72,6 +95,9 @@ extension MenstrualHealthStore {
     @discardableResult
     func installSnapshot(_ made: CycleRefreshComputation) -> UInt64 {
         cyclePublishGeneration &+= 1
+        if made.readinessHRV != nil { lastReadinessHRV = made.readinessHRV }
+        if made.baselineHRV != nil { lastBaselineHRV = made.baselineHRV }
+        if made.restingHR != nil { lastRestingHR = made.restingHR }
         accuracyReport = made.report
         snapshot = made.snapshot
         return cyclePublishGeneration

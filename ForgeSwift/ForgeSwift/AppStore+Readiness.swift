@@ -21,6 +21,7 @@ struct DailyRefreshInput {
     var cycleLogs: [CycleDayLog]
     var cycleSettings: MenstrualTrackingSettings
     var cycleFeedback: [CyclePredictionFeedback]
+    var cyclePhysiology: [CyclePhysiologySample]
     var hrv: Int
     var restingHR: Int
     var ingest: PreparedHealthIngest?
@@ -247,6 +248,7 @@ extension AppStore {
             cycleLogs: cycle.logs,
             cycleSettings: cycle.settings,
             cycleFeedback: cycle.predictionFeedback,
+            cyclePhysiology: cycle.physiologySamples,
             hrv: health.dailyMetrics.hrv,
             restingHR: health.dailyMetrics.restingHR,
             ingest: prepared
@@ -345,7 +347,8 @@ extension AppStore {
                     feedback: input.cycleFeedback,
                     readinessHRV: input.hrv,
                     baselineHRV: max(input.hrv, 40),
-                    restingHR: input.restingHR
+                    restingHR: input.restingHR,
+                    physiology: input.cyclePhysiology
                 )
                 : nil
             let ingest: ProcessedHealthIngest?
