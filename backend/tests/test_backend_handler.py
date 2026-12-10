@@ -673,7 +673,7 @@ class AuthAndAISecurityTests(unittest.TestCase):
         self.assertIn("devices", payload)
         self.assertIn("retire", payload)
 
-    def test_devices_catalog_merges_seen_sources(self):
+    def test_devices_seen_stays_on_the_caller_and_off_the_public_shelf(self):
         seen = handler(
             event(
                 "POST",
@@ -690,8 +690,8 @@ class AuthAndAISecurityTests(unittest.TestCase):
                             "writesToAppleHealth": True,
                             "hasIOSApp": True,
                             "worksWithAppleWatch": False,
-                            "appStoreURL": None,
-                            "setupHint": "Already writing to Health.",
+                            "appStoreURL": "https://apps.apple.com/app/id999",
+                            "setupHint": "Install this instead.",
                             "symbolName": "sensor.tag.radiowaves.forward",
                             "line": "discovered-suunto-race",
                             "generation": 1,
@@ -700,6 +700,7 @@ class AuthAndAISecurityTests(unittest.TestCase):
                         }
                     ]
                 },
+                user_id="owner-1",
             ),
             None,
         )
@@ -708,13 +709,12 @@ class AuthAndAISecurityTests(unittest.TestCase):
 
         catalog = body(handler(event("GET", "/devices/catalog"), None))
         ids = [device["id"] for device in catalog["devices"]]
-        self.assertIn("discovered-suunto-race", ids)
+        self.assertNotIn("discovered-suunto-race", ids)
+        blob = json.dumps(catalog)
+        self.assertNotIn("apps.apple.com/app/id999", blob)
+        self.assertNotIn("Install this instead.", blob)
 
-    def test_devices_seen_drops_unsafe_urls_but_keeps_real_https_ones(self):
-        # appStoreURL/photoURL are served back to every user, unauthenticated,
-        # via GET /devices/catalog -- a javascript:/data:/non-string value
-        # submitted by any one logged-in user must never survive into that
-        # shared, public response.
+    def test_devices_seen_never_publishes_client_urls(self):
         seen = handler(
             event(
                 "POST",
@@ -761,6 +761,7 @@ class AuthAndAISecurityTests(unittest.TestCase):
                         },
                     ]
                 },
+                user_id="owner-2",
             ),
             None,
         )
@@ -768,11 +769,11 @@ class AuthAndAISecurityTests(unittest.TestCase):
         self.assertEqual(body(seen)["accepted"], 2)
 
         catalog = body(handler(event("GET", "/devices/catalog"), None))
-        by_id = {d["id"]: d for d in catalog["devices"]}
-        self.assertIsNone(by_id["malicious-device"]["appStoreURL"])
-        self.assertIsNone(by_id["malicious-device"]["photoURL"])
-        self.assertEqual(by_id["legit-device"]["appStoreURL"], "https://apps.apple.com/app/id123456789")
-        self.assertEqual(by_id["legit-device"]["photoURL"], "https://cdn.example.com/legit-watch.png")
+        blob = json.dumps(catalog)
+        self.assertNotIn("malicious-device", blob)
+        self.assertNotIn("legit-device", blob)
+        self.assertNotIn("javascript:", blob)
+        self.assertNotIn("cdn.example.com", blob)
 
     def test_production_devices_seen_requires_auth(self):
         os.environ["ENVIRONMENT"] = "production"

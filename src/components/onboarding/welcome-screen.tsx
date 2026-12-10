@@ -20,7 +20,7 @@ const HOOKS = [
     title: "Hey — I'm ARIA.",
     body: "ARIA is an adaptive lifestyle coach — present for readiness, sleep, and the session you'd skip. Small moves compound. You still decide.",
     reward: "A coach who already knows you",
-    accent: "#FF6B2B",
+    accent: "#FF4D00",
     frost: "#A9D8FF",
     icon: "✦",
   },
@@ -51,7 +51,7 @@ const HOOKS = [
     body: "Name your goal and how you want to train. Connect Health if you want. Walk out with a first plan and a coach that already knows you.",
     reward: "Meet ARIA →",
     accent: "#F7F4F0",
-    frost: "#FF6B2B",
+    frost: "#FF4D00",
     icon: "→",
   },
 ] as const;
