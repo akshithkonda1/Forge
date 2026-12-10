@@ -281,7 +281,7 @@ struct FormCheckCameraView: View {
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Color.white)
                 .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
-                .background(.ultraThinMaterial)
+                .background { ForgeMaterialFill() }
                 .clipShape(Circle())
         }
         .buttonStyle(.plain)
@@ -323,7 +323,7 @@ struct FormCheckCameraView: View {
                 .font(HomeType.label)
                 .foregroundStyle(Color.white)
         }
-        .padding(.horizontal, FDS.Spacing.lg).padding(.vertical, FDS.Spacing.md).background(.ultraThinMaterial).clipShape(Capsule())
+        .padding(.horizontal, FDS.Spacing.lg).padding(.vertical, FDS.Spacing.md).background { ForgeMaterialFill() }.clipShape(Capsule())
         .accessibilityElement(children: .combine)
     }
 
@@ -350,7 +350,7 @@ struct FormCheckCameraView: View {
             }
         }
         .padding(ForgeLayout.cardPadding)
-        .background(.ultraThinMaterial)
+        .background { ForgeMaterialFill() }
         .clipShape(RoundedRectangle(cornerRadius: FDS.Radius.xl, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: FDS.Radius.xl, style: .continuous)
@@ -444,7 +444,7 @@ struct FormCheckCameraView: View {
                     .font(.system(size: 18))
                     .foregroundStyle(autoCoach ? Color.ember : Color.white.opacity(0.7))
                     .frame(width: 56, height: 56)
-                    .background(.ultraThinMaterial)
+                    .background { ForgeMaterialFill() }
                     .clipShape(Circle())
                     .frame(height: 74)
                 controlLabel("Auto")
@@ -483,7 +483,7 @@ struct FormCheckCameraView: View {
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(Color.vitality)
                     .frame(width: 56, height: 56)
-                    .background(.ultraThinMaterial)
+                    .background { ForgeMaterialFill() }
                     .clipShape(Circle())
                     .frame(height: 74)
                 controlLabel("Done")

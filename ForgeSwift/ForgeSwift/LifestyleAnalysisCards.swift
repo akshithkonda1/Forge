@@ -131,8 +131,19 @@ struct AnalysisInsightRow: View {
     let status: InsightStatus
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
 
     private var tint: Color { lifestyleInsightStatusColor(status) }
+
+    /// The status the icon colour carries, in words.
+    private var statusWord: String {
+        switch status {
+        case .excellent: return "On target"
+        case .good: return "Close"
+        case .warning: return "Below target"
+        case .poor: return "Off target"
+        }
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: ForgeLayout.rowGap) {
@@ -142,6 +153,13 @@ struct AnalysisInsightRow: View {
                     .font(HomeType.status)
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(2)
+                // Differentiate Without Color: say what the tint means.
+                if withoutColor {
+                    Text(statusWord)
+                        .font(HomeType.micro)
+                        .foregroundStyle(tint)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+                }
                 targetLine
                 if typeSize.isAccessibilitySize {
                     currentValue
@@ -156,7 +174,7 @@ struct AnalysisInsightRow: View {
         .padding(.vertical, ForgeLayout.rowVerticalPadding)
         .frame(minHeight: ForgeUX.minTap)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label), \(current), \(optimal)")
+        .accessibilityLabel("\(label), \(statusWord). \(current), \(optimal)")
     }
 
     private var currentValue: some View {
