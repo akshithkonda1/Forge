@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-""""Delete local data" erases this account's ARIA chat and ARIA's memory.
+""""Delete local data" erases this account's ARIA chat, ARIA's memory and
+the living profile.
 
 `AppStore.deleteLocalAccount()` calls `signOut()`, which re-keys the chat
 storage to a fresh local id. It must clear the chat first, while the key
@@ -10,6 +11,10 @@ It then erases ARIA's memory (`AriaContextStore.eraseMemory()`). That comes
 after the chat clear, because erasing resets the ARIA user id the chat key
 is built from. Memory-file saves run on a serial queue so the erase can
 delete the file after every save already queued.
+
+Then it erases the living profile (`QualityOfLifeLivingStore
+.eraseLivingProfile()`): what "Forget who I am" clears, plus the QoL
+snapshot whose coaching line quotes the persona.
 
 A unit test cannot call `deleteLocalAccount()` without signing the shared
 test host out of its Keychain session, so the wiring is checked here.
@@ -26,6 +31,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "ForgeSwift" / "ForgeSwift" / "AppStore+Profile.swift"
 ARIA_CONTEXT = ROOT / "ForgeSwift" / "ForgeSwift" / "Services" / "AriaContextStore.swift"
+LIVING_STORE = (
+    ROOT / "ForgeSwift" / "ForgeCore" / "Sources" / "ForgeCore" / "Intelligence"
+    / "QualityOfLifeCalculator.swift"
+)
 
 
 def _function_body(src: str, signature: str) -> str:
@@ -110,6 +119,21 @@ class DeleteLocalDataErasesAriaMemory(unittest.TestCase):
             r"private let memoryWriteQueue = DispatchQueue\(label: \"[^\"]+\", qos: \.utility\)",
             "A labelled queue without `.concurrent` is serial",
         )
+
+
+class DeleteLocalDataErasesLivingProfile(unittest.TestCase):
+    def test_delete_erases_the_living_profile_before_signing_out(self):
+        body = _function_body(PROFILE.read_text(encoding="utf-8"), "func deleteLocalAccount()")
+        erase = body.index("QualityOfLifeLivingStore.eraseLivingProfile()")
+        self.assertLess(erase, body.index("signOut(keepingChat: false)"))
+
+    def test_erase_covers_forget_who_i_am_and_the_qol_snapshot(self):
+        body = _function_body(
+            LIVING_STORE.read_text(encoding="utf-8"),
+            "public static func eraseLivingProfile(defaults: UserDefaults = .standard)",
+        )
+        self.assertIn("clearPersona(defaults: defaults)", body)
+        self.assertIn("defaults.removeObject(forKey: defaultsKey)", body)
 
 
 if __name__ == "__main__":

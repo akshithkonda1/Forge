@@ -259,6 +259,38 @@ final class AriaMemoryControlsTests: XCTestCase {
         XCTAssertFalse(QualityOfLifeLivingStore.hasCompletedInterview(defaults: defaults))
     }
 
+    /// "Delete local data" clears what "Forget who I am" clears, plus the
+    /// QoL snapshot, whose coaching line quotes the persona.
+    func testEraseLivingProfileClearsPersonaInterviewAndSnapshot() {
+        var controls = AriaMemoryControls.load(defaults: defaults)
+        let persona = QualityOfLifePersona(
+            archetype: .homebody,
+            sleepNeedPreferenceHours: 7.5,
+            nutritionRelationship: "fuel",
+            movementPreference: .cardio,
+            hobbies: [.cooking]
+        )
+        controls.savePersona(persona, defaults: defaults)
+        QualityOfLifeLivingStore.publish(
+            QualityOfLifeCalculator.score(from: QualityOfLifeInputs(steps: 8_000)),
+            persona: persona,
+            defaults: defaults
+        )
+        XCTAssertTrue(QualityOfLifeLivingStore.hasCompletedInterview(defaults: defaults))
+        XCTAssertEqual(QualityOfLifeLivingStore.load(defaults: defaults)?.personaArchetype, "homebody")
+        XCTAssertTrue(QualityOfLifeLivingStore.load(defaults: defaults)?.coaching.contains("fuel") == true)
+
+        QualityOfLifeLivingStore.eraseLivingProfile(defaults: defaults)
+
+        XCTAssertNil(defaults.data(forKey: QualityOfLifeLivingStore.personaKey))
+        XCTAssertEqual(QualityOfLifeLivingStore.loadPersona(defaults: defaults), .balanced)
+        XCTAssertFalse(QualityOfLifeLivingStore.hasCompletedInterview(defaults: defaults))
+        XCTAssertNil(QualityOfLifeLivingStore.load(defaults: defaults))
+        let tags = QualityOfLifeLivingStore.livingTags(defaults: defaults)
+        XCTAssertFalse(tags.contains("living:archetype:homebody"))
+        XCTAssertFalse(tags.contains("living:eat:fuel"))
+    }
+
     func testToneAndCheckInPrefsPersist() {
         var controls = AriaMemoryControls.load(defaults: defaults)
         XCTAssertEqual(controls.prefs.tone, .checkIn)

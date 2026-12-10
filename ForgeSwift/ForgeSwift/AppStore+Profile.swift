@@ -132,6 +132,9 @@ extension AppStore {
         // knowledge notes. After the chat clear, because erasing resets the
         // ARIA user id that the chat storage key is built from.
         AriaContextStore.shared.eraseMemory()
+        // And the living profile: the who-you-are persona, the interview
+        // flag and the QoL snapshot that quotes the persona.
+        QualityOfLifeLivingStore.eraseLivingProfile()
         signOut(keepingChat: false)
     }
 
