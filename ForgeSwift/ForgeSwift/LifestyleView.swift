@@ -252,7 +252,8 @@ struct LifestyleView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Tap to reconnect for live nutrition and readiness")
+        // VoiceOver announces the gesture itself; the hint says what happens.
+        .accessibilityHint("Reconnects Apple Health for live nutrition and readiness")
     }
 
     /// The one pinned element: the segment rail. Bar chrome only once pinned,
