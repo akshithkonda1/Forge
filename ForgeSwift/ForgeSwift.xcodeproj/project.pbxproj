@@ -106,6 +106,11 @@
 		1SLEEP013F9FF867004091AA /* SleepSoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP012F9FF867004091AA /* SleepSoundEngine.swift */; };
 		4E3E1207DF7CFE0846C850D7 /* SleepVolumeRamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8BBF7AA839A43AF78525FB /* SleepVolumeRamp.swift */; };
 		1SLEEP015F9FF867004091AA /* SleepWakeReliability.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP014F9FF867004091AA /* SleepWakeReliability.swift */; };
+		1SLEEP017F9FF867004091AA /* SleepAlarmKitBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP016F9FF867004091AA /* SleepAlarmKitBridge.swift */; };
+		1SLEEP019F9FF867004091AA /* SleepActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP018F9FF867004091AA /* SleepActivityCoordinator.swift */; };
+		1SLEEP01BF9FF867004091AA /* SleepLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP01AF9FF867004091AA /* SleepLiveActivityAttributes.swift */; };
+		1SLEEP01CF9FF867004091AA /* SleepLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP01AF9FF867004091AA /* SleepLiveActivityAttributes.swift */; };
+		1SLEEP01EF9FF867004091AA /* SleepEnergyLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP01DF9FF867004091AA /* SleepEnergyLiveActivity.swift */; };
 		1E4DF70B2F9FAEEC004091AA /* MusicControllerFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E4DF70A2F9FAEEC004091AA /* MusicControllerFactory.swift */; };
 		1E4DF7162F9FF867004091AA /* HealthKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E4DF7152F9FF867004091AA /* HealthKitManager.swift */; };
 		1HKPLAN022F9FF867004091AA /* HealthKitAuthorizationPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1HKPLAN012F9FF867004091AA /* HealthKitAuthorizationPlan.swift */; };
@@ -429,6 +434,7 @@
 		1TEST04600000000000000A /* ForgeSplashFireTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST04500000000000000A /* ForgeSplashFireTests.swift */; };
 		AFEE7A5F3B441188F798F24A /* AppDomainStoresTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */; };
 		1TEST02C00000000000000A /* CurrentPracticeAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02B00000000000000A /* CurrentPracticeAPITests.swift */; };
+		1TEST0E4000000000000000A /* SpeechManagerCancelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0E3000000000000000A /* SpeechManagerCancelTests.swift */; };
 		1TEST02E00000000000000A /* HealthKitAuthorizationPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02D00000000000000A /* HealthKitAuthorizationPlanTests.swift */; };
 		1TEST08200000000000000A /* HealthKitObserverCompletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST08100000000000000A /* HealthKitObserverCompletionTests.swift */; };
 		1TEST03600000000000000A /* AriaDummyOrchestratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST03500000000000000A /* AriaDummyOrchestratorTests.swift */; };
@@ -621,6 +627,10 @@
 		1SLEEP012F9FF867004091AA /* SleepSoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSoundEngine.swift; sourceTree = "<group>"; };
 		6B8BBF7AA839A43AF78525FB /* SleepVolumeRamp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepVolumeRamp.swift; sourceTree = "<group>"; };
 		1SLEEP014F9FF867004091AA /* SleepWakeReliability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeReliability.swift; sourceTree = "<group>"; };
+		1SLEEP016F9FF867004091AA /* SleepAlarmKitBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmKitBridge.swift; sourceTree = "<group>"; };
+		1SLEEP018F9FF867004091AA /* SleepActivityCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepActivityCoordinator.swift; sourceTree = "<group>"; };
+		1SLEEP01AF9FF867004091AA /* SleepLiveActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepLiveActivityAttributes.swift; sourceTree = "<group>"; };
+		1SLEEP01DF9FF867004091AA /* SleepEnergyLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepEnergyLiveActivity.swift; sourceTree = "<group>"; };
 		1E4DF70A2F9FAEEC004091AA /* MusicControllerFactory.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MusicControllerFactory.swift; sourceTree = SOURCE_ROOT; };
 		1E4DF70C2F9FEC33004091AA /* ForgeSwift.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ForgeSwift.entitlements; sourceTree = "<group>"; };
 		1E4DF7152F9FF867004091AA /* HealthKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitManager.swift; sourceTree = "<group>"; };
@@ -690,6 +700,7 @@
 		1TEST04500000000000000A /* ForgeSplashFireTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeSplashFireTests.swift; sourceTree = "<group>"; };
 		68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDomainStoresTests.swift; sourceTree = "<group>"; };
 		1TEST02B00000000000000A /* CurrentPracticeAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrentPracticeAPITests.swift; sourceTree = "<group>"; };
+		1TEST0E3000000000000000A /* SpeechManagerCancelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechManagerCancelTests.swift; sourceTree = "<group>"; };
 		1TEST02D00000000000000A /* HealthKitAuthorizationPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitAuthorizationPlanTests.swift; sourceTree = "<group>"; };
 		1TEST08100000000000000A /* HealthKitObserverCompletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitObserverCompletionTests.swift; sourceTree = "<group>"; };
 		1TEST03500000000000000A /* AriaDummyOrchestratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaDummyOrchestratorTests.swift; sourceTree = "<group>"; };
@@ -1283,6 +1294,8 @@
 				1SLEEP012F9FF867004091AA /* SleepSoundEngine.swift */,
 				6B8BBF7AA839A43AF78525FB /* SleepVolumeRamp.swift */,
 				1SLEEP014F9FF867004091AA /* SleepWakeReliability.swift */,
+				1SLEEP016F9FF867004091AA /* SleepAlarmKitBridge.swift */,
+				1SLEEP018F9FF867004091AA /* SleepActivityCoordinator.swift */,
 				C453AB65225E570720899AB3 /* SleepWakeUpTab.swift */,
 				5505055FD73CA7ABA5E30C5A /* SleepInsightCards.swift */,
 				50D57284AB740A5B9CBDEDDF /* SleepDetailSheets.swift */,
@@ -1435,6 +1448,8 @@
 				F0F10000000000000000001F /* ForgeWorkoutLiveActivity.swift */,
 				1WC00A2F9FF867004091AA /* CycleLiveActivityAttributes.swift */,
 				1WC00D2F9FF867004091AA /* CycleFertileWindowLiveActivity.swift */,
+				1SLEEP01AF9FF867004091AA /* SleepLiveActivityAttributes.swift */,
+				1SLEEP01DF9FF867004091AA /* SleepEnergyLiveActivity.swift */,
 			);
 			path = LiveActivities;
 			sourceTree = "<group>";
@@ -1577,6 +1592,7 @@
 				F9FA18FE0B4C1581AEFA023B /* AriaSafetyChatTests.swift */,
 				1TEST02900000000000000A /* AriaLogoPresenceTests.swift */,
 				1TEST02B00000000000000A /* CurrentPracticeAPITests.swift */,
+				1TEST0E3000000000000000A /* SpeechManagerCancelTests.swift */,
 				1TEST02D00000000000000A /* HealthKitAuthorizationPlanTests.swift */,
 				1TEST08100000000000000A /* HealthKitObserverCompletionTests.swift */,
 				1TEST03500000000000000A /* AriaDummyOrchestratorTests.swift */,
@@ -2187,6 +2203,9 @@
 				1SLEEP013F9FF867004091AA /* SleepSoundEngine.swift in Sources */,
 				4E3E1207DF7CFE0846C850D7 /* SleepVolumeRamp.swift in Sources */,
 				1SLEEP015F9FF867004091AA /* SleepWakeReliability.swift in Sources */,
+				1SLEEP017F9FF867004091AA /* SleepAlarmKitBridge.swift in Sources */,
+				1SLEEP019F9FF867004091AA /* SleepActivityCoordinator.swift in Sources */,
+				1SLEEP01BF9FF867004091AA /* SleepLiveActivityAttributes.swift in Sources */,
 				CDA91213B4AFC8A533C4E2D4 /* SleepWakeUpTab.swift in Sources */,
 				CEAD2F52487C32101B080DB7 /* SleepInsightCards.swift in Sources */,
 				A03C28515F509A3422756067 /* SleepDetailSheets.swift in Sources */,
@@ -2288,6 +2307,8 @@
 				F0B100000000000000000031 /* LifestyleWidget.swift in Sources */,
 				1WC00B2F9FF867004091AA /* CycleLiveActivityAttributes.swift in Sources */,
 				1WC00C2F9FF867004091AA /* CycleFertileWindowLiveActivity.swift in Sources */,
+				1SLEEP01CF9FF867004091AA /* SleepLiveActivityAttributes.swift in Sources */,
+				1SLEEP01EF9FF867004091AA /* SleepEnergyLiveActivity.swift in Sources */,
 				1WC00E2F9FF867004091AA /* CyclePhaseWidget.swift in Sources */,
 				F0B100000000000000000040 /* ReadinessWidget.swift in Sources */,
 				F0B100000000000000000041 /* HydrationWidget.swift in Sources */,
@@ -2337,6 +2358,7 @@
 				A69C5E8D6A38B1C55A04BB31 /* AriaSafetyChatTests.swift in Sources */,
 				1TEST02A00000000000000A /* AriaLogoPresenceTests.swift in Sources */,
 				1TEST02C00000000000000A /* CurrentPracticeAPITests.swift in Sources */,
+				1TEST0E4000000000000000A /* SpeechManagerCancelTests.swift in Sources */,
 				1TEST02E00000000000000A /* HealthKitAuthorizationPlanTests.swift in Sources */,
 				1TEST08200000000000000A /* HealthKitObserverCompletionTests.swift in Sources */,
 				1TEST03600000000000000A /* AriaDummyOrchestratorTests.swift in Sources */,
@@ -2709,7 +2731,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "Forge uses Apple Music so you can play and control your music during workouts.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Forge uses the camera to photograph medication bottles so you can add what you already take when search cannot find it, and to scan food barcodes for meals. The photo stays on this iPhone.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Forge reads Health app data such as activity, workouts, sleep, heart metrics, body measurements, cycle health, mobility, hydration, nutrition, and structured records to personalize training, recovery, and coaching.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Forge reads Health app data such as activity, workouts, sleep, heart metrics, body measurements, cycle health, mobility, hydration, nutrition, and structured records to personalize training, rest, and coaching.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Forge saves workouts, nutrition, hydration, and energy data to the Health app so your fitness history stays complete and personalized.";
 				INFOPLIST_KEY_NSHealthClinicalHealthRecordsUsageDescription = "Forge reads structured Health records — allergies, medications, conditions, immunizations, labs, procedures, and clinical vitals — so ARIA can coach around what is already on this iPhone. Names and dates only. Not notes. Not insurance. Nothing leaves this iPhone.";
 				INFOPLIST_KEY_NSHealthClinicalHealthRecordsShareUsageDescription = "Forge reads structured Health records — allergies, medications, conditions, immunizations, labs, procedures, and clinical vitals — so ARIA can coach around what is already on this iPhone. Names and dates only. Not notes. Not insurance. Nothing leaves this iPhone.";
@@ -2720,6 +2742,7 @@
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Forge uses your location to show nearby restaurants on Apple Maps and log meals faster. Location stays on this iPhone — Forge never uploads it.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Forge uses the microphone so you can talk to your coach and log workouts hands-free. Audio is transcribed on this iPhone and is never stored or uploaded.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Forge turns what you say into text so you can ask your coach questions and log meals and sets by voice.";
+				INFOPLIST_KEY_NSAlarmKitUsageDescription = "Forge schedules a system wake alarm that still rings through Silent and Focus. Smart wake rides on top as an earlier nudge.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -2730,6 +2753,18 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					AlarmKit,
+				);
+				OTHER_SWIFT_FLAGS = (
+					"$(inherited)",
+					"-Xfrontend",
+					"-disable-autolink-framework",
+					"-Xfrontend",
+					AlarmKit,
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.forge.ForgeSwift;
@@ -2757,7 +2792,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "Forge uses Apple Music so you can play and control your music during workouts.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Forge uses the camera to photograph medication bottles so you can add what you already take when search cannot find it, and to scan food barcodes for meals. The photo stays on this iPhone.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Forge reads Health app data such as activity, workouts, sleep, heart metrics, body measurements, cycle health, mobility, hydration, nutrition, and structured records to personalize training, recovery, and coaching.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Forge reads Health app data such as activity, workouts, sleep, heart metrics, body measurements, cycle health, mobility, hydration, nutrition, and structured records to personalize training, rest, and coaching.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Forge saves workouts, nutrition, hydration, and energy data to the Health app so your fitness history stays complete and personalized.";
 				INFOPLIST_KEY_NSHealthClinicalHealthRecordsUsageDescription = "Forge reads structured Health records — allergies, medications, conditions, immunizations, labs, procedures, and clinical vitals — so ARIA can coach around what is already on this iPhone. Names and dates only. Not notes. Not insurance. Nothing leaves this iPhone.";
 				INFOPLIST_KEY_NSHealthClinicalHealthRecordsShareUsageDescription = "Forge reads structured Health records — allergies, medications, conditions, immunizations, labs, procedures, and clinical vitals — so ARIA can coach around what is already on this iPhone. Names and dates only. Not notes. Not insurance. Nothing leaves this iPhone.";
@@ -2768,6 +2803,7 @@
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Forge uses your location to show nearby restaurants on Apple Maps and log meals faster. Location stays on this iPhone — Forge never uploads it.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Forge uses the microphone so you can talk to your coach and log workouts hands-free. Audio is transcribed on this iPhone and is never stored or uploaded.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Forge turns what you say into text so you can ask your coach questions and log meals and sets by voice.";
+				INFOPLIST_KEY_NSAlarmKitUsageDescription = "Forge schedules a system wake alarm that still rings through Silent and Focus. Smart wake rides on top as an earlier nudge.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -2778,6 +2814,18 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					AlarmKit,
+				);
+				OTHER_SWIFT_FLAGS = (
+					"$(inherited)",
+					"-Xfrontend",
+					"-disable-autolink-framework",
+					"-Xfrontend",
+					AlarmKit,
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.forge.ForgeSwift;

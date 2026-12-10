@@ -21,9 +21,23 @@ import ForgeCore
 struct CycleGlanceCard: View {
     let snapshot: WatchSnapshot?
 
+    private var surface: CycleSurfacePolicy.Presentation {
+        CycleSurfacePolicy.presentation(
+            discretion: snapshot?.cycleDiscretion,
+            phase: snapshot?.cyclePhase,
+            daysUntilPeriod: snapshot?.cycleNextPeriodDaysAway,
+            lifeStage: snapshot?.cycleLifeStage,
+            lockSafeLine: snapshot?.cycleLockSafeLine
+        )
+    }
+
     private var phase: String? {
-        guard let phase = snapshot?.cyclePhase, !phase.isEmpty else { return nil }
-        return phase.prefix(1).uppercased() + phase.dropFirst()
+        let hasCycle = snapshot?.cycleDiscretion != nil
+            || snapshot?.cyclePhase != nil
+            || snapshot?.cycleLifeStage != nil
+            || snapshot?.cycleLockSafeLine != nil
+        guard hasCycle, surface.showsDetail, !surface.title.isEmpty else { return nil }
+        return surface.title
     }
 
     var body: some View {
@@ -37,7 +51,7 @@ struct CycleGlanceCard: View {
                         .font(ForgeFont.sans(12.5, weight: .semibold))
                         .foregroundStyle(ForgePalette.textPrimary)
                     Spacer(minLength: 0)
-                    if let day = snapshot?.cycleDayInCycle {
+                    if surface.showsDayCount, let day = snapshot?.cycleDayInCycle {
                         Text("Day \(day)")
                             .font(ForgeFont.sans(11))
                             .foregroundStyle(ForgePalette.textSecondary)
@@ -70,18 +84,13 @@ struct CycleGlanceCard: View {
     /// estimate is an estimate; saying "18 days" implies a precision it does
     /// not have.
     private var supportingLine: String? {
-        guard let days = snapshot?.cycleNextPeriodDaysAway, days >= 0, days <= 7 else { return nil }
-        switch days {
-        case 0: return "Period may start today, by Forge's estimate."
-        case 1: return "Period estimated tomorrow."
-        default: return "Period estimated in about \(days) days."
-        }
+        surface.detail
     }
 
     private var accessibilityText: String {
         var parts: [String] = []
         if let phase { parts.append("Cycle phase \(phase)") }
-        if let day = snapshot?.cycleDayInCycle { parts.append("day \(day)") }
+        if surface.showsDayCount, let day = snapshot?.cycleDayInCycle { parts.append("day \(day)") }
         if let line = supportingLine { parts.append(line) }
         return parts.joined(separator: ", ")
     }
