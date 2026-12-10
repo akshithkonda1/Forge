@@ -26,7 +26,7 @@ export function AriaIntro({
   const ariaPaused = useAppStore((s) => s.ariaPaused);
   return (
     <div className="relative flex min-h-[100dvh] flex-col overflow-hidden bg-background">
-      <PremiumAtmosphere accent="#FF6B2B" secondary="#A9D8FF" intensity={0.85} />
+      <PremiumAtmosphere accent="#FF4D00" secondary="#A9D8FF" intensity={0.85} />
 
       <div className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col px-6 pb-8 pt-10">
         <div className="flex flex-1 flex-col items-center text-center">

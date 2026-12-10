@@ -21,7 +21,7 @@ extension AppStore {
             return date >= monthStart && date <= now
         }
         let recoveryDelta = Double(self.health.readiness.recoveryScore - self.health.readiness.sleepQuality)
-        let summary = "You completed \(monthlyWorkouts.count) workouts this month with \(monthlyRecords.count) new PRs. Recovery is \(self.health.readiness.recoveryScore >= self.health.readiness.sleepQuality ? "trending up" : "asking for more attention")."
+        let summary = "You completed \(monthlyWorkouts.count) workouts this month with \(monthlyRecords.count) new PRs. \(self.health.readiness.recoveryScore >= self.health.readiness.sleepQuality ? "Today your readiness is at or above your sleep score." : "Today your readiness is below your sleep score.")"
 
         return ProgressSummary(
             workoutsCompleted: monthlyWorkouts.count,
@@ -37,20 +37,20 @@ extension AppStore {
         switch readinessTrend {
         case .improving:
             return TrainingInsight(
-                title: "Recovery Trend Improving",
+                title: "Readiness Ahead of Sleep",
                 observation: "Your readiness is running above your recent sleep-score baseline.",
                 recommendation: "This is a good window for progressive overload if soreness is manageable."
             )
         case .declining:
             return TrainingInsight(
-                title: "Recovery Needs Attention",
+                title: "Sleep Needs Attention",
                 observation: "Your readiness is trailing your recent sleep-score baseline.",
                 recommendation: "Keep intensity controlled and prioritize sleep before the next hard session."
             )
         case .stable:
             return TrainingInsight(
                 title: "Consistency Pattern",
-                observation: "Your training and recovery signals are holding steady.",
+                observation: "Your training and sleep signals are holding steady.",
                 recommendation: "Maintain the current rhythm and look for small weekly volume increases."
             )
         }
@@ -151,33 +151,33 @@ extension AppStore {
         self.session.onboardingStep = 0
     }
 
-    func exportUserDataJSON() -> String {
-        let payload: [String: Any] = [
-            "exportedAt": ISO8601DateFormatter().string(from: Date()),
-            "userId": persistenceUserId(),
-            "profileName": self.profile.userProfile.name,
-            "readiness": self.health.readiness.overall,
-            "dailyMetrics": [
-                "steps": self.health.dailyMetrics.steps,
-                "activeCalories": self.health.dailyMetrics.activeCalories,
-                "hrv": self.health.dailyMetrics.hrv,
-                "restingHR": self.health.dailyMetrics.restingHR,
-                "totalSleepMinutes": self.health.dailyMetrics.totalSleep,
-            ],
-            "sources": self.health.metricSources,
-            "workouts": self.health.workoutHistory.map {
-                ["id": $0.id, "date": $0.date, "name": $0.name, "duration": $0.duration]
+    func dataExportSnapshot(now: Date = Date()) -> ForgeDataExport.Snapshot {
+        ForgeDataExport.Snapshot(
+            exportedAt: now,
+            profileName: profile.userProfile.name,
+            readinessOverall: health.readiness.overall,
+            steps: health.dailyMetrics.steps,
+            activeCalories: health.dailyMetrics.activeCalories,
+            hrv: health.dailyMetrics.hrv,
+            restingHR: health.dailyMetrics.restingHR,
+            totalSleepMinutes: health.dailyMetrics.totalSleep,
+            sources: health.metricSources,
+            workouts: health.workoutHistory.map {
+                ForgeDataExport.WorkoutLine(id: $0.id, date: $0.date, name: $0.name, duration: $0.duration)
             },
-            "personalRecords": self.health.personalRecords.map {
-                ["exercise": $0.exercise, "value": $0.value, "unit": $0.unit, "date": $0.date]
-            },
-        ]
-        guard JSONSerialization.isValidJSONObject(payload),
-              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: data, encoding: .utf8) else {
+            personalRecords: health.personalRecords.map {
+                ForgeDataExport.RecordLine(exercise: $0.exercise, value: $0.value, unit: $0.unit, date: $0.date)
+            }
+        )
+    }
+
+    func exportUserDataJSON(now: Date = Date()) -> String {
+        switch ForgeDataExport.document(from: dataExportSnapshot(now: now)) {
+        case .success(let document):
+            return document.json
+        case .failure:
             return "{}"
         }
-        return text
     }
 
     /// Force HealthKit reconnect from Settings / Home offline pill.
@@ -185,9 +185,13 @@ extension AppStore {
     /// Does not wait on `refreshDailyData` before returning — flip status first.
     func reconnectHealthKit() async {
         let hk = HealthKitManager.shared
+        // `await` cannot sit on the right of `||` (autoclosure), so evaluate
+        // the probe first, preserving the short-circuit: skip the XPC loop
+        // entirely when HealthKit is already live.
+        let canWrite = self.health.healthKitLive ? true : await hk.canWriteAnyRequestedType()
         let action = HealthKitLiveEvidence.reconnectAction(
-            isLive: self.health.healthKitLive || hk.canWriteAnyRequestedType,
-            canPresentSheet: hk.canPresentAuthorizationSheet
+            isLive: self.health.healthKitLive || canWrite,
+            canPresentSheet: await hk.canPresentAuthorizationSheet()
         )
         switch action {
         case .resync:
