@@ -543,7 +543,7 @@ struct WorkoutExerciseRow: View {
 
     private var metaLine: String {
         var parts: [String] = ["\(exercise.sets) × \(exercise.reps)"]
-        if let w = exercise.weight { parts.append("\(w) lb") }
+        if let w = exercise.weight { parts.append(TrainingWeight.label(w, store.profile.userProfile.measurementSystem)) }
         if let muscle = def?.primary.first?.label, !muscle.isEmpty { parts.append(muscle) }
         return parts.joined(separator: " · ")
     }

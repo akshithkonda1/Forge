@@ -226,6 +226,7 @@
 		1TEST07200000000000000A /* LaunchSmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST07100000000000000A /* LaunchSmokeTests.swift */; };
 		1TEST07400000000000000A /* LaunchBootstrapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST07300000000000000A /* LaunchBootstrapTests.swift */; };
 		1TEST07A00000000000000A /* LaunchStabilityGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST07900000000000000A /* LaunchStabilityGateTests.swift */; };
+		1314E263FB2B616F999BBB7D /* TrainingWeightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FB156526F902F404FECF26B /* TrainingWeightTests.swift */; };
 		1TEST07600000000000000A /* OnboardingGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST07500000000000000A /* OnboardingGateTests.swift */; };
 		1TEST07800000000000000A /* SleepDataNonFiniteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST07700000000000000A /* SleepDataNonFiniteTests.swift */; };
 		1TEST0DC00000000000000A /* ForgeAuthClientInitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0DB00000000000000A /* ForgeAuthClientInitTests.swift */; };
@@ -304,6 +305,7 @@
 		565E0329AD3B2C4B35A0B5FD /* ExerciseLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0BD14A1AF47C441759E8C6B /* ExerciseLibraryView.swift */; };
 		437A70F45A8E9682FEAB094F /* ARIADashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 334AC7CA1A8022C141949A51 /* ARIADashboardView.swift */; };
 		2F6E67C778B35E7BF89A8DF8 /* ActiveWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 535E2571D03F347B1BA79733 /* ActiveWorkoutView.swift */; };
+		BD7A94E0A791BAB710DDD2F0 /* TrainingWeight.swift in Sources */ = {isa = PBXBuildFile; fileRef = F909439B981AE54B43CE2B2B /* TrainingWeight.swift */; };
 		74312ADDADCC2DC50E97BD18 /* ActiveWorkoutPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D086AF80FD16F6087103C20D /* ActiveWorkoutPanels.swift */; };
 		5918512ADD7061ECA32C322F /* WorkoutSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62BA508E03891820E6B25432 /* WorkoutSummaryView.swift */; };
 		B3CDF62A58BA0D809EAF271E /* ExerciseDemonstrationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0DDF55AA3A4FF0B1F67304A /* ExerciseDemonstrationView.swift */; };
@@ -673,6 +675,7 @@
 		1TEST07100000000000000A /* LaunchSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchSmokeTests.swift; sourceTree = "<group>"; };
 		1TEST07300000000000000A /* LaunchBootstrapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchBootstrapTests.swift; sourceTree = "<group>"; };
 		1TEST07900000000000000A /* LaunchStabilityGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchStabilityGateTests.swift; sourceTree = "<group>"; };
+		3FB156526F902F404FECF26B /* TrainingWeightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingWeightTests.swift; sourceTree = "<group>"; };
 		1TEST07500000000000000A /* OnboardingGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingGateTests.swift; sourceTree = "<group>"; };
 		1TEST07700000000000000A /* SleepDataNonFiniteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepDataNonFiniteTests.swift; sourceTree = "<group>"; };
 		1TEST0DB00000000000000A /* ForgeAuthClientInitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeAuthClientInitTests.swift; sourceTree = "<group>"; };
@@ -858,6 +861,7 @@
 		E0BD14A1AF47C441759E8C6B /* ExerciseLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseLibraryView.swift; sourceTree = "<group>"; };
 		334AC7CA1A8022C141949A51 /* ARIADashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARIADashboardView.swift; sourceTree = "<group>"; };
 		535E2571D03F347B1BA79733 /* ActiveWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveWorkoutView.swift; sourceTree = "<group>"; };
+		F909439B981AE54B43CE2B2B /* TrainingWeight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingWeight.swift; sourceTree = "<group>"; };
 		D086AF80FD16F6087103C20D /* ActiveWorkoutPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveWorkoutPanels.swift; sourceTree = "<group>"; };
 		62BA508E03891820E6B25432 /* WorkoutSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutSummaryView.swift; sourceTree = "<group>"; };
 		D0DDF55AA3A4FF0B1F67304A /* ExerciseDemonstrationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseDemonstrationView.swift; sourceTree = "<group>"; };
@@ -1277,6 +1281,7 @@
 				E0BD14A1AF47C441759E8C6B /* ExerciseLibraryView.swift */,
 				334AC7CA1A8022C141949A51 /* ARIADashboardView.swift */,
 				535E2571D03F347B1BA79733 /* ActiveWorkoutView.swift */,
+				F909439B981AE54B43CE2B2B /* TrainingWeight.swift */,
 				D086AF80FD16F6087103C20D /* ActiveWorkoutPanels.swift */,
 				62BA508E03891820E6B25432 /* WorkoutSummaryView.swift */,
 				D0DDF55AA3A4FF0B1F67304A /* ExerciseDemonstrationView.swift */,
@@ -1566,6 +1571,7 @@
 				1TEST07100000000000000A /* LaunchSmokeTests.swift */,
 				1TEST07300000000000000A /* LaunchBootstrapTests.swift */,
 				1TEST07900000000000000A /* LaunchStabilityGateTests.swift */,
+				3FB156526F902F404FECF26B /* TrainingWeightTests.swift */,
 				1TEST07500000000000000A /* OnboardingGateTests.swift */,
 				1TEST07700000000000000A /* SleepDataNonFiniteTests.swift */,
 				1TEST0DB00000000000000A /* ForgeAuthClientInitTests.swift */,
@@ -2184,6 +2190,7 @@
 				565E0329AD3B2C4B35A0B5FD /* ExerciseLibraryView.swift in Sources */,
 				437A70F45A8E9682FEAB094F /* ARIADashboardView.swift in Sources */,
 				2F6E67C778B35E7BF89A8DF8 /* ActiveWorkoutView.swift in Sources */,
+				BD7A94E0A791BAB710DDD2F0 /* TrainingWeight.swift in Sources */,
 				74312ADDADCC2DC50E97BD18 /* ActiveWorkoutPanels.swift in Sources */,
 				5918512ADD7061ECA32C322F /* WorkoutSummaryView.swift in Sources */,
 				B3CDF62A58BA0D809EAF271E /* ExerciseDemonstrationView.swift in Sources */,
@@ -2330,6 +2337,7 @@
 				1TEST07200000000000000A /* LaunchSmokeTests.swift in Sources */,
 				1TEST07400000000000000A /* LaunchBootstrapTests.swift in Sources */,
 				1TEST07A00000000000000A /* LaunchStabilityGateTests.swift in Sources */,
+				1314E263FB2B616F999BBB7D /* TrainingWeightTests.swift in Sources */,
 				1TEST07600000000000000A /* OnboardingGateTests.swift in Sources */,
 				1TEST07800000000000000A /* SleepDataNonFiniteTests.swift in Sources */,
 				1TEST0DC00000000000000A /* ForgeAuthClientInitTests.swift in Sources */,
