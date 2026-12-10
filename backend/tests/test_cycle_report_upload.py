@@ -70,7 +70,7 @@ class CycleReportUploadTests(unittest.TestCase):
         self.assertEqual(fake.calls[0][1]["ServerSideEncryption"], "aws:kms")
         self.assertEqual(
             fake.calls[0][1]["ContentMD5"],
-            base64.b64encode(hashlib.md5(blob).digest()).decode(),
+            base64.b64encode(hashlib.md5(blob, usedforsecurity=False).digest()).decode(),
         )
         self.assertEqual(payload["expiresAt"], "2026-09-06T12:00:00Z")
         self.assertEqual(payload["expiresInSeconds"], 24 * 60 * 60)

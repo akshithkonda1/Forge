@@ -108,11 +108,13 @@ jobs:
           read_param() {
             aws ssm get-parameter --name "${prefix}/$1" --query Parameter.Value --output text
           }
-          export FORGE_LAMBDA_NAME="$(read_param backend_lambda_name)"
-          export FORGE_LAMBDA_ALIAS="$(read_param backend_lambda_live_alias)"
-          export FORGE_LAMBDA_VERSION="$(read_param backend_lambda_published_version)"
-          export FORGE_CODEDEPLOY_APP="$(read_param codedeploy_app_name)"
-          export FORGE_CODEDEPLOY_GROUP="$(read_param codedeploy_deployment_group_name)"
+          # Assign, then export. Combining them hides a failed get-parameter.
+          FORGE_LAMBDA_NAME="$(read_param backend_lambda_name)"
+          FORGE_LAMBDA_ALIAS="$(read_param backend_lambda_live_alias)"
+          FORGE_LAMBDA_VERSION="$(read_param backend_lambda_published_version)"
+          FORGE_CODEDEPLOY_APP="$(read_param codedeploy_app_name)"
+          FORGE_CODEDEPLOY_GROUP="$(read_param codedeploy_deployment_group_name)"
+          export FORGE_LAMBDA_NAME FORGE_LAMBDA_ALIAS FORGE_LAMBDA_VERSION FORGE_CODEDEPLOY_APP FORGE_CODEDEPLOY_GROUP
           args=(--from-env --region "${AWS_REGION}")
           if [ -n "${ROLLBACK_TO}" ]; then
             args+=(--rollback-to "${ROLLBACK_TO}")
