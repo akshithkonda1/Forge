@@ -489,35 +489,25 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
         message = f"{weekly_note}\n\n{message}"
     roster = aria_engine.normalize_coach_agents(body.get("agents"), body.get("agent"))
     if aria_engine.bedrock_enabled():
-        # Offline checker runs on the deterministic envelope only. Live model
-        # text is not required to replay — that path is not SimRunner.
-        _checked_speak(
-            aria_engine.generate_response,
-            message,
-            context,
-            permissions=permissions,
-            voice_mode=voice_mode,
-            persona=persona,
-            baselines=fused.baselines,
-            user_id=uid,
-            turn=turn,
-            guidance_band=safety_band,
-            triage_topic=triage_token,
-            relationship_level=living.relationship_level,
-        )
-        response = aria_engine.generate_response_live(
-            message,
-            context,
-            permissions=permissions,
-            voice_mode=voice_mode,
-            agents=roster,
-            persona=persona,
-            baselines=fused.baselines,
-            user_id=uid,
-            turn=turn,
-            guidance_band=safety_band,
-            triage_topic=triage_token,
-            relationship_level=living.relationship_level,
+        # One model call. Honesty still applies; a second call would bill
+        # Bedrock to replay wording that is not supposed to be deterministic.
+        from aria_core import prompt_guard
+
+        response = prompt_guard.gate_once(
+            aria_engine.generate_response_live(
+                message,
+                context,
+                permissions=permissions,
+                voice_mode=voice_mode,
+                agents=roster,
+                persona=persona,
+                baselines=fused.baselines,
+                user_id=uid,
+                turn=turn,
+                guidance_band=safety_band,
+                triage_topic=triage_token,
+                relationship_level=living.relationship_level,
+            )
         )
     else:
         response = _checked_speak(
