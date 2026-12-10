@@ -106,11 +106,11 @@ class HarnessDoesNotHideTheApp(unittest.TestCase):
             "UIApplication.didBecomeActiveNotification", 1
         )[1].split(".onOpenURL", 1)[0]
         self.assertIn(
-            "guard store.isOnboarded, !store.needsForgePrep else { return }",
+            "guard store.session.isOnboarded, !store.needsForgePrep else { return }",
             hop,
         )
         guard_at = hop.find(
-            "guard store.isOnboarded, !store.needsForgePrep else { return }"
+            "guard store.session.isOnboarded, !store.needsForgePrep else { return }"
         )
         self.assertGreater(guard_at, -1)
         self.assertLess(guard_at, hop.find("flushPendingWidgetWater"))
@@ -186,17 +186,17 @@ class HarnessDoesNotHideTheApp(unittest.TestCase):
         hop = CONTENT.read_text(encoding="utf-8").split(
             ".onChange(of: scenePhase)", 1
         )[1].split(".onAppear", 1)[0]
-        guard = "guard store.isOnboarded, !store.needsForgePrep else { return }"
+        guard = "guard store.session.isOnboarded, !store.needsForgePrep else { return }"
         self.assertIn(guard, hop)
         self.assertLess(hop.find(guard), hop.find("refreshOnDeviceModel"))
         self.assertLess(hop.find(guard), hop.find("refreshCatalog"))
 
     def test_unsigned_launch_does_not_attach_voice_gates(self):
         src = CONTENT.read_text(encoding="utf-8")
-        task = src.split(".task {", 1)[1].split(".onChange(of: store.isOnboarded)", 1)[0]
+        task = src.split(".task {", 1)[1].split(".onChange(of: store.session.isOnboarded)", 1)[0]
         self.assertEqual(task.count("attachVoiceGates("), 2)
-        self.assertEqual(task.count("if store.isAuthenticated {"), 2)
-        for block in task.split("if store.isAuthenticated {")[1:]:
+        self.assertEqual(task.count("if store.session.isAuthenticated {"), 2)
+        for block in task.split("if store.session.isAuthenticated {")[1:]:
             self.assertIn("attachVoiceGates(", block.split("}", 1)[0])
 
     def test_app_embeds_but_does_not_link_kokoro_at_process_start(self):

@@ -76,20 +76,20 @@ struct HydrationView: View {
     private var consumedMl: Double { health.todayWaterMilliliters }
     private var suggestedMl: Double {
         HydrationEngine.targetMilliliters(
-            weightKilograms: store.userProfile.weight,
-            activeCalories: Double(health.todayStats?.activeCalories ?? store.dailyMetrics.activeCalories),
+            weightKilograms: store.profile.userProfile.weight,
+            activeCalories: Double(health.todayStats?.activeCalories ?? store.health.dailyMetrics.activeCalories),
             cycle: cycleAdjustment
         )
     }
     private var hasCustomGoal: Bool {
-        store.nutritionPreferences.hydrationTargetMl != nil
-            || store.nutritionPreferences.waterGlassesTarget != nil
+        store.profile.nutritionPreferences.hydrationTargetMl != nil
+            || store.profile.nutritionPreferences.waterGlassesTarget != nil
     }
     private var targetMl: Double {
         LifestyleTargets.hydrationMilliliters(
-            profile: store.userProfile,
-            overrides: store.nutritionPreferences,
-            activeCalories: Double(health.todayStats?.activeCalories ?? store.dailyMetrics.activeCalories),
+            profile: store.profile.userProfile,
+            overrides: store.profile.nutritionPreferences,
+            activeCalories: Double(health.todayStats?.activeCalories ?? store.health.dailyMetrics.activeCalories),
             cycle: cycleAdjustment
         )
     }
@@ -108,7 +108,7 @@ struct HydrationView: View {
 
     private var phase: CircadianRhythm.Phase {
         CircadianRhythm.phase(
-            from: store.sleepData.compactMap { entry in
+            from: store.health.sleepData.compactMap { entry in
                 guard let onset = entry.onset, let wake = entry.wake, wake > onset else { return nil }
                 return CircadianRhythm.Night(onset: onset, wake: wake, asleepHours: entry.totalHours)
             }.sorted { $0.wake < $1.wake }
@@ -555,7 +555,7 @@ struct HydrationView: View {
     // ------------------------------------------------------------
 
     private func applyGoal(_ milliliters: Double?) {
-        var prefs = store.nutritionPreferences
+        var prefs = store.profile.nutritionPreferences
         if let milliliters {
             let clamped = HydrationEngine.resolvedTargetMilliliters(
                 userGoal: milliliters,

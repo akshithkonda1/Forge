@@ -53,16 +53,16 @@ struct SettingsPageView: View {
     }
 
     var scheduleDays: String {
-        let split = store.userProfile.weeklySplit
+        let split = store.profile.userProfile.weeklySplit
         if split.isEmpty {
-            return store.userProfile.weeklySchedule.map { dayLabels[$0] }.joined(separator: " / ")
+            return store.profile.userProfile.weeklySchedule.map { dayLabels[$0] }.joined(separator: " / ")
         }
-        return WeeklySplit.summary(mode: store.userProfile.schedulePlanningMode, split: split)
+        return WeeklySplit.summary(mode: store.profile.userProfile.schedulePlanningMode, split: split)
     }
 
     // Mirrors NutritionTargetsEditorView.load()'s own useCustom check.
     var nutritionTargetsAreCustom: Bool {
-        let prefs = store.nutritionPreferences
+        let prefs = store.profile.nutritionPreferences
         return prefs.proteinGrams != nil || prefs.calorieTarget != nil
             || prefs.stepTarget != nil || prefs.waterGlassesTarget != nil
             || prefs.hydrationTargetMl != nil
@@ -285,7 +285,7 @@ struct SettingsPageView: View {
                     icon: "person.crop.circle",
                     iconColor: .ember,
                     label: "Edit profile",
-                    trailingText: store.userProfile.experienceLevel.label
+                    trailingText: store.profile.userProfile.experienceLevel.label
                 ) { showProfileEditor = true }
 
                 SettingsHairline()
@@ -293,9 +293,9 @@ struct SettingsPageView: View {
                     icon: "target",
                     iconColor: .ember,
                     label: "Goals",
-                    trailingText: store.userProfile.fitnessGoals.isEmpty
+                    trailingText: store.profile.userProfile.fitnessGoals.isEmpty
                         ? "Add"
-                        : "\(store.userProfile.fitnessGoals.count)"
+                        : "\(store.profile.userProfile.fitnessGoals.count)"
                 ) { showGoalsEditor = true }
 
                 SettingsHairline()
@@ -303,9 +303,9 @@ struct SettingsPageView: View {
                     icon: "heart.text.square",
                     iconColor: .steel,
                     label: "Health conditions",
-                    trailingText: store.userProfile.lifestyleProfile.healthConstraints.isEmpty
+                    trailingText: store.profile.userProfile.lifestyleProfile.healthConstraints.isEmpty
                         ? "None"
-                        : "\(store.userProfile.lifestyleProfile.healthConstraints.count)",
+                        : "\(store.profile.userProfile.lifestyleProfile.healthConstraints.count)",
                     footnote: "Optional. On this iPhone unless you opt in."
                 ) { showWhatIKnow = true }
 
@@ -386,8 +386,8 @@ struct SettingsPageView: View {
                     icon: "person.fill",
                     iconColor: .ember,
                     label: "Coaching Style",
-                    trailingText: store.userProfile.coachingStyle.label,
-                    footnote: store.userProfile.coachingStyle.description
+                    trailingText: store.profile.userProfile.coachingStyle.label,
+                    footnote: store.profile.userProfile.coachingStyle.description
                 ) { showCoachingStylePicker = true }
 
                 SettingsHairline()
@@ -395,16 +395,16 @@ struct SettingsPageView: View {
                     icon: "text.quote",
                     iconColor: .ember,
                     label: "Adaptive training model",
-                    trailingText: store.userProfile.coachingPersonality.displayLabel,
+                    trailingText: store.profile.userProfile.coachingPersonality.displayLabel,
                     footnote: "In your words. Mindset and method only."
                 ) { showCoachingPersonalityPicker = true }
 
                 SettingsHairline()
                 settingsLink(
-                    icon: store.userProfile.trainingTheme.icon,
-                    iconColor: Color(hex: store.userProfile.trainingTheme.accentHex),
+                    icon: store.profile.userProfile.trainingTheme.icon,
+                    iconColor: Color(hex: store.profile.userProfile.trainingTheme.accentHex),
                     label: "Training Theme",
-                    trailingText: store.userProfile.trainingTheme.label
+                    trailingText: store.profile.userProfile.trainingTheme.label
                 ) { showTrainingThemePicker = true }
 
                 SettingsHairline()
@@ -424,10 +424,10 @@ struct SettingsPageView: View {
 
                 SettingsHairline()
                 settingsLink(
-                    icon: store.userProfile.trainingEquipment.icon,
+                    icon: store.profile.userProfile.trainingEquipment.icon,
                     iconColor: .steel,
                     label: "Gym and equipment",
-                    trailingText: store.userProfile.trainingEquipment.rawValue
+                    trailingText: store.profile.userProfile.trainingEquipment.rawValue
                 ) { showEquipmentPicker = true }
 
                 SettingsHairline()
@@ -444,8 +444,8 @@ struct SettingsPageView: View {
                     iconColor: .amber,
                     label: "Metabolic Health",
                     isOn: Binding(
-                        get: { store.metabolicHealthEnabled },
-                        set: { store.metabolicHealthEnabled = $0 }
+                        get: { store.profile.metabolicHealthEnabled },
+                        set: { store.profile.metabolicHealthEnabled = $0 }
                     )
                 )
                 rowFootnote("Meals ↔ glucose plus Apple Watch estimates. Turn it off to hide Metabolic everywhere.")
@@ -460,7 +460,7 @@ struct SettingsPageView: View {
                 icon: "person.2.fill",
                 iconColor: .ember,
                 label: "Lead coach",
-                trailingText: store.pinnedCoachAgent?.label ?? "Auto"
+                trailingText: store.chat.pinnedCoachAgent?.label ?? "Auto"
             )
             .accessibilityElement(children: .combine)
 
@@ -478,7 +478,7 @@ struct SettingsPageView: View {
                 ForEach(AriaCoachAgent.trackedModes + [.cycle]) { agent in
                     if AriaCoachAgentRouter.isAvailable(
                         agent,
-                        context: AriaCoachAgentRouter.context(pinned: store.pinnedCoachAgent)
+                        context: AriaCoachAgentRouter.context(pinned: store.chat.pinnedCoachAgent)
                     ) {
                         coachPinChip(agent, title: agent.label)
                     }
@@ -605,7 +605,7 @@ struct SettingsPageView: View {
     }
 
     private var preferredTypesRow: some View {
-        let types = store.userProfile.preferredWorkouts
+        let types = store.profile.userProfile.preferredWorkouts
         return Button { showWorkoutsEditor = true } label: {
             VStack(alignment: .leading, spacing: 0) {
                 SettingsRow(
@@ -645,7 +645,7 @@ struct SettingsPageView: View {
                     iconColor: .steel,
                     label: "Quiet mode",
                     isOn: Binding(
-                        get: { store.quietMode },
+                        get: { store.profile.quietMode },
                         set: { store.setQuietMode($0) }
                     )
                 )
@@ -662,7 +662,7 @@ struct SettingsPageView: View {
                     iconColor: .aurora,
                     label: "ARIA proactive briefs",
                     isOn: Binding(
-                        get: { store.briefNotificationsEnabled },
+                        get: { store.profile.briefNotificationsEnabled },
                         set: { store.setBriefNotificationsEnabled($0) }
                     )
                 )
@@ -754,12 +754,12 @@ struct SettingsPageView: View {
                 icon: "ruler",
                 iconColor: .steel,
                 label: "Units",
-                trailingText: store.userProfile.measurementSystem.label
+                trailingText: store.profile.userProfile.measurementSystem.label
             )
             ForgeSegmentedControl(
                 MeasurementSystem.allCases.map { ForgeSegmentOption(value: $0, title: $0.label) },
                 selection: Binding(
-                    get: { store.userProfile.measurementSystem },
+                    get: { store.profile.userProfile.measurementSystem },
                     set: { store.updateProfile(measurementSystem: $0) }
                 ),
                 accent: .steel,
@@ -780,7 +780,7 @@ struct SettingsPageView: View {
 
     @ViewBuilder
     private var connectedDeviceRows: some View {
-        if store.userProfile.connectedDevices.isEmpty {
+        if store.profile.userProfile.connectedDevices.isEmpty {
             ForgeEmptyNote(
                 title: "No devices yet.",
                 message: "Browse the library — LARQ, Oura, Garmin, Watch and more.",
@@ -790,7 +790,7 @@ struct SettingsPageView: View {
             .padding(.horizontal, SettingsMetrics.rowInset)
             .padding(.vertical, FDS.Spacing.md)
         } else {
-            let ids = HealthDeviceCatalog.migrateStoredIDs(store.userProfile.connectedDevices)
+            let ids = HealthDeviceCatalog.migrateStoredIDs(store.profile.userProfile.connectedDevices)
             ForEach(Array(ids.enumerated()), id: \.element) { idx, raw in
                 if idx > 0 { SettingsHairline() }
                 connectedDeviceRow(raw)
@@ -803,7 +803,7 @@ struct SettingsPageView: View {
             SettingsDeviceRow(
                 device: HealthDeviceCatalog.device(matching: raw),
                 fallbackName: raw,
-                live: store.healthKitLive
+                live: store.health.healthKitLive
             )
         }
         .buttonStyle(SettingsRowButtonStyle())
@@ -814,13 +814,13 @@ struct SettingsPageView: View {
     private var appleHealthRows: some View {
         SettingsRow(
             icon: "heart.text.square.fill",
-            iconColor: store.healthKitLive ? Color.vitality : Color.warning,
+            iconColor: store.health.healthKitLive ? Color.vitality : Color.warning,
             label: "Apple Health",
-            trailingText: store.isHealthKitPulling
+            trailingText: store.health.isHealthKitPulling
                 ? "Pulling…"
-                : (store.healthKitLive ? "Connected" : "Offline")
+                : (store.health.healthKitLive ? "Connected" : "Offline")
         ) {
-            if store.isHealthKitPulling {
+            if store.health.isHealthKitPulling {
                 ProgressView().controlSize(.mini)
             }
         }
@@ -830,13 +830,13 @@ struct SettingsPageView: View {
         settingsLink(
             icon: "arrow.triangle.2.circlepath",
             iconColor: .ember,
-            label: store.healthKitLive ? "Resync Apple Health" : "Reconnect Apple Health",
+            label: store.health.healthKitLive ? "Resync Apple Health" : "Reconnect Apple Health",
             trailingText: "Now",
             hint: "Pulls your latest Apple Health data"
         ) {
             Task {
                 await store.reconnectHealthKit()
-                ForgeHaptics.play(store.healthKitLive ? .success : .warning)
+                ForgeHaptics.play(store.health.healthKitLive ? .success : .warning)
             }
         }
 
@@ -851,7 +851,7 @@ struct SettingsPageView: View {
 
     @ViewBuilder
     private var ingestErrorBanner: some View {
-        if let ingestError = store.lastLifeIngestError, !ingestError.isEmpty {
+        if let ingestError = store.health.lastLifeIngestError, !ingestError.isEmpty {
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(HomeType.label)
@@ -995,7 +995,7 @@ struct SettingsPageView: View {
 
     @ViewBuilder
     private var briefTimeRows: some View {
-        if store.briefNotificationsEnabled {
+        if store.profile.briefNotificationsEnabled {
             SettingsHairline()
             briefTimeRow(
                 icon: "sunrise.fill",
@@ -1059,8 +1059,8 @@ struct SettingsPageView: View {
     }
 
     private var accountKind: String {
-        if store.authProvider == LocalDeviceAccount.provider { return "On this iPhone" }
-        return store.authProvider.isEmpty ? "Session" : store.authProvider.capitalized
+        if store.session.authProvider == LocalDeviceAccount.provider { return "On this iPhone" }
+        return store.session.authProvider.isEmpty ? "Session" : store.session.authProvider.capitalized
     }
 
     private var accountGroup: some View {
@@ -1070,7 +1070,7 @@ struct SettingsPageView: View {
                 staticRow(
                     icon: "person.crop.circle.fill",
                     iconColor: .ember,
-                    label: store.authEmail.isEmpty ? "Signed in" : store.authEmail,
+                    label: store.session.authEmail.isEmpty ? "Signed in" : store.session.authEmail,
                     trailingText: accountKind
                 )
                 SettingsHairline()
@@ -1078,7 +1078,7 @@ struct SettingsPageView: View {
                     icon: "checkmark.shield.fill",
                     iconColor: .vitality,
                     label: "Session",
-                    trailingText: store.isAuthenticated ? "Active" : "None"
+                    trailingText: store.session.isAuthenticated ? "Active" : "None"
                 )
                 SettingsHairline()
                 staticRow(
@@ -1147,7 +1147,7 @@ struct SettingsPageView: View {
     }
 
     private var lastSyncText: String {
-        if let at = store.lastCloudSyncAt ?? store.lastMetricsRefresh {
+        if let at = store.health.lastCloudSyncAt ?? store.health.lastMetricsRefresh {
             return at.formatted(date: .omitted, time: .shortened)
         }
         return "Not yet"
@@ -1252,10 +1252,10 @@ struct SettingsPageView: View {
         ForgeChipButton(
             label: title,
             energy: .ember,
-            selected: store.pinnedCoachAgent == agent
+            selected: store.chat.pinnedCoachAgent == agent
         ) {
-            store.pinnedCoachAgent = agent
-            if let agent { store.lastRoutedCoachAgent = agent }
+            store.chat.pinnedCoachAgent = agent
+            if let agent { store.chat.lastRoutedCoachAgent = agent }
         }
     }
 
@@ -1291,9 +1291,9 @@ struct SettingsPageView: View {
 
     private func notificationBinding(_ keyPath: WritableKeyPath<AppNotificationSettings, Bool>) -> Binding<Bool> {
         Binding(
-            get: { store.notificationSettings[keyPath: keyPath] },
+            get: { store.profile.notificationSettings[keyPath: keyPath] },
             set: { newValue in
-                var settings = store.notificationSettings
+                var settings = store.profile.notificationSettings
                 settings[keyPath: keyPath] = newValue
                 store.updateNotificationSettings(settings)
             }

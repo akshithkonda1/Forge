@@ -86,12 +86,12 @@ doubled write cost). You can store:
 - `ssm.tf`: `ARIA_PAUSED` String kill switch
 - `open_wearables.tf`: AWS-hosted Open Wearables (off by default)
 - `information.tf`: where data lives, encryption, migrations
-- `bootstrap/oidc.tf`: GitHub Actions OIDC deploy role (repo + branch conditions)
+- `bootstrap/oidc.tf`: GitHub Actions OIDC roles — apply (`environment:terraform-prod`), read-only plan (`pull_request`), model-ids list (`ref:refs/heads/main`)
 - `SCALING.md`: serverless posture, alarm → knob table, kill-switch runbook, two-step teardown
 - `COST.md`: token audit, pause=zero-spend, monthly estimate (5 / 100 / 1k users)
 - `cloudtrail.tf`: optional management-event trail + locked bucket
 - `outputs.tf`: `client_configuration` plus allowlist-only `dev_client_configuration`
-- `bootstrap/`: SSE-KMS (`alias/aws/s3`) state bucket (TLS-only, GetObject limited to the GitHub OIDC deploy role + account root, 30-day noncurrent expiry) plus that OIDC role. IdP secrets land in state. **Local state** — it creates the bucket
+- `bootstrap/`: SSE-KMS (`alias/aws/s3`) state bucket (TLS-only, GetObject limited to the apply and plan OIDC roles + account root, 30-day noncurrent expiry) plus those OIDC roles. IdP secrets land in state. The model-ids role is not on that allowlist. **Local state** — it creates the bucket
 - `backend.tf`: partial S3 backend (`region`, `encrypt`, `use_lockfile`). Bucket and key are not in this file
 - `backend/dev.s3.tfbackend` / `backend/prod.s3.tfbackend`: per-env state keys so dev and prod never share a state file
 - `lambda/handler.py`: shared backend handler (iOS, web, Android)

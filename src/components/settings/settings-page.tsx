@@ -566,7 +566,7 @@ export default function SettingsPage() {
           id="settings-name"
           value={draftName}
           onChange={(e) => setDraftName(e.target.value)}
-          className="w-full rounded-xl border border-border bg-surface-elevated px-4 py-3 text-sm text-text-primary outline-none focus:border-ember focus-visible:ring-2 focus-visible:ring-ember/40"
+          className="w-full rounded-xl border border-border bg-surface-elevated px-4 py-3 text-base text-text-primary outline-none focus:border-ember focus-visible:ring-2 focus-visible:ring-ember/40"
           placeholder="Name"
           autoFocus
         />
@@ -675,7 +675,7 @@ export default function SettingsPage() {
               value={draftMemory}
               onChange={(event) => setDraftMemory(event.target.value)}
               placeholder="Add a note ARIA can use"
-              className="min-h-[var(--tap-min)] flex-1 rounded-xl bg-surface-elevated px-3 text-sm text-text-primary"
+              className="min-h-[var(--tap-min)] flex-1 rounded-xl bg-surface-elevated px-3 text-base text-text-primary"
             />
             <button
               type="button"

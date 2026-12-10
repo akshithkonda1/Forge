@@ -219,7 +219,7 @@ final class OnboardingCoordinator {
         isPrepping = true
         interruptInterviewVoice()
         ariaOrbState = .processing
-        prepHealthConnected = store.healthKitLive || healthKitState == .authorized
+        prepHealthConnected = store.health.healthKitLive || healthKitState == .authorized
         Task { await runPrep(in: store, leftoverResume: true) }
     }
 
@@ -1047,7 +1047,7 @@ final class OnboardingCoordinator {
         interruptInterviewVoice()
         ariaOrbState = .processing
 
-        store.userProfile = profile.toCoreProfile()
+        store.profile.userProfile = profile.toCoreProfile()
         store.markOnboardingInterviewComplete()
         clearDraft()
         // Seed the Train suggestion box from this conversation: the weekly
@@ -1056,9 +1056,9 @@ final class OnboardingCoordinator {
         let onboardingSports = profile.preferredWorkouts
             .filter { $0.coreType == .sportSpecific }
             .map(\.label)
-        store.trainingHabits.seedFromProfile(
-            weeklySplit: store.userProfile.weeklySplit,
-            scheduleMode: store.userProfile.schedulePlanningMode,
+        store.profile.trainingHabits.seedFromProfile(
+            weeklySplit: store.profile.userProfile.weeklySplit,
+            scheduleMode: store.profile.userProfile.schedulePlanningMode,
             sportNames: onboardingSports
         )
         if let sex = profile.biologicalSex {
@@ -1067,7 +1067,7 @@ final class OnboardingCoordinator {
         let healthConnected = healthKitState == .authorized
         prepHealthConnected = healthConnected
         if healthConnected {
-            store.healthKitLive = true
+            store.health.healthKitLive = true
         }
 
         AriaContextStore.shared.seedFromOnboarding(
@@ -1104,12 +1104,12 @@ final class OnboardingCoordinator {
 
         AriaForgePrep.armLeftoverTimeout(store: store)
 
-        let healthConnected = prepHealthConnected || store.healthKitLive || healthKitState == .authorized
+        let healthConnected = prepHealthConnected || store.health.healthKitLive || healthKitState == .authorized
         prepHealthConnected = healthConnected
         var cycleTracking = profile.biologicalSex?.cycleAutoEnabled == true
             || profile.educationalCycleMode
-            || store.userProfile.biologicalSex?.cycleAutoEnabled == true
-            || store.userProfile.educationalCycleMode
+            || store.profile.userProfile.biologicalSex?.cycleAutoEnabled == true
+            || store.profile.userProfile.educationalCycleMode
         // Leftover first-access of MenstrualHealthStore constructs HK
         // objects whose MainActor callbacks pinned sample 3.
         if !leftoverResume {
@@ -1122,17 +1122,17 @@ final class OnboardingCoordinator {
         )
         let theme = profile.trainingTheme != .classic
             ? profile.trainingTheme
-            : store.userProfile.trainingTheme
+            : store.profile.userProfile.trainingTheme
 
-        if profile.trimmedName.isEmpty, !store.userProfile.name.isEmpty {
+        if profile.trimmedName.isEmpty, !store.profile.userProfile.name.isEmpty {
             AriaContextStore.shared.seedFromOnboarding(
-                name: store.userProfile.name,
-                goals: store.userProfile.fitnessGoals.map(\.label),
-                experienceLevel: store.userProfile.experienceLevel.rawValue,
-                preferredWorkouts: store.userProfile.preferredWorkouts.map(\.label),
-                coachingStyle: store.userProfile.coachingStyle.label,
+                name: store.profile.userProfile.name,
+                goals: store.profile.userProfile.fitnessGoals.map(\.label),
+                experienceLevel: store.profile.userProfile.experienceLevel.rawValue,
+                preferredWorkouts: store.profile.userProfile.preferredWorkouts.map(\.label),
+                coachingStyle: store.profile.userProfile.coachingStyle.label,
                 healthConnected: healthConnected,
-                lifestyleTags: store.userProfile.interestTags,
+                lifestyleTags: store.profile.userProfile.interestTags,
                 trainingTheme: theme
             )
         }
@@ -1166,7 +1166,7 @@ final class OnboardingCoordinator {
         store.finishForgePrep()
         isPrepping = false
 
-        store.activeTab = .chat
+        store.navigation.activeTab = .chat
         // Interview → chat opener. On Dummy / Test-Ready, skip First Bond so
         // the next user message hits AriaDummyOrchestrator immediately —
         // required for tuning ARIA without live AI.
@@ -1195,7 +1195,7 @@ final class OnboardingCoordinator {
         prepStage = .ready
         prepProgress = 1
         ariaOrbState = .idle
-        store.activeTab = .chat
+        store.navigation.activeTab = .chat
         store.finishForgePrep()
         isPrepping = false
 
@@ -1204,7 +1204,7 @@ final class OnboardingCoordinator {
             return
         }
 
-        let healthConnected = prepHealthConnected || store.healthKitLive || healthKitState == .authorized
+        let healthConnected = prepHealthConnected || store.health.healthKitLive || healthKitState == .authorized
         prepHealthConnected = healthConnected
         let welcome = AriaOnboardingGuide.welcomeChatMessage(
             profile: profile,

@@ -6,36 +6,36 @@ struct HomeWinCard: View {
     @EnvironmentObject var store: AppStore
 
     private var title: String {
-        if store.isWorkoutActive { return "You’re in a session" }
+        if store.workout.isWorkoutActive { return "You’re in a session" }
         if store.didTrainToday { return "You trained today" }
-        if store.currentStreak > 0 { return "\(store.currentStreak) days trained in a row" }
+        if store.health.currentStreak > 0 { return "\(store.health.currentStreak) days trained in a row" }
         return "Nothing logged yet — that’s fine"
     }
 
     private var subtitle: String {
-        if store.isWorkoutActive { return "Finish, then give tonight a real chance." }
+        if store.workout.isWorkoutActive { return "Finish, then give tonight a real chance." }
         if store.didTrainToday { return "Sleep tonight is the rest of the work." }
-        if store.currentStreak > 0 { return "A quiet fact, not a score to protect." }
+        if store.health.currentStreak > 0 { return "A quiet fact, not a score to protect." }
         return "When you’re ready, ARIA will write today’s session from how you live."
     }
 
     var body: some View {
         Button {
-            if store.isWorkoutActive {
-                store.activeTab = .workout
+            if store.workout.isWorkoutActive {
+                store.navigation.activeTab = .workout
             } else if store.didTrainToday {
-                store.activeTab = .sleep
-                store.pendingSleepTab = "night"
+                store.navigation.activeTab = .sleep
+                store.navigation.pendingSleepTab = "night"
             } else {
                 store.openTrainHome()
             }
         } label: {
             HStack(spacing: FDS.Spacing.md) {
                 ForgeTessera(
-                    lit: store.didTrainToday || store.isWorkoutActive,
+                    lit: store.didTrainToday || store.workout.isWorkoutActive,
                     energy: .ember,
                     size: 42,
-                    systemImage: store.didTrainToday || store.isWorkoutActive ? "checkmark" : nil
+                    systemImage: store.didTrainToday || store.workout.isWorkoutActive ? "checkmark" : nil
                 )
                 VStack(alignment: .leading, spacing: 3) {
                     Text("TODAY")
@@ -66,19 +66,21 @@ struct HomeWinCard: View {
 
 struct HomeAgendaCard: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so cycle details redraw when the cycle store refreshes.
+    @ObservedObject private var cycle = MenstrualHealthStore.shared
 
     private var items: [(icon: String, title: String, sub: String, color: Color, action: () -> Void)] {
         var rows: [(icon: String, title: String, sub: String, color: Color, action: () -> Void)] = []
 
-        if store.isWorkoutActive {
+        if store.workout.isWorkoutActive {
             rows.append((
                 "figure.strengthtraining.traditional",
                 "Continue session",
-                store.todayWorkout?.name ?? "Active workout",
+                store.workout.todayWorkout?.name ?? "Active workout",
                 .ember,
                 { store.startExistingWorkout() }
             ))
-        } else if let plan = store.todayWorkout {
+        } else if let plan = store.workout.todayWorkout {
             rows.append((
                 "dumbbell.fill",
                 plan.name,
@@ -96,16 +98,16 @@ struct HomeAgendaCard: View {
             ))
         }
 
-        let sleepHours = store.dailyMetrics.totalSleep > 0
-            ? Double(store.dailyMetrics.totalSleep) / 60.0
-            : SleepData.lastNight(in: store.sleepData)?.totalHours
+        let sleepHours = store.health.dailyMetrics.totalSleep > 0
+            ? Double(store.health.dailyMetrics.totalSleep) / 60.0
+            : SleepData.lastNight(in: store.health.sleepData)?.totalHours
         if let h = sleepHours, h > 0 {
             rows.append((
                 "moon.zzz.fill",
                 String(format: "Sleep · %.1fh", h),
-                store.readiness.overall < 60 ? "Protect rest tonight" : "Review wind-down",
+                store.health.readiness.overall < 60 ? "Protect rest tonight" : "Review wind-down",
                 .steel,
-                { store.activeTab = .sleep; store.pendingSleepTab = "night" }
+                { store.navigation.activeTab = .sleep; store.navigation.pendingSleepTab = "night" }
             ))
         } else {
             rows.append((
@@ -113,7 +115,7 @@ struct HomeAgendaCard: View {
                 "Log or sync sleep",
                 "Apple Health sleep improves readiness",
                 .steel,
-                { store.activeTab = .sleep; store.pendingSleepTab = "night" }
+                { store.navigation.activeTab = .sleep; store.navigation.pendingSleepTab = "night" }
             ))
         }
 
@@ -130,11 +132,11 @@ struct HomeAgendaCard: View {
             "Lifestyle check-in",
             "Protein · water · meals",
             Color.vitality,
-            { store.activeTab = .lifestyle }
+            { store.navigation.activeTab = .lifestyle }
         ))
 
-        if MenstrualHealthStore.shared.settings.enabled {
-            let snap = MenstrualHealthStore.shared.snapshot
+        if cycle.settings.enabled {
+            let snap = cycle.snapshot
             rows.append((
                 snap.phase.icon,
                 "Cycle · \(snap.phase.shortLabel)",
@@ -204,11 +206,13 @@ struct HomeAgendaCard: View {
 
 struct HomeLifestylePreviewCard: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so today's stats (water) redraw when Health refreshes.
+    @ObservedObject private var healthKit = HealthKitManager.shared
 
     var body: some View {
         Button {
-            store.pendingLifestyleSegment = "wellbeing"
-            store.activeTab = .lifestyle
+            store.navigation.pendingLifestyleSegment = "wellbeing"
+            store.navigation.activeTab = .lifestyle
         } label: {
             VStack(alignment: .leading, spacing: FDS.Spacing.md) {
                 HStack {
@@ -229,26 +233,26 @@ struct HomeLifestylePreviewCard: View {
                 HStack(spacing: FDS.Spacing.sm) {
                     lifestyleChip(
                         icon: "figure.walk",
-                        value: store.dailyMetrics.steps > 0 ? store.dailyMetrics.steps.formatted() : "—",
+                        value: store.health.dailyMetrics.steps > 0 ? store.health.dailyMetrics.steps.formatted() : "—",
                         label: "Steps",
                         color: Color.vitality
                     )
                     lifestyleChip(
                         icon: "flame.fill",
-                        value: store.dailyMetrics.activeCalories > 0 ? "\(store.dailyMetrics.activeCalories)" : "—",
+                        value: store.health.dailyMetrics.activeCalories > 0 ? "\(store.health.dailyMetrics.activeCalories)" : "—",
                         label: "Active",
                         color: .ember
                     )
                     lifestyleChip(
                         icon: "heart.fill",
-                        value: store.dailyMetrics.hrv > 0 ? "\(store.dailyMetrics.hrv)" : "—",
+                        value: store.health.dailyMetrics.hrv > 0 ? "\(store.health.dailyMetrics.hrv)" : "—",
                         label: "HRV",
                         color: .danger
                     )
                     lifestyleChip(
                         icon: "drop.fill",
                         value: {
-                            let glasses = HealthKitManager.shared.todayStats?.water ?? 0
+                            let glasses = healthKit.todayStats?.water ?? 0
                             return glasses > 0 ? String(format: "%.1f", glasses) : "—"
                         }(),
                         label: "Water",
@@ -292,12 +296,17 @@ struct HomeLifestylePreviewCard: View {
         )
     }
 
-    private static func todayISO() -> String {
+    private static let todayISOFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.calendar = Calendar.current
+        f.calendar = .autoupdatingCurrent
+        f.timeZone = .autoupdatingCurrent
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: Date())
+        return f
+    }()
+
+    private static func todayISO() -> String {
+        todayISOFormatter.string(from: Date())
     }
 
     private func lifestyleChip(icon: String, value: String, label: String, color: Color) -> some View {
@@ -335,8 +344,8 @@ struct HomeDayPreviewStrip: View {
                 VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
                     Text("DAY PREVIEW")
                         .forgeSectionLabel()
-                    Button("Sleep") { store.activeTab = .sleep }
-                        .font(ForgeFont.sans(12, weight: .medium))
+                    Button("Sleep") { store.navigation.activeTab = .sleep }
+                        .font(ForgeFont.sans(12, weight: .medium, relativeTo: .caption))
                         .foregroundColor(.ember)
                         .forgeTapOutset(vertical: 14, horizontal: 8)
                 }
@@ -345,8 +354,8 @@ struct HomeDayPreviewStrip: View {
                     Text("DAY PREVIEW")
                         .forgeSectionLabel()
                     Spacer()
-                    Button("Sleep") { store.activeTab = .sleep }
-                        .font(ForgeFont.sans(12, weight: .medium))
+                    Button("Sleep") { store.navigation.activeTab = .sleep }
+                        .font(ForgeFont.sans(12, weight: .medium, relativeTo: .caption))
                         .foregroundColor(.ember)
                         .forgeTapOutset(vertical: 14, horizontal: 8)
                 }
@@ -367,19 +376,19 @@ struct HomeDayPreviewStrip: View {
                     HomeMetricTile(
                         icon: "waveform.path.ecg",
                         iconColor: .danger,
-                        value: store.dailyMetrics.hrv > 0 ? "\(store.dailyMetrics.hrv)ms" : "—",
+                        value: store.health.dailyMetrics.hrv > 0 ? "\(store.health.dailyMetrics.hrv)ms" : "—",
                         label: "HRV"
                     )
                     HomeMetricTile(
                         icon: "figure.walk",
                         iconColor: Color.vitality,
-                        value: store.dailyMetrics.steps > 0 ? store.dailyMetrics.steps.formatted() : "—",
+                        value: store.health.dailyMetrics.steps > 0 ? store.health.dailyMetrics.steps.formatted() : "—",
                         label: "Steps"
                     )
                     HomeMetricTile(
                         icon: "flame.fill",
                         iconColor: .ember,
-                        value: store.dailyMetrics.activeCalories > 0 ? "\(store.dailyMetrics.activeCalories)" : "—",
+                        value: store.health.dailyMetrics.activeCalories > 0 ? "\(store.health.dailyMetrics.activeCalories)" : "—",
                         label: "Active Cal"
                     )
                 }
@@ -391,9 +400,9 @@ struct HomeDayPreviewStrip: View {
     }
 
     private var sleepValue: String {
-        let total = store.dailyMetrics.totalSleep
+        let total = store.health.dailyMetrics.totalSleep
         if total <= 0 {
-            if let last = SleepData.lastNight(in: store.sleepData) {
+            if let last = SleepData.lastNight(in: store.health.sleepData) {
                 return String(format: "%.1fh", last.totalHours)
             }
             return "—"
@@ -534,9 +543,11 @@ enum HomeTrendSeries {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
+    private static let isoFormatter = ISO8601DateFormatter()
+
     private static func isoInstant(from raw: String) -> Date? {
         guard raw.contains("T") else { return nil }
-        return ISO8601DateFormatter().date(from: raw)
+        return isoFormatter.date(from: raw)
     }
 
     /// `lastNight` = local `calendar.startOfDay(now) − 1 day`. Never UTC.
@@ -624,10 +635,12 @@ struct HomeTrendSection: View {
     @Binding var isExpanded: Bool
     /// Drives the chart grow-from-zero only; the card enters via `.homeEntrance`.
     @State private var chartGrown = false
+    /// Scrub: drag across the chart to read any night. Snaps to whole days.
+    @State private var scrubDate: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var trend: HomeTrendSnapshot {
-        HomeTrendSeries.snapshot(from: store.sleepData)
+        HomeTrendSeries.snapshot(from: store.health.sleepData)
     }
 
     private var trendData: [HomeTrendPoint] {
@@ -635,7 +648,7 @@ struct HomeTrendSection: View {
     }
 
     private var isLoading: Bool {
-        store.dataLoadState == .loading && store.sleepData.isEmpty
+        store.health.dataLoadState == .loading && store.health.sleepData.isEmpty
     }
 
     var body: some View {
@@ -645,6 +658,7 @@ struct HomeTrendSection: View {
                 withAnimation(reduceMotion ? .easeOut(duration: 0.15) : ForgeMotion.smooth) {
                     isExpanded.toggle()
                 }
+                if !isExpanded { scrubDate = nil }
             } label: {
                 HStack {
                     Text(HomeTrendSeries.headerTitle)
@@ -715,8 +729,16 @@ struct HomeTrendSection: View {
         .homeEntrance(delay: 0.35)
     }
 
+    /// The night under the finger, matched by calendar day.
+    private var scrubbedPoint: HomeTrendPoint? {
+        guard let scrubDate else { return nil }
+        let calendar = Calendar.current
+        return trendData.first { calendar.isDate($0.date, inSameDayAs: scrubDate) }
+    }
+
     private var chart: some View {
         let latest = trendData.last?.score ?? 0
+        let scrubbed = scrubbedPoint
         return Chart {
             if let avg = HomeTrendSeries.ruleMarkY(trendData) {
                 RuleMark(y: .value("Average", avg))
@@ -754,10 +776,44 @@ struct HomeTrendSection: View {
                     y: .value("Sleep", plottedScore(point.score))
                 )
                 .foregroundStyle(HomeReadiness.color(point.score))
-                .symbolSize(i == trendData.count - 1 ? 56 : 28)
+                .symbolSize(scrubbed?.id == point.id ? 90 : (i == trendData.count - 1 ? 56 : 28))
                 .accessibilityLabel(HomeTrendSeries.pointAccessibilityLabel(point))
             }
+
+            if let scrubbed {
+                RuleMark(x: .value("Night", scrubbed.date, unit: .day))
+                    .foregroundStyle(Color.textMuted.opacity(0.5))
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                    .accessibilityHidden(true)
+                    .annotation(
+                        position: .top,
+                        spacing: 4,
+                        overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
+                    ) {
+                        VStack(spacing: 1) {
+                            // Real score, not the 30–100 plotted clamp.
+                            Text("\(scrubbed.rawScore)")
+                                .font(HomeType.status)
+                                .monospacedDigit()
+                                .foregroundColor(HomeReadiness.color(scrubbed.rawScore))
+                            Text(scrubbed.date, format: .dateTime.weekday(.wide))
+                                .font(HomeType.micro)
+                                .foregroundColor(.textTertiary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.white.opacity(0.08))
+                        )
+                    }
+            }
         }
+        // Scrub only when expanded, so a swipe on the compact chart still
+        // scrolls Home.
+        .chartXSelection(value: isExpanded ? $scrubDate : .constant(nil))
+        // One light tick per night crossed — not per pixel.
+        .sensoryFeedback(.selection, trigger: scrubbed?.id)
         .chartYScale(domain: 0...100)
         .chartXAxis {
             AxisMarks(values: .stride(by: .day)) { _ in
@@ -779,8 +835,14 @@ struct HomeTrendSection: View {
 }
 
 extension DateFormatter {
+    /// Machine day key. Fixed Gregorian calendar and POSIX locale: on a phone
+    /// set to the Buddhist or Japanese calendar, "yyyy" would otherwise read
+    /// "2026-12-01" as a different era and the week strip would go empty.
     static let cachedYMD: DateFormatter = {
         let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()

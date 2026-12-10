@@ -447,7 +447,7 @@ struct CycleSharingView: View {
     // ------------------------------------------------------------
 
     private var resolvedName: String {
-        store.userProfile.name.split(separator: " ").first.map(String.init) ?? ""
+        store.profile.userProfile.name.split(separator: " ").first.map(String.init) ?? ""
     }
 
 }
