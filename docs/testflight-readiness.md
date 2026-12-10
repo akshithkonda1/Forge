@@ -54,10 +54,10 @@ Ranked by user-visible impact on a TestFlight first session.
 | Q4 | Reduce Motion on Home entrance / charts / streaks | **This PR** | Home | Aurora, ring, and vitals already froze. `homeEntrance`, streak-cell stagger, and chart grow-from-zero did not. They do now. |
 | Q5 | VoiceOver on Home | **This PR** | Home | Header / CTA / vitals were partial. Field, trend, agenda rows, win card, and secondary actions now have labels/hints. |
 | Q6 | “Recovery-first” Home copy | **This PR** | Home | `HomePrimaryAction` said “Recovery-first day…”. Banned by lock. Now friend-coach “Easy session” / “Keep today light.” Enum case `recoveryDay` is internal only. |
-| Q7 | Sleep tab polish | **QUALITY** | Sleep | Night / alarm / sounds / wake are feature-rich. Empty night uses `ForgeEmptyStateCard`. Charts and type still feel denser than Oura Sleep. Wake hold-to-dismiss is strong. Next dedicated PR. |
-| Q8 | Train tab polish | **QUALITY** | Train | Suggestion box + habit learner + sports shelf recently landed. Empty / active / summary exist. Intensity chrome and exercise rows are not yet Oura/Whoop-grade. |
+| Q7 | Sleep tab polish | **Landed (night hero)** | Sleep | Day leads with last night: score when calibrated, duration, and a stage ribbon (share of time, not a fake bout order). Empty and loading stay on the day tab. Hold-to-dismiss fill snaps under Reduce Motion. Bout-level timeline still waits on `SleepResearchHook.timeline`. |
+| Q8 | Train tab polish | **Landed (chrome)** | Train | Idle intensity uses `TrainIntensityChrome` (ember / amber / steel, not alert red). Exercise rows show planned set marks. Live Train leads with the clock. Summary leads with duration, volume, and sets. Suggestion-engine contracts are unchanged. |
 | Q9 | Lifestyle tab polish | **QUALITY** | Lifestyle | Nutrition / wellbeing / lifetime / places. Has Charts and empty cards. Spacing and type drift from Home tokens. |
-| Q10 | Chat polish | **QUALITY** | Chat | Empty state is already atmospheric (Nest mark). Message list, rich cards, and input chrome need a calm pass. Dummy ARIA stays default. |
+| Q10 | Chat polish | **Landed (transcript)** | Chat | ARIA's replies sit on the page. Your messages stay in one quiet well. Thinking uses a paused clock (≤12 Hz), not a looping label. Chart cards say when there is nothing to draw. The header names the readiness band instead of painting a second ring. Dummy ARIA stays default. |
 | Q11 | Onboarding / auth | **QUALITY** | Onboarding | Interview + Forge prep + age-gate (13+). DEBUG skip only. Age-blocked is clinical-legal, not coach. Reduce Motion on interview voice delay exists; ambient motion should be audited on-device. |
 | Q12 | Settings / You | **QUALITY** | Settings | Hero + destinations grid is dense. Privacy row is honest about the missing URL. Backend URL editor is a tester foot-gun — keep Dummy as default; do not expose a live Bedrock toggle in TestFlight. |
 | Q13 | Watch Home | **Landed (Watch Home)** | Watch | The score sits in `ReadinessRing`, tinted by the Peak / Good / Fair / Low hex in `shared/readiness.json`. An unmeasured morning is an em dash and “Not yet”, not a Low score. The nest stays on onboarding, flat ember core included. One mark per screen. The ring does not tick; the nest clock is 12 Hz and pauses under Reduce Motion. |
@@ -65,7 +65,7 @@ Ranked by user-visible impact on a TestFlight first session.
 | Q15 | Three readiness palettes | **QUALITY** | Home / Chat / Theme | `HomeReadiness` (Peak/Good/Fair/Low · vitality/ember/steel/alert), `Theme+Readiness` (Primed/Ready/Moderate/**Recovery** · success/steel/warning/danger), ForgeCore `ReadinessBand`. Unifying is a design decision, not a drive-by. Home keeps its own words; Theme’s “Recovery” label is a later copy pass. |
 | Q16 | `AriaLogo.png` still in the catalog | **QUALITY / retire** | Assets | `Assets.xcassets/AriaLogo.imageset/AriaLogo.png` (~505 KB). Chime still names asset `"AriaLogo"` (`AriaWelcomeChime`). Live UI mark is procedural Nest. **List for retirement** once the chime uses a generated frame or silence. Do not add new raster brand assets. |
 | Q17 | Dead Home hero card | **QUALITY** | Home | `HomeHeroReadinessCard` is unused. Leave it this PR; delete in a cleanup once the ring-field hero has soaked. |
-| Q18 | Chat empty “Recovery is part of training” | **QUALITY** | Chat | Coach-ok, not the banned phrase. Fine to keep; optional soften on the Chat PR. |
+| Q18 | Chat empty “Recovery is part of training” | **Landed** | Chat | The calm empty line is “We can keep tonight light.” It does not say recovery. |
 | Q19 | Core “recovery-first session” strings | **QUALITY** | ForgeCore / backend | `WorkoutSuggestionEngine` and Lambda `workout_suggestion.py` still say “recovery-first session”. Not on Home. Do not change in this PR (could overlap coaching contracts). Follow-up copy PR. |
 | Q20 | Dynamic Type / large text on Watch & widgets | **QUALITY** | Watch, Widgets | Watch Home’s score and band word scale with the title and caption styles, and shrink to 70% before they clip. The rest of the wrist, and the widgets, still use fixed sizes. |
 | Q21 | On-device VoiceOver / Reduce Motion matrix | **QUALITY** | All | Watch `QA_CHECKLIST.md` exists. iPhone has no equivalent device matrix. Tess should run one before external testers. |
@@ -128,7 +128,7 @@ Nutrition / restaurants / wellbeing / lifetime / places / hydration / cooking. L
 
 ### 3.6 Chat (ARIA)
 
-`ChatEmptyStateView` + `MessageListView` + input + voice orb. Empty is already Nest-hero and coach-toned. Generating state exists. Errors surface as assistant text (Dummy never “connection drop” for wobble — prompt guard on live path). **Dummy stays default.** Do not add a TestFlight Bedrock toggle.
+`ChatEmptyStateView` + `MessageListView` + input + voice orb. Empty stays Nest-hero. ARIA's replies are page text; yours sit in one quiet well. Thinking is a paused clock. A chart card with no values says so. The header names the readiness band. Errors surface as assistant text (Dummy never “connection drop” for wobble — prompt guard on live path). **Dummy stays default.** Do not add a TestFlight Bedrock toggle.
 
 ### 3.7 Settings / You / Stats
 
@@ -245,10 +245,10 @@ This PR: `docs/testflight-readiness.md` + Home Swift + existing `TrainSleepUsabl
 
 See the Home PR body for the same list. Short form:
 
-1. **Sleep** — night hierarchy, stage chart, empty/loading, Dynamic Type, Reduce Motion.
-2. **Train** — idle / active / summary chrome; keep suggestion engine contracts.
+1. **Sleep** — landed: last-night hero and stage ribbon (share of time). Bout timeline still waits on `SleepResearchHook.timeline`.
+2. **Train** — landed: idle / live / summary chrome. Suggestion-engine contracts unchanged. |
 3. **Lifestyle** — wellbeing charts + QoL hero; same tokens as Home.
-4. **Chat** — empty already good; message rhythm + rich cards; Dummy stays.
+4. **Chat** — landed: the transcript reads as a page. Dummy stays.
 5. **Onboarding** — Health why-screen + motion freeze; no graph changes.
 6. **Settings + legal** — wire Akshith’s URL; tidy Privacy row; no Bedrock toggle.
 7. **Watch Home** — this branch. Score in `ReadinessRing` tinted by `shared/readiness.json`. Unmeasured mornings say “Not yet”. Nest (ember core) stays on onboarding. The ring does not tick.

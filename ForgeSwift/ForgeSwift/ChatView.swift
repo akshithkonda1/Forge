@@ -222,6 +222,7 @@ struct ChatView: View {
                     ProactiveCardView(
                         insight: insight,
                         relationshipLevel: ariaContext.context.relationshipLevel,
+                        actionTitle: "Ask about this",
                         onTap: { sendMessage("Tell me more about: \(insight)") }
                     )
                 }
@@ -239,11 +240,11 @@ struct ChatView: View {
             HStack(spacing: ForgeLayout.rowGap) {
                 ForgeIconWell(systemImage: "calendar.badge.clock", tint: .ember)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                    Text("Weekly evaluation is due")
+                    Text("Your weekly evaluation is ready")
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
                         .lineLimit(2)
-                    Text("Five questions. ARIA files the answers as standing context.")
+                    Text("Five questions. ARIA keeps your answers in mind when it coaches you.")
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
