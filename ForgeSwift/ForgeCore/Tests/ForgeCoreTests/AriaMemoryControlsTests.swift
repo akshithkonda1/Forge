@@ -291,6 +291,32 @@ final class AriaMemoryControlsTests: XCTestCase {
         XCTAssertFalse(tags.contains("living:eat:fuel"))
     }
 
+    /// "Delete local data" puts every companion setting back to its default.
+    func testEraseCompanionPreferencesRestoresEveryDefault() {
+        var controls = AriaMemoryControls.load(defaults: defaults)
+        controls.setMemoryEnabled(false, defaults: defaults)
+        controls.setCategory(.goals, enabled: false, defaults: defaults)
+        controls.setPersonaEnabled(false, defaults: defaults)
+        controls.setTone(.peer, defaults: defaults)
+        controls.setCheckInCadence(.off, defaults: defaults)
+        controls.setTalkativeness(.quiet, defaults: defaults)
+        controls.setServerVoiceEnabled(true, defaults: defaults)
+        let changed = AriaCompanionPreferencesStore.load(defaults: defaults)
+        XCTAssertFalse(changed.memoryEnabled)
+        XCTAssertFalse(changed.disabledCategories.isEmpty)
+        XCTAssertFalse(changed.personaEnabled)
+        XCTAssertEqual(changed.tone, .peer)
+        XCTAssertEqual(changed.checkInCadence, .off)
+        XCTAssertEqual(changed.talkativeness, .quiet)
+        XCTAssertTrue(changed.serverVoiceEnabled)
+
+        AriaCompanionPreferencesStore.erase(defaults: defaults)
+
+        XCTAssertNil(defaults.data(forKey: AriaCompanionPreferencesStore.defaultsKey))
+        XCTAssertEqual(AriaCompanionPreferencesStore.load(defaults: defaults), .default)
+        XCTAssertEqual(AriaMemoryControls.load(defaults: defaults).prefs, .default)
+    }
+
     func testToneAndCheckInPrefsPersist() {
         var controls = AriaMemoryControls.load(defaults: defaults)
         XCTAssertEqual(controls.prefs.tone, .checkIn)

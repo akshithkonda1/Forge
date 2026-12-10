@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-""""Delete local data" erases this account's ARIA chat, ARIA's memory and
-the living profile.
+""""Delete local data" erases this account's ARIA chat, ARIA's memory, the
+living profile and ARIA's companion settings.
 
 `AppStore.deleteLocalAccount()` calls `signOut()`, which re-keys the chat
 storage to a fresh local id. It must clear the chat first, while the key
@@ -14,7 +14,9 @@ delete the file after every save already queued.
 
 Then it erases the living profile (`QualityOfLifeLivingStore
 .eraseLivingProfile()`): what "Forget who I am" clears, plus the QoL
-snapshot whose coaching line quotes the persona.
+snapshot whose coaching line quotes the persona. Last, it puts the
+companion settings back to their defaults
+(`AriaCompanionPreferencesStore.erase()`).
 
 A unit test cannot call `deleteLocalAccount()` without signing the shared
 test host out of its Keychain session, so the wiring is checked here.
@@ -31,6 +33,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "ForgeSwift" / "ForgeSwift" / "AppStore+Profile.swift"
 ARIA_CONTEXT = ROOT / "ForgeSwift" / "ForgeSwift" / "Services" / "AriaContextStore.swift"
+COMPANION_STORE = (
+    ROOT / "ForgeSwift" / "ForgeCore" / "Sources" / "ForgeCore" / "Intelligence"
+    / "AriaMemoryControls.swift"
+)
 LIVING_STORE = (
     ROOT / "ForgeSwift" / "ForgeCore" / "Sources" / "ForgeCore" / "Intelligence"
     / "QualityOfLifeCalculator.swift"
@@ -133,6 +139,20 @@ class DeleteLocalDataErasesLivingProfile(unittest.TestCase):
             "public static func eraseLivingProfile(defaults: UserDefaults = .standard)",
         )
         self.assertIn("clearPersona(defaults: defaults)", body)
+        self.assertIn("defaults.removeObject(forKey: defaultsKey)", body)
+
+
+class DeleteLocalDataResetsCompanionSettings(unittest.TestCase):
+    def test_delete_resets_companion_settings_before_signing_out(self):
+        body = _function_body(PROFILE.read_text(encoding="utf-8"), "func deleteLocalAccount()")
+        erase = body.index("AriaCompanionPreferencesStore.erase()")
+        self.assertLess(erase, body.index("signOut(keepingChat: false)"))
+
+    def test_erase_removes_the_saved_settings(self):
+        body = _function_body(
+            COMPANION_STORE.read_text(encoding="utf-8"),
+            "public static func erase(defaults: UserDefaults = .standard)",
+        )
         self.assertIn("defaults.removeObject(forKey: defaultsKey)", body)
 
 

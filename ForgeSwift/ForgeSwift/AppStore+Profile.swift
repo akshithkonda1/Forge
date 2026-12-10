@@ -135,6 +135,10 @@ extension AppStore {
         // And the living profile: the who-you-are persona, the interview
         // flag and the QoL snapshot that quotes the persona.
         QualityOfLifeLivingStore.eraseLivingProfile()
+        // And ARIA's companion settings, back to their defaults: memory and
+        // folder switches, living-profile switch, tone, check-ins,
+        // talkativeness and server voice.
+        AriaCompanionPreferencesStore.erase()
         signOut(keepingChat: false)
     }
 
