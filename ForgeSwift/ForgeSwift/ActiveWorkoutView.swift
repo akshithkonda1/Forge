@@ -282,7 +282,7 @@ struct ActiveWorkoutView: View {
             Text(headerSubtitle)
                 .font(HomeType.micro)
                 .foregroundStyle(Color.textTertiary)
-                .lineLimit(1)
+                .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
         }
         .accessibilityElement(children: .combine)
     }
