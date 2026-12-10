@@ -186,7 +186,7 @@ struct SettingsPageView: View {
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("This erases profile, medicine, people, and session data on this iPhone and signs you out. Forge has no remote account chart to erase.")
+            Text("This erases profile, medicine, people, your ARIA chat, and session data on this iPhone and signs you out. Forge has no remote account chart to erase.")
         }
         .onChange(of: briefSettings) { _, updated in
             ForgePersistence.saveBriefNotificationSettings(updated)

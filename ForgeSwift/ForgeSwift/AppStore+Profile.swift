@@ -123,11 +123,21 @@ extension AppStore {
         MedicationPharmacy.wipeSaved()
         PeopleDirectoryStore.forget()
         self.profile.userProfile = emptyProfile
-        signOut()
+        // Erase this account's ARIA transcript, XP and durable anchors while
+        // the storage key still names the account. signOut() re-keys to a
+        // fresh local id, and it used to save the transcript first, so
+        // signing back in to the same account brought the whole chat back.
+        clearChatHistory()
+        signOut(keepingChat: false)
     }
 
-    func signOut() {
-        persistChatSession()
+    /// `keepingChat`: an ordinary sign-out saves the transcript under this
+    /// account so it is there on the next sign-in. Delete passes false so
+    /// nothing is written back after `clearChatHistory()`.
+    func signOut(keepingChat: Bool = true) {
+        if keepingChat {
+            persistChatSession()
+        }
         HealthKitManager.shared.stopBidirectionalSync()
         ForgeAuthClient.shared.signOut()
         AriaContextStore.shared.configure(userId: "local-\(UUID().uuidString)")
