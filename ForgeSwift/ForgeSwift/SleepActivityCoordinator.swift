@@ -7,10 +7,6 @@ import ForgeCore
 @MainActor
 enum SleepActivityCoordinator {
 
-    /// Keep the activity warm from ~3h before wind-down through an hour after.
-    private static let leadSeconds: TimeInterval = 3 * 3600
-    private static let trailSeconds: TimeInterval = 3600
-
     /// Last content pushed — skip no-op updates so snapshot refreshes do not
     /// thrash Lock Screen / Dynamic Island.
     private static var lastPublished: SleepLiveActivityAttributes.ContentState?
@@ -33,7 +29,10 @@ enum SleepActivityCoordinator {
         )
 
         if shouldShow {
-            if state == lastPublished, !Activity<SleepLiveActivityAttributes>.activities.isEmpty {
+            if SleepActivityPublishPolicy.shouldSkipUpdate(
+                contentMatchesLastPublish: state == lastPublished,
+                activityAlreadyUp: !Activity<SleepLiveActivityAttributes>.activities.isEmpty
+            ) {
                 return
             }
             let content = ActivityContent(state: state, staleDate: now.addingTimeInterval(6 * 3600))
@@ -52,22 +51,13 @@ enum SleepActivityCoordinator {
     }
 
     static func shouldPresent(snapshot: HomeWidgetSnapshot, now: Date = Date()) -> Bool {
-        let hasGlance = HomeWidgetSleepDisplay.debtNeedLine(snapshot) != nil
-            || HomeWidgetSleepDisplay.energyGlanceLine(snapshot) != nil
-        guard hasGlance else { return false }
-
-        if let wind = snapshot.tonightWindDown {
-            let start = wind.addingTimeInterval(-leadSeconds)
-            let end = wind.addingTimeInterval(trailSeconds)
-            if now >= start && now <= end { return true }
-        }
-
-        // Daytime energy glance when short stretch is present.
-        let hour = Calendar.current.component(.hour, from: now)
-        if let stretch = snapshot.shortStretchHours, stretch > 0.05, (6...21).contains(hour) {
-            return true
-        }
-        return false
+        SleepActivityPublishPolicy.shouldPresent(
+            hasDebtNeedGlance: HomeWidgetSleepDisplay.debtNeedLine(snapshot) != nil,
+            hasEnergyGlance: HomeWidgetSleepDisplay.energyGlanceLine(snapshot) != nil,
+            tonightWindDown: snapshot.tonightWindDown,
+            shortStretchHours: snapshot.shortStretchHours,
+            now: now
+        )
     }
 
     private static func endAll() async {

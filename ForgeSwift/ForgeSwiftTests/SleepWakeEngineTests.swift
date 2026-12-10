@@ -476,6 +476,41 @@ final class SleepWakeEngineTests: XCTestCase {
                 auth: .denied, scheduled: 0, failures: 0, liveCount: 0, liveCountReliable: false
             ).hasStandingSystemAlarms
         )
+        // A cancel that listed every id and succeeded is not standing when the
+        // follow-up read throws. The notification hard backup has to fire.
+        XCTAssertFalse(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .denied,
+                scheduled: 0,
+                failures: 0,
+                liveCount: 0,
+                liveCountReliable: false,
+                cancelProvenClear: true
+            ).hasStandingSystemAlarms
+        )
+    }
+
+    func testWakeSyncUsesTheSharedAlarmPolicy() {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let bridge = (try? String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/SleepAlarmKitBridge.swift"),
+            encoding: .utf8
+        )) ?? ""
+        XCTAssertTrue(bridge.contains("SleepAlarmKitSyncPolicy.phase"))
+        XCTAssertTrue(bridge.contains("SleepAlarmKitSyncPolicy.authAfterFailedPrompt"))
+        XCTAssertTrue(bridge.contains("scheduleCountsAfterAttempt"))
+        XCTAssertFalse(
+            bridge.contains("catch {\n            return .denied"),
+            "A thrown authorization prompt must not be reported as denied"
+        )
+        let scheduler = (try? String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/SleepAlarmTab.swift"),
+            encoding: .utf8
+        )) ?? ""
+        XCTAssertTrue(scheduler.contains("schedulesHardUserNotificationBackup"))
+        XCTAssertTrue(scheduler.contains("allowsLaunchDeferredWork"))
     }
 
     func testWakeUsesPublicAPIsAlreadyInTheForgeTree() {

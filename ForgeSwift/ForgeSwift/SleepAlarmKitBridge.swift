@@ -22,17 +22,25 @@ enum SleepAlarmKitBridge: Sendable {
         var failures: Int
         /// AlarmKit rows still on device after this sync (may be preserved).
         var liveCount: Int
-        /// False when `AlarmManager.alarms` threw — treat as standing to avoid
-        /// stacking a UN hard wake on an unknown live set.
+        /// False when `AlarmManager.alarms` threw. An unreadable set still
+        /// counts as standing unless this sync proved the cancel cleared it.
         var liveCountReliable: Bool
+        /// True when this sync listed every live id and every cancel returned.
+        var cancelProvenClear: Bool = false
 
         /// True only when every enabled wake was accepted by AlarmKit.
         var isArmed: Bool { auth == .authorized && failures == 0 && scheduled > 0 }
 
         /// Skip UN hard duplicates when AlarmKit still holds standing wakes,
-        /// or when we could not reliably read the live set.
+        /// or when we could not reliably read the live set and did not prove
+        /// the cancel emptied it.
         var hasStandingSystemAlarms: Bool {
-            isArmed || liveCount > 0 || !liveCountReliable
+            SleepAlarmKitSyncPolicy.hasStandingSystemAlarms(
+                isArmed: isArmed,
+                liveCount: liveCount,
+                liveCountReliable: liveCountReliable,
+                cancelProvenClear: cancelProvenClear
+            )
         }
     }
 
@@ -69,7 +77,10 @@ enum SleepAlarmKitBridge: Sendable {
             @unknown default: return .unavailable
             }
         } catch {
-            return .denied
+            // A thrown prompt is not a denial. `.denied` would clear standing wakes.
+            return bridgeAuth(
+                SleepAlarmKitSyncPolicy.authAfterFailedPrompt(policyAuth(authorization()))
+            )
         }
         #else
         return .unavailable
@@ -79,14 +90,18 @@ enum SleepAlarmKitBridge: Sendable {
     /// Replace Forge's AlarmKit hard alarms with the enabled set.
     /// `requestAuth` is for Wake save / Wake tab — never the launch splash.
     ///
-    /// Rules:
-    /// - Silent probe (`requestAuth == false`) never cancels — preserve an
-    ///   already-armed morning across launch.
-    /// - User-driven sync while denied/unavailable clears stale AlarmKit rows
-    ///   so the UN hard path can match the saved wake time (no skipped hard
-    ///   notice paired with an outdated system alarm).
-    /// - Authorized replace: any partial schedule failure rolls AlarmKit back
-    ///   so UserNotifications can own the hard wake without a double ring.
+    /// Rules (`SleepAlarmKitSyncPolicy`):
+    /// - Not authorized, except a user-driven denied/unavailable save: do not
+    ///   cancel. A silent probe keeps an already-armed morning.
+    /// - User-driven denied/unavailable clears stale AlarmKit rows so the
+    ///   notification hard path can match the saved clock.
+    /// - Authorized sync, including silent launch, replaces the schedule so a
+    ///   changed time is not left on yesterday's clock. A partial schedule
+    ///   rolls AlarmKit back.
+    /// - A cancel that listed every live id and cancelled each one is a proven
+    ///   clear. A later thrown read does not suppress the notification backup.
+    ///   A cancel that could not list the set, or that threw, still counts as
+    ///   standing so a notification is not stacked on an alarm we cannot see.
     static func syncHardAlarms(_ alarms: [ForgeAlarm], requestAuth: Bool) async -> SyncResult {
         #if canImport(AlarmKit)
         let auth: Auth
@@ -96,46 +111,46 @@ enum SleepAlarmKitBridge: Sendable {
             auth = authorization()
         }
 
-        guard auth == .authorized else {
-            if requestAuth, auth == .denied || auth == .unavailable {
-                // Wake save / Wake tab while system alarm is off: drop stale
-                // AlarmKit times so UN hard can schedule the saved clock.
-                // Re-read liveCount — cancel is best-effort (`try?`); a failed
-                // cancel must keep hasStandingSystemAlarms true so UN hard
-                // does not double-ring a wake that is still armed.
-                cancelAllTracked(in: alarms)
-                return result(auth: auth, scheduled: 0, failures: 0)
+        switch SleepAlarmKitSyncPolicy.phase(requestAuth: requestAuth, auth: policyAuth(auth)) {
+        case .preserve:
+            return result(auth: auth, scheduled: 0, failures: 0, cancel: nil)
+        case .clear:
+            let cancel = cancelAllTracked(in: alarms)
+            return result(auth: auth, scheduled: 0, failures: 0, cancel: cancel)
+        case .replace:
+            let cleared = cancelAllTracked(in: alarms)
+            let enabled = alarms.filter(\.isEnabled)
+            var scheduled = 0
+            var failures = 0
+            for alarm in enabled {
+                do {
+                    try await scheduleHard(alarm)
+                    scheduled += 1
+                } catch {
+                    failures += 1
+                    print("SleepAlarmKitBridge: schedule failed for \(alarm.id): \(error.localizedDescription)")
+                }
             }
-            // Silent launch or still-undetermined — keep standing system wakes.
-            return result(auth: auth, scheduled: 0, failures: 0)
-        }
-
-        let enabled = alarms.filter(\.isEnabled)
-        cancelAllTracked(in: alarms)
-
-        var scheduled = 0
-        var failures = 0
-        for alarm in enabled {
-            do {
-                try await scheduleHard(alarm)
-                scheduled += 1
-            } catch {
-                failures += 1
-                print("SleepAlarmKitBridge: schedule failed for \(alarm.id): \(error.localizedDescription)")
+            let counts = SleepAlarmKitSyncPolicy.scheduleCountsAfterAttempt(
+                scheduled: scheduled,
+                failures: failures
+            )
+            if counts.failures > 0 {
+                let rollback = cancelAllTracked(in: alarms)
+                return result(
+                    auth: .authorized,
+                    scheduled: counts.scheduled,
+                    failures: counts.failures,
+                    cancel: rollback
+                )
             }
+            return result(
+                auth: .authorized,
+                scheduled: counts.scheduled,
+                failures: counts.failures,
+                cancel: cleared
+            )
         }
-
-        if failures > 0 {
-            // Partial success would leave some AlarmKit hard wakes while the
-            // UN path also schedules hard notices — roll back so one path owns it.
-            cancelAllTracked(in: alarms)
-            return result(auth: .authorized, scheduled: 0, failures: failures)
-        }
-
-        if enabled.isEmpty {
-            return result(auth: .authorized, scheduled: 0, failures: 0)
-        }
-        return result(auth: .authorized, scheduled: scheduled, failures: 0)
         #else
         return SyncResult(
             auth: .unavailable,
@@ -147,15 +162,46 @@ enum SleepAlarmKitBridge: Sendable {
         #endif
     }
 
-    private static func result(auth: Auth, scheduled: Int, failures: Int) -> SyncResult {
+    private static func result(
+        auth: Auth,
+        scheduled: Int,
+        failures: Int,
+        cancel: SleepAlarmKitSyncPolicy.CancelReport?
+    ) -> SyncResult {
         let probe = liveAlarmProbe()
+        let outcome = SleepAlarmKitSyncPolicy.outcome(
+            auth: policyAuth(auth),
+            scheduled: scheduled,
+            failures: failures,
+            probe: .init(count: probe.count, reliable: probe.reliable),
+            cancel: cancel
+        )
         return SyncResult(
             auth: auth,
             scheduled: scheduled,
             failures: failures,
             liveCount: probe.count,
-            liveCountReliable: probe.reliable
+            liveCountReliable: probe.reliable,
+            cancelProvenClear: outcome.cancelProvenClear
         )
+    }
+
+    private static func policyAuth(_ auth: Auth) -> SleepAlarmKitSyncPolicy.Auth {
+        switch auth {
+        case .authorized: return .authorized
+        case .denied: return .denied
+        case .notDetermined: return .notDetermined
+        case .unavailable: return .unavailable
+        }
+    }
+
+    private static func bridgeAuth(_ auth: SleepAlarmKitSyncPolicy.Auth) -> Auth {
+        switch auth {
+        case .authorized: return .authorized
+        case .denied: return .denied
+        case .notDetermined: return .notDetermined
+        case .unavailable: return .unavailable
+        }
     }
 
     static func liveAlarmProbe() -> LiveProbe {
@@ -175,17 +221,31 @@ enum SleepAlarmKitBridge: Sendable {
         liveAlarmProbe().count
     }
 
-    static func cancelAllTracked(in alarms: [ForgeAlarm]) {
+    @discardableResult
+    static func cancelAllTracked(in alarms: [ForgeAlarm]) -> SleepAlarmKitSyncPolicy.CancelReport {
         #if canImport(AlarmKit)
         var ids = Set(alarms.map(\.id))
-        if let live = try? AlarmManager.shared.alarms {
+        var listed = false
+        do {
+            let live = try AlarmManager.shared.alarms
+            listed = true
             for existing in live {
                 ids.insert(existing.id)
             }
+        } catch {
+            listed = false
         }
+        var failures = 0
         for id in ids {
-            try? AlarmManager.shared.cancel(id: id)
+            do {
+                try AlarmManager.shared.cancel(id: id)
+            } catch {
+                failures += 1
+            }
         }
+        return .init(listedLiveIDs: listed, cancelFailures: failures)
+        #else
+        return .init(listedLiveIDs: false, cancelFailures: 0)
         #endif
     }
 
