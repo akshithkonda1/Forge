@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -152,6 +153,80 @@ class DeployToolTests(unittest.TestCase):
             self.assertEqual(deploy_lambda.main(["--from-terraform", "x", "--skip-if-unstaged"]), 0)
             with self.assertRaises(SystemExit):
                 deploy_lambda.main(["--from-terraform", "x"])
+
+    def test_env_names_treat_none_as_unset_and_skip_when_unstaged(self):
+        env = {
+            "FORGE_LAMBDA_NAME": "forge-dev-api",
+            "FORGE_LAMBDA_ALIAS": "live",
+            "FORGE_LAMBDA_VERSION": "42",
+            "FORGE_CODEDEPLOY_APP": "none",
+            "FORGE_CODEDEPLOY_GROUP": "  NULL ",
+        }
+        self.assertIsNone(deploy_lambda._present("none"))
+        self.assertIsNone(deploy_lambda._present(" NULL "))
+        with mock.patch.dict(os.environ, env, clear=False):
+            outputs = deploy_lambda.outputs_from_env()
+        self.assertEqual(outputs["backend_lambda_name"], "forge-dev-api")
+        self.assertEqual(outputs["backend_lambda_published_version"], "42")
+        self.assertIsNone(outputs["codedeploy_app_name"])
+        self.assertIsNone(outputs["codedeploy_deployment_group_name"])
+        fake_boto3 = types.SimpleNamespace(session=types.SimpleNamespace(
+            Session=lambda **_: types.SimpleNamespace(client=lambda *_a, **_k: object())
+        ))
+        with mock.patch.dict(os.environ, env, clear=False), mock.patch.dict(sys.modules, {"boto3": fake_boto3}):
+            self.assertEqual(deploy_lambda.main(["--from-env", "--skip-if-unstaged"]), 0)
+            with self.assertRaises(SystemExit):
+                deploy_lambda.main(["--from-env"])
+
+
+class RolloutBoundaryTests(unittest.TestCase):
+    """The rollout workflow must not inherit the apply role or read state."""
+
+    ROOT = Path(__file__).resolve().parents[2]
+
+    def test_workflow_uses_only_the_rollout_role(self):
+        text = (self.ROOT / ".github" / "workflows" / "lambda-rollout.yml").read_text(encoding="utf-8")
+        for forbidden in (
+            "AWS_ACCESS_KEY_ID",
+            "AWS_SECRET_ACCESS_KEY",
+            "AWS_SESSION_TOKEN",
+            "secrets.AWS_ROLE_ARN",
+            "terraform init",
+            "terraform output",
+        ):
+            self.assertNotIn(forbidden, text, forbidden)
+        self.assertIn("secrets.AWS_ROLLOUT_ROLE_ARN", text)
+        self.assertIn("--from-env", text)
+        self.assertIn("github.ref == 'refs/heads/main'", text)
+        # id-token stays on the job. The workflow-level token stays read-only.
+        workflow_permissions = text.split("jobs:", 1)[0]
+        self.assertNotIn("id-token:", workflow_permissions)
+        self.assertIn("id-token: write", text.split("jobs:", 1)[1])
+
+    def test_rollout_role_cannot_read_state_or_apply_the_stack(self):
+        text = (self.ROOT / "backend" / "infra" / "bootstrap" / "rollout_oidc.tf").read_text(encoding="utf-8")
+        for forbidden in (
+            "StringLike",
+            "s3:",
+            "dynamodb:",
+            "cognito-idp:",
+            "lambda:*",
+            'resources = ["*"]',
+            "var.github_oidc_allowed_subs",
+            "aws_s3_bucket.tf_state",
+        ):
+            self.assertNotIn(forbidden, text, forbidden)
+        self.assertIn("lambda-rollout.yml@refs/heads/main", text)
+        self.assertIn("ssm:GetParameter", text)
+        self.assertIn("iam:PassRole", text)
+        self.assertIn("codedeploy.amazonaws.com", text)
+        self.assertIn('actions = ["sts:AssumeRoleWithWebIdentity"]', text)
+
+    def test_new_deploy_flags_stay_off_by_default(self):
+        text = (self.ROOT / "backend" / "infra" / "variables.tf").read_text(encoding="utf-8")
+        for name in ("enable_staged_deploys", "split_aria_lambda", "enable_chat_streaming"):
+            chunk = text.split(f'variable "{name}"', 1)[1].split("\nvariable ", 1)[0]
+            self.assertIn("default     = false", chunk, name)
 
 
 class BuildPackageTests(unittest.TestCase):

@@ -7,19 +7,23 @@ name: 'Lambda Rollout'
 # backend/tools/deploy_lambda.py. With the flag off the tool finds no
 # CodeDeploy application and exits green: apply already moved the alias.
 #
-# It runs after a successful Terraform run on a push to main (the run whose
-# apply job deployed), or by hand to roll out the newest version or to roll
-# back to an older one. It is a separate file so the apply job in
-# terraform.yml stays as it is; it repeats that job's credential and backend
-# steps on purpose and must change with them.
+# It runs after a successful Terraform workflow on a push to main, or by hand
+# from main to roll out the newest version or to roll back to an older one.
+# It is a separate file so the apply job in terraform.yml stays as it is.
 #
-# Same gates as apply: GitHub Environment terraform-prod must approve, and a
-# missing credential or state bucket fails closed.
+# Credentials are OIDC only, and only the forge-github-rollout role
+# (bootstrap output github_rollout_role_arn, secret AWS_ROLLOUT_ROLE_ARN).
+# This workflow does not assume the apply role and does not accept static
+# access keys. It reads five non-secret names from SSM (/forge/rollout/) and
+# does not download Terraform state. A missing role or parameter fails closed.
+#
+# Same approval gate as apply: GitHub Environment terraform-prod.
 on:
   # workflow_run is the trigger zizmor calls dangerous: a fork PR can start
   # it. That fork can't get past the job's `if:`, which requires the
   # triggering run to be a push (forks only produce pull_request runs) from
   # this repository, and then the terraform-prod environment's approval.
+  # AssumeRole also requires this workflow file on main.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ['Terraform']
     types: [completed]
@@ -46,14 +50,15 @@ concurrency:
 
 env:
   AWS_REGION: us-east-1
-  TF_WORKING_DIR: backend/infra
+  # Same value the apply job uses. var.environment has no default; naming it
+  # here is what selects /forge/rollout/<env>/.
   TF_VAR_environment: dev
 
 jobs:
   rollout:
     name: 'Lambda Rollout (dev, approval-gated)'
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
@@ -63,72 +68,52 @@ jobs:
       contents: read
       id-token: write
 
-    defaults:
-      run:
-        shell: bash
-        working-directory: ${{ env.TF_WORKING_DIR }}
-
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The commit Terraform applied, not whatever main is now.
+          # The commit Terraform ran, not whatever main is now.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
-        with:
-          terraform_version: 1.17.0
-          terraform_wrapper: false
-
-      - name: Install boto3
-        working-directory: ${{ github.workspace }}
-        run: python3 -m pip install --user -r backend/requirements.txt
-
-      - name: Require AWS credentials
+      - name: Require the rollout role
+        env:
+          AWS_ROLLOUT_ROLE_ARN: ${{ secrets.AWS_ROLLOUT_ROLE_ARN }}
         run: |
-          if [ -z "${{ secrets.AWS_ROLE_ARN }}" ] && { [ -z "${{ secrets.AWS_ACCESS_KEY_ID }}" ] || [ -z "${{ secrets.AWS_SECRET_ACCESS_KEY }}" ]; }; then
-            echo '::error::AWS credentials are missing. Configure AWS_ROLE_ARN (OIDC) or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY before a rollout.'
+          if [ -z "${AWS_ROLLOUT_ROLE_ARN}" ]; then
+            echo '::error::AWS_ROLLOUT_ROLE_ARN is empty. Set it to the forge-github-rollout role (bootstrap output github_rollout_role_arn). This workflow does not use AWS_ROLE_ARN or static access keys.'
             exit 1
           fi
 
       - name: Configure AWS credentials
         id: aws-creds
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           aws-region: ${{ env.AWS_REGION }}
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          role-to-assume: ${{ secrets.AWS_ROLLOUT_ROLE_ARN }}
+          role-session-name: forge-lambda-rollout
 
-      - name: Require remote state bucket and backend config
-        env:
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-        run: |
-          if [ -z "${TF_STATE_BUCKET}" ]; then
-            echo '::error::Repository variable TF_STATE_BUCKET is empty. The rollout reads names from Terraform state.'
-            exit 1
-          fi
-          if [ ! -f backend/dev.s3.tfbackend ]; then
-            echo '::error::backend/infra/backend/dev.s3.tfbackend is missing.'
-            exit 1
-          fi
+      - name: Install boto3
+        run: python3 -m pip install --user -r backend/requirements.txt
 
-      - name: Terraform Init (read state)
-        env:
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-        run: terraform init -input=false -no-color -backend-config=backend/dev.s3.tfbackend -backend-config="bucket=${TF_STATE_BUCKET}"
-
-      # deploy_lambda.py reads five named outputs, one at a time. It never runs
-      # a bare `terraform output`, which would print state secrets.
+      # Names only. A missing parameter fails the step. "none" means staged
+      # deploys are off and deploy_lambda exits 0.
       - name: Roll out
         env:
           ROLLBACK_TO: ${{ inputs.rollback_to }}
           DRY_RUN: ${{ inputs.dry_run }}
+          ROLLOUT_ENV: ${{ env.TF_VAR_environment }}
         run: |
-          args=(--from-terraform . --region "${AWS_REGION}")
+          prefix="/forge/rollout/${ROLLOUT_ENV}"
+          read_param() {
+            aws ssm get-parameter --name "${prefix}/$1" --query Parameter.Value --output text
+          }
+          export FORGE_LAMBDA_NAME="$(read_param backend_lambda_name)"
+          export FORGE_LAMBDA_ALIAS="$(read_param backend_lambda_live_alias)"
+          export FORGE_LAMBDA_VERSION="$(read_param backend_lambda_published_version)"
+          export FORGE_CODEDEPLOY_APP="$(read_param codedeploy_app_name)"
+          export FORGE_CODEDEPLOY_GROUP="$(read_param codedeploy_deployment_group_name)"
+          args=(--from-env --region "${AWS_REGION}")
           if [ -n "${ROLLBACK_TO}" ]; then
             args+=(--rollback-to "${ROLLBACK_TO}")
           else
@@ -137,4 +122,4 @@ jobs:
           if [ "${DRY_RUN}" = "true" ]; then
             args+=(--dry-run)
           fi
-          python3 ../tools/deploy_lambda.py "${args[@]}"
+          python3 backend/tools/deploy_lambda.py "${args[@]}"

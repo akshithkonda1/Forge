@@ -11,8 +11,9 @@ Lambda-errors or API-5xx alarm fires on the way.
 
     python3 backend/tools/deploy_lambda.py --from-terraform backend/infra
 
-CI runs that line after every apply on main (`.github/workflows/lambda-rollout.yml`,
-with ``--skip-if-unstaged`` so it is a no-op while staged deploys are off).
+CI runs ``--from-env --skip-if-unstaged`` (`.github/workflows/lambda-rollout.yml`).
+The names come from SSM parameters written by this stack. The workflow does
+not read Terraform state.
     python3 backend/tools/deploy_lambda.py --function forge-dev-api \\
         --app forge-dev-api --group forge-dev-api-live
 
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -149,6 +151,37 @@ TERRAFORM_OUTPUTS = (
 )
 
 
+# SSM rejects an empty string, so Terraform stores this when a value is unset
+# (staged deploys off). It must not be treated as a real name.
+_UNSET_VALUES = frozenset({"", "none", "null"})
+
+
+def _present(value: str | None) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if text.lower() in _UNSET_VALUES:
+        return None
+    return text
+
+
+def outputs_from_env() -> dict[str, str | None]:
+    """The five rollout names, from the environment.
+
+    CI reads them from SSM parameters under ``/forge/rollout/``. It does not
+    run ``terraform output``: that downloads the state file, and state holds
+    identity-provider secrets.
+    """
+    mapping = {
+        "backend_lambda_name": "FORGE_LAMBDA_NAME",
+        "backend_lambda_live_alias": "FORGE_LAMBDA_ALIAS",
+        "backend_lambda_published_version": "FORGE_LAMBDA_VERSION",
+        "codedeploy_app_name": "FORGE_CODEDEPLOY_APP",
+        "codedeploy_deployment_group_name": "FORGE_CODEDEPLOY_GROUP",
+    }
+    return {name: _present(os.environ.get(env_name)) for name, env_name in mapping.items()}
+
+
 def terraform_outputs(directory: str, names: tuple[str, ...] = TERRAFORM_OUTPUTS) -> dict[str, str | None]:
     """Named outputs, one `terraform output -json NAME` each. An output the
     configuration does not declare (or that is null) comes back as None."""
@@ -168,7 +201,13 @@ def terraform_outputs(directory: str, names: tuple[str, ...] = TERRAFORM_OUTPUTS
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--from-terraform", metavar="DIR", help="read names from `terraform output` in DIR")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--from-terraform", metavar="DIR", help="read names from `terraform output` in DIR")
+    source.add_argument(
+        "--from-env",
+        action="store_true",
+        help="read names from FORGE_LAMBDA_* and FORGE_CODEDEPLOY_* (SSM in CI; does not read Terraform state)",
+    )
     parser.add_argument("--function", help="Lambda function name")
     parser.add_argument("--alias", default="live")
     parser.add_argument("--app", help="CodeDeploy application name")
@@ -189,15 +228,15 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
 
-    if args.from_terraform:
-        outputs = terraform_outputs(args.from_terraform)
+    if args.from_terraform or args.from_env:
+        outputs = terraform_outputs(args.from_terraform) if args.from_terraform else outputs_from_env()
         args.function = args.function or outputs.get("backend_lambda_name")
         args.alias = outputs.get("backend_lambda_live_alias") or args.alias
         args.app = args.app or outputs.get("codedeploy_app_name")
         args.group = args.group or outputs.get("codedeploy_deployment_group_name")
         args.target_version = args.target_version or outputs.get("backend_lambda_published_version")
     if not args.function:
-        raise SystemExit("Give --function or --from-terraform.")
+        raise SystemExit("Give --function, --from-terraform, or --from-env.")
 
     import boto3
 
