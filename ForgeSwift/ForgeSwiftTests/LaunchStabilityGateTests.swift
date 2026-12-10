@@ -876,10 +876,12 @@ final class LaunchStabilityGateTests: XCTestCase {
             spins += 1
         }
         XCTAssertEqual(store.prepHandoffWaiters.count, 1)
-        XCTAssertFalse(await finished.isMarked())
+        let stillWaiting = await finished.isMarked()
+        XCTAssertFalse(stillWaiting)
         store.settlePrepHandoff()
         await task.value
-        XCTAssertTrue(await finished.isMarked())
+        let resumed = await finished.isMarked()
+        XCTAssertTrue(resumed)
         XCTAssertTrue(store.prepHandoffSettled)
         XCTAssertTrue(store.prepHandoffWaiters.isEmpty)
     }
