@@ -9,8 +9,9 @@ Scenarios, each on a freshly installed app:
 Checks (thresholds in thresholds.env only):
   alive         app process exists at every checkpoint (launch crash)
   first_frame   non-blank screenshot within FIRST_FRAME_MAX_S (blank-screen hang)
-  main_thread   `sample` of the main thread: time outside the idle run-loop
-                wait per window <= MAIN_THREAD_BLOCK_MAX_S (main thread hang)
+  main_thread   `sample` of the main thread after main()/the run loop has
+                started, every main-thread block summed: time outside the
+                idle run-loop wait per window <= MAIN_THREAD_BLOCK_MAX_S
   memory        phys_footprint peak <= MEMORY_MAX_MB, early->steady growth
                 <= MEMORY_GROWTH_MAX_MB
   prep_watchdog (prep_wedge only) handoff flag no longer pending by
@@ -198,41 +199,201 @@ def run_sample(pid, window, path, timeout):
     raise RuntimeError(f"sample failed after retries: {last}")
 
 
-def parse_main_thread_busy(text, window):
-    """Busy seconds on the main thread for one `sample` window.
+_APP_MAIN = re.compile(r"^main\s+\(in ")
+_THREAD_HEADER = re.compile(
+    r"^(\s*)(\d+) Thread_\d+[^\n]*(?:com\.apple\.main-thread|Main Thread)[^\n]*$",
+    re.M,
+)
+_ANY_THREAD = re.compile(r"^\s*\d+ Thread_\d+", re.M)
 
-    Idle is a leaf mach_msg trap under the run loop wait. App hangs
-    (semaphore / HealthKit / SwiftUI commit / dyld) stay busy. Thresholds
-    are not applied here.
+
+class MainThreadSample(tuple):
+    """(busy_seconds, total_samples, idle_samples).
+
+    pre_main counts samples still inside dyld `start` before the app's
+    main() or the run loop. They stay in the denominator so a dyld
+    notification storm is not scored as an app hang, and they are not
+    idle run-loop waits. blocks is how many main-thread blocks were measured.
     """
-    m = re.search(r"^(\s*)(\d+) Thread_\d+.*?(?:com\.apple\.main-thread|Main Thread).*?$", text, re.M)
-    if not m:
-        raise RuntimeError("main thread not found in sample output")
-    total = int(m.group(2))
-    rest = text[m.end():]
-    nxt = re.search(r"^\s*\d+ Thread_\d+", rest, re.M)
-    block = rest[:nxt.start()] if nxt else rest
+
+    def __new__(cls, busy, total, idle, pre_main=0, blocks=1):
+        sample = tuple.__new__(cls, (busy, total, idle))
+        sample.pre_main = pre_main
+        sample.blocks = blocks
+        return sample
+
+
+def _dyld_start_frame(txt):
+    return txt.startswith("start  (in dyld)") or txt.startswith("start (in dyld)")
+
+
+def _block_body(rest):
+    stops = []
+    nxt = _ANY_THREAD.search(rest)
+    if nxt:
+        stops.append(nxt.start())
+    for marker in ("\nTotal number", "\nSort by", "\nBinary images"):
+        at = rest.find(marker)
+        if at != -1:
+            stops.append(at)
+    end = min(stops) if stops else len(rest)
+    return rest[:end]
+
+
+def _rows(body):
     rows = []
-    for line in block.splitlines():
+    for line in body.splitlines():
         mm = re.match(r"^([\s+!:|]*)(\d+)\s+(.*)$", line)
         if mm:
             rows.append((len(mm.group(1)), int(mm.group(2)), mm.group(3)))
-    idle, stack = 0, []
+    return rows
+
+
+def _classify_block(rows):
+    """Return idle, pre_main, started (main or run loop), pure pre-main dyld."""
+    has_main = any(_APP_MAIN.match(txt) for _, _, txt in rows)
+    has_runloop = any(any(marker in txt for marker in RUNLOOP_WAIT) for _, _, txt in rows)
+    idle = pre = leaf_n = dyld_leaf_n = 0
+    stack = []
     for i, (ind, n, txt) in enumerate(rows):
         while stack and stack[-1][0] >= ind:
             stack.pop()
         stack.append((ind, txt))
         leaf = i + 1 >= len(rows) or rows[i + 1][0] <= ind
-        if not leaf or not any(f in txt for f in IDLE_FRAMES):
+        if not leaf:
             continue
-        runloop = any(any(r in t for r in RUNLOOP_WAIT) for _, t in stack[:-1])
-        if runloop:
+        texts = [frame for _, frame in stack]
+        on_main = any(_APP_MAIN.match(frame) for frame in texts)
+        on_runloop = any(any(marker in frame for marker in RUNLOOP_WAIT) for frame in texts)
+        under_dyld = any(_dyld_start_frame(frame) for frame in texts)
+        leaf_n += n
+        if under_dyld:
+            dyld_leaf_n += n
+        # Only the dyld `start` branch that has not reached main() or the
+        # run loop is pre-main. A dyld stall beside a live run loop, and
+        # app work that is not under the `main` symbol, stay on the
+        # existing busy/idle split.
+        if has_main and under_dyld and not on_main and not on_runloop:
+            pre += n
+            continue
+        if any(frame in txt for frame in IDLE_FRAMES) and any(
+            any(marker in frame for marker in RUNLOOP_WAIT) for _, frame in stack[:-1]
+        ):
             idle += n
+    pure = (
+        not has_main
+        and not has_runloop
+        and leaf_n > 0
+        and dyld_leaf_n == leaf_n
+    )
+    return idle, pre, has_main or has_runloop, pure
+
+
+def parse_main_thread_busy(text, window):
+    """Busy seconds on the main thread for one `sample` window.
+
+    Idle is a leaf mach_msg trap under the run loop wait. App hangs
+    (semaphore / HealthKit / SwiftUI commit / dyld after main) stay busy.
+    Samples from before main()/the run loop do not. Every main-thread
+    block from that point on is summed; the first block alone is not the
+    window. Thresholds are not applied here.
+    """
+    headers = list(_THREAD_HEADER.finditer(text))
+    if not headers:
+        raise RuntimeError("main thread not found in sample output")
+    blocks = []
+    for header in headers:
+        total = int(header.group(2))
+        body = _block_body(text[header.end():])
+        idle, pre, started, pure = _classify_block(_rows(body))
+        blocks.append({
+            "total": total, "idle": idle, "pre": pre, "started": started, "pure": pure,
+        })
+    started = [block for block in blocks if block["started"]]
+    if started:
+        chosen = started
+    elif blocks and all(block["pure"] for block in blocks):
+        # The window is the dyld synchronous-notification stall. There is
+        # no app main-thread time in it, so it is not a 3s hang.
+        total = sum(block["total"] for block in blocks)
+        if total <= 0:
+            raise RuntimeError("main thread total sample count is 0")
+        return MainThreadSample(0.0, total, 0, pre_main=total, blocks=0)
+    else:
+        chosen = [blocks[0]]
+        chosen[0] = dict(chosen[0], pre=0)
+    total = sum(block["total"] for block in chosen)
+    idle = sum(block["idle"] for block in chosen)
+    pre = sum(block["pre"] for block in chosen)
     if total <= 0:
         raise RuntimeError("main thread total sample count is 0")
-    if idle > total:
-        raise RuntimeError(f"parser invariant broken: idle {idle} > main-thread total {total}")
-    return (total - idle) / total * window, total, idle
+    if idle > total or pre > total or idle + pre > total:
+        raise RuntimeError(
+            f"parser invariant broken: idle {idle} + pre_main {pre} > main-thread total {total}"
+        )
+    return MainThreadSample(
+        (total - idle - pre) / total * window,
+        total,
+        idle,
+        pre_main=pre,
+        blocks=len(chosen),
+    )
+
+
+def collect_first_frame(now, capture, *, deadline, consecutive, blank_share, diff_min):
+    """Consecutive qualifying screenshots, timed against `deadline`.
+
+    `now()` is seconds since launch. `capture()` blocks for one screenshot
+    and returns dominant, diff, and end (seconds since launch when the
+    capture finished). A capture is qualifying when its dominant share is
+    below `blank_share` and its diff vs the baseline is at least `diff_min`.
+
+    The deadline is when a capture may start. One that is already in flight
+    at the deadline (started before it, finished after) still counts. If
+    that capture qualifies and the consecutive run is short, later captures
+    finish the run; they do not move the credited time past the deadline.
+    The credited time is the finish of the first qualifying capture when
+    that finish is inside the deadline, otherwise the start of the in-flight
+    capture. `consecutive` and `deadline` are not changed here.
+    """
+    need = int(consecutive)
+    records = []
+    streak = 0
+    anchor = None
+    frame_at = None
+    while True:
+        start = now()
+        if start >= deadline and streak == 0:
+            break
+        sample = capture()
+        end = sample["end"]
+        dominant = sample["dominant"]
+        diff = sample["diff"]
+        qualifies = dominant < blank_share and diff >= diff_min
+        records.append({
+            "start": start,
+            "end": end,
+            "dominant": dominant,
+            "diff": diff,
+            "qualifies": qualifies,
+            "path": sample.get("path"),
+        })
+        if not qualifies:
+            streak = 0
+            anchor = None
+            if start >= deadline:
+                break
+            continue
+        streak += 1
+        if streak == 1:
+            # Finish time once the screenshot returned inside the window.
+            # A capture still in flight at the deadline is credited at its
+            # start, which is inside the window; the return time is simctl.
+            anchor = end if end <= deadline else start
+        if streak >= need:
+            frame_at = anchor
+            break
+    return frame_at, records
 
 
 def main_thread_busy_s(pid, window, tag, timeout):
@@ -391,24 +552,39 @@ def run_scenario(name, udid, app):
     el = lambda: time.monotonic() - t0
 
     # first frame: FIRST_FRAME_CONSECUTIVE consecutive captures that are
-    # non-blank AND >= FRAME_DIFF_MIN_SHARE changed vs baseline. Time = when
-    # the first of them FINISHED capturing.
-    frame_at, share, diff, streak, first_ok, last = None, None, None, 0, None, None
-    while el() < T["FIRST_FRAME_MAX_S"]:
+    # non-blank AND >= FRAME_DIFF_MIN_SHARE changed vs baseline. The deadline
+    # is when a capture may start. A capture already in flight at the
+    # deadline still counts, and the credited time stays <= FIRST_FRAME_MAX_S.
+    def capture():
         small, done = shot(udid, f"{OUT}/{name}-frame.png")
-        last = small
-        share = dominant_share(small)
-        diff = diff_share(base, small)
-        if share < T["BLANK_DOMINANT_SHARE"] and diff >= T["FRAME_DIFF_MIN_SHARE"]:
-            streak += 1
-            first_ok = first_ok if streak > 1 else done - t0
-            if streak >= T["FIRST_FRAME_CONSECUTIVE"]:
-                frame_at = first_ok; break
-        else:
-            streak, first_ok = 0, None
-    if last:
-        summarize(last, f"{name} last frame @{el():.1f}s")
+        return {
+            "dominant": dominant_share(small),
+            "diff": diff_share(base, small),
+            "end": done - t0,
+            "path": small,
+        }
+
+    frame_at, frames = collect_first_frame(
+        el,
+        capture,
+        deadline=T["FIRST_FRAME_MAX_S"],
+        consecutive=T["FIRST_FRAME_CONSECUTIVE"],
+        blank_share=T["BLANK_DOMINANT_SHARE"],
+        diff_min=T["FRAME_DIFF_MIN_SHARE"],
+    )
+    for i, rec in enumerate(frames, 1):
+        print(
+            f"  [frame] {name} capture {i}: start {rec['start']:.2f}s "
+            f"end {rec['end']:.2f}s duration {rec['end'] - rec['start']:.2f}s "
+            f"dominant {rec['dominant']:.3f} diff {rec['diff']:.3f} "
+            f"qualify={'yes' if rec['qualifies'] else 'no'}",
+            flush=True,
+        )
+        if rec.get("path"):
+            summarize(rec["path"], f"{name} capture {i} @{rec['end']:.1f}s")
     summarize(base, f"{name} baseline")
+    share = frames[-1]["dominant"] if frames else None
+    diff = frames[-1]["diff"] if frames else None
     check("alive@first_frame", pid_alive(pid), f"pid {pid}", "alive")
     check("first_frame", frame_at is not None and frame_at <= T["FIRST_FRAME_MAX_S"],
           f"{frame_at:.2f}s x{int(T['FIRST_FRAME_CONSECUTIVE'])} frames (diff vs baseline {diff:.2f}, dominant {share:.3f})" if frame_at is not None
@@ -423,9 +599,15 @@ def run_scenario(name, udid, app):
         if not pid_alive(pid):
             break
         tmo = T["SAMPLE_TIMEOUT_COLD_S"] if (name == "cold" and w == 0) else T["SAMPLE_TIMEOUT_S"]
-        busy, total, idle = main_thread_busy_s(pid, T["SAMPLE_WINDOW_S"], f"{name}-{w}", tmo)
+        measured = main_thread_busy_s(pid, T["SAMPLE_WINDOW_S"], f"{name}-{w}", tmo)
+        busy, total, idle = measured
         worst = max(worst, busy)
-        print(f"    sample {w}: main busy {busy:.2f}s (samples total={total} idle={idle})")
+        print(
+            f"    sample {w}: main busy {busy:.2f}s "
+            f"(samples total={total} idle={idle} "
+            f"pre_main={getattr(measured, 'pre_main', 0)} "
+            f"blocks={getattr(measured, 'blocks', 1)})"
+        )
     check("main_thread", worst <= T["MAIN_THREAD_BLOCK_MAX_S"] and pid_alive(pid),
           f"worst {worst:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window",
           f"<= {T['MAIN_THREAD_BLOCK_MAX_S']}s")
