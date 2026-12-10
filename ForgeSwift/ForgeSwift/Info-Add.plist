@@ -41,14 +41,13 @@
 	<string>LaunchScreen</string>
 
 	<!-- audio: sleep soundscapes and the wake tone keep playing when the
-	     screen locks. remote-notification: the silent CloudKit push
-	     (CKDatabaseSubscription, content-available only) that tells a
-	     supporter's phone to refetch the partner cycle digest. Without it
-	     iOS never wakes the app for that push. -->
+	     screen locks. remote-notification is intentionally absent.
+	     Partner-cycle silent push stays off unless Info.plist sets
+	     FORGEPartnerCyclePushEnabled to true. That flag is not set here.
+	     Whether sharing survives is undecided; another change removes it. -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
-		<string>remote-notification</string>
 	</array>
 
 	<!-- Read at launch by ForgeAuthConfig.fromInfoDictionary.

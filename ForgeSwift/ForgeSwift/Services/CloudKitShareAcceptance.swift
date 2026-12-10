@@ -39,13 +39,16 @@ enum PartnerShareAcceptance {
                 if let url = share.url {
                     PartnerInviteAcceptance.record(shareURL: url)
                 }
-                // Now that this device actually holds a share, it is worth
-                // subscribing and asking APNs for a token. Doing either earlier
-                // would prompt every user for notifications over a feature they
-                // may never use.
+                // Now that this device actually holds a share, a refetch is worth
+                // doing in the foreground. The silent background wake stays off
+                // unless FORGEPartnerCyclePushEnabled is true — sharing's
+                // survival is undecided, so a default build does not ask APNs
+                // for a token.
                 await PartnerCycleSharing.shared.subscribeToUpdates()
                 await PartnerCycleSharing.shared.fetchSharedDigest()
-                UIApplication.shared.registerForRemoteNotifications()
+                if PartnerCycleSharing.silentPushEnabled {
+                    UIApplication.shared.registerForRemoteNotifications()
+                }
                 NotificationCenter.default.post(name: didAcceptNotification, object: nil)
             } catch {
                 // Left unrecorded on purpose. A failed accept that still marked
