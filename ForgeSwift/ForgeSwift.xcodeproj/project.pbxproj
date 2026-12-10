@@ -150,6 +150,7 @@
 		1ARIA1032F9FF867004091AA /* AriaMeetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ARIA1022F9FF867004091AA /* AriaMeetView.swift */; };
 
 		1TEST01600000000000000A /* AriaCoachAgentRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01500000000000000A /* AriaCoachAgentRouterTests.swift */; };
+		3DAE76E6DEF830343D4231BF /* LongTermHabitsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69B74EC0E85BB0199F220CB0 /* LongTermHabitsTests.swift */; };
 		AA00010000000000000000B2 /* PartnerCycleSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00020000000000000000B2 /* PartnerCycleSharing.swift */; };
 		1ARIA0082F9FF867004091AA /* AriaContextStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ARIA0072F9FF867004091AA /* AriaContextStore.swift */; };
 		1ARIA0102F9FF867004091AA /* FeedbackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ARIA0092F9FF867004091AA /* FeedbackService.swift */; };
@@ -251,6 +252,9 @@
 		9948CA95E34A5032AA207ADD /* LifestyleAnalysisCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E4A31E82F73910B8F36B6 /* LifestyleAnalysisCards.swift */; };
 		A9D45FB931EDF266E13A5DC7 /* LifestyleNutritionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B80677C558CBB8DCE00EF823 /* LifestyleNutritionView.swift */; };
 		1LIFE02100000000000000A /* LifestyleLifetimeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1LIFE02000000000000000A /* LifestyleLifetimeView.swift */; };
+		011FFDB053836BCC6751E9B5 /* LongTermHabits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92D8F722D0DFCD805C8E7ED0 /* LongTermHabits.swift */; };
+		E9E207BA2DFDBB63D676DCD8 /* LongTermHabitsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D24388F41965CAA83433C0F /* LongTermHabitsCard.swift */; };
+		926790579F7B7607F0592737 /* HealthKitManager+LongTerm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41A22B4A3797B20E028F4D7A /* HealthKitManager+LongTerm.swift */; };
 		188620D11F4C0866F2FD6FA0 /* LifestyleRestaurantViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357B9527B62703C0646A867F /* LifestyleRestaurantViews.swift */; };
 		00101E9CDD38D96A91A97E15 /* LifestyleWellbeingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41991C47BEF8D13160298B11 /* LifestyleWellbeingView.swift */; };
 		4D8E544D568595AB65EBB3A4 /* RestaurantCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD24B87686B6EA1C5B7C9474 /* RestaurantCatalog.swift */; };
@@ -677,6 +681,7 @@
 		1ARIA1022F9FF867004091AA /* AriaMeetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaMeetView.swift; sourceTree = "<group>"; };
 
 		1TEST01500000000000000A /* AriaCoachAgentRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaCoachAgentRouterTests.swift; sourceTree = "<group>"; };
+		69B74EC0E85BB0199F220CB0 /* LongTermHabitsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongTermHabitsTests.swift; sourceTree = "<group>"; };
 		1TEST01700000000000000A /* OnboardingGraphLockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingGraphLockTests.swift; sourceTree = "<group>"; };
 		1TEST03100000000000000A /* AriaForgePrepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaForgePrepTests.swift; sourceTree = "<group>"; };
 		1TEST07100000000000000A /* LaunchSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchSmokeTests.swift; sourceTree = "<group>"; };
@@ -815,6 +820,9 @@
 		A11E4A31E82F73910B8F36B6 /* LifestyleAnalysisCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleAnalysisCards.swift; sourceTree = "<group>"; };
 		B80677C558CBB8DCE00EF823 /* LifestyleNutritionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleNutritionView.swift; sourceTree = "<group>"; };
 		1LIFE02000000000000000A /* LifestyleLifetimeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleLifetimeView.swift; sourceTree = "<group>"; };
+		92D8F722D0DFCD805C8E7ED0 /* LongTermHabits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongTermHabits.swift; sourceTree = "<group>"; };
+		8D24388F41965CAA83433C0F /* LongTermHabitsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongTermHabitsCard.swift; sourceTree = "<group>"; };
+		41A22B4A3797B20E028F4D7A /* HealthKitManager+LongTerm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HealthKitManager+LongTerm.swift"; sourceTree = "<group>"; };
 		357B9527B62703C0646A867F /* LifestyleRestaurantViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleRestaurantViews.swift; sourceTree = "<group>"; };
 		41991C47BEF8D13160298B11 /* LifestyleWellbeingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleWellbeingView.swift; sourceTree = "<group>"; };
 		CD24B87686B6EA1C5B7C9474 /* RestaurantCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestaurantCatalog.swift; sourceTree = "<group>"; };
@@ -1353,6 +1361,9 @@
 				A11E4A31E82F73910B8F36B6 /* LifestyleAnalysisCards.swift */,
 				B80677C558CBB8DCE00EF823 /* LifestyleNutritionView.swift */,
 				1LIFE02000000000000000A /* LifestyleLifetimeView.swift */,
+				92D8F722D0DFCD805C8E7ED0 /* LongTermHabits.swift */,
+				8D24388F41965CAA83433C0F /* LongTermHabitsCard.swift */,
+				41A22B4A3797B20E028F4D7A /* HealthKitManager+LongTerm.swift */,
 				357B9527B62703C0646A867F /* LifestyleRestaurantViews.swift */,
 				41991C47BEF8D13160298B11 /* LifestyleWellbeingView.swift */,
 				CD24B87686B6EA1C5B7C9474 /* RestaurantCatalog.swift */,
@@ -1582,6 +1593,7 @@
 				C7C1E1070000000000000001 /* CycleVaultAppTests.swift */,
 				C7C1E1150000000000000001 /* IntimacyFlowTests.swift */,
 				1TEST01500000000000000A /* AriaCoachAgentRouterTests.swift */,
+				69B74EC0E85BB0199F220CB0 /* LongTermHabitsTests.swift */,
 				1TEST01700000000000000A /* OnboardingGraphLockTests.swift */,
 				1TEST03100000000000000A /* AriaForgePrepTests.swift */,
 				1TEST07100000000000000A /* LaunchSmokeTests.swift */,
@@ -2169,6 +2181,9 @@
 				9948CA95E34A5032AA207ADD /* LifestyleAnalysisCards.swift in Sources */,
 				A9D45FB931EDF266E13A5DC7 /* LifestyleNutritionView.swift in Sources */,
 				1LIFE02100000000000000A /* LifestyleLifetimeView.swift in Sources */,
+				011FFDB053836BCC6751E9B5 /* LongTermHabits.swift in Sources */,
+				E9E207BA2DFDBB63D676DCD8 /* LongTermHabitsCard.swift in Sources */,
+				926790579F7B7607F0592737 /* HealthKitManager+LongTerm.swift in Sources */,
 				188620D11F4C0866F2FD6FA0 /* LifestyleRestaurantViews.swift in Sources */,
 				00101E9CDD38D96A91A97E15 /* LifestyleWellbeingView.swift in Sources */,
 				4D8E544D568595AB65EBB3A4 /* RestaurantCatalog.swift in Sources */,
@@ -2354,6 +2369,7 @@
 				C7C1E1080000000000000001 /* CycleVaultAppTests.swift in Sources */,
 				C7C1E1160000000000000001 /* IntimacyFlowTests.swift in Sources */,
 				1TEST01600000000000000A /* AriaCoachAgentRouterTests.swift in Sources */,
+				3DAE76E6DEF830343D4231BF /* LongTermHabitsTests.swift in Sources */,
 				1TEST01800000000000000A /* OnboardingGraphLockTests.swift in Sources */,
 				1TEST03200000000000000A /* AriaForgePrepTests.swift in Sources */,
 				1TEST07200000000000000A /* LaunchSmokeTests.swift in Sources */,
