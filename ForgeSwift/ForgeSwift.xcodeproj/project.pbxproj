@@ -336,6 +336,7 @@
 		1MED0A002F9FF867004091AA /* MedicationBottleScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1MED09002F9FF867004091AA /* MedicationBottleScanner.swift */; };
 		1MED06002F9FF867004091AA /* fda_pharmacy_catalog.deflate in Resources */ = {isa = PBXBuildFile; fileRef = 1MED05002F9FF867004091AA /* fda_pharmacy_catalog.deflate */; };
 		1MED04000000000000000A /* MedicationPharmacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1MED03000000000000000A /* MedicationPharmacyTests.swift */; };
+		1B631CA914FCEE486E0A422B /* LifeAnalysisCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C0084DD9E222ACB49C563E9 /* LifeAnalysisCardTests.swift */; };
 		1PICK02000000000000000A /* ContactsPickerOnlyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1PICK01000000000000000A /* ContactsPickerOnlyTests.swift */; };
 		AA6AB39BF736B5FD37746022 /* ProfileModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB9638727829C4D00A83E2F4 /* ProfileModels.swift */; };
 		B82A3D64CC815A754DC8A65D /* AppStore+Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D455F77E6B09ACDEEB1CA89D /* AppStore+Profile.swift */; };
@@ -439,7 +440,6 @@
 		1TEST03600000000000000A /* AriaDummyOrchestratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST03500000000000000A /* AriaDummyOrchestratorTests.swift */; };
 		1MEM06000000000000000A /* AriaMemoryControlsViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1MEM05000000000000000A /* AriaMemoryControlsViewModelTests.swift */; };
 		1TEST03800000000000000A /* SleepNightGroupingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST03700000000000000A /* SleepNightGroupingTests.swift */; };
-		1B631CA914FCEE486E0A422B /* LifeAnalysisCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C0084DD9E222ACB49C563E9 /* LifeAnalysisCardTests.swift */; };
 		1TEST03A00000000000000A /* HealthKitSleepServiceScoringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST03900000000000000A /* HealthKitSleepServiceScoringTests.swift */; };
 		1TEST04200000000000000A /* TrainSleepUsableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST04100000000000000A /* TrainSleepUsableTests.swift */; };
 		1TEST04800000000000000A /* SleepSurfacePresenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST04700000000000000A /* SleepSurfacePresenceTests.swift */; };
@@ -686,7 +686,6 @@
 		1TEST01F00000000000000A /* SleepWakeEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeEngineTests.swift; sourceTree = "<group>"; };
 		1TEST02100000000000000A /* SleepBedtimeCoachTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepBedtimeCoachTests.swift; sourceTree = "<group>"; };
 		1TEST03700000000000000A /* SleepNightGroupingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepNightGroupingTests.swift; sourceTree = "<group>"; };
-		1C0084DD9E222ACB49C563E9 /* LifeAnalysisCardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeAnalysisCardTests.swift; sourceTree = "<group>"; };
 		1TEST03900000000000000A /* HealthKitSleepServiceScoringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitSleepServiceScoringTests.swift; sourceTree = "<group>"; };
 		1TEST02300000000000000A /* AriaInterviewVoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaInterviewVoiceTests.swift; sourceTree = "<group>"; };
 		1TEST03B00000000000000A /* FriendFirstOnboardingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendFirstOnboardingTests.swift; sourceTree = "<group>"; };
@@ -892,6 +891,7 @@
 		1MED09002F9FF867004091AA /* MedicationBottleScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MedicationBottleScanner.swift; sourceTree = "<group>"; };
 		1MED05002F9FF867004091AA /* fda_pharmacy_catalog.deflate */ = {isa = PBXFileReference; lastKnownFileType = file; path = fda_pharmacy_catalog.deflate; sourceTree = "<group>"; };
 		1MED03000000000000000A /* MedicationPharmacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MedicationPharmacyTests.swift; sourceTree = "<group>"; };
+		1C0084DD9E222ACB49C563E9 /* LifeAnalysisCardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeAnalysisCardTests.swift; sourceTree = "<group>"; };
 		1PICK01000000000000000A /* ContactsPickerOnlyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsPickerOnlyTests.swift; sourceTree = "<group>"; };
 		BB9638727829C4D00A83E2F4 /* ProfileModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileModels.swift; sourceTree = "<group>"; };
 		D455F77E6B09ACDEEB1CA89D /* AppStore+Profile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+Profile.swift"; sourceTree = "<group>"; };
@@ -1595,7 +1595,6 @@
 				1TEST03500000000000000A /* AriaDummyOrchestratorTests.swift */,
 				1MEM05000000000000000A /* AriaMemoryControlsViewModelTests.swift */,
 				1TEST03700000000000000A /* SleepNightGroupingTests.swift */,
-				1C0084DD9E222ACB49C563E9 /* LifeAnalysisCardTests.swift */,
 				1TEST03900000000000000A /* HealthKitSleepServiceScoringTests.swift */,
 				1TEST04100000000000000A /* TrainSleepUsableTests.swift */,
 				1TEST04700000000000000A /* SleepSurfacePresenceTests.swift */,
@@ -1605,6 +1604,7 @@
 				B9DC708FE3D904C2986AE232 /* AriaMorningPrivacyTests.swift */,
 				C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */,
 				1MED03000000000000000A /* MedicationPharmacyTests.swift */,
+				1C0084DD9E222ACB49C563E9 /* LifeAnalysisCardTests.swift */,
 				1PICK01000000000000000A /* ContactsPickerOnlyTests.swift */,
 			);
 			path = ForgeSwiftTests;
@@ -2360,7 +2360,6 @@
 				1TEST03600000000000000A /* AriaDummyOrchestratorTests.swift in Sources */,
 				1MEM06000000000000000A /* AriaMemoryControlsViewModelTests.swift in Sources */,
 				1TEST03800000000000000A /* SleepNightGroupingTests.swift in Sources */,
-				1B631CA914FCEE486E0A422B /* LifeAnalysisCardTests.swift in Sources */,
 				1TEST03A00000000000000A /* HealthKitSleepServiceScoringTests.swift in Sources */,
 				1TEST04200000000000000A /* TrainSleepUsableTests.swift in Sources */,
 				1TEST04800000000000000A /* SleepSurfacePresenceTests.swift in Sources */,
@@ -2370,6 +2369,7 @@
 				666F4F458697C7BD1B87E3C4 /* AriaMorningPrivacyTests.swift in Sources */,
 				5C953C07E2A3364865863079 /* ForgeChromeTests.swift in Sources */,
 				1MED04000000000000000A /* MedicationPharmacyTests.swift in Sources */,
+				1B631CA914FCEE486E0A422B /* LifeAnalysisCardTests.swift in Sources */,
 				1PICK02000000000000000A /* ContactsPickerOnlyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
