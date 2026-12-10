@@ -89,7 +89,7 @@ final class HealthKitSleepService: ObservableObject {
     func requestAuthorization() async -> Bool {
         guard HKHealthStore.isHealthDataAvailable() else { return false }
         if isAuthorized || healthKit.isAuthorized { return true }
-        guard healthKit.canPresentAuthorizationSheet else {
+        guard await healthKit.canPresentAuthorizationSheet() else {
             isAuthorized = healthKit.isAuthorized
             return isAuthorized
         }

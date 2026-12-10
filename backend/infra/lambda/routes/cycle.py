@@ -5,6 +5,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from cycle_crypto import CycleCryptoError, upload_contract
 from responses import RouteError, ok
 
 # Ciphertext only. Key never arrives here. Objects expire in a day.
@@ -27,14 +28,19 @@ def handle_post_cycle_report_upload(
     """Mint a presigned PUT/GET for a client-encrypted Cycle report.
 
     The Lambda never receives plaintext. Dynamo is not written. The object
-    is ciphertext (``application/octet-stream``) under SSE-KMS. Lifecycle
-    on ``cycle-reports/`` expires it within 24 hours.
+    is AES-256-GCM ciphertext (``application/octet-stream``) under SSE-KMS.
+    Lifecycle on ``cycle-reports/`` expires it within 24 hours. The key
+    stays on the device.
     """
     content_type = (body.get("contentType") or "").strip() or _CIPHER_TYPE
     if content_type != _CIPHER_TYPE:
         raise RouteError(400, "Only application/octet-stream ciphertext is accepted.")
     if body.get("encrypted") is not True and str(body.get("encrypted") or "").lower() != "true":
         raise RouteError(400, "encrypted=true is required. The server never sees plaintext.")
+    try:
+        contract = upload_contract(body)
+    except CycleCryptoError as exc:
+        raise RouteError(400, str(exc)) from exc
 
     try:
         byte_length = int(body.get("byteLength") or 0)
@@ -63,6 +69,10 @@ def handle_post_cycle_report_upload(
         "Key": key,
         "ContentType": _CIPHER_TYPE,
         "ServerSideEncryption": "aws:kms",
+        # Binds the PUT to the sealed box we already checked. A different body,
+        # including a readable PDF, fails the signature.
+        "ContentMD5": contract["contentMd5"],
+        "Metadata": contract["metadata"],
     }
     if kms_key:
         put_params["SSEKMSKeyId"] = kms_key
@@ -90,6 +100,10 @@ def handle_post_cycle_report_upload(
             "expiresAt": expires_at.replace(microsecond=0).isoformat().replace("+00:00", "Z"),
             "objectKey": key,
             "expiresInSeconds": _GET_EXPIRES,
+            "cipher": contract["cipher"],
+            "keyBits": contract["keyBits"],
+            "boxVersion": contract["boxVersion"],
+            "contentMd5": contract["contentMd5"],
         }
     )
 

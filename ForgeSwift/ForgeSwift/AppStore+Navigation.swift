@@ -85,23 +85,39 @@ extension AppStore {
             recentOnsets: health.sleepData.compactMap(\.onset),
             recentSleepMinutes: health.sleepData.map { $0.totalHours * 60 }
         )
-        HomeWidgetSnapshotStore.save(
-            HomeWidgetSnapshot(
-                readiness: health.readiness.overall,
-                readinessLabel: health.readiness.hasScore ? ReadinessBand(score: health.readiness.overall).label : "—",
-                sleepHours: SleepData.lastNight(in: health.sleepData)?.totalHours ?? Double(health.dailyMetrics.totalSleep) / 60,
-                sleepScore: SleepData.lastNight(in: health.sleepData)?.score,
-                sleepWindowTitle: windowTitle,
-                tonightWindDown: windDown?.windDownStart,
-                hydrationMl: waterMl,
-                hydrationTargetMl: waterTarget,
-                cyclePhase: cycle.settings.enabled ? cycle.snapshot.phase.rawValue : nil,
-                cycleDay: cycle.settings.enabled ? cycle.snapshot.dayInCycle : nil,
-                qol: LifestyleWidgetBridge.currentQOL(),
-                topRecommendation: LifestyleWidgetBridge.currentRecommendation(),
-                workoutName: workout.todayWorkout?.name
-            )
+        let asleepOldestFirst = Array(health.sleepData.map(\.totalHours).reversed())
+        let needHours = HealthKitSleepService.shared.estimatedSleepNeed(from: health.sleepData)
+        let byDate = SleepDebtMeter.uniquedNightsByDate(health.sleepData.map { ($0.date, $0.totalHours) })
+        let stretch = SleepDebtMeter.make(
+            nightsByDate: byDate,
+            needHours: needHours,
+            asleepHoursOldestFirst: asleepOldestFirst
+        ).stretchHours
+        let snapshot = HomeWidgetSnapshot(
+            readiness: health.readiness.overall,
+            readinessLabel: health.readiness.hasScore ? ReadinessBand(score: health.readiness.overall).label : "—",
+            sleepHours: SleepData.lastNight(in: health.sleepData)?.totalHours ?? Double(health.dailyMetrics.totalSleep) / 60,
+            sleepScore: SleepData.lastNight(in: health.sleepData)?.score,
+            sleepWindowTitle: windowTitle,
+            tonightWindDown: windDown?.windDownStart,
+            sleepNeedHours: asleepOldestFirst.isEmpty ? nil : needHours,
+            shortStretchHours: asleepOldestFirst.isEmpty ? nil : stretch,
+            hydrationMl: waterMl,
+            hydrationTargetMl: waterTarget,
+            cyclePhase: cycle.settings.enabled ? cycle.snapshot.phase.rawValue : nil,
+            cycleDay: cycle.settings.enabled ? cycle.snapshot.dayInCycle : nil,
+            qol: LifestyleWidgetBridge.currentQOL(),
+            topRecommendation: LifestyleWidgetBridge.currentRecommendation(),
+            workoutName: workout.todayWorkout?.name
         )
+        HomeWidgetSnapshotStore.save(snapshot)
+        WatchSnapshotStore.update(reloadWidgets: false) { watch in
+            watch.sleepNeedHours = snapshot.sleepNeedHours
+            watch.shortStretchHours = snapshot.shortStretchHours
+            watch.sleepWindowTitle = snapshot.sleepWindowTitle
+            watch.tonightWindDown = snapshot.tonightWindDown
+        }
+        Task { await SleepActivityCoordinator.publish(from: snapshot) }
     }
 
     func openChat(with prompt: String, voice: Bool = false, isProactive: Bool = false) {

@@ -1,5 +1,6 @@
 import XCTest
 import HealthKit
+import SwiftUI
 import ForgeCore
 @testable import ForgeSwift
 
@@ -105,6 +106,37 @@ final class TrainSleepUsableTests: XCTestCase {
         XCTAssertEqual(TrainDayCall.resolve(readiness: 40, isRestDay: false, intensity: .high), .recover)
         XCTAssertEqual(TrainDayCall.resolve(readiness: 80, isRestDay: false, intensity: .high), .train)
         XCTAssertEqual(TrainDayCall.resolve(readiness: 62, isRestDay: false, intensity: .high), .easy)
+    }
+
+    func testTrainIntensityChromeIsNotAnAlert() {
+        XCTAssertEqual(TrainIntensityChrome.tone(.low).forgeHexString, Color.steel.forgeHexString)
+        XCTAssertEqual(TrainIntensityChrome.tone(.moderate).forgeHexString, Color.amber.forgeHexString)
+        XCTAssertEqual(TrainIntensityChrome.tone(.high).forgeHexString, Color.ember.forgeHexString)
+        XCTAssertEqual(TrainIntensityChrome.tone(.max).forgeHexString, Color.ember.forgeHexString)
+        XCTAssertNotEqual(TrainIntensityChrome.tone(.max).forgeHexString, Color.danger.forgeHexString)
+        XCTAssertNotEqual(TrainIntensityChrome.tone(.moderate).forgeHexString, Color.warning.forgeHexString)
+        XCTAssertNotEqual(TrainIntensityChrome.tone(.low).forgeHexString, Color.success.forgeHexString)
+        XCTAssertEqual(TrainDayCall.recover.cta, "Start easy session")
+        XCTAssertFalse(TrainDayCall.recover.title.localizedCaseInsensitiveContains("recovery week"))
+    }
+
+    func testTrainChromeUsesCalmIntensityAndSetMarks() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift")
+        let idle = try String(contentsOf: root.appendingPathComponent("WorkoutView.swift"), encoding: .utf8)
+        let live = try String(contentsOf: root.appendingPathComponent("ActiveWorkoutView.swift"), encoding: .utf8)
+        let summary = try String(contentsOf: root.appendingPathComponent("WorkoutSummaryView.swift"), encoding: .utf8)
+        XCTAssertTrue(idle.contains("TrainIntensityChrome.tone(workout.intensity)"))
+        XCTAssertTrue(idle.contains("plannedSetMarks"))
+        XCTAssertFalse(idle.contains("energy: workout.intensity.color"))
+        XCTAssertTrue(live.contains("TrainIntensityChrome.tone(intensity)"))
+        XCTAssertTrue(live.contains("HomeType.heroScore"))
+        XCTAssertTrue(summary.contains("Also logged"))
+        for text in [idle, live, summary] {
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("recovery week"))
+        }
     }
 
     func testAgingQuestionIsNotClassifiedAsTraining() {

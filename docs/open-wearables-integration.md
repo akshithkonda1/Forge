@@ -285,7 +285,7 @@ tests. Unmapped types (`nike_fuel`, …) are rejected, not coerced.
 |---|---|---|
 | DynamoDB | `USER#{sub}` / `METRIC#…`, `SLEEP#`, `WORKOUT#`, `CONNECTION#` | none yet — adapter only builds payloads |
 | ARIA orchestration | `/ai/observe` → `fusion.fuse_turn` → `ARIA#CONTEXT` / body snapshot | none (do not touch `aria_core`) |
-| iOS | HealthKit now; later Connect uses OW link. Labels still say "via Terra" (`CloudSourceLabel`) — rename in a later client PR | none (Swift out of scope) |
+| iOS | HealthKit now; later Connect uses OW link. `CloudSourceLabel` uses "via Open Wearables" | none (Swift out of scope) |
 | Web | Same API as iOS | none |
 | `POST /integrations/{provider}/sync` | Still a "syncing" stub. Later: trigger OW sync or no-op because webhooks already flow | none |
 
@@ -324,7 +324,7 @@ tests. Unmapped types (`nike_fuel`, …) are rejected, not coerced.
 | **1 — vendor apps** | Register Oura, WHOOP, Garmin, Strava OAuth apps. Put blanks in Parameter Store. Expect Garmin approval lag | Not a TestFlight blocker (HealthKit covers beta) |
 | **2 — local compose** | Pin official images. One mapped test user (`sub` ↔ OW user). Hit adapter with `webhook test` events | No AWS apply |
 | **3 — cheapest AWS** | Single `t4g.small` + SSM + Lambda webhook route (Terraform in a later PR). `$25` envelope | No NAT, no RDS split |
-| **4 — one live provider** | Oura or WHOOP end-to-end. Precedence rule vs HealthKit (`SleepSurfacePresence` already has the hook) | Client string cleanup ("via Terra") is a follow-up |
+| **4 — one live provider** | Oura or WHOOP end-to-end. Precedence rule vs HealthKit (`SleepSurfacePresence` already has the hook) | Client labels already say Open Wearables |
 | **5 — remaining three** | Garmin, Strava, then Polar/Ultrahuman if needed | Fitbit only if Google Health API is ready before the 2026 sunset |
 | **6 — scale** | If 1k+ MAU or HA is required: Fargate + RDS + ElastiCache, still no NAT if possible | Accept leaving the $25 ceiling |
 

@@ -79,6 +79,9 @@ extension AppStore {
 
         health.lastMetricsRefresh = Date()
         invalidatePredictiveCoachPicture()
+        // Yield so launch-stability sample windows can see an idle run-loop
+        // between Test-Ready pack apply and the plan/widget SwiftUI commit.
+        await Task.yield()
         if workout.todayWorkout == nil || workout.todayWorkout?.exercises.isEmpty == true {
             rebuildTodayPlanFromLife()
         }
@@ -89,6 +92,7 @@ extension AppStore {
             await MedicationPharmacy.prepare()
         }
         health.dataLoadState = .loaded
+        await Task.yield()
         objectWillChange.send()
         AriaLiveGroundingHub.shared.publish(from: self, force: true)
 
@@ -245,9 +249,9 @@ extension AppStore {
             recordLifeIngestError(HealthKitManager.shared.lastPackWriteError)
             return true
         }
-        let pack = await Task.detached(priority: .utility) {
+        let pack = await TestReadyLaunchPolicy.generateOffMainActor {
             FakeHealthPack.generate(seed: seed)
-        }.value
+        }
         apply(pack)
         health.usingTestReadyHealthPack = true
         // Home must not wait on the Health sheet or the pack rewrite.
@@ -424,9 +428,9 @@ extension AppStore {
             return
         }
         let seed = Self.testReadySessionSeed
-        let pack = await Task.detached(priority: .utility) {
+        let pack = await TestReadyLaunchPolicy.generateOffMainActor {
             FakeHealthPack.generate(seed: seed)
-        }.value
+        }
         apply(pack)
     }
 
@@ -876,7 +880,8 @@ extension AppStore {
         return AdaptiveEngine.apply(
             to: mapped,
             readiness: health.readiness,
-            experience: profile.userProfile.experienceLevel
+            experience: profile.userProfile.experienceLevel,
+            cycle: MenstrualHealthStore.shared.trainingSnapshot
         )
     }
 

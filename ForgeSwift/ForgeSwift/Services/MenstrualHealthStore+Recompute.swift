@@ -7,12 +7,16 @@ import ForgeCore
 extension MenstrualHealthStore {
 
     func recompute(readinessHRV: Int? = nil, baselineHRV: Int? = nil, restingHR: Int? = nil) {
+        if readinessHRV != nil { lastReadinessHRV = readinessHRV }
+        if baselineHRV != nil { lastBaselineHRV = baselineHRV }
+        if restingHR != nil { lastRestingHR = restingHR }
         var snap = MenstrualCycleEngine.evaluate(
             logs: logs,
             settings: settings,
-            recentHRV: readinessHRV,
-            baselineHRV: baselineHRV,
-            restingHR: restingHR
+            recentHRV: lastReadinessHRV,
+            baselineHRV: lastBaselineHRV,
+            restingHR: lastRestingHR,
+            physiology: physiologySamples
         )
         let report = CycleAccuracyReport.compute(
             from: predictionFeedback,
@@ -100,6 +104,9 @@ extension MenstrualHealthStore {
                     ws.cycleNextPeriodDaysAway = fields.daysUntilNext
                     ws.cycleDiscretion = settings.discretionMode.rawValue
                     ws.cycleLockSafeLine = fields.lockLine
+                    ws.cycleLifeStage = settings.lifeStage.rawValue
+                    ws.cyclePhysiologySignal = snap.physiologySignal
+                    ws.cycleStreamThick = snap.combinedStreamThick
                 }
             } else {
                 WatchSnapshotStore.update(reloadWidgets: false) { ws in
@@ -114,9 +121,12 @@ extension MenstrualHealthStore {
             // Manage cycle Live Activity for the fertile window (ActivityContent API —
             // matches WorkoutActivityCoordinator; avoids deprecated contentState:).
             if #available(iOS 16.2, *) {
-                let isInFertileWindow = snap.phase == .fertileWindow || snap.phase == .ovulation
-                let allowLive = settings.discretionMode == .clinical
-                if isInFertileWindow && snap.trackingEnabled && allowLive {
+                let allowLive = CycleSurfacePolicy.allowsLiveActivity(
+                    discretion: settings.discretionMode.rawValue,
+                    lifeStage: settings.lifeStage.rawValue,
+                    phase: snap.phase.rawValue
+                )
+                if snap.trackingEnabled && allowLive {
                     let state = CycleLiveActivityAttributes.ContentState(
                         phase: snap.phase.rawValue,
                         dayInCycle: snap.dayInCycle,
@@ -293,6 +303,22 @@ extension MenstrualHealthStore {
         )
         recomputePartner()
         pushAriaTags()
+        Task { await refreshPhysiologyFromHealth() }
+    }
+
+    /// Pulls wrist/skin temperature, resting heart rate, and HRV already in Health.
+    /// The samples stay in memory. They are not written into the vault.
+    func refreshPhysiologyFromHealth() async {
+        guard settings.enabled else { return }
+        let samples = await ForgeHealthQueries.recentCyclePhysiology(
+            store: HealthKitManager.shared.healthStore
+        )
+        physiologySamples = samples
+        recompute(
+            readinessHRV: lastReadinessHRV,
+            baselineHRV: lastBaselineHRV,
+            restingHR: lastRestingHR
+        )
     }
 
     // MARK: HealthKit
