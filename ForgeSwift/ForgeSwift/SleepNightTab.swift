@@ -617,6 +617,7 @@ private enum SleepStagePalette {
 struct SleepLastNightStrip: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var hkService: HealthKitSleepService
+    @State private var stage = "Deep"
 
     private var night: SleepData? { SleepData.lastNight(in: store.health.sleepData) }
 
@@ -634,8 +635,10 @@ struct SleepLastNightStrip: View {
                 }
                 headline(for: night)
                 if night.hasStages {
-                    SleepHypnogram(night: night, height: 72)
-                    SleepStageLegend(night: night)
+                    SleepHypnogram(night: night, height: 72, selected: stage) { picked in
+                        withForgeMotion(ForgeMotion.smooth) { stage = picked }
+                    }
+                    SleepStageLegend(night: night, selected: $stage)
                 } else {
                     Text("Sleep stages not recorded")
                         .font(HomeType.body)
@@ -662,7 +665,7 @@ struct SleepLastNightStrip: View {
     }
 
     private var scoreReady: Bool {
-        store.sleepData.count >= SleepCalibrationState.readyNights
+        store.health.sleepData.count >= SleepCalibrationState.readyNights
     }
 
     private func headline(for night: SleepData) -> some View {
@@ -682,7 +685,7 @@ struct SleepLastNightStrip: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Sleep score \(night.score) out of 100, \(HomeReadiness.label(night.score))")
             } else {
-                Text(SleepCalibrationState.from(scoredNights: store.sleepData.count).caption)
+                Text(SleepCalibrationState.from(scoredNights: store.health.sleepData.count).caption)
                     .font(HomeType.body)
                     .foregroundStyle(Color.steel)
                     .forgeWrapping()
@@ -709,6 +712,7 @@ struct SleepLastNightStrip: View {
 
 struct SleepLastNightDetail: View {
     @EnvironmentObject var store: AppStore
+    @State private var stage = "Deep"
 
     private var night: SleepData? { SleepData.lastNight(in: store.health.sleepData) }
 
@@ -766,7 +770,9 @@ struct SleepLastNightDetail: View {
                     .font(HomeType.body)
                     .foregroundStyle(Color.textSecondary)
                     .forgeWrapping()
-                SleepHypnogram(night: night, height: 92)
+                SleepHypnogram(night: night, height: 92, selected: stage) { picked in
+                    withForgeMotion(ForgeMotion.smooth) { stage = picked }
+                }
                 stageStats(for: night)
             } else {
                 Text("\(night.clock(night.onset))  →  \(night.clock(night.wake))   ·   Sleep stages not recorded")
@@ -848,6 +854,8 @@ private extension SleepSurfacePresence {
 struct SleepHypnogram: View {
     let night: SleepData
     var height: CGFloat = 64
+    var selected: String? = nil
+    var onSelect: ((String) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -880,9 +888,18 @@ struct SleepHypnogram: View {
                     .fill(Color.white.opacity(0.04))
                 HStack(alignment: .center, spacing: SleepStageRibbon.gap) {
                     ForEach(Array(bands.enumerated()), id: \.element.id) { index, band in
-                        RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous)
-                            .fill(SleepStageRibbon.color(for: band.id))
-                            .frame(width: max(0, widths[index]), height: innerH)
+                        let name = SleepStageRibbon.name(for: band.id)
+                        Button {
+                            ForgeHaptics.play(.selection)
+                            onSelect?(name)
+                        } label: {
+                            RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous)
+                                .fill(SleepStageRibbon.color(for: band.id))
+                                .opacity(selected == nil || selected == name ? 1 : 0.35)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(width: max(0, widths[index]), height: innerH)
+                        .accessibilityHidden(true)
                     }
                 }
                 .padding(FDS.Spacing.sm)
@@ -896,6 +913,7 @@ struct SleepHypnogram: View {
             light: night.lightMinutes,
             awake: night.awakeMinutes
         ))
+        .accessibilityHint("The stage labels explain each part of the night.")
         .transaction { transaction in
             if reduceMotion { transaction.animation = nil }
         }
@@ -920,6 +938,17 @@ enum SleepStageRibbon {
             Band(id: "light", minutes: max(0, light)),
             Band(id: "awake", minutes: max(0, awake)),
         ].filter { $0.minutes > 0 }
+    }
+
+    /// Display name for a band id. Matches the legend and stat-cell names
+    /// the stage selection uses.
+    static func name(for id: String) -> String {
+        switch id {
+        case "deep": return "Deep"
+        case "rem": return "REM"
+        case "light": return "Light"
+        default: return "Awake"
+        }
     }
 
     static func color(for id: String) -> Color {
@@ -962,27 +991,54 @@ enum SleepStageRibbon {
 
 struct SleepStageLegend: View {
     let night: SleepData
+    @Binding var selected: String
 
     var body: some View {
-        ForgeFlowLayout {
-            legend("Deep", night.deepMinutes, SleepStagePalette.deep)
-            legend("REM", night.remMinutes, SleepStagePalette.rem)
-            legend("Light", night.lightMinutes, SleepStagePalette.light)
-            legend("Awake", night.awakeMinutes, SleepStagePalette.awake)
+        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            ForgeFlowLayout(lineSpacing: ForgeLayout.interactiveChipLineGap) {
+                legend("Deep", night.deepMinutes, SleepStagePalette.deep)
+                legend("REM", night.remMinutes, SleepStagePalette.rem)
+                legend("Light", night.lightMinutes, SleepStagePalette.light)
+                legend("Awake", night.awakeMinutes, SleepStagePalette.awake)
+            }
+            Text(SurfaceTalk.sleepStage(name: selected, minutes: minutes(selected)))
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func minutes(_ name: String) -> Int {
+        switch name {
+        case "Deep": return night.deepMinutes
+        case "REM": return night.remMinutes
+        case "Light": return night.lightMinutes
+        default: return night.awakeMinutes
         }
     }
 
     private func legend(_ name: String, _ minutes: Int, _ color: Color) -> some View {
-        HStack(spacing: FDS.Spacing.xs) {
-            Circle().fill(color).frame(width: 6, height: 6)
-                .accessibilityHidden(true)
-            Text("\(name) \(minutes)m")
-                .font(HomeType.micro)
-                .foregroundStyle(Color.textTertiary)
-                .monospacedDigit()
-                .lineLimit(1)
+        let isOn = selected == name
+        return Button {
+            ForgeHaptics.play(.selection)
+            withForgeMotion(ForgeMotion.smooth) { selected = name }
+        } label: {
+            HStack(spacing: FDS.Spacing.xs) {
+                Circle().fill(color).frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+                Text("\(name) \(minutes)m")
+                    .font(HomeType.micro)
+                    .foregroundStyle(isOn ? Color.textPrimary : Color.textTertiary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            .frame(minHeight: ForgeUX.minTap)
+            .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(name), \(minutes) minutes")
+        .accessibilityHint("Explains this part of the night")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
