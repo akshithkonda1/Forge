@@ -1,6 +1,6 @@
 # Forge privacy policy
 
-**Effective 29 November 2026.** This is the public policy for the Forge iPhone, Watch, and widget apps (`com.forge.ForgeSwift`). Forge is a lifestyle coach. It is not a medical device and it does not diagnose, treat, or prescribe.
+**Effective 10 December 2026.** This is the public policy for the Forge iPhone, Watch, and widget apps (`com.forge.ForgeSwift`). Forge is a lifestyle coach. It is not a medical device and it does not diagnose, treat, or prescribe.
 
 ## Health stays on this iPhone
 
@@ -33,6 +33,17 @@ Chat, habits, meals, and notes you type stay on this iPhone. If you turn on clou
 ## Leaving Forge
 
 A departure copy is encrypted. Forge holds only that ciphertext for up to 30 days and deletes it when you download it.
+
+## Context file
+
+Before you delete local data, you can save a context file: one file with everything Forge kept, including a plain-language summary that another AI model can read. It contains health information. Saving it is your choice; Forge never makes one on its own.
+
+- **Password.** You can password-protect the file. Then only Forge, with that password, can open it. Forge can't recover a lost password.
+- **Files.** You choose where it goes through Apple's Files picker: iCloud Drive, On My iPhone, or another provider such as Google Drive or Dropbox if you've installed and signed in to its app. Forge has no access to those services.
+- **On this iPhone.** A copy stays on this iPhone for 30 days so you can import it after the erase. It is excluded from backups and removed automatically after 30 days. You can delete it sooner in Settings → Context file.
+- **30-day link.** If you're signed in, you can also make a link. The file is encrypted on this iPhone before it is uploaded, and the key is part of the link itself, so Forge's servers store only an encrypted copy they cannot read. The link and the encrypted copy are deleted after 30 days. Anyone with the full link can open the file, so share it only with yourself.
+
+Importing a context file replaces everything Forge keeps on this iPhone with the file's contents. Context files never include sign-in credentials.
 
 ## Children
 
