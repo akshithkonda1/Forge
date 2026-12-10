@@ -205,5 +205,19 @@ enum Pantry {
     static let garlicGinger = PantryItem("garlicGinger", name: "garlic + fresh ginger", grams: 15, kcal: 120, protein: 5, carbs: 25, fat: 0.5, measure: "3 cloves + 1 in")
     static let herbs = PantryItem("herbs", name: "fresh herbs", grams: 12, kcal: 40, protein: 3, carbs: 7, fat: 0.7, measure: "small handful")
     static let spiceBlend = PantryItem("spiceBlend", name: "spice blend", grams: 6, kcal: 250, protein: 10, carbs: 45, fat: 8, measure: "2 tsp")
+    // MARK: Treats
+
+    static let darkChocolate = PantryItem("darkChocolate", name: "70–85% dark chocolate", short: "Dark Chocolate", grams: 30, kcal: 598, protein: 7.8, carbs: 46, fat: 43, measure: "3 squares")
+    static let cocoaPowder = PantryItem("cocoaPowder", name: "unsweetened cocoa powder", short: "Cocoa", grams: 10, kcal: 228, protein: 19.6, carbs: 58, fat: 13.7, measure: "2 tbsp")
+    static let rolledOats = PantryItem("rolledOats", name: "rolled oats", short: "Oats", grams: 40, kcal: 379, protein: 13.2, carbs: 67.7, fat: 6.5, properties: [.gluten], measure: "½ cup dry")
+    static let chiaSeeds = PantryItem("chiaSeeds", name: "chia seeds", short: "Chia", grams: 24, kcal: 486, protein: 16.5, carbs: 42, fat: 30.7, measure: "2 tbsp")
+    static let almondMilk = PantryItem("almondMilk", name: "unsweetened almond milk", short: "Almond Milk", grams: 240, kcal: 15, protein: 0.6, carbs: 0.3, fat: 1.2, properties: [.nuts], measure: "1 cup")
+    static let apple = PantryItem("apple", name: "apples", short: "Apple", grams: 180, kcal: 52, protein: 0.3, carbs: 13.8, fat: 0.2, measure: "1 medium")
+    static let peach = PantryItem("peach", name: "ripe peaches", short: "Peach", grams: 150, kcal: 39, protein: 0.9, carbs: 9.5, fat: 0.3, measure: "1 medium")
+    static let strawberries = PantryItem("strawberries", name: "strawberries", short: "Strawberry", grams: 150, kcal: 32, protein: 0.7, carbs: 7.7, fat: 0.3, measure: "1 cup")
+    static let flour = PantryItem("flour", name: "all-purpose flour", short: "Flour", grams: 16, kcal: 364, protein: 10.3, carbs: 76.3, fat: 1, properties: [.gluten], measure: "2 tbsp")
+    static let sugar = PantryItem("sugar", name: "granulated sugar", short: "Sugar", grams: 12, kcal: 387, protein: 0, carbs: 100, fat: 0, measure: "1 tbsp")
+    static let cinnamon = PantryItem("cinnamon", name: "ground cinnamon", short: "Cinnamon", grams: 2, kcal: 247, protein: 4, carbs: 81, fat: 1.2, measure: "1 tsp")
+
     static let chiliCrisp = PantryItem("chiliCrisp", name: "chili crisp", grams: 15, kcal: 500, protein: 6, carbs: 12, fat: 50, measure: "1 tbsp")
 }

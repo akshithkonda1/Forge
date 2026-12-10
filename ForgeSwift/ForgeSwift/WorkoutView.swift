@@ -277,7 +277,7 @@ struct WorkoutIdleView: View {
     private func factStrip(workout: WorkoutPlan) -> some View {
         ForgeStatGrid(columns: 3) {
             ForgeStatTile(label: "Duration", value: "\(workout.duration)", unit: "min", energy: .ember, icon: "clock.fill")
-            ForgeStatTile(label: "Moves", value: "\(workout.exercises.count)", energy: .ember, icon: "list.bullet")
+            ForgeStatTile(label: "Exercises", value: "\(workout.exercises.count)", energy: .ember, icon: "list.bullet")
             ForgeStatTile(label: "Intensity", value: workout.intensity.label, energy: TrainIntensityChrome.tone(workout.intensity), icon: "flame.fill")
         }
     }
@@ -322,7 +322,7 @@ struct WorkoutIdleView: View {
 
     private func exerciseList(workout: WorkoutPlan) -> some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Exercises", meta: "\(workout.exercises.count) total", metaColor: .textTertiary)
+            ForgeCardHeader("Exercises")
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                 ForEach(Array(workout.exercises.enumerated()), id: \.element.id) { idx, ex in
                     WorkoutExerciseRow(
@@ -370,7 +370,7 @@ private struct AdaptiveScalingCard: View {
 
     private var appliedLine: String {
         applied
-            ? "ARIA already scaled this session. Add a set in Train if you feel it."
+            ? "ARIA already scaled this session. Add a set if you feel good."
             : "ARIA scaled this from readiness — it's already on the board."
     }
 
@@ -823,27 +823,25 @@ struct TrainDiscoveryCard: View {
     var body: some View {
         Group {
             if let top = ranked.first {
-                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                    Text(ForgeExerciseDiscovery.suggestLine)
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .forgeWrapping()
-                    Text(top.name)
-                        .font(ForgeType.title)
-                        .foregroundStyle(Color.textPrimary)
-                        .forgeWrapping()
-                    Text(top.reasons.joined(separator: " · "))
-                        .font(HomeType.micro)
-                        .foregroundStyle(Color.textTertiary)
-                        .forgeWrapping()
-                        .accessibilityLabel(top.scoreLabel)
-                    if !memory.saved.isEmpty {
-                        Text("Saved for later: \(memory.saved.count)")
+                VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                    ForgeCardHeader("New exercise", meta: savedMeta)
+                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                        Text(ForgeExerciseDiscovery.suggestLine)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textSecondary)
+                            .forgeWrapping()
+                        Text(top.name)
+                            .font(ForgeType.title)
+                            .foregroundStyle(Color.textPrimary)
+                            .forgeWrapping()
+                        Text(top.reasons.joined(separator: " · "))
                             .font(HomeType.micro)
                             .foregroundStyle(Color.textTertiary)
+                            .forgeWrapping()
+                            .accessibilityValue(top.scoreLabel)
                     }
                     ForgeAdaptiveStack(spacing: ForgeLayout.tileGap) {
-                        ForgeSecondaryButton(title: "Tried", accent: .ember) {
+                        ForgeSecondaryButton(title: "Tried it", accent: .ember) {
                             apply(.tried, id: top.id)
                         }
                         ForgeSecondaryButton(title: "Not interested", accent: .steel) {
@@ -859,6 +857,10 @@ struct TrainDiscoveryCard: View {
             }
         }
         .onAppear(perform: reload)
+    }
+
+    private var savedMeta: String {
+        memory.saved.isEmpty ? "" : "\(memory.saved.count) saved"
     }
 
     private func reload() {

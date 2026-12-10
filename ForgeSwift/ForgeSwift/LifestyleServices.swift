@@ -276,7 +276,7 @@ final class LocationMealLogger: ObservableObject {
         locator.startTracking()
 
         guard let location = await locator.latestLocation() else {
-            errorMessage = "Couldn't get a GPS fix. Try again in the open, or log from Places."
+            errorMessage = "Couldn't get a GPS fix. Try again in the open, or log from Eating out."
             return
         }
         do {
@@ -285,7 +285,7 @@ final class LocationMealLogger: ObservableObject {
             detectedItems = lookupMenu(for: venue)
             showConfirmation = true
         } catch {
-            errorMessage = "Couldn't match a restaurant. Open Places and pick one on the map."
+            errorMessage = "Couldn't match a restaurant. Open Eating out and pick one on the map."
         }
     }
 

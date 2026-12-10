@@ -591,6 +591,59 @@ final class LaunchStabilityGateTests: XCTestCase {
         }
     }
 
+    /// Cold launch gate, run 46490507866: a fresh install (Debug simulator
+    /// tester session, interview at Name) reached Home ~60s after launch
+    /// with no input. The process-start prep watchdog finished prep with no
+    /// interview handoff pending. It must leave an in-progress interview alone.
+    func testWatchdogDoesNotFinishOnboardingWhileInterviewIsInProgress() async {
+        let previousOnboarded = UserDefaults.standard.object(forKey: AppStore.onboardedDefaultsKey)
+        defer {
+            AriaForgePrep.resetLeftoverSessionForTests()
+            if let previousOnboarded {
+                UserDefaults.standard.set(previousOnboarded, forKey: AppStore.onboardedDefaultsKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: AppStore.onboardedDefaultsKey)
+            }
+            UserDefaults.standard.synchronize()
+        }
+
+        let store = AppStore()
+        store.session.isAuthenticated = true
+        store.session.isOnboarded = false
+        AriaForgePrepHandoff.clearInterviewComplete()
+        XCTAssertFalse(store.needsForgePrep)
+        XCTAssertEqual(store.launchRootDestination, .onboarding)
+
+        // `after: 0` stands in for the 60s product deadline. With nothing
+        // pending there is no MainActor hop, so the returned task finishes
+        // only if the early return calls `whenMainHopFinishes` (else the
+        // hang guard fails). Without the guard the task finishes after
+        // finishForgePrep, and the asserts below catch that instead.
+        let finished = AriaForgePrep.armWatchdogTimer(store: store, after: 0)
+        XCTAssertNotNil(finished)
+        guard await awaitWithinHangGuard(
+            finished,
+            test: "testWatchdogDoesNotFinishOnboardingWhileInterviewIsInProgress",
+            iteration: 1
+        ) else { return }
+
+        XCTAssertGreaterThanOrEqual(
+            AriaForgePrep.lastWatchdogFireElapsedForTests,
+            0,
+            "watchdog must have fired for this test to mean anything"
+        )
+        XCTAssertFalse(store.session.isOnboarded, "watchdog must not finish an interview the person is still in")
+        XCTAssertEqual(store.launchRootDestination, .onboarding)
+        XCTAssertFalse(
+            AriaForgePrepHandoff.readBool(AppStore.onboardedDefaultsKey, forceDisk: true),
+            "watchdog must not mark onboarded on disk, or the next launch opens Home"
+        )
+        XCTAssertFalse(
+            AriaForgePrep.leftoverHasFailedOpen(),
+            "a later real prep must still run its 45–55s hold"
+        )
+    }
+
     func testKokoroPromptDoesNotPresentDuringLeftoverPrep() async {
         AriaForgePrep.resetLeftoverSessionForTests()
         let gate = AriaKokoroVoiceGate.shared
