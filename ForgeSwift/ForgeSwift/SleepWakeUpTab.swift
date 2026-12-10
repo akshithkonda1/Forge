@@ -262,7 +262,7 @@ struct SleepWakeScreen: View {
                     .font(HomeType.label)
                     .monospacedDigit()
                     .foregroundColor(.white.opacity(0.78))
-                    .lineLimit(1)
+                    .forgeSingleLine()
             }
             .padding(.horizontal, FDS.Spacing.lg)
             .padding(.vertical, FDS.Spacing.md)
