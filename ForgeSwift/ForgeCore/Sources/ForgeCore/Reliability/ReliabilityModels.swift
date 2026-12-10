@@ -240,6 +240,8 @@ public enum ReliabilityOperation: String, Codable, CaseIterable, Sendable {
     case ariaContextSave = "aria_context_save"
     case ariaMemorySave = "aria_memory_save"
     case ariaTurn = "aria_turn"
+    /// A sample Forge tried to save to Apple Health (water, mindful minutes).
+    case healthWrite = "health_write"
 
     public var label: String {
         switch self {
@@ -251,6 +253,7 @@ public enum ReliabilityOperation: String, Codable, CaseIterable, Sendable {
         case .ariaContextSave: return "ARIA context save"
         case .ariaMemorySave: return "ARIA memory save"
         case .ariaTurn: return "ARIA reply"
+        case .healthWrite: return "Health write"
         }
     }
 }

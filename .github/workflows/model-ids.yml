@@ -6,9 +6,13 @@
 # PR is merged and applied.
 #
 # Setup (once):
-#   - AWS credentials, the same secrets terraform.yml uses: AWS_ROLE_ARN
-#     (OIDC, preferred) or AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY. The role
-#     needs only bedrock:ListFoundationModels and bedrock:ListInferenceProfiles.
+#   - AWS credentials: AWS_MODEL_IDS_ROLE_ARN (OIDC role forge-github-model-ids,
+#     output github_model_ids_role_arn) or AWS_ACCESS_KEY_ID +
+#     AWS_SECRET_ACCESS_KEY. Do not reuse AWS_ROLE_ARN — that secret is the
+#     apply role. The model-ids role only has bedrock:ListFoundationModels
+#     and bedrock:ListInferenceProfiles, and its trust is
+#     repo:akshithkonda1/Forge:ref:refs/heads/main (schedule, or dispatch
+#     from main).
 #     Without credentials the live job fails closed (same spirit as other CI
 #     skips). Offline unit tests still run on every event so pull_request
 #     checks are a real gate without AWS.
@@ -84,7 +88,10 @@ jobs:
   update:
     name: model-ids (live)
     needs: offline-tests
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Trust on forge-github-model-ids is ref:refs/heads/main only.
+    # Schedule already runs on the default branch. Dispatch from any other
+    # ref would fail AssumeRoleWithWebIdentity, so skip it here.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -108,11 +115,11 @@ jobs:
         id: creds
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
-          if [ -n "${{ secrets.AWS_ROLE_ARN }}" ] || { [ -n "${{ secrets.AWS_ACCESS_KEY_ID }}" ] && [ -n "${{ secrets.AWS_SECRET_ACCESS_KEY }}" ]; }; then
+          if [ -n "${{ secrets.AWS_MODEL_IDS_ROLE_ARN }}" ] || { [ -n "${{ secrets.AWS_ACCESS_KEY_ID }}" ] && [ -n "${{ secrets.AWS_SECRET_ACCESS_KEY }}" ]; }; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No AWS credentials (AWS_ROLE_ARN or access keys). Skipping the live Bedrock lookup. Offline tests already ran. Configure the same secrets terraform.yml uses to enable the weekly bump PR."
+            echo "::notice::No AWS credentials (AWS_MODEL_IDS_ROLE_ARN or access keys). Skipping the live Bedrock lookup. Offline tests already ran. Set AWS_MODEL_IDS_ROLE_ARN to forge-github-model-ids. Do not point this job at AWS_ROLE_ARN."
           fi
 
       # The one checkout that keeps its token: "Open or refresh the draft PR"
@@ -124,10 +131,10 @@ jobs:
 
       - name: Configure AWS credentials
         if: steps.creds.outputs.configured == 'true'
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           aws-region: ${{ env.AWS_REGION }}
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_MODEL_IDS_ROLE_ARN }}
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}

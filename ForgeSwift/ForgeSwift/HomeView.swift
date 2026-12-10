@@ -3,6 +3,8 @@ import ForgeCore
 
 struct HomeView: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so cycle details redraw when the cycle store refreshes.
+    @ObservedObject private var cycle = MenstrualHealthStore.shared
     @ObservedObject private var ariaContext = AriaContextStore.shared
     @State private var showHeaderBlur = false
     @State private var showTrend = false
@@ -24,7 +26,8 @@ struct HomeView: View {
                 .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                ForgeScreenStack {
+                // Lazy: Home has a dozen cards and most start below the fold.
+                ForgeScreenStack(lazy: true) {
                         HomeHeaderView()
 
                         HomeTodayHero(action: primaryAction) {
@@ -32,7 +35,7 @@ struct HomeView: View {
                         }
                         HomeMorningCard()
 
-                        if !MenstrualHealthStore.shared.consentedPeople.isEmpty {
+                        if !cycle.consentedPeople.isEmpty {
                             HomeSupportPulseCard {
                                 store.openCycleHealth(pane: "partner")
                             }
@@ -50,7 +53,7 @@ struct HomeView: View {
                         .padding(.top, FDS.Spacing.xs)
 
                         if showMoreToday {
-                            if !store.quietMode {
+                            if !store.profile.quietMode {
                                 if let habit = ariaContext.context.deepHabits.first {
                                     HabitProactiveCard(habit: habit) {
                                         store.openChat(
@@ -125,9 +128,9 @@ struct HomeView: View {
             AriaPersonalPatternStore.shared.refresh(store: store)
             speakMorningCardIfNeeded()
             proactiveInsight = await AriaService.shared.fetchProactiveMessage(store: store)
-            MenstrualHealthStore.shared.refresh(from: store)
+            cycle.refresh(from: store)
         }
-        .sheet(isPresented: $store.showContextInspector) {
+        .sheet(isPresented: Bindable(store.chat).showContextInspector) {
             ContextInspectorSheet()
         }
     }
@@ -149,13 +152,15 @@ struct HomeView: View {
 
 struct HomeHeaderView: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so ARIA's context (habits, life tags) redraws when it changes.
+    @ObservedObject private var ariaContext = AriaContextStore.shared
     @ObservedObject private var calendar = CalendarManager.shared
     @ObservedObject private var health = HealthKitManager.shared
 
     private var ingestErrorText: String? {
         LifeIngestError.combine(
             existing: LifeIngestError.combine(
-                existing: store.lastLifeIngestError,
+                existing: store.health.lastLifeIngestError,
                 incoming: health.lastPackWriteError
             ),
             incoming: calendar.lastSeedError
@@ -169,14 +174,20 @@ struct HomeHeaderView: View {
         return "Good evening"
     }
 
-    private var dateString: String {
+    private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
+        f.locale = .autoupdatingCurrent
+        f.timeZone = .autoupdatingCurrent
         f.dateFormat = "EEEE, MMM d"
-        return f.string(from: Date())
+        return f
+    }()
+
+    private var dateString: String {
+        Self.dateFormatter.string(from: Date())
     }
 
     private var firstName: String {
-        store.userProfile.name.components(separatedBy: " ").first ?? ""
+        store.profile.userProfile.name.components(separatedBy: " ").first ?? ""
     }
 
     var body: some View {
@@ -193,8 +204,8 @@ struct HomeHeaderView: View {
                     .accessibilityAddTraits(.isHeader)
 
                 HomeDataStatusPill(
-                    isLive: store.healthKitLive,
-                    updatedAt: store.lastMetricsRefresh
+                    isLive: store.health.healthKitLive,
+                    updatedAt: store.health.lastMetricsRefresh
                 )
                 .padding(.top, FDS.Spacing.xs)
                 if let ingestError = ingestErrorText, !ingestError.isEmpty {
@@ -205,20 +216,20 @@ struct HomeHeaderView: View {
                         .padding(.top, 2)
                         .accessibilityLabel(ingestError)
                 }
-                if !store.metricSources.isEmpty {
-                    Text(store.metricSources.prefix(3).map { CloudSourceLabel.displayName(for: $0) }.joined(separator: " · "))
+                if !store.health.metricSources.isEmpty {
+                    Text(store.health.metricSources.prefix(3).map { CloudSourceLabel.displayName(for: $0) }.joined(separator: " · "))
                         .font(HomeType.micro)
                         .foregroundColor(.textTertiary)
                         .lineLimit(1)
                 }
-                if store.usingTestReadyHealthPack {
-                    let life = AriaLifeRead.from(tags: AriaContextStore.shared.context.lifestyleTags)
+                if store.health.usingTestReadyHealthPack {
+                    let life = AriaLifeRead.from(tags: ariaContext.context.lifestyleTags)
                     Text(life.story ?? "ARIA already has this month.")
                         .font(HomeType.body)
                         .foregroundColor(.textSecondary)
                         .lineLimit(2)
                         .padding(.top, 2)
-                } else if let habit = AriaContextStore.shared.context.deepHabits.first {
+                } else if let habit = ariaContext.context.deepHabits.first {
                     Text("\(habit.category.rawValue.capitalized) · \(habit.evidence)")
                         .font(HomeType.micro)
                         .foregroundColor(.textTertiary)
@@ -230,11 +241,11 @@ struct HomeHeaderView: View {
 
             Button {
                 ForgeHaptics.play(.selection)
-                store.setQuietMode(!store.quietMode)
+                store.setQuietMode(!store.profile.quietMode)
             } label: {
-                Image(systemName: store.quietMode ? "moon.fill" : "moon")
+                Image(systemName: store.profile.quietMode ? "moon.fill" : "moon")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(store.quietMode ? Color.steel : Color.textSecondary)
+                    .foregroundStyle(store.profile.quietMode ? Color.steel : Color.textSecondary)
                     .frame(width: 40, height: 40)
                     .background(Color.white.opacity(0.06))
                     .clipShape(Circle())
@@ -243,20 +254,20 @@ struct HomeHeaderView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(store.quietMode ? "Quiet mode on" : "Quiet mode off")
+            .accessibilityLabel(store.profile.quietMode ? "Quiet mode on" : "Quiet mode off")
 
             Button {
-                store.activeTab = .profile
+                store.navigation.activeTab = .profile
             } label: {
                 ProfileAvatarView(
-                    fileName: store.userProfile.avatarFileName,
+                    fileName: store.profile.userProfile.avatarFileName,
                     initials: String(firstName.prefix(1)).uppercased(),
                     size: 42,
                     showsRing: false
                 )
                 .overlay(
                     Circle()
-                        .stroke(HomeReadiness.color(store.readiness.overall).opacity(0.55), lineWidth: 1.5)
+                        .stroke(HomeReadiness.color(store.health.readiness.overall).opacity(0.55), lineWidth: 1.5)
                         .padding(-2)
                 )
                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
@@ -265,7 +276,7 @@ struct HomeHeaderView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Profile")
             .contextMenu {
-                Button { store.showContextInspector = true } label: {
+                Button { store.chat.showContextInspector = true } label: {
                     Label("What ARIA sees", systemImage: "eye.fill")
                 }
             }
@@ -295,7 +306,7 @@ private struct HomeDataStatusPill: View {
             Task {
                 await store.reconnectHealthKit()
                 reconnecting = false
-                ForgeHaptics.play(store.healthKitLive ? .success : .warning)
+                ForgeHaptics.play(store.health.healthKitLive ? .success : .warning)
             }
         } label: {
             HStack(spacing: FDS.Spacing.xs) {
@@ -324,12 +335,12 @@ private struct HomeDataStatusPill: View {
     }
 
     private func statusText(now: Date) -> String {
-        if store.isHealthKitPulling { return "Pulling…" }
+        if store.health.isHealthKitPulling { return "Pulling…" }
         if reconnecting { return "Reconnecting…" }
-        if let error = store.lastCloudSyncError, !isLive {
+        if let error = store.health.lastCloudSyncError, !isLive {
             return error
         }
-        if store.usingTestReadyHealthPack {
+        if store.health.usingTestReadyHealthPack {
             return "Sample data · connect Apple Health"
         }
         if isLive {
@@ -351,7 +362,7 @@ private struct HomeScrollMiniHeader: View {
     @EnvironmentObject var store: AppStore
 
     private var firstName: String {
-        store.userProfile.name.components(separatedBy: " ").first ?? "Forge"
+        store.profile.userProfile.name.components(separatedBy: " ").first ?? "Forge"
     }
 
     var body: some View {
@@ -360,32 +371,32 @@ private struct HomeScrollMiniHeader: View {
                 Text(firstName)
                     .font(HomeType.status)
                     .foregroundColor(.textPrimary)
-                Text(store.todayWorkout?.name ?? homeStatusLine(store: store))
+                Text(store.workout.todayWorkout?.name ?? homeStatusLine(store: store))
                     .font(HomeType.micro)
                     .foregroundColor(.textTertiary)
                     .lineLimit(1)
             }
             Spacer()
             Button {
-                if store.isWorkoutActive {
+                if store.workout.isWorkoutActive {
                     store.startExistingWorkout()
                 } else {
                     store.openTrainHome()
                 }
             } label: {
-                Text(store.isWorkoutActive ? "Continue" : "Train")
+                Text(store.workout.isWorkoutActive ? "Continue" : "Train")
                     .font(HomeType.label)
                     .foregroundColor(.white)
                     .padding(.horizontal, FDS.Spacing.md)
                     .padding(.vertical, FDS.Spacing.sm)
-                    .background(store.readiness.hasScore && store.readiness.overall < HomeReadinessTokens.Band.fair.minScore ? AnyShapeStyle(FDS.Gradient.steel) : AnyShapeStyle(FDS.Gradient.ember))
+                    .background(store.health.readiness.hasScore && store.health.readiness.overall < HomeReadinessTokens.Band.fair.minScore ? AnyShapeStyle(FDS.Gradient.steel) : AnyShapeStyle(FDS.Gradient.ember))
                     .clipShape(Capsule())
                     .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(store.isWorkoutActive ? "Continue session" : "Train")
+            .accessibilityLabel(store.workout.isWorkoutActive ? "Continue session" : "Train")
         }
         .padding(.horizontal, HomeMetrics.inset)
         .padding(.top, FDS.Spacing.sm)

@@ -338,14 +338,14 @@ struct LifestyleInterviewOverlay: View {
             hobbies: hobbies.isEmpty ? nil : hobbies
         )
         QualityOfLifeLivingStore.savePersona(persona)
-        var snap = store.userProfile.lifestyleProfile
+        var snap = store.profile.userProfile.lifestyleProfile
         var rows = HobbyFit.hobbies(from: hobbies)
         if let custom = HobbyFit.normalize(label: customHobby) {
             rows.append(custom)
         }
         snap.hobbies = HobbyFit.normalizeHobbies(rows)
         snap.socialEnergy0to10 = socialEnergy
-        store.userProfile.lifestyleProfile = snap
+        store.profile.userProfile.lifestyleProfile = snap
         QualityOfLifeLivingStore.markInterviewCompleted()
         AriaContextStore.shared.applyLivingCharacterTags(persona.livingTags())
         let source = "lifestyle-interview"

@@ -4,13 +4,14 @@ name: 'Terraform'
 # Push runs only on main, with a path filter: a push to a PR branch is
 # already planned by the pull_request run. Before this, every PR push queued
 # a second, non-cancelling Terraform run.
-# Apply runs only on push to main, or workflow_dispatch with
-# run_apply=true (plan-only dispatch stays plan-only). It never runs on
-# pull_request or merge_group, so Dependabot and other PRs do not fail
-# closed on missing AWS credentials. Plan and Checks still run on PRs.
-# Nothing reaches AWS until credentials exist and GitHub Environment
-# terraform-prod is approved. Missing credentials fail closed. This job
-# never auto-approves and never uses continue-on-error.
+# Apply runs only on workflow_dispatch when run_apply is true
+# (plan-only dispatch stays plan-only). It never runs on push,
+# pull_request, or merge_group, so a push to main cannot apply
+# production and PRs do not fail closed on missing AWS credentials.
+# Plan and Checks still run on PRs and on push.
+# Nothing reaches AWS until a manual apply is dispatched and credentials
+# exist. Missing credentials fail closed. This job never auto-approves
+# and never uses continue-on-error.
 on:
   push:
     branches: [main]
@@ -229,12 +230,12 @@ jobs:
   terraform-apply:
     name: 'Terraform Apply (dev, approval-gated)'
     needs: [terraform-checks, terraform-prod-plan]
-    # Live apply is push to main, or workflow_dispatch with run_apply=true.
-    # pull_request / merge_group / other branches skip this job so Plan and
-    # Checks can stay green without AWS secrets. Environment terraform-prod
-    # remains the approval gate when this job runs. The credentials step
-    # still fails closed when AWS_ROLE_ARN / access keys are unset.
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.run_apply == true)
+    # Live apply is workflow_dispatch with run_apply=true only.
+    # push, pull_request, and merge_group skip this job so a push to main
+    # cannot apply production, and Plan and Checks stay green without AWS
+    # secrets. The credentials step still fails closed when AWS_ROLE_ARN
+    # or access keys are unset.
+    if: github.event_name == 'workflow_dispatch' && inputs.run_apply == true
     environment: terraform-prod
     runs-on: ubuntu-latest
     # Two applies must not overlap. Never cancel an apply that has started.
@@ -292,9 +293,12 @@ jobs:
 
       - name: Configure AWS credentials
         id: aws-creds
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           aws-region: ${{ env.AWS_REGION }}
+          # Apply role only (output github_deploy_role_arn). Trust is
+          # repo:akshithkonda1/Forge:environment:terraform-prod, matching
+          # this job's environment. Not the plan role and not the model-ids role.
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}

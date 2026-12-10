@@ -305,7 +305,7 @@ struct ARIADashboardView: View {
             withAnimation(reduceMotion ? nil : Animation.default) { sent = true }
             ForgeHaptics.play(.success)
         } else {
-            store.activeTab = .chat
+            store.navigation.activeTab = .chat
             dismiss()
         }
     }

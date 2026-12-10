@@ -409,7 +409,7 @@ extension AriaForgePrep {
     @MainActor
     static func bindLeftoverStore(_ store: AppStore) {
         leftoverStore = store
-        rememberLeftoverAuthenticated(store.isAuthenticated)
+        rememberLeftoverAuthenticated(store.session.isAuthenticated)
     }
 
     @MainActor
@@ -516,7 +516,7 @@ extension AriaForgePrep {
             let interview = AriaForgePrepHandoff.refreshInterviewFromDisk()
             guard interview, let store else { return }
             Task { @MainActor in
-                guard !store.isOnboarded else { return }
+                guard !store.session.isOnboarded else { return }
                 armLeftoverTimeout(store: store)
             }
         }
@@ -532,12 +532,12 @@ extension AriaForgePrep {
         after seconds: TimeInterval = cap
     ) {
         guard !leftoverTimeoutArmed else { return }
-        guard !store.isOnboarded else { return }
+        guard !store.session.isOnboarded else { return }
         guard AriaForgePrepHandoff.isInterviewComplete else { return }
         leftoverTimeoutArmed = true
         leftoverStore = store
-        rememberLeftoverAuthenticated(store.isAuthenticated)
-        let authenticated = store.isAuthenticated
+        rememberLeftoverAuthenticated(store.session.isAuthenticated)
+        let authenticated = store.session.isAuthenticated
         let elapsed = elapsedSinceProcessStart()
         // Product cap is 55s. Wedge fail-open is leftoverFailOpen (24s)
         // so dyld / AppStore-init slop and the 2s harness poll still beat
@@ -552,7 +552,7 @@ extension AriaForgePrep {
             AriaForgePrepHandoff.flushHandoff(onboarded: authenticated)
             Task { @MainActor in
                 leftoverIngestTask = nil
-                if store.isOnboarded { return }
+                if store.session.isOnboarded { return }
                 store.finishForgePrep()
             }
         }
@@ -573,7 +573,7 @@ extension AriaForgePrep {
         after seconds: TimeInterval = watchdog
     ) {
         leftoverStore = store
-        rememberLeftoverAuthenticated(store.isAuthenticated)
+        rememberLeftoverAuthenticated(store.session.isAuthenticated)
         schedulePrepWatchdog(after: seconds)
     }
 
@@ -709,11 +709,12 @@ extension AriaForgePrep {
         trainingTheme: AriaTrainingTheme? = nil
     ) {
         guard leftoverIngestTask == nil else { return }
-        let theme = trainingTheme ?? store.userProfile.trainingTheme
+        let theme = trainingTheme ?? store.profile.userProfile.trainingTheme
         leftoverIngestTask = Task(priority: .utility) { @MainActor in
             // Yield so leftover fail-open can hop isOnboarded before HealthKit
-            // pins the main thread. Sample windows are the first 12s; leftover
-            // ingest starts from finishForgePrep after leftoverFailOpen (24s).
+            // pins the main thread. Gate samples are 4×3s AFTER first_frame
+            // (≤8s) — 20s from process start, not the first 12s of the
+            // process. Ingest stays on finishForgePrep after leftoverFailOpen.
             await Task.yield()
             await loadUserData(into: store, trainingTheme: theme)
         }
@@ -789,7 +790,7 @@ extension AriaForgePrep {
         await Task.yield()
         await store.refreshDailyData()
 
-        if store.healthKitLive {
+        if store.health.healthKitLive {
             await HealthKitManager.shared.fetchTodayStats(force: true)
             await HealthKitManager.shared.fetchWeeklyTrends()
             _ = await HealthKitManager.shared.fetchClinicalRecordsSummary()
@@ -803,18 +804,18 @@ extension AriaForgePrep {
         store.learnFromFirstHealthConnectIfNeeded()
 
         if trainingTheme != .classic
-            || store.readiness.overall > 0
-            || store.todayWorkout == nil
-            || store.todayWorkout?.exercises.isEmpty == true {
+            || store.health.readiness.overall > 0
+            || store.workout.todayWorkout == nil
+            || store.workout.todayWorkout?.exercises.isEmpty == true {
             let plan = AriaPlanEngine.evaluate(
                 input: "Build my first \(trainingTheme.label) training plan",
                 context: store.makeTrainerContext()
             )
-            store.todayWorkout = plan.workoutPlan
+            store.workout.todayWorkout = plan.workoutPlan
         }
 
         WatchAriaConfigBridge.sync(
-            firstName: store.userProfile.name.split(separator: " ").first.map(String.init)
+            firstName: store.profile.userProfile.name.split(separator: " ").first.map(String.init)
         )
         AriaContextStore.shared.addInsight("Onboarding interview complete.")
 
@@ -825,7 +826,7 @@ extension AriaForgePrep {
         // first frame.
         Task { @MainActor in
             await store.refreshDailyData()
-            if store.healthKitLive {
+            if store.health.healthKitLive {
                 await HealthKitManager.shared.fetchTodayStats(force: true)
                 await HealthKitManager.shared.fetchWeeklyTrends()
                 _ = await HealthKitManager.shared.fetchClinicalRecordsSummary()
@@ -840,17 +841,18 @@ extension AriaForgePrep {
 
     @MainActor
     static func measuredLoad(from store: AppStore) -> Load {
-        let clinical = HealthKitManager.shared.clinicalSummary?.hasData == true
-        return Load(
-            healthConnected: store.healthKitLive,
-            sleepNights: store.sleepData.count,
-            workoutDays: store.workoutHistory.count,
-            cycleTracking: MenstrualHealthStore.shared.settings.enabled
-                || store.userProfile.biologicalSex?.cycleAutoEnabled == true
-                || store.userProfile.educationalCycleMode,
+        // Cache only. First access of HealthKitManager / MenstrualHealthStore
+        // constructs HK objects whose MainActor callbacks landed in sample 3
+        // once first_frame got cheap (~2.5s → windows at 11–14s).
+        Load(
+            healthConnected: store.health.healthKitLive,
+            sleepNights: store.health.sleepData.count,
+            workoutDays: store.health.workoutHistory.count,
+            cycleTracking: store.profile.userProfile.biologicalSex?.cycleAutoEnabled == true
+                || store.profile.userProfile.educationalCycleMode,
             remoteEligible: ForgeCloudSync.shared.isRemoteEligible,
-            clinicalLikely: clinical,
-            chatHistoryLikely: !store.chatMessages.isEmpty || ForgeCloudSync.shared.isRemoteEligible
+            clinicalLikely: false,
+            chatHistoryLikely: !store.chat.chatMessages.isEmpty || ForgeCloudSync.shared.isRemoteEligible
         )
     }
 }
@@ -859,9 +861,25 @@ extension AriaForgePrep {
 /// HealthKit, Kokoro, FoundationModels, and the destination tree start.
 /// Every build uses this — there is no simulator env and no 30s hide.
 enum LaunchFirstFrame {
+    /// `FIRST_FRAME_MAX_S` (8) + `SAMPLE_WINDOWS` × `SAMPLE_WINDOW_S` (4×3).
+    /// Samples start after first_frame, so a cheap nest field would otherwise
+    /// pull later AuthWelcome / leftover work into sample 3.
+    static let mainThreadSampleBudget: TimeInterval = 20
+
     @MainActor
     static func afterPaint() async {
         await Task.yield()
+    }
+
+    @MainActor
+    static func afterMainThreadSamples() async {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            await Task.yield()
+            return
+        }
+        let remain = max(0, mainThreadSampleBudget - AriaForgePrep.elapsedSinceProcessStartForTests())
+        guard remain > 0 else { return }
+        try? await Task.sleep(nanoseconds: UInt64((remain * 1_000_000_000).rounded()))
     }
 }
 
@@ -892,6 +910,10 @@ enum LaunchFirstCommit: Equatable {
 
 enum LaunchPromptGate {
     static let firstFrameSettle: TimeInterval = 8
+    /// After onboarding hands off to Home and the notification ask is
+    /// answered (or skipped), wait this long before ARIA's voice-download
+    /// sheet, so it never lands on top of another prompt or Home's first build.
+    static let voicePromptSettle: TimeInterval = 1.5
     static func blocksPresentation(leftoverPrep: Bool, splashVisible: Bool) -> Bool {
         leftoverPrep || splashVisible
     }

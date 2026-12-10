@@ -103,6 +103,24 @@ jobs:
       - name: Check Life Context privacy boundary
         run: python3 scripts/check-life-context-privacy.py
 
+  pnpm-lockfile:
+    name: pnpm lockfile is valid
+    needs: health-leak
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Dependabot PRs that each touch pnpm-lock.yaml have landed duplicate
+      # mapping keys on main (#552 / #554 / #555 → #558). pnpm then dies at
+      # install and Frontend CI skips lint/typecheck/test/build. This is the
+      # same finding in about a second, on Linux, before merge.
+      - name: Check pnpm-lock.yaml
+        run: python3 scripts/check-pnpm-lockfile.py
+
+      - name: Lockfile hygiene tests
+        run: python3 scripts/test_check_pnpm_lockfile.py
+
   duplicate-decls:
     name: No duplicate Swift declarations
     needs: health-leak

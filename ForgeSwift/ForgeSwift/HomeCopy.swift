@@ -7,13 +7,13 @@ import ForgeCore
 /// or speak it as one.
 @MainActor
 func lastNightSleepMeasured(store: AppStore) -> Bool {
-    SleepData.lastNight(in: store.sleepData) != nil || store.dailyMetrics.totalSleep > 0
+    SleepData.lastNight(in: store.health.sleepData) != nil || store.health.dailyMetrics.totalSleep > 0
 }
 
 @MainActor
 func readinessWhyCopy(store: AppStore) -> String {
     var bits: [String] = []
-    let r = store.readiness
+    let r = store.health.readiness
     guard r.hasScore else {
         return "Nothing measured yet. Readiness needs last night's sleep, HRV or resting heart rate from Apple Health."
     }
@@ -123,8 +123,8 @@ enum LifestyleDeepLink {
 
 @MainActor
 func homeStatusLine(store: AppStore) -> String {
-    let score = store.readiness.overall
-    guard store.readiness.hasScore else {
+    let score = store.health.readiness.overall
+    guard store.health.readiness.hasScore else {
         return "No readiness score yet. It needs last night's sleep or a heart reading."
     }
     switch score {

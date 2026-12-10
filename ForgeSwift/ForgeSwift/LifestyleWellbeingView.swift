@@ -16,24 +16,24 @@ struct WellbeingView: View {
     private var conditionSleepLine: String {
         ForgeConditionAdaptation.line(
             domain: .sleep,
-            conditions: store.userProfile.lifestyleProfile.healthConstraints,
-            freeform: store.userProfile.lifestyleProfile.healthNote
+            conditions: store.profile.userProfile.lifestyleProfile.healthConstraints,
+            freeform: store.profile.userProfile.lifestyleProfile.healthNote
         )
     }
 
     private var conditionStressLine: String {
         ForgeConditionAdaptation.line(
             domain: .stress,
-            conditions: store.userProfile.lifestyleProfile.healthConstraints,
-            freeform: store.userProfile.lifestyleProfile.healthNote
+            conditions: store.profile.userProfile.lifestyleProfile.healthConstraints,
+            freeform: store.profile.userProfile.lifestyleProfile.healthNote
         )
     }
 
     private var conditionMoodLine: String {
         ForgeConditionAdaptation.line(
             domain: .mood,
-            conditions: store.userProfile.lifestyleProfile.healthConstraints,
-            freeform: store.userProfile.lifestyleProfile.healthNote
+            conditions: store.profile.userProfile.lifestyleProfile.healthConstraints,
+            freeform: store.profile.userProfile.lifestyleProfile.healthNote
         )
     }
 

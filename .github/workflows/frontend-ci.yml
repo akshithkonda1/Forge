@@ -27,6 +27,8 @@ on:
       - "scripts/check-aria-frontend.ts"
       - "scripts/check-readiness-frontend.ts"
       - "scripts/check-design-tokens-frontend.ts"
+      - "scripts/check-pnpm-lockfile.py"
+      - "scripts/test_check_pnpm_lockfile.py"
       - ".github/workflows/frontend-ci.yml"
   pull_request:
   merge_group:
@@ -67,6 +69,8 @@ jobs:
               - "scripts/check-aria-frontend.ts"
               - "scripts/check-readiness-frontend.ts"
               - "scripts/check-design-tokens-frontend.ts"
+              - "scripts/check-pnpm-lockfile.py"
+              - "scripts/test_check_pnpm_lockfile.py"
               - ".github/workflows/frontend-ci.yml"
 
   health-leak:
@@ -86,9 +90,16 @@ jobs:
           persist-credentials: false
         if: needs.changes.outputs.relevant == 'true'
 
+      # Duplicate YAML keys and importer-specifier drift fail here with a
+      # named key/line, instead of at `pnpm install --frozen-lockfile` as
+      # ERR_PNPM_BROKEN_LOCKFILE (#558) or ERR_PNPM_OUTDATED_LOCKFILE.
+      - name: Check pnpm-lock.yaml
+        if: needs.changes.outputs.relevant == 'true'
+        run: python3 scripts/check-pnpm-lockfile.py
+
       - name: Setup Node
         if: needs.changes.outputs.relevant == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           # v5 turns package-manager-cache on when package.json has

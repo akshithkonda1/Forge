@@ -1,4 +1,4 @@
-# Build ForgeSwift (iOS 27) + ForgeWatch (watchOS 27) and test ForgeCore on macOS.
+# Build ForgeSwift (iOS 26+) + ForgeWatch (watchOS 26+) and test ForgeCore on macOS.
 
 name: Swift
 
@@ -29,7 +29,7 @@ concurrency:
 
 env:
   # Deployment targets are deliberately NOT passed to xcodebuild. The project
-  # sets IPHONEOS/WATCHOS_DEPLOYMENT_TARGET=27.0 across all fourteen build
+  # sets IPHONEOS/WATCHOS_DEPLOYMENT_TARGET=26.0 across all fourteen build
   # configurations, and that is what ships; a flag here would be a second place
   # to remember, which is the only way the two can disagree.
   #

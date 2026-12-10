@@ -23,39 +23,39 @@ extension AppStore {
     }
 
     func startWorkout() {
-        currentExerciseIndex = 0
-        currentSet = 1
-        isWorkoutActive = true
+        self.workout.currentExerciseIndex = 0
+        self.workout.currentSet = 1
+        self.workout.isWorkoutActive = true
     }
 
     /// Open Train on today's plan without starting the session. Home and empty
     /// states land here so the board — day call, age chip, Start — is the CTA.
     func openTrainHome() {
-        if todayWorkout == nil {
+        if self.workout.todayWorkout == nil {
             rebuildTodayPlanFromLife()
         }
-        activeTab = .workout
+        self.navigation.activeTab = .workout
     }
 
     /// Open today's existing plan without rewriting it from life signals.
     /// Rebuilds only when there is nothing to start.
     func startExistingWorkout() {
-        if !isWorkoutActive {
-            if todayWorkout == nil {
+        if !self.workout.isWorkoutActive {
+            if self.workout.todayWorkout == nil {
                 rebuildTodayPlanFromLife()
             }
             startWorkout()
         }
-        activeTab = .workout
+        self.navigation.activeTab = .workout
     }
 
     func nextSet() {
-        currentSet += 1
+        self.workout.currentSet += 1
     }
 
     func nextExercise() {
-        currentExerciseIndex += 1
-        currentSet = 1
+        self.workout.currentExerciseIndex += 1
+        self.workout.currentSet = 1
     }
 
     func endWorkout(
@@ -64,12 +64,12 @@ extension AppStore {
         elapsedSeconds: Int? = nil,
         energyKilocalories: Double? = nil
     ) {
-        isWorkoutActive = false
-        currentExerciseIndex = 0
-        currentSet = 1
+        self.workout.isWorkoutActive = false
+        self.workout.currentExerciseIndex = 0
+        self.workout.currentSet = 1
         
-        let planId = todayWorkout?.id ?? "today-workout"
-        if let workout = todayWorkout, completed {
+        let planId = self.workout.todayWorkout?.id ?? "today-workout"
+        if let workout = self.workout.todayWorkout, completed {
             let minutes = max(1, (elapsedSeconds ?? (workout.duration * 60)) / 60)
             let finishedAt = WorkoutSessionStamp.finishedAt(
                 startedAt: startedAt,
@@ -84,7 +84,7 @@ extension AppStore {
                 volume: workout.exercises.reduce(0) { $0 + ($1.sets * ($1.weight ?? 0)) },
                 intensity: workout.intensity
             )
-            workoutHistory.insert(history, at: 0)
+            self.health.workoutHistory.insert(history, at: 0)
             let energy = energyKilocalories ?? Double(workout.estimatedCalories)
             let started = startedAt ?? finishedAt.addingTimeInterval(-TimeInterval(max(1, minutes) * 60))
             Task {
@@ -138,16 +138,16 @@ extension AppStore {
             intensity: intensity,
             exercises: exercises
         )
-        todayWorkout = AdaptiveEngine.apply(
+        self.workout.todayWorkout = AdaptiveEngine.apply(
             to: plan,
-            readiness: readiness,
-            experience: userProfile.experienceLevel
+            readiness: self.health.readiness,
+            experience: self.profile.userProfile.experienceLevel
         )
     }
 
     /// Lifestyle suggestion → today's Train board, already scaled.
     func adoptCustomWorkoutPlan(_ plan: CustomWorkoutPlan) {
-        guard !isWorkoutActive else { return }
+        guard !self.workout.isWorkoutActive else { return }
         let exercises = plan.exercises.enumerated().map { index, move in
             Exercise(
                 id: move.id.uuidString,
@@ -167,32 +167,32 @@ extension AppStore {
             intensity: .moderate,
             exercises: exercises
         )
-        todayWorkout = AdaptiveEngine.apply(
+        self.workout.todayWorkout = AdaptiveEngine.apply(
             to: mapped,
-            readiness: readiness,
-            experience: userProfile.experienceLevel
+            readiness: self.health.readiness,
+            experience: self.profile.userProfile.experienceLevel
         )
     }
 
     /// User feels good — add a working set on this movement without undoing ARIA's scale.
     func addFeltSet(exerciseId: String) {
-        guard var workout = todayWorkout,
+        guard var workout = self.workout.todayWorkout,
               let index = workout.exercises.firstIndex(where: { $0.id == exerciseId }) else { return }
         workout.exercises[index].sets += 1
-        todayWorkout = workout
+        self.workout.todayWorkout = workout
     }
     
     // MARK: - Data Management
 
     func recomputeStreak() {
-        currentStreak = Self.consecutiveWorkoutStreak(workoutHistory)
+        self.health.currentStreak = Self.consecutiveWorkoutStreak(self.health.workoutHistory)
     }
 
     /// A fact about today — not a streak to protect.
     var didTrainToday: Bool {
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
-        return workoutHistory.contains { history in
+        return self.health.workoutHistory.contains { history in
             if let historyDate = ISO8601DateFormatter().date(from: history.date) {
                 return cal.isDate(historyDate, inSameDayAs: today)
             }
@@ -248,10 +248,10 @@ extension AppStore {
     }
 
     func updatePersonalRecord(exercise: String, value: Double, unit: String) {
-        if let index = personalRecords.firstIndex(where: { $0.exercise == exercise }) {
+        if let index = self.health.personalRecords.firstIndex(where: { $0.exercise == exercise }) {
             // Update existing record if new value is better
-            if value > personalRecords[index].value {
-                personalRecords[index] = PersonalRecord(
+            if value > self.health.personalRecords[index].value {
+                self.health.personalRecords[index] = PersonalRecord(
                     exercise: exercise,
                     value: value,
                     unit: unit,
@@ -266,7 +266,7 @@ extension AppStore {
                 unit: unit,
                 date: ISO8601DateFormatter().string(from: Date())
             )
-            personalRecords.append(newRecord)
+            self.health.personalRecords.append(newRecord)
         }
     }
 }
