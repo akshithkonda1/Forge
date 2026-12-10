@@ -3169,6 +3169,7 @@ def generate_response(
     guidance_band: str | None = None,
     triage_topic: str | None = None,
     relationship_level: int | None = None,
+    shared_page: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Top-level entry: message + context (+ permissions) -> response envelope.
 
@@ -3302,7 +3303,7 @@ def generate_response(
         if callback not in msg:
             envelope["message"] = f"{callback}\n\n{msg}" if msg else callback
             envelope["fusion"]["companion_callback"] = True
-    return _finish_spoken_envelope(
+    finished = _finish_spoken_envelope(
         envelope,
         ctx,
         message,
@@ -3311,6 +3312,7 @@ def generate_response(
         user_id=user_id,
         turn=turn,
     )
+    return _attach_shared_page(finished, shared_page)
 
 
 def _memory_notes_from_ctx(ctx: ARIAContext) -> list[str]:
@@ -3544,6 +3546,40 @@ def _envelope(
     }
 
 
+def _attach_shared_page(envelope: dict[str, Any], shared_page: dict[str, Any] | None) -> dict[str, Any]:
+    """Quote a validated web page without writing it into measured context.
+
+    Safety-band replies stay untouched. The line is appended, so the first
+    sentence (the stored takeaway) stays the coach's own words.
+    """
+    if not isinstance(shared_page, dict) or shared_page.get("untrusted") is not True:
+        return envelope
+    summary = str(shared_page.get("summary") or "").strip()
+    if not summary:
+        return envelope
+    facts = [str(item) for item in (shared_page.get("facts") or []) if str(item).strip()]
+    envelope["sharedPage"] = {
+        "domain": shared_page.get("domain"),
+        "summary": summary,
+        "facts": facts,
+        "untrusted": True,
+        "sourceUrl": str(shared_page.get("sourceUrl") or ""),
+    }
+    if envelope.get("guidance_band"):
+        return envelope
+    from services.web_ingest import shared_page_speak_line
+
+    line = shared_page_speak_line(envelope["sharedPage"])
+    if not line:
+        return envelope
+    for key in ("prose_summary", "message"):
+        current = str(envelope.get(key) or "").strip()
+        if line in current:
+            continue
+        envelope[key] = f"{current} {line}".strip() if current else line
+    return envelope
+
+
 def build_user_prompt(
     message: str,
     ctx: ARIAContext,
@@ -3553,6 +3589,7 @@ def build_user_prompt(
     calendar_text: str = "",
     contacts_text: str = "",
     share_health: bool = False,
+    web_page_text: str = "",
 ) -> str:
     """User-turn prompt: compressed ground truth + isolated untrusted blocks."""
     from .privacy import strip_health_conditions
@@ -3571,6 +3608,8 @@ def build_user_prompt(
         parts.append(isolate(calendar_text, kind="calendar"))
     if contacts_text:
         parts.append(isolate(contacts_text, kind="contacts"))
+    if web_page_text:
+        parts.append(isolate(web_page_text, kind="web_page"))
     return "\n\n".join(parts)
 
 
@@ -3809,6 +3848,7 @@ def generate_response_live(
     guidance_band: str | None = None,
     triage_topic: str | None = None,
     relationship_level: int | None = None,
+    shared_page: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Top-level entry for the live path: deterministic reasoning, then a real
     Claude pass overlaid on top. Falls back to the deterministic envelope on any
@@ -3826,6 +3866,7 @@ def generate_response_live(
         guidance_band=guidance_band,
         triage_topic=triage_topic,
         relationship_level=relationship_level,
+        shared_page=shared_page,
     )
     caller = converse or _default_converse
     roster = normalize_coach_agents(agents, agent)
@@ -3874,11 +3915,17 @@ def generate_response_live(
     )
     model_id = _bedrock_model_id(model_class)
     share_health = clinical_opted_in(perms)
+    web_page_text = ""
+    if isinstance(shared_page, dict) and shared_page.get("untrusted") is True:
+        from services.web_ingest import shared_page_prompt
+
+        web_page_text = shared_page_prompt(shared_page)
     user_prompt = build_user_prompt(
         message,
         sanitized,
         restricted,
         share_health=share_health,
+        web_page_text=web_page_text,
     )
     if voice_mode:
         user_prompt += f"\n\n[VOICE MODE] Reply with prose only (no card), {VOICE_TOKEN_CAP} tokens max."
@@ -4025,7 +4072,7 @@ def generate_response_live(
         "modelId": model_id,
         "reasons": list(decision.reasons),
     }
-    return apply_to_envelope(merged)
+    return _attach_shared_page(apply_to_envelope(merged), shared_page)
 
 
 # --- Tool-use + validation (Python owns truth) -------------------------------

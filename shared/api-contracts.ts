@@ -535,6 +535,8 @@ export interface AriaChatRequest {
   permissions?: AriaDataPermissions;
   /** Legacy fallback the engine still accepts (flat metric bag). */
   recent_metrics?: Record<string, number>;
+  /** Typed sidecar from POST /ingest/url. Untrusted page data, not biometrics. */
+  ariaFeed?: WebIngestAriaFeed;
 }
 
 /** Versioned response envelope. The first seven fields are canonical (schema
@@ -554,6 +556,8 @@ export interface AriaResponseEnvelope {
   context_updates?: { relationship_level: number };
   memory_reference?: string | null;
   missing_fields?: string[];
+  /** Present when the request included ariaFeed. Null when dropped (denied domain, unsafe text, or a safety lock). */
+  sharedPage?: WebIngestAriaFeed | null;
 }
 
 // ---------------------------------------------------------------------------
