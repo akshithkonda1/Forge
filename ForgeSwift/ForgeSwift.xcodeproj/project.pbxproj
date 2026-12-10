@@ -232,6 +232,7 @@
 		F078C27D73A1DEA1123D9173 /* CycleHealthKitSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 870756CD4179D1861DA97F65 /* CycleHealthKitSyncTests.swift */; };
 		761F209BE44786B69AA6FF96 /* CycleCoachingCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A264446AB49F50776C1BCD7 /* CycleCoachingCopyTests.swift */; };
 		7BF320B27695E776FE58B845 /* YouPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCEB97FD21037F09FC9D9075 /* YouPageTests.swift */; };
+		5CCF73C6F89397540E191A81 /* LifeBreakdownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */; };
 		C82BC7E19F20D94DAE955D97 /* OnboardingInterviewModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20D268E8FF0C6A26FB005236 /* OnboardingInterviewModels.swift */; };
 		1E9C57122F915D9800F365E3 /* VoiceCoachManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9C57112F915D9800F365E3 /* VoiceCoachManager.swift */; };
 		1E9C57142F915DB900F365E3 /* VoiceCoachViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9C57132F915DB900F365E3 /* VoiceCoachViews.swift */; };
@@ -240,6 +241,8 @@
 		373EC9928467751C3ADEA77F /* LifestyleServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = B69CD378C6DBF59D2A7DA2C7 /* LifestyleServices.swift */; };
 		CA40F48072326848E8B6B51B /* LifestyleViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 888D3FAA001A21DC8081E395 /* LifestyleViewModel.swift */; };
 		9326D4114CB68F9AEE78E49F /* LifestyleOptimizationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B819FFADE3830A0B43832E0 /* LifestyleOptimizationView.swift */; };
+		AEB5389EBBFA6FA9B06BD874 /* LifeBreakdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B817867A7C91DD3F650711B /* LifeBreakdown.swift */; };
+		1CB365870DAB5F94C3D339B4 /* LifeBreakdownCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3229A347370CC684D22E837C /* LifeBreakdownCard.swift */; };
 		9795D3B4BF471FCE82779AE4 /* LifestyleHealthCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40D5B929BF1BF782AA72310C /* LifestyleHealthCards.swift */; };
 		4059ED039EF1C0AA5A2FA786 /* LifestyleWorkoutCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE3F3B3DD465EC4DC4D01CC /* LifestyleWorkoutCards.swift */; };
 		9948CA95E34A5032AA207ADD /* LifestyleAnalysisCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E4A31E82F73910B8F36B6 /* LifestyleAnalysisCards.swift */; };
@@ -683,6 +686,7 @@
 		870756CD4179D1861DA97F65 /* CycleHealthKitSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthKitSyncTests.swift; sourceTree = "<group>"; };
 		1A264446AB49F50776C1BCD7 /* CycleCoachingCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleCoachingCopyTests.swift; sourceTree = "<group>"; };
 		DCEB97FD21037F09FC9D9075 /* YouPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouPageTests.swift; sourceTree = "<group>"; };
+		F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeBreakdownTests.swift; sourceTree = "<group>"; };
 		1TEST01900000000000000A /* ExerciseLibraryFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseLibraryFilterTests.swift; sourceTree = "<group>"; };
 		1TEST01B00000000000000A /* CycleHealthLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthLaunchTests.swift; sourceTree = "<group>"; };
 		1TEST01D00000000000000A /* FakeCyclePackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeCyclePackTests.swift; sourceTree = "<group>"; };
@@ -799,6 +803,8 @@
 		B69CD378C6DBF59D2A7DA2C7 /* LifestyleServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleServices.swift; sourceTree = "<group>"; };
 		888D3FAA001A21DC8081E395 /* LifestyleViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleViewModel.swift; sourceTree = "<group>"; };
 		6B819FFADE3830A0B43832E0 /* LifestyleOptimizationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleOptimizationView.swift; sourceTree = "<group>"; };
+		1B817867A7C91DD3F650711B /* LifeBreakdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeBreakdown.swift; sourceTree = "<group>"; };
+		3229A347370CC684D22E837C /* LifeBreakdownCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeBreakdownCard.swift; sourceTree = "<group>"; };
 		40D5B929BF1BF782AA72310C /* LifestyleHealthCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleHealthCards.swift; sourceTree = "<group>"; };
 		FCE3F3B3DD465EC4DC4D01CC /* LifestyleWorkoutCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleWorkoutCards.swift; sourceTree = "<group>"; };
 		A11E4A31E82F73910B8F36B6 /* LifestyleAnalysisCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifestyleAnalysisCards.swift; sourceTree = "<group>"; };
@@ -1337,6 +1343,8 @@
 				B69CD378C6DBF59D2A7DA2C7 /* LifestyleServices.swift */,
 				888D3FAA001A21DC8081E395 /* LifestyleViewModel.swift */,
 				6B819FFADE3830A0B43832E0 /* LifestyleOptimizationView.swift */,
+				1B817867A7C91DD3F650711B /* LifeBreakdown.swift */,
+				3229A347370CC684D22E837C /* LifeBreakdownCard.swift */,
 				40D5B929BF1BF782AA72310C /* LifestyleHealthCards.swift */,
 				FCE3F3B3DD465EC4DC4D01CC /* LifestyleWorkoutCards.swift */,
 				A11E4A31E82F73910B8F36B6 /* LifestyleAnalysisCards.swift */,
@@ -1583,6 +1591,7 @@
 				1A264446AB49F50776C1BCD7 /* CycleCoachingCopyTests.swift */,
 				DCEB97FD21037F09FC9D9075 /* YouPageTests.swift */,
 				A364E005427B0000000000A5 /* DataExportSurfaceTests.swift */,
+				F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */,
 				1TEST01900000000000000A /* ExerciseLibraryFilterTests.swift */,
 				1TEST01B00000000000000A /* CycleHealthLaunchTests.swift */,
 				1TEST01D00000000000000A /* FakeCyclePackTests.swift */,
@@ -2147,6 +2156,8 @@
 				373EC9928467751C3ADEA77F /* LifestyleServices.swift in Sources */,
 				CA40F48072326848E8B6B51B /* LifestyleViewModel.swift in Sources */,
 				9326D4114CB68F9AEE78E49F /* LifestyleOptimizationView.swift in Sources */,
+				AEB5389EBBFA6FA9B06BD874 /* LifeBreakdown.swift in Sources */,
+				1CB365870DAB5F94C3D339B4 /* LifeBreakdownCard.swift in Sources */,
 				9795D3B4BF471FCE82779AE4 /* LifestyleHealthCards.swift in Sources */,
 				4059ED039EF1C0AA5A2FA786 /* LifestyleWorkoutCards.swift in Sources */,
 				9948CA95E34A5032AA207ADD /* LifestyleAnalysisCards.swift in Sources */,
@@ -2351,6 +2362,7 @@
 				761F209BE44786B69AA6FF96 /* CycleCoachingCopyTests.swift in Sources */,
 				7BF320B27695E776FE58B845 /* YouPageTests.swift in Sources */,
 				A364E006427B0000000000A6 /* DataExportSurfaceTests.swift in Sources */,
+				5CCF73C6F89397540E191A81 /* LifeBreakdownTests.swift in Sources */,
 				1TEST01A00000000000000A /* ExerciseLibraryFilterTests.swift in Sources */,
 				1TEST01C00000000000000A /* CycleHealthLaunchTests.swift in Sources */,
 				1TEST01E00000000000000A /* FakeCyclePackTests.swift in Sources */,
