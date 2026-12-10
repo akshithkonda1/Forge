@@ -520,9 +520,9 @@ extension AppStore {
             recordLifeIngestError(HealthKitManager.shared.lastPackWriteError)
             return true
         }
-        let pack = await Task.detached(priority: .utility) {
+        let pack = await TestReadyLaunchPolicy.generateOffMainActor {
             FakeHealthPack.generate(seed: seed)
-        }.value
+        }
         apply(pack)
         health.usingTestReadyHealthPack = true
         // Home must not wait on the Health sheet or the pack rewrite.
@@ -700,9 +700,9 @@ extension AppStore {
             return nil
         }
         let seed = Self.testReadySessionSeed
-        let pack = await Task.detached(priority: .utility) {
+        let pack = await TestReadyLaunchPolicy.generateOffMainActor {
             FakeHealthPack.generate(seed: seed)
-        }.value
+        }
         if applyNow {
             apply(pack)
         }
