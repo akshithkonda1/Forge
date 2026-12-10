@@ -106,7 +106,8 @@ final class HealthKitWriteAuthorizationProbeTests: XCTestCase {
         let outcome = await probes.finish(generation: generation, value: true)
         XCTAssertTrue(outcome.applied)
         XCTAssertTrue(outcome.published)
-        XCTAssertTrue(await probes.current)
+        let current = await probes.current
+        XCTAssertTrue(current)
     }
 
     func testOlderProbeFinishingLastDoesNotReplaceNewerResult() async {
@@ -127,7 +128,8 @@ final class HealthKitWriteAuthorizationProbeTests: XCTestCase {
         XCTAssertTrue(newer.published)
         XCTAssertFalse(olderResult.applied)
         XCTAssertTrue(olderResult.published)
-        XCTAssertTrue(await probes.current)
+        let current = await probes.current
+        XCTAssertTrue(current)
     }
 
     func testOlderGrantFinishingFirstDoesNotOverrideANewerDenial() async {
@@ -137,11 +139,13 @@ final class HealthKitWriteAuthorizationProbeTests: XCTestCase {
         let older = await probes.finish(generation: olderGeneration, value: true)
         XCTAssertFalse(older.applied)
         XCTAssertFalse(older.published)
-        XCTAssertFalse(await probes.current)
+        let afterStale = await probes.current
+        XCTAssertFalse(afterStale)
         let newer = await probes.finish(generation: newerGeneration, value: false)
         XCTAssertTrue(newer.applied)
         XCTAssertFalse(newer.published)
-        XCTAssertFalse(await probes.current)
+        let afterNewer = await probes.current
+        XCTAssertFalse(afterNewer)
     }
 
     func testRunDropsTheOlderReadWhenTheNewerOneFinishesFirst() async {
@@ -166,7 +170,8 @@ final class HealthKitWriteAuthorizationProbeTests: XCTestCase {
         XCTAssertTrue(newer.published)
         XCTAssertFalse(olderResult.applied)
         XCTAssertTrue(olderResult.published)
-        XCTAssertTrue(await probes.current)
+        let current = await probes.current
+        XCTAssertTrue(current)
     }
 
     func testDirectPublishOfProbeResultIsRejected() {
