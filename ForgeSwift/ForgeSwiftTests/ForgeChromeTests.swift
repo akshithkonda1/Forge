@@ -73,6 +73,130 @@ final class ForgeChromeTests: XCTestCase {
         XCTAssertFalse(MusicControlBar.isClockPaused(reduceMotion: false, sceneActive: true, onscreen: true))
         XCTAssertFalse(TypingIndicator.isClockPaused(reduceMotion: false, sceneActive: true, onscreen: true))
     }
+
+    func testChatTranscriptReadsAsAPage() {
+        XCTAssertFalse(ChatTranscriptChrome.HeaderReadiness.paintsRing)
+        XCTAssertEqual(ChatTranscriptChrome.HeaderReadiness.word(hasScore: false, score: 40), "Not yet")
+        XCTAssertEqual(ChatTranscriptChrome.HeaderReadiness.figure(hasScore: false, score: 40), "—")
+        XCTAssertEqual(ChatTranscriptChrome.HeaderReadiness.word(hasScore: true, score: 90), "Peak")
+        XCTAssertEqual(ChatTranscriptChrome.HeaderReadiness.word(hasScore: true, score: 72), "Good")
+        XCTAssertEqual(ChatTranscriptChrome.HeaderReadiness.word(hasScore: true, score: 60), "Fair")
+        XCTAssertEqual(ChatTranscriptChrome.HeaderReadiness.word(hasScore: true, score: 40), "Low")
+        XCTAssertEqual(ChatTranscriptChrome.HeaderReadiness.figure(hasScore: true, score: 72), "72")
+
+        XCTAssertTrue(ChatTranscriptChrome.usesPageText(isTrainer: true))
+        XCTAssertFalse(ChatTranscriptChrome.usesPageText(isTrainer: false))
+        XCTAssertEqual(ChatTranscriptChrome.runGap, FDS.Spacing.xs)
+        XCTAssertEqual(ChatTranscriptChrome.turnGap, ForgeLayout.sectionGap)
+
+        let calendar = Calendar(identifier: .gregorian)
+        let morning = calendar.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 9))!
+        let later = calendar.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 10))!
+        let nextDay = calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 8))!
+        let turns = [
+            ChatTranscriptChrome.Turn(date: morning, isTrainer: true),
+            ChatTranscriptChrome.Turn(date: later, isTrainer: true),
+            ChatTranscriptChrome.Turn(date: later, isTrainer: false),
+            ChatTranscriptChrome.Turn(date: nextDay, isTrainer: false),
+        ]
+        let first = ChatTranscriptChrome.runPosition(at: 0, in: turns, calendar: calendar)
+        XCTAssertTrue(first.isFirst)
+        XCTAssertFalse(first.isLast)
+        XCTAssertTrue(first.startsNewDay)
+        XCTAssertEqual(ChatTranscriptChrome.bubbleTopGap(index: 0, position: first), 0)
+
+        let sameRun = ChatTranscriptChrome.runPosition(at: 1, in: turns, calendar: calendar)
+        XCTAssertFalse(sameRun.isFirst)
+        XCTAssertTrue(sameRun.isLast)
+        XCTAssertFalse(sameRun.startsNewDay)
+        XCTAssertEqual(ChatTranscriptChrome.bubbleTopGap(index: 1, position: sameRun), ChatTranscriptChrome.runGap)
+
+        let reply = ChatTranscriptChrome.runPosition(at: 2, in: turns, calendar: calendar)
+        XCTAssertTrue(reply.isFirst)
+        XCTAssertTrue(reply.isLast)
+        XCTAssertEqual(ChatTranscriptChrome.bubbleTopGap(index: 2, position: reply), ChatTranscriptChrome.turnGap)
+
+        let newDay = ChatTranscriptChrome.runPosition(at: 3, in: turns, calendar: calendar)
+        XCTAssertTrue(newDay.startsNewDay)
+        XCTAssertEqual(ChatTranscriptChrome.bubbleTopGap(index: 3, position: newDay), 0)
+
+        XCTAssertEqual(ChatTranscriptChrome.typingTopGap(lastIsTrainer: nil), 0)
+        XCTAssertEqual(ChatTranscriptChrome.typingTopGap(lastIsTrainer: true), ChatTranscriptChrome.runGap)
+        XCTAssertEqual(ChatTranscriptChrome.typingTopGap(lastIsTrainer: false), ChatTranscriptChrome.turnGap)
+    }
+
+    func testChatThinkingClockAndFriendlyEmptyCopy() {
+        XCTAssertLessThanOrEqual(ChatTranscriptChrome.Thinking.tickHz, ForgeMotion.maxTickHz)
+        XCTAssertEqual(
+            ChatTranscriptChrome.Thinking.tickInterval,
+            1.0 / ChatTranscriptChrome.Thinking.tickHz,
+            accuracy: 0.0001
+        )
+        XCTAssertTrue(ChatTranscriptChrome.Thinking.isClockPaused(reduceMotion: true, sceneActive: true, onscreen: true))
+        XCTAssertTrue(ChatTranscriptChrome.Thinking.isClockPaused(reduceMotion: false, sceneActive: false, onscreen: true))
+        XCTAssertTrue(ChatTranscriptChrome.Thinking.isClockPaused(reduceMotion: false, sceneActive: true, onscreen: false))
+        XCTAssertFalse(ChatTranscriptChrome.Thinking.isClockPaused(reduceMotion: false, sceneActive: true, onscreen: true))
+        XCTAssertEqual(ChatTranscriptChrome.Thinking.status(workerLabels: []), "Thinking")
+        XCTAssertEqual(ChatTranscriptChrome.Thinking.status(workerLabels: ["Sleep"]), "Thinking with Sleep")
+        XCTAssertEqual(
+            ChatTranscriptChrome.Thinking.status(workerLabels: ["Sleep", "Train"]),
+            "Consulting your specialists"
+        )
+        XCTAssertEqual(ChatTranscriptChrome.Thinking.accessibilityLabel(workerLabels: []), "ARIA is thinking")
+        XCTAssertEqual(
+            ChatTranscriptChrome.Thinking.accessibilityLabel(workerLabels: ["Sleep", "Train"]),
+            "ARIA is thinking, consulting Sleep, Train"
+        )
+
+        let calm = ChatTranscriptChrome.Empty.subtext(mood: .calm, lifeStory: nil)
+        XCTAssertEqual(calm, "We can keep tonight light.")
+        XCTAssertFalse(calm.localizedCaseInsensitiveContains("recovery"))
+        let lines = [
+            ChatTranscriptChrome.Empty.greeting(mood: .energized, firstName: ""),
+            ChatTranscriptChrome.Empty.greeting(mood: .focused, firstName: "Ada"),
+            ChatTranscriptChrome.Empty.greeting(mood: .calm, firstName: ""),
+            ChatTranscriptChrome.Empty.greeting(mood: .pushed, firstName: ""),
+            ChatTranscriptChrome.Empty.subtext(mood: .energized, lifeStory: nil),
+            ChatTranscriptChrome.Empty.subtext(mood: .focused, lifeStory: nil),
+            calm,
+            ChatTranscriptChrome.Empty.subtext(mood: .pushed, lifeStory: nil),
+        ] + ChatTranscriptChrome.Empty.prompts.map(\.title)
+        for line in lines {
+            XCTAssertNil(ForgeDesignTokens.containsBannedPhrase(line), line)
+            XCTAssertNil(HomeReadinessTokens.containsBannedPhrase(line), line)
+        }
+        XCTAssertEqual(ChatTranscriptChrome.Empty.subtext(mood: .calm, lifeStory: "Late dinner"), "Late dinner")
+
+        XCTAssertFalse(ChatTranscriptChrome.Composer.canSend(text: "  ", isReplying: false))
+        XCTAssertFalse(ChatTranscriptChrome.Composer.canSend(text: "Hi", isReplying: true))
+        XCTAssertTrue(ChatTranscriptChrome.Composer.canSend(text: "Hi", isReplying: false))
+        XCTAssertEqual(ChatTranscriptChrome.Composer.placeholder(isReplying: true), ChatTranscriptChrome.Composer.replying)
+        XCTAssertEqual(ChatTranscriptChrome.Composer.placeholder(isReplying: false), ChatTranscriptChrome.Composer.ask)
+
+        XCTAssertEqual(ChatTranscriptChrome.Chart.fractions([10, 0, 20]), [0.5, 0, 1])
+        XCTAssertTrue(ChatTranscriptChrome.Chart.fractions([]).isEmpty)
+        XCTAssertEqual(ChatTranscriptChrome.Chart.fractions([0, -2]), [0, 0])
+        XCTAssertEqual(ChatTranscriptChrome.Chart.barHeight(fraction: 1, plotHeight: 72, settled: false), 2, accuracy: 0.001)
+        XCTAssertEqual(ChatTranscriptChrome.Chart.barHeight(fraction: 1, plotHeight: 72, settled: true), 72, accuracy: 0.001)
+        XCTAssertEqual(ChatTranscriptChrome.Chart.emptyLine, "Not enough to draw yet")
+        XCTAssertNil(ForgeDesignTokens.containsBannedPhrase(ChatTranscriptChrome.Chart.emptyLine))
+    }
+
+    func testChatHeaderDoesNotPaintAReadinessRing() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let header = try String(contentsOf: root.appendingPathComponent("ForgeSwift/ChatHeaderView.swift"), encoding: .utf8)
+        XCTAssertFalse(header.contains(".trim(from:"))
+        XCTAssertTrue(header.contains("ChatTranscriptChrome.HeaderReadiness"))
+        let thinking = try String(contentsOf: root.appendingPathComponent("ForgeSwift/ChatMessageViews.swift"), encoding: .utf8)
+        XCTAssertFalse(thinking.contains("repeatForever"))
+        let input = try String(contentsOf: root.appendingPathComponent("ForgeSwift/ChatInputAreaView.swift"), encoding: .utf8)
+        XCTAssertFalse(input.contains("repeatForever"))
+        XCTAssertFalse(input.contains("AriaSpecialistActivityView"))
+        let empty = try String(contentsOf: root.appendingPathComponent("ForgeSwift/ChatEmptyStateView.swift"), encoding: .utf8)
+        XCTAssertFalse(empty.localizedCaseInsensitiveContains("recovery"))
+    }
 }
 
 private extension FDS {
