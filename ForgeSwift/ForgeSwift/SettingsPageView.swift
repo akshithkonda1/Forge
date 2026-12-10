@@ -36,6 +36,7 @@ struct SettingsPageView: View {
     @State private var showShareSheet = false
     @State private var showAbout = false
     @State private var showLocalPrivacy = false
+    @State private var showDataExport = false
     @State private var confirmSignOut = false
     @State private var confirmDeleteAccount = false
     @State private var backendURLDraft = AriaService.shared.baseURL.absoluteString
@@ -149,6 +150,10 @@ struct SettingsPageView: View {
         }
         .sheet(isPresented: $showDataPermissions) {
             DataPermissionsView()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showDataExport) {
+            DataExportView()
                 .environmentObject(store)
         }
         .sheet(isPresented: $showGoalsEditor) {
@@ -559,16 +564,13 @@ struct SettingsPageView: View {
                 ) { showDataPermissions = true }
 
                 SettingsHairline()
-                ShareLink(item: store.exportUserDataJSON()) {
-                    SettingsRow(
-                        icon: "square.and.arrow.up",
-                        iconColor: .ember,
-                        label: "Export my data",
-                        trailingText: "JSON",
-                        showChevron: true
-                    )
-                }
-                .buttonStyle(SettingsRowButtonStyle())
+                settingsLink(
+                    icon: "square.and.arrow.up",
+                    iconColor: .ember,
+                    label: "Export my data",
+                    trailingText: "JSON",
+                    hint: "Opens your data file"
+                ) { showDataExport = true }
 
                 SettingsHairline()
                 settingsLink(
