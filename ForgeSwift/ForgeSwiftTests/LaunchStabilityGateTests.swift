@@ -848,6 +848,7 @@ final class LaunchStabilityGateTests: XCTestCase {
             cycleLogs: [],
             cycleSettings: cycle.settings,
             cycleFeedback: [],
+            cyclePhysiology: [],
             hrv: 0,
             restingHR: 0,
             ingest: nil
