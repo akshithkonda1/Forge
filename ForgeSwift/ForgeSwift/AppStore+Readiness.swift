@@ -1152,7 +1152,8 @@ extension AppStore {
         return AdaptiveEngine.apply(
             to: mapped,
             readiness: health.readiness,
-            experience: profile.userProfile.experienceLevel
+            experience: profile.userProfile.experienceLevel,
+            cycle: MenstrualHealthStore.shared.trainingSnapshot
         )
     }
 
