@@ -243,7 +243,7 @@ struct AINutritionCoachCard: View {
         HStack(spacing: ForgeLayout.rowGap) {
             coachMark
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                Text("AI Nutrition Coach")
+                Text("ARIA nutrition coach")
                     .font(HomeType.status)
                     .foregroundStyle(Color.textPrimary)
                     .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
@@ -480,11 +480,11 @@ struct AIMealRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
-            Text("\(suggestion.cal) cal")
+            Text("\(suggestion.cal) kcal")
                 .font(HomeType.label)
                 .monospacedDigit()
                 .foregroundStyle(Color.textSecondary)
-                .lineLimit(1)
+                .forgeSingleLine()
             Image(systemName: expanded ? "chevron.up" : "chevron.down")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.textMuted)
@@ -767,7 +767,7 @@ struct MicronutrientsCard: View {
                 Text(m.label)
                     .font(HomeType.label)
                     .foregroundStyle(Color.textSecondary)
-                    .lineLimit(1)
+                    .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
                 Spacer(minLength: FDS.Spacing.sm)
                 Text(valueText(m))
                     .font(HomeType.label)

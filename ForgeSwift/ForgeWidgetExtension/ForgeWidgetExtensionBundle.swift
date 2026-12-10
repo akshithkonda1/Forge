@@ -22,5 +22,6 @@ struct ForgeWidgetExtensionBundle: WidgetBundle {
         StandByNestWidget()
         ForgeWorkoutLiveActivity()
         CycleFertileWindowLiveActivity()
+        SleepEnergyLiveActivity()
     }
 }

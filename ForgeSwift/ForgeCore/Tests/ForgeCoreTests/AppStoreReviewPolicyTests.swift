@@ -4,11 +4,11 @@ import XCTest
 final class AppStoreReviewPolicyTests: XCTestCase {
 
     func testAgeGateMatchesSeventeenPlusStoreRating() {
-        XCTAssertEqual(ForgeAgePolicy.minimumYears, 17)
-        XCTAssertEqual(ForgeAgePolicy.storeRating, "17+")
-        XCTAssertFalse(ForgeAgePolicy.isAllowed(ageYears: 16))
-        XCTAssertTrue(ForgeAgePolicy.isAllowed(ageYears: 17))
-        XCTAssertTrue(ForgeAgePolicy.blockedMessage.contains("17"))
+        XCTAssertEqual(ForgeAgePolicy.minimumYears, 13)
+        XCTAssertEqual(ForgeAgePolicy.storeRating, "13+")
+        XCTAssertFalse(ForgeAgePolicy.isAllowed(ageYears: 12))
+        XCTAssertTrue(ForgeAgePolicy.isAllowed(ageYears: 13))
+        XCTAssertTrue(ForgeAgePolicy.blockedMessage.contains("13"))
     }
 
     func testPrivacyPolicyIsPublicHTTPSAndNamesTheHealthRules() {
@@ -16,7 +16,7 @@ final class AppStoreReviewPolicyTests: XCTestCase {
         XCTAssertEqual(url.scheme, "https")
         XCTAssertTrue(url.absoluteString.contains("privacy.html"))
         let text = ForgePrivacyPolicy.plainText
-        XCTAssertTrue(text.contains("Forge is for people 17 and older."))
+        XCTAssertTrue(text.contains("Forge is for people 13 and older."))
         XCTAssertTrue(text.contains("ARIA is a lifestyle coach, not a doctor."))
         XCTAssertTrue(text.contains("Health data stays on this iPhone."))
         XCTAssertTrue(text.contains("Forge does not store health information in iCloud."))

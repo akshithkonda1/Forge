@@ -338,7 +338,7 @@ struct DetailsComposer: View {
                 "Date of birth",
                 sourced: coordinator.profile.healthSourcedFields.contains(.birthday)
             )
-            OnboardingFootnote("Heart-rate zones, recovery norms, and \(ForgeAgePolicy.storeRating) safety.")
+            OnboardingFootnote("Heart-rate zones, sleep norms, and \(ForgeAgePolicy.storeRating) safety.")
             birthdayEntry
         }
         .forgeContentCard()
@@ -385,7 +385,7 @@ struct DetailsComposer: View {
 
     private var birthdayAgeLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
-            Text(coordinator.isUnderage ? ForgeAgePolicy.storeRating : "\(coordinator.profile.ageYears)")
+            Text(coordinator.isUnderage ? "Must be \(ForgeAgePolicy.storeRating)" : "\(coordinator.profile.ageYears)")
                 .font(HomeType.heroScore)
                 .foregroundStyle(coordinator.isUnderage ? Color.danger : Color.textPrimary)
                 .contentTransition(.numericText())
@@ -617,6 +617,36 @@ struct DictationMicButton: View {
     }
 }
 
+/// Still five-ellipse field. No TimelineView — Reduce Motion and a live
+/// scene paint the same pose.
+private struct HealthWhyMark: View {
+    var body: some View {
+        Canvas { context, canvasSize in
+            let side = min(canvasSize.width, canvasSize.height)
+            guard side >= 2 else { return }
+            let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
+            let orange = Color(hex: AriaRingFieldGeometry.forgeOrangeHex)
+            let indices = AriaRingFieldGeometry.visibleRingIndices(size: HealthWhyIllustration.size)
+            for index in indices.reversed() {
+                let pose = HealthWhyIllustration.pose(index: index)
+                let width = side * CGFloat(pose.rx)
+                let height = side * CGFloat(pose.ry)
+                var path = Path(ellipseIn: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))
+                let transform = CGAffineTransform(translationX: center.x, y: center.y)
+                    .rotated(by: CGFloat(pose.rotation))
+                path = path.applying(transform)
+                context.stroke(
+                    path,
+                    with: .color(orange.opacity(pose.opacity)),
+                    lineWidth: AriaRingFieldGeometry.strokeWidth(size: side)
+                )
+            }
+        }
+        .frame(width: HealthWhyIllustration.size, height: HealthWhyIllustration.size)
+        .accessibilityHidden(true)
+    }
+}
+
 struct HealthComposer: View {
     @Bindable var coordinator: OnboardingCoordinator
 
@@ -641,34 +671,40 @@ struct HealthComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
-            connectionsCard
-
-            if let hint = coordinator.lastHealthSharingHint, !hint.isEmpty {
-                OnboardingFootnote(hint, tint: Color.textSecondary)
-                    .accessibilityLabel(hint)
+            if coordinator.showsHealthWhy {
+                whyScreen
+            } else {
+                connectionsCard
             }
 
-            PrimaryCTA(
-                title: healthContinueTitle,
-                icon: "arrow.right",
-                enabled: true,
-                action: {
-                    if healthHasConnection {
-                        coordinator.continueFromHealth()
-                    } else {
-                        coordinator.skipHealthAndContinue()
-                    }
+            if !coordinator.showsHealthWhy {
+                if let hint = coordinator.lastHealthSharingHint, !hint.isEmpty {
+                    OnboardingFootnote(hint, tint: Color.textSecondary)
+                        .accessibilityLabel(hint)
                 }
-            )
 
-            if let line = coordinator.emptyBackfillLine {
-                VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
-                    OnboardingFootnote(line)
-                    ForgeSecondaryButton(
-                        title: "Open Health Sharing",
-                        accent: Color.steel,
-                        action: { coordinator.openHealthSharingManually() }
-                    )
+                PrimaryCTA(
+                    title: healthContinueTitle,
+                    icon: "arrow.right",
+                    enabled: true,
+                    action: {
+                        if healthHasConnection {
+                            coordinator.continueFromHealth()
+                        } else {
+                            coordinator.skipHealthAndContinue()
+                        }
+                    }
+                )
+
+                if let line = coordinator.emptyBackfillLine {
+                    VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                        OnboardingFootnote(line)
+                        ForgeSecondaryButton(
+                            title: "Open Health Sharing",
+                            accent: Color.steel,
+                            action: { coordinator.openHealthSharingManually() }
+                        )
+                    }
                 }
             }
         }
@@ -683,6 +719,77 @@ struct HealthComposer: View {
             )
             .ignoresSafeArea()
         }
+    }
+
+    /// Illustrated why, then the nest. The ring-field is still — the header
+    /// nest is the only live mark on this beat.
+    private var whyScreen: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            HealthWhyMark()
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                Text(AriaInterviewVoice.healthWrapper)
+                    .forgeSectionLabel(tint: Color.steel)
+                Text(AriaInterviewVoice.healthWhyTitle)
+                    .font(ForgeType.ariaVoice)
+                    .foregroundStyle(Color.textPrimary)
+                    .forgeWrapping()
+                    .accessibilityAddTraits(.isHeader)
+                Text(AriaInterviewVoice.healthWhyLead)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+            }
+
+            VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                ForEach(AriaInterviewVoice.healthWhyReasons) { reason in
+                    HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+                        ForgeIconWell(systemImage: reason.symbol, tint: Color.steel)
+                        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                            Text(reason.title)
+                                .font(HomeType.status)
+                                .foregroundStyle(Color.textPrimary)
+                            Text(reason.body)
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.textTertiary)
+                                .forgeWrapping()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .forgeContentCard(accent: Color.steel)
+
+            PrimaryCTA(
+                title: AriaInterviewVoice.healthWhyConnect,
+                icon: "heart.text.square.fill",
+                enabled: true,
+                action: { coordinator.connectHealthKit() }
+            )
+
+            ForgeSecondaryButton(
+                title: AriaInterviewVoice.healthWhyChoose,
+                accent: Color.steel,
+                action: { coordinator.dismissHealthWhy() }
+            )
+
+            Button {
+                coordinator.skipHealthAndContinue()
+            } label: {
+                Text(AriaInterviewVoice.healthWhyLater)
+                    .font(HomeType.label)
+                    .foregroundStyle(Color.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(AriaInterviewVoice.healthWhyLater)
+            .accessibilityHint("Skip Apple Health. You can connect it later.")
+        }
+        .accessibilityElement(children: .contain)
     }
 
     /// One card, four agenda rows, no per-row boxes. The eyebrow is the one
@@ -1396,7 +1503,7 @@ struct TypingIndicator: View {
     static let tickInterval: Double = 1.0 / tickHz
 
     static func isClockPaused(reduceMotion: Bool, sceneActive: Bool, onscreen: Bool) -> Bool {
-        ForgeMotion.isDecorativeClockPaused(
+        OnboardingAmbient.isClockPaused(
             reduceMotion: reduceMotion,
             sceneActive: sceneActive,
             onscreen: onscreen

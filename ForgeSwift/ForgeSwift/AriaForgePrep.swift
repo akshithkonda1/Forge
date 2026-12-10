@@ -367,6 +367,10 @@ extension AriaForgePrep {
     @MainActor
     private static var leftoverTimeoutArmed = false
     private static var leftoverTimeoutWork: DispatchWorkItem?
+    /// Resumed on cancel so a timer that never fires does not leave the hop task parked.
+    @MainActor
+    private static var leftoverFailOpenWaiter: PrepFailOpenWaiter?
+    private static var watchdogFailOpenWaiter: PrepFailOpenWaiter?
     private static var processWatchdogWork: DispatchWorkItem?
     /// Product `watchdog` (60s) deadline. Runs on `watchdogQueue`, not MainActor,
     /// so a sheet or notification cannot starve the launch-gate plist flush.
@@ -387,6 +391,9 @@ extension AriaForgePrep {
     private static let watchdogLog = Logger(subsystem: "com.forge.aria", category: "prep.watchdog")
     nonisolated(unsafe) static var lastWatchdogFireElapsedForTests: TimeInterval = -1
     nonisolated(unsafe) static var lastWatchdogExitElapsedForTests: TimeInterval = -1
+    /// Signaled after the off-main plist flush, before the MainActor hop.
+    /// Tests block the main thread on this so the hop cannot be what flushed.
+    nonisolated(unsafe) static var failOpenObservedOffMainForTests: (@Sendable () -> Void)?
     /// Set from the leftover timer thread so `runSequence` can leave the
     /// 45–55s hold without waiting on a MainActor hop.
     private static let leftoverFailOpenLock = NSLock()
@@ -417,8 +424,7 @@ extension AriaForgePrep {
         bootstrapUptime = ProcessInfo.processInfo.systemUptime
         testClockOrigin = Date()
         leftoverTimeoutArmed = false
-        leftoverTimeoutWork?.cancel()
-        leftoverTimeoutWork = nil
+        cancelLeftoverTimeoutWork()
         processWatchdogWork?.cancel()
         processWatchdogWork = nil
         cancelPrepWatchdog()
@@ -434,6 +440,7 @@ extension AriaForgePrep {
         leftoverAuthLock.unlock()
         lastWatchdogFireElapsedForTests = -1
         lastWatchdogExitElapsedForTests = -1
+        failOpenObservedOffMainForTests = nil
         AriaForgePrepHandoff.resetInterviewCacheForTests()
     }
 
@@ -444,8 +451,7 @@ extension AriaForgePrep {
         testClockOrigin = nil
         bootstrapUptime = ProcessInfo.processInfo.systemUptime
         leftoverTimeoutArmed = false
-        leftoverTimeoutWork?.cancel()
-        leftoverTimeoutWork = nil
+        cancelLeftoverTimeoutWork()
         processWatchdogWork?.cancel()
         processWatchdogWork = nil
         cancelPrepWatchdog()
@@ -461,6 +467,7 @@ extension AriaForgePrep {
         leftoverAuthLock.unlock()
         lastWatchdogFireElapsedForTests = -1
         lastWatchdogExitElapsedForTests = -1
+        failOpenObservedOffMainForTests = nil
         AriaForgePrepHandoff.resetInterviewCacheForTests()
     }
 
@@ -526,34 +533,45 @@ extension AriaForgePrep {
     /// `leftoverFailOpen`, flush the interview handoff. With a session this
     /// finishes onboarding with partial data; without one it only clears
     /// the hang — sign-in stays up.
+    ///
+    /// The returned task completes after the MainActor hop. Launch ignores it.
+    /// Tests await it. `after < 1` is the existing injected hop (`0` runs on
+    /// the next queue turn, with no wall-clock budget).
     @MainActor
+    @discardableResult
     static func armLeftoverTimeout(
         store: AppStore,
         after seconds: TimeInterval = cap
-    ) {
-        guard !leftoverTimeoutArmed else { return }
-        guard !store.session.isOnboarded else { return }
-        guard AriaForgePrepHandoff.isInterviewComplete else { return }
+    ) -> Task<Void, Never>? {
+        guard !leftoverTimeoutArmed else { return nil }
+        guard !store.session.isOnboarded else { return nil }
+        guard AriaForgePrepHandoff.isInterviewComplete else { return nil }
         leftoverTimeoutArmed = true
         leftoverStore = store
         rememberLeftoverAuthenticated(store.session.isAuthenticated)
         let authenticated = store.session.isAuthenticated
         let elapsed = elapsedSinceProcessStart()
         // Product cap is 55s. Wedge fail-open is leftoverFailOpen (24s)
-        // so dyld / AppStore-init slop and the 2s harness poll still beat
+        // so dyld / AppStore-init slop and the harness poll still beat
         // PREP_WATCHDOG_S with real margin. Does not change `watchdog`.
         let remaining = leftoverRemaining(requested: seconds, elapsed: elapsed)
-        leftoverTimeoutWork?.cancel()
+        cancelLeftoverTimeoutWork()
+        let finished = PrepFailOpenWaiter()
+        leftoverFailOpenWaiter = finished
+        let task = Task { await finished.park() }
         let work = DispatchWorkItem { [store] in
             // Harness reads the container plist. Flush it here so a busy
             // MainActor leftover ingest cannot miss PREP_WATCHDOG_S.
             markLeftoverFailedOpen()
             cancelLeftoverIngestOffMain()
             AriaForgePrepHandoff.flushHandoff(onboarded: authenticated)
+            failOpenObservedOffMainForTests?()
             Task { @MainActor in
                 leftoverIngestTask = nil
-                if store.session.isOnboarded { return }
-                store.finishForgePrep()
+                if !store.session.isOnboarded {
+                    store.finishForgePrep()
+                }
+                finished.finish()
             }
         }
         leftoverTimeoutWork = work
@@ -561,20 +579,24 @@ extension AriaForgePrep {
             deadline: .now() + remaining,
             execute: work
         )
+        return task
     }
 
     /// `PREP_WATCHDOG_S` / `AriaForgePrep.watchdog` (60s) from process start.
     /// `DispatchSourceTimer` on a non-main queue so a Kokoro sheet or the
     /// notification alert cannot keep `interviewComplete` set. Injected
     /// `after < 1` is the XCTest hop — same as leftover remaining.
+    /// Completes after the off-main flush has hopped back to MainActor.
+    /// Launch ignores the task. `after < 1` is the existing injected hop.
     @MainActor
+    @discardableResult
     static func armWatchdogTimer(
         store: AppStore,
         after seconds: TimeInterval = watchdog
-    ) {
+    ) -> Task<Void, Never>? {
         leftoverStore = store
         rememberLeftoverAuthenticated(store.session.isAuthenticated)
-        schedulePrepWatchdog(after: seconds)
+        return schedulePrepWatchdog(after: seconds)
     }
 
     private static func rememberLeftoverAuthenticated(_ authenticated: Bool) {
@@ -583,23 +605,40 @@ extension AriaForgePrep {
         leftoverAuthLock.unlock()
     }
 
-    private static func schedulePrepWatchdog(after seconds: TimeInterval = watchdog) {
+    @discardableResult
+    private static func schedulePrepWatchdog(after seconds: TimeInterval = watchdog) -> Task<Void, Never>? {
         let remaining = leftoverRemaining(
             requested: seconds,
             elapsed: elapsedSinceProcessStart(),
             failOpen: watchdog
         )
-        watchdogQueue.sync {
-            guard !watchdogArmed else { return }
+        let finished = PrepFailOpenWaiter()
+        let task = Task { await finished.park() }
+        let armed: Bool = watchdogQueue.sync {
+            guard !watchdogArmed else { return false }
             watchdogArmed = true
+            watchdogFailOpenWaiter = finished
             let source = DispatchSource.makeTimerSource(queue: watchdogQueue)
             source.schedule(deadline: .now() + remaining, leeway: .milliseconds(50))
             source.setEventHandler {
-                firePrepWatchdog()
+                firePrepWatchdog(whenMainHopFinishes: { finished.finish() })
             }
             watchdogSource = source
             source.resume()
+            return true
         }
+        if !armed {
+            finished.finish()
+        }
+        return task
+    }
+
+    @MainActor
+    private static func cancelLeftoverTimeoutWork() {
+        leftoverTimeoutWork?.cancel()
+        leftoverTimeoutWork = nil
+        leftoverFailOpenWaiter?.finish()
+        leftoverFailOpenWaiter = nil
     }
 
     private static func cancelPrepWatchdog() {
@@ -608,17 +647,40 @@ extension AriaForgePrep {
             watchdogSource?.cancel()
             watchdogSource = nil
             watchdogArmed = false
+            watchdogFailOpenWaiter?.finish()
+            watchdogFailOpenWaiter = nil
         }
     }
 
     /// Flush the launch-gate plist off the main thread. Visual `isPrepping`
     /// still hops to MainActor; the harness reads this plist. Exit decision
     /// and teardown (cancel ingest + flush) do not wait on that hop.
-    private static func firePrepWatchdog() {
+    ///
+    /// Only a pending interview → shell handoff (`interviewComplete`) is a
+    /// prep hang. The timer is armed at process start on every launch, so
+    /// without this guard it finished prep for whoever was signed in at
+    /// 60s: a fresh install still in the interview jumped to Home (cold
+    /// launch gate, run 46490507866), and the fail-open flag it set would
+    /// skip that person's 45–55s hold once they did finish.
+    /// With nothing pending there is no MainActor hop, so the early return
+    /// calls `whenMainHopFinishes` itself; otherwise the task that
+    /// `armWatchdogTimer` returned would never finish.
+    private static func firePrepWatchdog(whenMainHopFinishes: @escaping @Sendable () -> Void = {}) {
         let fireElapsed = elapsedSinceProcessStart()
         lastWatchdogFireElapsedForTests = fireElapsed
         watchdogLog.info("prep watchdog timer fired elapsed=\(fireElapsed, format: .fixed(precision: 3), privacy: .public)s")
         print("prep watchdog timer fired elapsed=\(String(format: "%.3f", fireElapsed))s")
+
+        let handoffPending = AriaForgePrepHandoff.isInterviewComplete
+            || AriaForgePrepHandoff.refreshInterviewFromDisk()
+        guard handoffPending else {
+            let exitElapsed = elapsedSinceProcessStart()
+            lastWatchdogExitElapsedForTests = exitElapsed
+            watchdogLog.info("prep watchdog no handoff pending; onboarding left as is elapsed=\(exitElapsed, format: .fixed(precision: 3), privacy: .public)s")
+            print("prep watchdog no handoff pending; onboarding left as is elapsed=\(String(format: "%.3f", exitElapsed))s")
+            whenMainHopFinishes()
+            return
+        }
 
         markLeftoverFailedOpen()
         leftoverAuthLock.lock()
@@ -638,10 +700,12 @@ extension AriaForgePrep {
         UserDefaults.standard.synchronize()
         watchdogLog.info("prep watchdog exit elapsed=\(exitElapsed, format: .fixed(precision: 3), privacy: .public)s")
         print("prep watchdog exit elapsed=\(String(format: "%.3f", exitElapsed))s")
+        failOpenObservedOffMainForTests?()
 
         Task { @MainActor in
             leftoverIngestTask = nil
             leftoverStore?.finishForgePrep()
+            whenMainHopFinishes()
         }
     }
 
@@ -824,7 +888,18 @@ extension AriaForgePrep {
         // watchdog; the leftoverWatchdog is the backstop if a caller still
         // waits. ContentView asks for notification permission after the
         // first frame.
+        //
+        // Wait out launch-stability main_thread samples first. A second
+        // refreshDailyData mid-sample overlapped UISheet layout with
+        // FakeCalendarPack on prep_wedge (2.22s busy after AlarmKit was fixed).
         Task { @MainActor in
+            let remain = max(
+                0,
+                LaunchPromptGate.lifeIngestSettle - AriaForgePrep.elapsedSinceProcessStartForTests()
+            )
+            if remain > 0 {
+                try? await Task.sleep(nanoseconds: UInt64((remain * 1_000_000_000).rounded()))
+            }
             await store.refreshDailyData()
             if store.health.healthKitLive {
                 await HealthKitManager.shared.fetchTodayStats(force: true)
@@ -914,12 +989,50 @@ enum LaunchPromptGate {
     /// answered (or skipped), wait this long before ARIA's voice-download
     /// sheet, so it never lands on top of another prompt or Home's first build.
     static let voicePromptSettle: TimeInterval = 1.5
+    /// Silent AlarmKit first touch must clear the launch-stability
+    /// main_thread windows (first_frame ≤8s + 4×3s samples, cold sample 0
+    /// can stretch). Past `MEMORY_STEADY_AT_S` (30) with headroom. Wake-tab
+    /// save still syncs immediately via `promptIfUndetermined: true`.
+    static let wakeSyncSettle: TimeInterval = 40
+    /// Matches launch-gate `MEMORY_STEADY_AT_S`. Sample windows finish before
+    /// this; post-prep `refreshDailyData` must not start earlier or
+    /// FakeCalendar / plan rebuild land in prep_wedge main_thread samples.
+    static let lifeIngestSettle: TimeInterval = 30
     static func blocksPresentation(leftoverPrep: Bool, splashVisible: Bool) -> Bool {
         leftoverPrep || splashVisible
     }
 
     static func allowsPresentation(leftoverPrep: Bool, splashVisible: Bool, elapsed: TimeInterval) -> Bool {
         !blocksPresentation(leftoverPrep: leftoverPrep, splashVisible: splashVisible) && elapsed >= firstFrameSettle
+    }
+}
+
+/// One-shot wait that is safe if `finish` wins the race with `park`.
+private final class PrepFailOpenWaiter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var finished = false
+
+    func park() async {
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            self.lock.lock()
+            if self.finished {
+                self.lock.unlock()
+                cont.resume()
+                return
+            }
+            self.continuation = cont
+            self.lock.unlock()
+        }
+    }
+
+    func finish() {
+        lock.lock()
+        finished = true
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume()
     }
 }
 

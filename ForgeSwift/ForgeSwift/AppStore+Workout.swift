@@ -170,7 +170,8 @@ extension AppStore {
         self.workout.todayWorkout = AdaptiveEngine.apply(
             to: mapped,
             readiness: self.health.readiness,
-            experience: self.profile.userProfile.experienceLevel
+            experience: self.profile.userProfile.experienceLevel,
+            cycle: MenstrualHealthStore.shared.trainingSnapshot
         )
     }
 

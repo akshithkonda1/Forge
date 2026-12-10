@@ -69,8 +69,24 @@ final class AppStore: ObservableObject {
         return state
     }
 
+    /// JSON encode + UserDefaults write for the tutorial. The onboarding
+    /// handoff calls this on the same main-thread turn as interview
+    /// `onDisappear` → `SpeechManager.cancel()`. Keep the snapshot, move
+    /// the encode and the write off the main thread. A serial queue keeps
+    /// older snapshots from landing after newer ones.
+    /// A kill before this queue runs drops only the latest snapshot. The
+    /// in-memory state is what the session uses; the next launch reloads
+    /// the previous write. That loss is accepted — a scene-phase flush
+    /// would wait on this queue on the main thread.
+    private static let mosaicTutorialPersistQueue = DispatchQueue(
+        label: "com.forge.mosaic-tutorial.persist",
+        qos: .utility
+    )
+
     func persistMosaicTutorial() {
-        if let data = try? JSONEncoder().encode(session.mosaicTutorial) {
+        let state = session.mosaicTutorial
+        Self.mosaicTutorialPersistQueue.async {
+            guard let data = try? JSONEncoder().encode(state) else { return }
             UserDefaults.standard.set(data, forKey: ForgeTutorial.storageKey)
         }
     }

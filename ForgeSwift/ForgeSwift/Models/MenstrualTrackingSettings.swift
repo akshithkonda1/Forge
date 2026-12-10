@@ -41,6 +41,8 @@ struct MenstrualTrackingSettings: Codable, Equatable {
     var needExtraCareDayKey: String?
     /// Active health condition for personalised engine behaviour and ARIA coaching.
     var condition: CycleCondition
+    /// Pregnancy, postpartum, or menopause as a tracking state. Not medical advice.
+    var lifeStage: CycleLifeStage
     /// Last bleeding day the user confirmed ("Period finished"). Belongs to the current
     /// episode only; a new period start must clear it so it cannot suppress a fresh bleed.
     var confirmedPeriodEndDayKey: String?
@@ -57,7 +59,7 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         case learnedLutealDays
         case bbtReminderEnabled, bbtReminderHour, fertileWindowAlertEnabled, periodReminderEnabled
         case cycleGoal, lifestyleGoal, periodTrainingStyle, discretionMode, cycleLockEnabled, needExtraCareDayKey
-        case condition, confirmedPeriodEndDayKey, partnerShareTier, supportCardLine
+        case condition, lifeStage, confirmedPeriodEndDayKey, partnerShareTier, supportCardLine
     }
 
     static let `default` = MenstrualTrackingSettings(
@@ -98,10 +100,11 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         cycleGoal: CycleGoal = .general,
         lifestyleGoal: CycleLifestyleGoal = .none,
         periodTrainingStyle: CyclePeriodTrainingStyle = .easy,
-        discretionMode: CycleDiscretionMode = .clinical,
+        discretionMode: CycleDiscretionMode = .kind,
         cycleLockEnabled: Bool = false,
         needExtraCareDayKey: String? = nil,
         condition: CycleCondition = .none,
+        lifeStage: CycleLifeStage = .cycling,
         confirmedPeriodEndDayKey: String? = nil,
         partnerShareTier: PartnerShareTier = .supportCoach,
         supportCardLine: String? = nil
@@ -129,6 +132,7 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         self.cycleLockEnabled = cycleLockEnabled
         self.needExtraCareDayKey = needExtraCareDayKey
         self.condition = condition
+        self.lifeStage = lifeStage
         self.confirmedPeriodEndDayKey = confirmedPeriodEndDayKey
         self.partnerShareTier = partnerShareTier
         self.supportCardLine = supportCardLine
@@ -155,10 +159,11 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         cycleGoal = try c.decodeIfPresent(CycleGoal.self, forKey: .cycleGoal) ?? .general
         lifestyleGoal = try c.decodeIfPresent(CycleLifestyleGoal.self, forKey: .lifestyleGoal) ?? .none
         periodTrainingStyle = try c.decodeIfPresent(CyclePeriodTrainingStyle.self, forKey: .periodTrainingStyle) ?? .easy
-        discretionMode = try c.decodeIfPresent(CycleDiscretionMode.self, forKey: .discretionMode) ?? .clinical
+        discretionMode = try c.decodeIfPresent(CycleDiscretionMode.self, forKey: .discretionMode) ?? .kind
         cycleLockEnabled = try c.decodeIfPresent(Bool.self, forKey: .cycleLockEnabled) ?? false
         needExtraCareDayKey = try c.decodeIfPresent(String.self, forKey: .needExtraCareDayKey)
         condition = try c.decodeIfPresent(CycleCondition.self, forKey: .condition) ?? .none
+        lifeStage = try c.decodeIfPresent(CycleLifeStage.self, forKey: .lifeStage) ?? .cycling
         confirmedPeriodEndDayKey = try c.decodeIfPresent(String.self, forKey: .confirmedPeriodEndDayKey)
         partnerShareTier = try c.decodeIfPresent(PartnerShareTier.self, forKey: .partnerShareTier) ?? .supportCoach
         supportCardLine = try c.decodeIfPresent(String.self, forKey: .supportCardLine)
@@ -189,6 +194,7 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         try c.encode(cycleLockEnabled, forKey: .cycleLockEnabled)
         try c.encodeIfPresent(needExtraCareDayKey, forKey: .needExtraCareDayKey)
         try c.encode(condition, forKey: .condition)
+        try c.encode(lifeStage, forKey: .lifeStage)
         try c.encodeIfPresent(confirmedPeriodEndDayKey, forKey: .confirmedPeriodEndDayKey)
         try c.encode(partnerShareTier, forKey: .partnerShareTier)
         try c.encodeIfPresent(supportCardLine, forKey: .supportCardLine)
