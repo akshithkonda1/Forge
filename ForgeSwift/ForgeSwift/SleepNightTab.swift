@@ -939,7 +939,7 @@ struct SleepStageLegend: View {
                     .font(HomeType.micro)
                     .foregroundStyle(isOn ? Color.textPrimary : Color.textTertiary)
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .forgeSingleLine()
             }
             .frame(minHeight: ForgeUX.minTap)
             .contentShape(Rectangle())
