@@ -374,7 +374,7 @@ final class SleepWakeEngineTests: XCTestCase {
             addFailures: 0,
             authError: nil
         )
-        XCTAssertEqual(armed, .armed(pending: 7, timeSensitive: true))
+        XCTAssertEqual(armed, .armed(pending: 7, timeSensitive: true, systemAlarm: true))
         XCTAssertFalse(armed.isFailClosed)
         let focus = SleepAlarmScheduleMath.delivery(
             authorization: .authorized,
@@ -384,7 +384,7 @@ final class SleepWakeEngineTests: XCTestCase {
             addFailures: 0,
             authError: nil
         )
-        XCTAssertEqual(focus, .armed(pending: 7, timeSensitive: false))
+        XCTAssertEqual(focus, .armed(pending: 7, timeSensitive: false, systemAlarm: true))
         XCTAssertTrue(focus.needsAttention)
         XCTAssertFalse(focus.isFailClosed)
     }
@@ -395,12 +395,87 @@ final class SleepWakeEngineTests: XCTestCase {
         XCTAssertEqual(SleepAlarmScheduleMath.expectedPendingCount(in: [weekdays]), 5)
         weekdays.isSmartWake = true
         XCTAssertEqual(SleepAlarmScheduleMath.expectedPendingCount(in: [weekdays]), 10)
+        XCTAssertEqual(
+            SleepAlarmScheduleMath.expectedPendingCount(in: [weekdays], systemAlarmArmed: true),
+            5,
+            "AlarmKit owns hard wake — UN only carries smart window"
+        )
         weekdays.isEnabled = false
         XCTAssertEqual(SleepAlarmScheduleMath.expectedPendingCount(in: [weekdays]), 0)
         var everyday = weekdayAlarm(hour: 8, minute: 0)
         everyday.days = []
         everyday.isSmartWake = false
         XCTAssertEqual(SleepAlarmScheduleMath.expectedPendingCount(in: [everyday]), 7)
+    }
+
+    func testSystemAlarmDeniedFailClosesEvenIfNotificationsArmed() {
+        let denied = SleepAlarmScheduleMath.delivery(
+            authorization: .authorized,
+            timeSensitive: .enabled,
+            expected: 5,
+            pending: 5,
+            addFailures: 0,
+            authError: nil,
+            systemAlarm: .denied,
+            systemScheduled: 0,
+            systemFailures: 0,
+            enabledAlarmCount: 1
+        )
+        XCTAssertEqual(denied, .systemAlarmOff)
+        XCTAssertTrue(denied.isFailClosed)
+        XCTAssertTrue(denied.needsAttention)
+    }
+
+    func testPartialSystemScheduleFailClosesAndIsNotArmed() {
+        // Bridge rolls AlarmKit back on partial failure (scheduled → 0).
+        let partial = SleepAlarmScheduleMath.delivery(
+            authorization: .authorized,
+            timeSensitive: .enabled,
+            expected: 5,
+            pending: 5,
+            addFailures: 0,
+            authError: nil,
+            systemAlarm: .authorized,
+            systemScheduled: 0,
+            systemFailures: 2,
+            enabledAlarmCount: 2
+        )
+        XCTAssertEqual(partial, .systemAlarmOff)
+        XCTAssertTrue(partial.isFailClosed)
+        XCTAssertFalse(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .authorized, scheduled: 0, failures: 2, liveCount: 0, liveCountReliable: true
+            ).isArmed
+        )
+        XCTAssertTrue(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .authorized, scheduled: 2, failures: 0, liveCount: 2, liveCountReliable: true
+            ).isArmed
+        )
+        // Preserved AlarmKit rows (silent probe) must still suppress UN hard duplicates.
+        XCTAssertTrue(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .notDetermined, scheduled: 0, failures: 0, liveCount: 1, liveCountReliable: true
+            ).hasStandingSystemAlarms
+        )
+        // User-driven denied path: only skip UN hard when cancel left zero live rows.
+        XCTAssertFalse(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .denied, scheduled: 0, failures: 0, liveCount: 0, liveCountReliable: true
+            ).hasStandingSystemAlarms
+        )
+        // Failed cancel must still suppress UN hard (liveCount re-read > 0).
+        XCTAssertTrue(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .denied, scheduled: 0, failures: 0, liveCount: 1, liveCountReliable: true
+            ).hasStandingSystemAlarms
+        )
+        // Failed AlarmManager.alarms read must not look like an empty live set.
+        XCTAssertTrue(
+            SleepAlarmKitBridge.SyncResult(
+                auth: .denied, scheduled: 0, failures: 0, liveCount: 0, liveCountReliable: false
+            ).hasStandingSystemAlarms
+        )
     }
 
     func testWakeUsesPublicAPIsAlreadyInTheForgeTree() {
@@ -419,6 +494,7 @@ final class SleepWakeEngineTests: XCTestCase {
             .appendingPathComponent("ForgeSwift/Info-Add.plist")
         let text = (try? String(contentsOf: info, encoding: .utf8)) ?? ""
         XCTAssertTrue(text.contains("<string>audio</string>"), "Wake tone needs UIBackgroundModes audio")
+        XCTAssertTrue(text.contains("NSAlarmKitUsageDescription"), "AlarmKit requires usage description")
         XCTAssertFalse(text.contains("critical-alerts"))
         let entitlements = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -428,6 +504,17 @@ final class SleepWakeEngineTests: XCTestCase {
         XCTAssertFalse(entitlementText.contains("alarmkit"))
         XCTAssertFalse(entitlementText.contains("critical-alerts"))
         XCTAssertTrue(entitlementText.contains("healthkit"))
+        let pbx = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift.xcodeproj/project.pbxproj")
+        let pbxText = (try? String(contentsOf: pbx, encoding: .utf8)) ?? ""
+        XCTAssertTrue(
+            pbxText.contains("-weak_framework") && pbxText.contains("AlarmKit"),
+            "AlarmKit must stay weak-linked so process-start dyld stays under the launch gate"
+        )
+        XCTAssertEqual(LaunchPromptGate.wakeSyncSettle, 40)
+        XCTAssertEqual(LaunchPromptGate.lifeIngestSettle, 30)
     }
 
     func testReliabilityCopyStaysLifestyleNotClinical() {
@@ -437,7 +524,9 @@ final class SleepWakeEngineTests: XCTestCase {
             SleepAlarmDelivery.quietDelivery.headline,
             SleepWakeAudioFault.sessionDropped.coachLine,
             SleepWakeAudioFault.sessionActivateFailed.coachLine,
-            SleepAlarmDelivery.armed(pending: 5, timeSensitive: true).cue
+            SleepAlarmDelivery.armed(pending: 5, timeSensitive: true, systemAlarm: true).cue,
+            SleepAlarmDelivery.systemAlarmOff.headline,
+            SleepAlarmDelivery.systemAlarmOff.cue
         ]
         for line in lines {
             let lower = line.lowercased()

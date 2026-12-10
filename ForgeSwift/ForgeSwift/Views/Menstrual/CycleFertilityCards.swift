@@ -410,6 +410,38 @@ struct TWWSectionCard: View {
 
 /// Rendered as plain content: its single host (Settings, Privacy & control)
 /// already provides the card, so this view adds no chrome of its own.
+struct CycleLifeStageSelectorCard: View {
+    @Binding var lifeStage: CycleLifeStage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                Text("LIFE STAGE")
+                    .forgeSectionLabel()
+                    .accessibilityAddTraits(.isHeader)
+                Text("A tracking state you set. Not a diagnosis, not prenatal care, and not birth control.")
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textTertiary)
+                    .forgeWrapping()
+            }
+            CycleChoiceGrid(
+                items: CycleLifeStage.allCases,
+                columns: 2,
+                title: { $0.label },
+                icon: { $0.icon },
+                isSelected: { $0 == lifeStage },
+                onSelect: { lifeStage = $0 }
+            )
+            if lifeStage != .cycling {
+                Text(lifeStage.trackingNote)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+            }
+        }
+    }
+}
+
 struct CycleConditionSelectorCard: View {
     @Binding var condition: CycleCondition
 
