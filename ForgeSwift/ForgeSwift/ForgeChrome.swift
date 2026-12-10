@@ -525,7 +525,7 @@ private struct ForgeBarChrome: ViewModifier {
             .background {
                 if visible {
                     Color.background.opacity(0.94)
-                        .background(.ultraThinMaterial)
+                        .background { ForgeMaterialFill(solid: .background) }
                         .ignoresSafeArea(edges: edge == .top ? Edge.Set.top : Edge.Set.bottom)
                 }
             }
@@ -731,6 +731,25 @@ struct ForgeTextLink: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityValue(stateDescription)
+    }
+}
+
+// MARK: - Material
+
+/// The app's one blurred surface. Under Reduce Transparency it is an opaque
+/// `solid` instead, the way system bars and sheets respond.
+struct ForgeMaterialFill: View {
+    var material: Material = .ultraThinMaterial
+    var solid: Color = .surfaceElevated
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        if reduceTransparency {
+            solid
+        } else {
+            Rectangle().fill(material)
+        }
     }
 }
 

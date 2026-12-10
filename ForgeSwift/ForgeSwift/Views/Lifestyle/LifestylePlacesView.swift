@@ -134,7 +134,7 @@ struct LifestylePlacesView: View {
             ) {
                 location.openCurrentLocationInMaps()
             }
-            .background(.ultraThinMaterial, in: Circle())
+            .background { ForgeMaterialFill().clipShape(Circle()) }
             .padding(FDS.Spacing.md)
         }
     }

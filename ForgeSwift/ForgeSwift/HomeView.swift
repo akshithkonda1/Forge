@@ -403,7 +403,7 @@ private struct HomeScrollMiniHeader: View {
         .padding(.bottom, FDS.Spacing.sm)
         .background {
             Color.background.opacity(0.94)
-                .background(.ultraThinMaterial)
+                .background { ForgeMaterialFill(solid: .background) }
                 .ignoresSafeArea(edges: .top)
         }
         .overlay(alignment: .bottom) {
