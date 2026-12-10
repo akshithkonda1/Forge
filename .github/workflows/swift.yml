@@ -159,8 +159,17 @@ jobs:
           if not devices:
               print("::error::No available iPhone simulator; ForgeSwiftTests would stay un-run.")
               sys.exit(1)
+          def runtime_version(runtime):
+              # com.apple.CoreSimulator.SimRuntime.iOS-27-2 -> (27, 2, 0)
+              parts = runtime.rsplit(".", 1)[-1].split("-")[1:]
+              version = []
+              for part in parts:
+                  if not part.isdigit():
+                      break
+                  version.append(int(part))
+              return tuple((version + [0, 0, 0])[:3])
           def rank(device):
-              _runtime, udid, name, state = device
+              runtime, udid, name, state = device
               penalty = 0
               if "17e" in name:
                   penalty += 50
@@ -170,7 +179,11 @@ jobs:
                   penalty += 10
               if state == "Booted":
                   penalty -= 5
-              return (penalty, name, udid)
+              # Each phone is listed once per installed iOS runtime. Take the
+              # newest runtime: left to UDID order, image 20261207 picked an
+              # iOS 27.0 iPhone 17 that never finished booting in 180s.
+              newest_first = tuple(-n for n in runtime_version(runtime))
+              return (penalty, newest_first, name, udid)
           devices.sort(key=rank)
           print("iPhone simulators: " + ", ".join(f"{d[2]}:{d[3] or 'Shutdown'}" for d in devices))
           chosen = devices[0]
