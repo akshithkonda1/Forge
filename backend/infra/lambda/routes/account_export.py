@@ -194,9 +194,15 @@ def _destroy_ciphertext(s3_client, item: dict, *, require_present: bool) -> None
             code="export_destroy_failed",
         )
     client = s3_client or _s3_client()
+    # A versionless delete_object only writes a delete marker on this bucket.
+    # Reporting that as destroyed leaves the ciphertext. Refuse unless we can
+    # list versions and then see none.
     if not hasattr(client, "list_object_versions"):
-        client.delete_object(Bucket=bucket, Key=key)
-        return
+        raise RouteError(
+            500,
+            "Could not destroy the encrypted file.",
+            code="export_destroy_failed",
+        )
     removed = _delete_all_versions(client, bucket, key)
     if require_present and removed == 0:
         raise RouteError(

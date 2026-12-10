@@ -180,6 +180,16 @@ enum LegacyCycleSharePurge {
     /// Nil when the zone and its subscriptions are gone. A message when any
     /// delete failed for a reason other than "already absent".
     static func deleteOwnerZoneIfPresent() async -> String? {
+        // Hop off the main actor before CloudKit. The synchronous container
+        // init used to run on the launch thread and blew the 2s main-thread
+        // limit. The limit itself stays 2s.
+        let work = Task.detached(priority: .utility) {
+            await Self.deleteOwnerZoneOffMain()
+        }
+        return await work.value
+    }
+
+    private static func deleteOwnerZoneOffMain() async -> String? {
         // The container identifier aborts the process when the entitlement
         // is missing. Test hosts do not carry it, so they skip the delete.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return nil }

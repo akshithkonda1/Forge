@@ -97,6 +97,7 @@ let package = Package(
                 "Intelligence/ForgeDeviceViability.swift",
                 "Intelligence/OnDeviceFormCheck.swift",
                 "Intelligence/AccountExport.swift",
+                "Intelligence/AccountDeletionReport.swift",
                 "Intelligence/CycleZoneDelete.swift",
                 "Intelligence/CycleReportEnvelope.swift",
                 "Intelligence/HealthContinuityEnvelope.swift",
@@ -209,6 +210,7 @@ let package = Package(
             // Explicit sources only — never pick up Finder " 2.swift" duplicates.
             sources: [
                 "AccountExportTests.swift",
+                "AccountDeletionReportTests.swift",
                 "AppStoreReviewPolicyTests.swift",
                 "AriaNestGeometryTests.swift",
                 "AriaRingFieldGeometryTests.swift",

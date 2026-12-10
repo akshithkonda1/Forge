@@ -247,6 +247,17 @@ struct AccountDepartureView: View {
                     deleting = false
                     return
                 }
+            } catch let failure as ForgeAPI.Failure {
+                // 410 means the ciphertext is already gone (consumed or expired
+                // after a real delete). A later try must still be allowed to
+                // finish the on-phone wipe. Any other failure leaves the account.
+                if case .http(let status, _) = failure, status == 410 {
+                    // Remote copy is already gone. Fall through to the local wipe.
+                } else {
+                    errorMessage = "The link is still up. The account stays until the download is confirmed."
+                    deleting = false
+                    return
+                }
             } catch {
                 errorMessage = "The link is still up. The account stays until the download is confirmed."
                 deleting = false
@@ -254,7 +265,11 @@ struct AccountDepartureView: View {
             }
         }
         guard AccountExportDelivery.shouldEraseAccount(purpose: .departure, fileDelivered: true) else { return }
-        store.deleteLocalAccount()
+        guard store.deleteLocalAccount() else {
+            errorMessage = "The account is still on this iPhone. It was not deleted."
+            deleting = false
+            return
+        }
         dismiss()
     }
 }
