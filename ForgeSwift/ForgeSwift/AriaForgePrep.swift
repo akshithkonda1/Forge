@@ -391,6 +391,9 @@ extension AriaForgePrep {
     private static let watchdogLog = Logger(subsystem: "com.forge.aria", category: "prep.watchdog")
     nonisolated(unsafe) static var lastWatchdogFireElapsedForTests: TimeInterval = -1
     nonisolated(unsafe) static var lastWatchdogExitElapsedForTests: TimeInterval = -1
+    /// Set when the watchdog's MainActor hop starts. Tests check it against
+    /// the exit to show the exit never waited on that hop.
+    nonisolated(unsafe) static var lastWatchdogMainHopElapsedForTests: TimeInterval = -1
     /// Signaled after the off-main plist flush, before the MainActor hop.
     /// Tests block the main thread on this so the hop cannot be what flushed.
     nonisolated(unsafe) static var failOpenObservedOffMainForTests: (@Sendable () -> Void)?
@@ -440,6 +443,7 @@ extension AriaForgePrep {
         leftoverAuthLock.unlock()
         lastWatchdogFireElapsedForTests = -1
         lastWatchdogExitElapsedForTests = -1
+        lastWatchdogMainHopElapsedForTests = -1
         failOpenObservedOffMainForTests = nil
         AriaForgePrepHandoff.resetInterviewCacheForTests()
     }
@@ -467,6 +471,7 @@ extension AriaForgePrep {
         leftoverAuthLock.unlock()
         lastWatchdogFireElapsedForTests = -1
         lastWatchdogExitElapsedForTests = -1
+        lastWatchdogMainHopElapsedForTests = -1
         failOpenObservedOffMainForTests = nil
         AriaForgePrepHandoff.resetInterviewCacheForTests()
     }
@@ -703,6 +708,7 @@ extension AriaForgePrep {
         failOpenObservedOffMainForTests?()
 
         Task { @MainActor in
+            lastWatchdogMainHopElapsedForTests = elapsedSinceProcessStart()
             leftoverIngestTask = nil
             leftoverStore?.finishForgePrep()
             whenMainHopFinishes()
