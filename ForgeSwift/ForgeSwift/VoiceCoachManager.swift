@@ -164,13 +164,13 @@ final class VoiceCoachManager {
         await setupAudioSession()
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
-        guard let recognitionRequest else { return }
-        recognitionRequest.shouldReportPartialResults = true
-        recognitionRequest.requiresOnDeviceRecognition = true
+        guard let request = recognitionRequest else { return }
+        request.shouldReportPartialResults = true
+        request.requiresOnDeviceRecognition = true
         
         let inputNode = audioEngine.inputNode
         
-        recognitionTask = recognizer.recognitionTask(with: recognitionRequest) { [weak self] result, error in
+        recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
             
             if let result {
@@ -196,9 +196,9 @@ final class VoiceCoachManager {
         let format = inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
             self.error = "No microphone input"
-            recognitionRequest?.endAudio()
+            request.endAudio()
             recognitionTask?.cancel()
-            recognitionRequest = nil
+            self.recognitionRequest = nil
             recognitionTask = nil
             return
         }
@@ -207,12 +207,12 @@ final class VoiceCoachManager {
             let tapFrames = AVAudioFrameCount(max(4096, (format.sampleRate * 0.15).rounded()))
             if #available(iOS 27, *) {
                 try inputNode.installAudioTap(onBus: 0, bufferSize: tapFrames, format: format) { buffer, _ in
-                    recognitionRequest.append(AVAudioPCMBuffer(copying: buffer))
+                    request.append(AVAudioPCMBuffer(copying: buffer))
                 }
             } else {
                 // iOS 26: classic tap; SFSpeech copies the buffer on append.
                 inputNode.installTap(onBus: 0, bufferSize: tapFrames, format: format) { buffer, _ in
-                    recognitionRequest.append(buffer)
+                    request.append(buffer)
                 }
             }
             try audioEngine.start()
