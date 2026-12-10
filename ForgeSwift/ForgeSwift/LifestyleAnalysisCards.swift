@@ -32,15 +32,51 @@ struct AILifeAnalysisCard: View {
     let metrics: LifestyleMetrics
     var analysis: String? = nil
     var isLive: Bool = false
+    @EnvironmentObject private var store: AppStore
     @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var rows: [(icon: String, label: String, current: String, optimal: String, status: InsightStatus)] {[
-        ("moon.zzz.fill", "Sleep", String(format: "%.1fh avg", metrics.sleepAverage), String(format: "%.0fh target", metrics.sleepTarget), metrics.sleepAverage >= metrics.sleepTarget ? .excellent : metrics.sleepAverage >= metrics.sleepTarget * 0.9 ? .good : .warning),
-        ("fork.knife", "Nutrition", "\(Int(metrics.nutritionQuality * 100))% whole foods", "85%+", metrics.nutritionQuality >= 0.85 ? .excellent : metrics.nutritionQuality >= 0.75 ? .good : .warning),
-        ("figure.walk", "Movement", "\(metrics.dailySteps.formatted()) steps", "10,000 steps", metrics.dailySteps >= 10000 ? .excellent : metrics.dailySteps >= 8000 ? .good : .warning),
-        ("brain.fill", "Stress", metrics.stressLevel.rawValue, "Low", metrics.stressLevel == .low ? .excellent : metrics.stressLevel == .medium ? .warning : .poor),
-    ]}
+    typealias Row = (icon: String, label: String, current: String, optimal: String, status: InsightStatus)
+
+    private var rows: [Row] {
+        Self.rows(
+            metrics: metrics,
+            stepTarget: store.lifestyleTargets.stepTarget,
+            hrv: store.health.dailyMetrics.hrv
+        )
+    }
+
+    /// One row per pillar, judged against the user's own targets. A pillar with
+    /// no data says so instead of showing a default ("Medium" stress without
+    /// any HRV, "0% whole foods" with nothing logged).
+    static func rows(metrics: LifestyleMetrics, stepTarget: Int, hrv: Int) -> [Row] {
+        let steps = max(stepTarget, 1)
+        let nutrition = Int((metrics.nutritionQuality * 100).rounded())
+        let sleep: Row = metrics.sleepAverage > 0
+            ? ("moon.zzz.fill", "Sleep", String(format: "%.1fh avg", metrics.sleepAverage),
+               String(format: "%.0fh target", metrics.sleepTarget),
+               metrics.sleepAverage >= metrics.sleepTarget ? .excellent
+                   : metrics.sleepAverage >= metrics.sleepTarget * 0.9 ? .good : .warning)
+            : ("moon.zzz.fill", "Sleep", "No sleep yet", String(format: "%.0fh target", metrics.sleepTarget), .good)
+        // A 0–100 score from what's logged, not a share of whole foods.
+        let food: Row = nutrition > 0
+            ? ("fork.knife", "Nutrition", "Score \(nutrition)", "85+",
+               nutrition >= 85 ? .excellent : nutrition >= 75 ? .good : .warning)
+            : ("fork.knife", "Nutrition", "No meals logged", "85+", .good)
+        let movement: Row = ("figure.walk", "Movement", "\(metrics.dailySteps.formatted()) steps",
+                             "\(steps.formatted()) steps",
+                             metrics.dailySteps >= steps ? .excellent
+                                 : Double(metrics.dailySteps) >= Double(steps) * 0.8 ? .good : .warning)
+        let stress: Row
+        if hrv > 0 {
+            let level: StressLevel = hrv < 30 ? .high : hrv < 50 ? .medium : .low
+            stress = ("brain.fill", "Stress", "\(level.rawValue) · HRV \(hrv) ms", "Low",
+                      level == .low ? .excellent : level == .medium ? .warning : .poor)
+        } else {
+            stress = ("brain.fill", "Stress", "No HRV yet", "Low", .good)
+        }
+        return [sleep, food, movement, stress]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
