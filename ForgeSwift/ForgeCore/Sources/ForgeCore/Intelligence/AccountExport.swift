@@ -208,8 +208,12 @@ public struct AccountExportSealed: Codable, Equatable, Sendable {
         self.box = box
     }
 
-    public var fileData: Data {
-        (try? JSONEncoder().encode(self)) ?? Data()
+    /// The file the person saves. An encode failure throws instead of handing
+    /// back empty bytes that could be treated as a delivered export.
+    public func encodedFile() throws -> Data {
+        let data = try JSONEncoder().encode(self)
+        guard !data.isEmpty else { throw AccountExportCryptoError.sealFailed }
+        return data
     }
 }
 

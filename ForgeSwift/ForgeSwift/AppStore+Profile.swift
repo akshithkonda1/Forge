@@ -119,7 +119,16 @@ extension AppStore {
         objectWillChange.send()
     }
 
-    func deleteLocalAccount() {
+    /// Wipes this phone's account. Returns true only when nothing listed in
+    /// `AccountDeletionReport` is still here. Callers must not tell the person
+    /// the account is gone when this is false.
+    @discardableResult
+    func deleteLocalAccount() -> Bool {
+        let previousProfileKeys = [profileStorageKey(), Self.profileDefaultsKey]
+        let restoreHook = profile.onUserProfileChange
+        profile.onUserProfileChange = nil
+        cancelProfilePersistence()
+
         clearChatHistory()
         MedicationPharmacy.wipeSaved()
         PeopleDirectoryStore.forget()
@@ -129,10 +138,52 @@ extension AppStore {
         PartnerCycleSharing.shared.discardRemoteSharing()
         PartnerInviteHandoff.clear()
         PartnerSupportGlanceStore.clear()
-        self.profile.userProfile = emptyProfile
-        self.health.workoutHistory = []
+        profile.userProfile = emptyProfile
+        profile.trainingHabits = TrainingHabits()
+        health.workoutHistory = []
+        health.personalRecords = []
+        health.sleepData = []
+        health.readiness = emptyReadiness
+        health.dailyMetrics = emptyMetrics
+        health.currentStreak = 0
+        health.remoteSleepInsight = nil
+        health.remoteProgressReview = nil
+        removePersistedProfiles(keys: previousProfileKeys)
         ForgeAuthClient.shared.eraseLocalIdentity()
         signOut(persistChat: false)
+        let signedOutKey = profileStorageKey()
+        removePersistedProfiles(keys: [signedOutKey])
+        profile.onUserProfileChange = restoreHook
+
+        let profileLeft = !profile.userProfile.name.isEmpty
+            || !profile.userProfile.fitnessGoals.isEmpty
+            || !profile.userProfile.connectedDevices.isEmpty
+        let healthLeft = !health.workoutHistory.isEmpty
+            || !health.sleepData.isEmpty
+            || !health.personalRecords.isEmpty
+            || health.currentStreak != 0
+            || health.dailyMetrics.steps != 0
+            || health.dailyMetrics.totalSleep != 0
+            || health.remoteSleepInsight != nil
+            || health.remoteProgressReview != nil
+        let chatLeft = !chat.chatMessages.isEmpty
+            || UserDefaults.standard.data(forKey: chatSessionStorageKey()) != nil
+            || UserDefaults.standard.data(forKey: Self.chatSessionKey) != nil
+        let cycle = MenstrualHealthStore.shared
+        let cycleLeft = !cycle.logs.isEmpty || !cycle.supportedPeople.isEmpty
+        let persistedLeft = persistedProfileExists(previousProfileKeys[0])
+            || persistedProfileExists(previousProfileKeys[1])
+            || persistedProfileExists(signedOutKey)
+        return AccountDeletionReport.mayReportErased(
+            AccountDeletionReport.Residue(
+                remoteCiphertextRemains: false,
+                profileRemains: profileLeft,
+                healthRemains: healthLeft,
+                chatRemains: chatLeft,
+                cycleRemains: cycleLeft,
+                persistedProfileRemains: persistedLeft
+            )
+        )
     }
 
     func signOut(persistChat: Bool = true) {

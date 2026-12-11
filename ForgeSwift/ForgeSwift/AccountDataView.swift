@@ -247,6 +247,17 @@ struct AccountDepartureView: View {
                     deleting = false
                     return
                 }
+            } catch let failure as ForgeAPI.Failure {
+                // 410 means the ciphertext is already gone (consumed or expired
+                // after a real delete). A later try must still be allowed to
+                // finish the on-phone wipe. Any other failure leaves the account.
+                if case .http(let status, _) = failure, status == 410 {
+                    // Remote copy is already gone. Fall through to the local wipe.
+                } else {
+                    errorMessage = "The link is still up. The account stays until the download is confirmed."
+                    deleting = false
+                    return
+                }
             } catch {
                 errorMessage = "The link is still up. The account stays until the download is confirmed."
                 deleting = false
@@ -254,7 +265,11 @@ struct AccountDepartureView: View {
             }
         }
         guard AccountExportDelivery.shouldEraseAccount(purpose: .departure, fileDelivered: true) else { return }
-        store.deleteLocalAccount()
+        guard store.deleteLocalAccount() else {
+            errorMessage = "The account is still on this iPhone. It was not deleted."
+            deleting = false
+            return
+        }
         dismiss()
     }
 }
@@ -275,9 +290,10 @@ struct SealedAccountFile: Equatable {
         let archive = AccountExportGather.archive(purpose: purpose, store: store, cycle: cycle)
         let passphrase = AccountExportPassphrase.make()
         let sealed = try AccountExportCrypto.seal(archive, passphrase: passphrase)
+        let payload = try sealed.encodedFile()
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Forge-account-\(purpose.rawValue).bin")
-        try sealed.fileData.write(to: url, options: .atomic)
+        try payload.write(to: url, options: .atomic)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         var copy = url
@@ -287,12 +303,12 @@ struct SealedAccountFile: Equatable {
         var exportId: String?
         if AccountExportLinkClient.isConfigured {
             if let ticket = try? await AccountExportLinkClient.request(
-                byteLength: sealed.fileData.count,
+                byteLength: payload.count,
                 purpose: purpose,
                 membershipThroughDay: archive.membershipThroughDay
             ) {
                 do {
-                    try await AccountExportLinkClient.upload(ticket: ticket, body: sealed.fileData)
+                    try await AccountExportLinkClient.upload(ticket: ticket, body: payload)
                     remote = ticket.getUrl
                     exportId = ticket.exportId
                 } catch {

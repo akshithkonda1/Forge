@@ -340,6 +340,28 @@ final class AppStore: ObservableObject {
         }
     }
 
+    /// Drops a profile write that is still waiting. Account deletion calls this
+    /// before clearing the key, so the delayed snapshot cannot put the old
+    /// profile back after the wipe.
+    func cancelProfilePersistence() {
+        persistProfileTask?.cancel()
+        persistProfileTask = nil
+    }
+
+    func removePersistedProfiles(keys: [String]) {
+        for key in keys {
+            try? Self.secureStore.remove(key)
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    func persistedProfileExists(_ key: String) -> Bool {
+        if let data = try? Self.secureStore.data(forKey: key), !data.isEmpty {
+            return true
+        }
+        return UserDefaults.standard.data(forKey: key) != nil
+    }
+
 
     // MARK: - Training Habits Persistence
 
