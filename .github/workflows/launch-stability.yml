@@ -73,6 +73,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Launch-gate parser tests
+        working-directory: ${{ github.workspace }}
+        run: python3 -m unittest scripts.test_launch_gate
+
       - name: Thresholds
         run: |
           { echo "### Launch gate thresholds"; echo '```'; grep -v '^#' Scripts/launch-gate/thresholds.env | sed '/^$/d'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

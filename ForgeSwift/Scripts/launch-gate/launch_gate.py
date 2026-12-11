@@ -8,10 +8,18 @@ Scenarios, each on a freshly installed app:
 
 Checks (thresholds in thresholds.env only):
   alive         app process exists at every checkpoint (launch crash)
-  first_frame   non-blank screenshot within FIRST_FRAME_MAX_S (blank-screen hang)
-  main_thread   `sample` of the main thread after main()/the run loop has
-                started, every main-thread block summed: time outside the
-                idle run-loop wait per window <= MAIN_THREAD_BLOCK_MAX_S
+  first_frame   non-blank screenshot. A capture counts when it starts
+                before FIRST_FRAME_MAX_S. If that call returns after the
+                deadline, it still counts, and one later capture may finish
+                the consecutive pair. The credited time is the finish when
+                that finish is inside the deadline, otherwise the start, and
+                that time must be <= FIRST_FRAME_MAX_S
+  main_thread   `sample` of the main thread. Idle is a leaf mach_msg trap
+                under the run-loop wait. Blocks that have reached main() or
+                the run loop are scored with pre-main dyld samples removed,
+                and the worst of those blocks must be <= MAIN_THREAD_BLOCK_MAX_S.
+                A window that never reaches main() or the run loop scores
+                the whole window busy
   memory        phys_footprint peak <= MEMORY_MAX_MB, early->steady growth
                 <= MEMORY_GROWTH_MAX_MB
   prep_watchdog (prep_wedge only) handoff flag no longer pending by
@@ -208,18 +216,25 @@ _ANY_THREAD = re.compile(r"^\s*\d+ Thread_\d+", re.M)
 
 
 class MainThreadSample(tuple):
-    """(busy_seconds, total_samples, idle_samples).
+    """(busy_seconds, total_samples, idle_samples) for the scored block.
 
-    pre_main counts samples still inside dyld `start` before the app's
-    main() or the run loop. They stay in the denominator so a dyld
-    notification storm is not scored as an app hang, and they are not
-    idle run-loop waits. blocks is how many main-thread blocks were measured.
+    busy_seconds is the gate score: the worst block that has reached
+    main() or the run loop, with pre-main dyld samples removed. A window
+    that never reaches either scores the whole window. pre_main is how
+    many samples that reading dropped. diagnostic_excluding_pre_main_s
+    pools those blocks instead of taking the worst one; a pure pre-main
+    window reports 0 there and the full window as the gate score.
     """
 
-    def __new__(cls, busy, total, idle, pre_main=0, blocks=1):
+    def __new__(cls, busy, total, idle, pre_main=0, blocks=1,
+                diagnostic_excluding_pre_main_s=None):
         sample = tuple.__new__(cls, (busy, total, idle))
         sample.pre_main = pre_main
         sample.blocks = blocks
+        sample.diagnostic_excluding_pre_main_s = (
+            busy if diagnostic_excluding_pre_main_s is None
+            else diagnostic_excluding_pre_main_s
+        )
         return sample
 
 
@@ -289,14 +304,59 @@ def _classify_block(rows):
     return idle, pre, has_main or has_runloop, pure
 
 
+def _check_block_counts(total, idle, pre):
+    if total <= 0:
+        raise RuntimeError("main thread total sample count is 0")
+    if idle > total or pre > total or idle + pre > total:
+        raise RuntimeError(
+            f"parser invariant broken: idle {idle} + pre_main {pre} > main-thread total {total}"
+        )
+
+
+def _diagnostic_excluding_pre_main(blocks, window):
+    """Pooled post-main reading. The gate uses the worst block instead.
+
+    Drops a block that is still inside dyld `start` before main(), and
+    drops those samples inside a later block. A window that is entirely
+    that stall reports 0; the gate score for that window is the full
+    window, not this number. Pooling the remaining samples can dilute a
+    busy block with an idle one, so it is logged and is not the gate score
+    when it is lower than the worst block.
+    """
+    started = [block for block in blocks if block["started"]]
+    if started:
+        chosen = started
+    elif blocks and all(block["pure"] for block in blocks):
+        return 0.0
+    else:
+        chosen = [dict(blocks[0], pre=0)]
+    total = sum(block["total"] for block in chosen)
+    idle = sum(block["idle"] for block in chosen)
+    pre = sum(block["pre"] for block in chosen)
+    _check_block_counts(total, idle, pre)
+    return (total - idle - pre) / total * window
+
+
+def _post_main_busy(block, window):
+    """Busy seconds once main() or the run loop is in this block.
+
+    Samples still on the dyld `start` branch that has not reached main()
+    are the sampler's pre-main stall. They are not an app hang and they
+    are not an idle run-loop wait.
+    """
+    return (block["total"] - block["idle"] - block["pre"]) / block["total"] * window
+
+
 def parse_main_thread_busy(text, window):
     """Busy seconds on the main thread for one `sample` window.
 
     Idle is a leaf mach_msg trap under the run loop wait. App hangs
-    (semaphore / HealthKit / SwiftUI commit / dyld after main) stay busy.
-    Samples from before main()/the run loop do not. Every main-thread
-    block from that point on is summed; the first block alone is not the
-    window. Thresholds are not applied here.
+    (semaphore / HealthKit / SwiftUI commit / dyld beside a live run loop)
+    stay busy. When any block has reached main() or the run loop, the
+    worst of those blocks is the score and a sibling pre-main dyld block
+    is not. A window that never reaches main() or the run loop is the
+    whole window, so a startup stall cannot score 0. Thresholds are not
+    applied here.
     """
     headers = list(_THREAD_HEADER.finditer(text))
     if not headers:
@@ -306,55 +366,45 @@ def parse_main_thread_busy(text, window):
         total = int(header.group(2))
         body = _block_body(text[header.end():])
         idle, pre, started, pure = _classify_block(_rows(body))
+        _check_block_counts(total, idle, pre)
         blocks.append({
             "total": total, "idle": idle, "pre": pre, "started": started, "pure": pure,
         })
     started = [block for block in blocks if block["started"]]
     if started:
-        chosen = started
-    elif blocks and all(block["pure"] for block in blocks):
-        # The window is the dyld synchronous-notification stall. There is
-        # no app main-thread time in it, so it is not a 3s hang.
-        total = sum(block["total"] for block in blocks)
-        if total <= 0:
-            raise RuntimeError("main thread total sample count is 0")
-        return MainThreadSample(0.0, total, 0, pre_main=total, blocks=0)
+        scored = [(_post_main_busy(block, window), block) for block in started]
     else:
-        chosen = [blocks[0]]
-        chosen[0] = dict(chosen[0], pre=0)
-    total = sum(block["total"] for block in chosen)
-    idle = sum(block["idle"] for block in chosen)
-    pre = sum(block["pre"] for block in chosen)
-    if total <= 0:
-        raise RuntimeError("main thread total sample count is 0")
-    if idle > total or pre > total or idle + pre > total:
-        raise RuntimeError(
-            f"parser invariant broken: idle {idle} + pre_main {pre} > main-thread total {total}"
-        )
+        # No main() and no run loop. Pre-main dyld counts as busy.
+        scored = [((block["total"] - block["idle"]) / block["total"] * window, block)
+                  for block in blocks]
+    busy, worst = max(scored, key=lambda item: item[0])
+    pre_main = sum(block["total"] if block["pure"] else block["pre"] for block in blocks)
     return MainThreadSample(
-        (total - idle - pre) / total * window,
-        total,
-        idle,
-        pre_main=pre,
-        blocks=len(chosen),
+        busy,
+        worst["total"],
+        worst["idle"],
+        pre_main=pre_main,
+        blocks=len(started) if started else len(blocks),
+        diagnostic_excluding_pre_main_s=_diagnostic_excluding_pre_main(blocks, window),
     )
 
 
 def collect_first_frame(now, capture, *, deadline, consecutive, blank_share, diff_min):
-    """Consecutive qualifying screenshots, timed against `deadline`.
+    """Consecutive qualifying screenshots against `deadline`.
 
     `now()` is seconds since launch. `capture()` blocks for one screenshot
     and returns dominant, diff, and end (seconds since launch when the
-    capture finished). A capture is qualifying when its dominant share is
-    below `blank_share` and its diff vs the baseline is at least `diff_min`.
+    capture finished). A capture qualifies when its dominant share is below
+    `blank_share` and its diff vs the baseline is at least `diff_min`.
 
-    The deadline is when a capture may start. One that is already in flight
-    at the deadline (started before it, finished after) still counts. If
-    that capture qualifies and the consecutive run is short, later captures
-    finish the run; they do not move the credited time past the deadline.
-    The credited time is the finish of the first qualifying capture when
-    that finish is inside the deadline, otherwise the start of the in-flight
-    capture. `consecutive` and `deadline` are not changed here.
+    A capture is started only before `deadline`, unless a qualifying
+    capture is already in flight and the consecutive run is short. simctl
+    on the cold and prep_wedge runs returned a qualifying frame at about
+    12s after a call that started at 0s, so the confirming capture cannot
+    start inside the deadline. That in-flight capture is credited at its
+    start. A call that starts at the deadline with no streak in progress
+    is not taken. `run_scenario` still requires the credited time to be
+    <= `deadline`.
     """
     need = int(consecutive)
     records = []
@@ -386,9 +436,6 @@ def collect_first_frame(now, capture, *, deadline, consecutive, blank_share, dif
             continue
         streak += 1
         if streak == 1:
-            # Finish time once the screenshot returned inside the window.
-            # A capture still in flight at the deadline is credited at its
-            # start, which is inside the window; the return time is simctl.
             anchor = end if end <= deadline else start
         if streak >= need:
             frame_at = anchor
@@ -552,9 +599,10 @@ def run_scenario(name, udid, app):
     el = lambda: time.monotonic() - t0
 
     # first frame: FIRST_FRAME_CONSECUTIVE consecutive captures that are
-    # non-blank AND >= FRAME_DIFF_MIN_SHARE changed vs baseline. The deadline
-    # is when a capture may start. A capture already in flight at the
-    # deadline still counts, and the credited time stays <= FIRST_FRAME_MAX_S.
+    # non-blank AND >= FRAME_DIFF_MIN_SHARE changed vs baseline. A new
+    # streak starts only before FIRST_FRAME_MAX_S. A capture already in
+    # flight at the deadline still counts, and the credited time stays
+    # <= FIRST_FRAME_MAX_S.
     def capture():
         small, done = shot(udid, f"{OUT}/{name}-frame.png")
         return {
@@ -604,9 +652,11 @@ def run_scenario(name, udid, app):
         worst = max(worst, busy)
         print(
             f"    sample {w}: main busy {busy:.2f}s "
-            f"(samples total={total} idle={idle} "
-            f"pre_main={getattr(measured, 'pre_main', 0)} "
-            f"blocks={getattr(measured, 'blocks', 1)})"
+            f"(worst of {getattr(measured, 'blocks', 1)} scored blocks; "
+            f"samples total={total} idle={idle} "
+            f"pre_main={getattr(measured, 'pre_main', 0)}; "
+            f"pooled excluding pre-main "
+            f"{getattr(measured, 'diagnostic_excluding_pre_main_s', busy):.2f}s)"
         )
     check("main_thread", worst <= T["MAIN_THREAD_BLOCK_MAX_S"] and pid_alive(pid),
           f"worst {worst:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window",
