@@ -111,6 +111,11 @@ extension AppStore {
         let hk = HealthKitManager.shared
         let seeded = await seedTestReadyHealthKitIfNeeded()
         let authorized = await hk.checkAuthorizationStatus()
+        // Same turn as the authorization publish. A later assign during the
+        // prep animation is a second full layout (prep_wedge sample 1, 2.83s).
+        if health.healthKitLive != hk.isAuthorized {
+            health.healthKitLive = hk.isAuthorized
+        }
 
         var readinessContext: ReadinessHealthContext?
         var snapshot: HealthDataSnapshot?
@@ -180,9 +185,12 @@ extension AppStore {
         pack: FakeHealthPack?,
         computed: DailyRefreshComputed
     ) {
-        // Publish the current write grant. The bool from the start of the
-        // refresh is not an argument: a newer probe may have replaced it.
-        health.healthKitLive = HealthKitManager.shared.republishLiveAuthorization(syncObservers: false)
+        // Re-read the grant after the off-main compute. Skip the assign when
+        // it is unchanged so the prep view does not lay out twice.
+        let liveNow = HealthKitManager.shared.republishLiveAuthorization(syncObservers: false)
+        if health.healthKitLive != liveNow {
+            health.healthKitLive = liveNow
+        }
         if let readinessContext {
             self.readinessHealthContext = readinessContext
         }
@@ -449,7 +457,10 @@ extension AppStore {
         }
 
         lastAriaTurnHydrate = Date()
-        health.healthKitLive = hk.republishLiveAuthorization(syncObservers: false)
+        let liveNow = hk.republishLiveAuthorization(syncObservers: false)
+        if health.healthKitLive != liveNow {
+            health.healthKitLive = liveNow
+        }
         AriaLiveGroundingHub.shared.publish(from: self, force: true)
     }
 

@@ -845,6 +845,7 @@ final class LaunchStabilityGateTests: XCTestCase {
         XCTAssertTrue(hk.isAuthorized)
 
         _ = await hk.publishWriteGrantProbe { false }
+        store.health.healthKitLive = true
         let computed = await AppStore.computeDailyRefreshOffMain(dailyRefreshFixture(store))
         store.commitDailyRefresh(
             seeded: false,

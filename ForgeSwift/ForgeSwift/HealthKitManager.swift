@@ -471,7 +471,9 @@ class HealthKitManager: ObservableObject {
             hasReadableSamples: lastReadableSamples,
             onboardingConnected: lastOnboardingConnected
         )
-        isAuthorized = live
+        if isAuthorized != live {
+            isAuthorized = live
+        }
         if syncObservers {
             if live {
                 startBidirectionalSync()
