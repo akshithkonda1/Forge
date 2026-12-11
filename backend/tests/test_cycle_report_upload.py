@@ -1,6 +1,5 @@
 import base64
 import gzip
-import hashlib
 import json
 import os
 import unittest
@@ -8,7 +7,7 @@ from datetime import datetime, timezone
 
 import _bootstrap  # noqa: F401
 
-from cycle_crypto import generate_key, seal  # noqa: E402
+from cycle_crypto import content_md5, generate_key, seal  # noqa: E402
 from handler import handler  # noqa: E402
 from responses import RouteError  # noqa: E402
 from routes import cycle as cycle_routes  # noqa: E402
@@ -70,7 +69,7 @@ class CycleReportUploadTests(unittest.TestCase):
         self.assertEqual(fake.calls[0][1]["ServerSideEncryption"], "aws:kms")
         self.assertEqual(
             fake.calls[0][1]["ContentMD5"],
-            base64.b64encode(hashlib.md5(blob, usedforsecurity=False).digest()).decode(),
+            content_md5(blob),
         )
         self.assertEqual(payload["expiresAt"], "2026-09-06T12:00:00Z")
         self.assertEqual(payload["expiresInSeconds"], 24 * 60 * 60)
@@ -181,6 +180,58 @@ class CycleReportUploadTests(unittest.TestCase):
             self.assertNotIn("readable cycle", str(rejected.exception))
             self.assertNotIn("cipher", str(rejected.exception))
             self.assertEqual(fake.calls, [])
+
+    def test_route_key_rejects_forged_bytes_and_does_not_echo_a_sealed_pdf(self):
+        fake = FakeS3()
+        key = os.urandom(32)
+        os.environ["FORGE_CYCLE_VAULT_KEY"] = base64.b64encode(key).decode()
+        prefixed = bytes([1]) + (b"\x00" * 64) + b"%PDF-1.4 readable cycle report"
+        gzipped = bytes([1]) + gzip.compress(b"%PDF-1.4 readable cycle report")
+        plain = bytes([1]) + b"Day 14, period started, fertile window open."
+        for blob in (prefixed, gzipped, plain):
+            fake.calls.clear()
+            with self.assertRaises(RouteError) as rejected:
+                cycle_routes.handle_post_cycle_report_upload(
+                    "user-abc",
+                    {
+                        "contentType": "application/octet-stream",
+                        "encrypted": True,
+                        "cipher": "AES-256-GCM",
+                        "keyBits": 256,
+                        "byteLength": len(blob),
+                        "ciphertext": base64.b64encode(blob).decode(),
+                    },
+                    s3_client=fake,
+                    bucket_name="forge-uploads-test",
+                )
+            self.assertEqual(rejected.exception.status_code, 400)
+            self.assertNotIn("readable cycle", str(rejected.exception))
+            self.assertNotIn("fertile", str(rejected.exception))
+            self.assertEqual(fake.calls, [])
+        blob = seal(b"%PDF-1.4 readable cycle report", key)
+        response = cycle_routes.handle_post_cycle_report_upload(
+            "user-abc",
+            {
+                "contentType": "application/octet-stream",
+                "encrypted": True,
+                "cipher": "AES-256-GCM",
+                "keyBits": 256,
+                "byteLength": len(blob),
+                "ciphertext": base64.b64encode(blob).decode(),
+            },
+            s3_client=fake,
+            bucket_name="forge-uploads-test",
+        )
+        self.assertEqual(response["statusCode"], 200)
+        rendered = response["body"]
+        self.assertNotIn("readable cycle", rendered)
+        self.assertNotIn("%PDF", rendered)
+        self.assertNotIn(base64.b64encode(key).decode(), rendered)
+        payload = json.loads(rendered)
+        self.assertEqual(
+            payload["contentMd5"],
+            content_md5(blob),
+        )
 
     def test_key_unset_rejects_version_byte_plus_base64_pdf_or_plain_text(self):
         os.environ.pop("FORGE_CYCLE_VAULT_KEY", None)

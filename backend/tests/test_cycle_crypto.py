@@ -1,5 +1,4 @@
 import base64
-import hashlib
 import json
 import os
 import unittest
@@ -12,6 +11,7 @@ from cycle_crypto import (  # noqa: E402
     CIPHER,
     KEY_BITS,
     CycleCryptoError,
+    content_md5,
     generate_key,
     key_from_env,
     open_box,
@@ -112,7 +112,7 @@ class CycleCryptoTests(unittest.TestCase):
         self.assertEqual(fake.calls[0][1]["ServerSideEncryption"], "aws:kms")
         self.assertEqual(
             fake.calls[0][1]["ContentMD5"],
-            base64.b64encode(hashlib.md5(blob, usedforsecurity=False).digest()).decode(),
+            content_md5(blob),
         )
         os.environ["UPLOADS_BUCKET_NAME"] = "forge-uploads-test"
         with self.assertRaises(RouteError) as refused:
@@ -149,14 +149,26 @@ class CycleCryptoTests(unittest.TestCase):
                 "ciphertext": base64.b64encode(forged).decode(),
             })
         readable = seal(b"%PDF-1.4 readable cycle report", key)
-        with self.assertRaises(CycleCryptoError) as opened_pdf:
+        sealed_pdf = upload_contract({
+            "cipher": CIPHER,
+            "keyBits": KEY_BITS,
+            "byteLength": len(readable),
+            "ciphertext": base64.b64encode(readable).decode(),
+        })
+        rendered = json.dumps(sealed_pdf)
+        self.assertEqual(sealed_pdf["byteLength"], len(readable))
+        self.assertNotIn("readable cycle", rendered)
+        self.assertNotIn("%PDF", rendered)
+        self.assertNotIn(base64.b64encode(key).decode(), rendered)
+        wrong = seal(b"%PDF-1.4 readable cycle report", os.urandom(32))
+        with self.assertRaises(CycleCryptoError) as wrong_key:
             upload_contract({
                 "cipher": CIPHER,
                 "keyBits": KEY_BITS,
-                "byteLength": len(readable),
-                "ciphertext": base64.b64encode(readable).decode(),
+                "byteLength": len(wrong),
+                "ciphertext": base64.b64encode(wrong).decode(),
             })
-        self.assertNotIn("readable cycle", str(opened_pdf.exception))
+        self.assertNotIn("readable cycle", str(wrong_key.exception))
 
 
 if __name__ == "__main__":
