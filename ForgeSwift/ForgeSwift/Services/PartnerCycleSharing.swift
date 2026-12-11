@@ -679,6 +679,14 @@ final class PartnerCycleSharing: ObservableObject {
         }
     }
 
+    /// Silent partner-cycle push. Off unless Info.plist sets
+    /// `FORGEPartnerCyclePushEnabled` to true. Absent is off, so a default
+    /// archive does not register the subscription. Whether sharing survives
+    /// is undecided; the background wake must not ship on.
+    static var silentPushEnabled: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "FORGEPartnerCyclePushEnabled") as? Bool == true
+    }
+
     /// Wake supporters when a new digest lands. The notification carries no payload —
     /// only a nudge to refetch — so nothing sensitive passes through APNs or shows up
     /// on a lock screen.
@@ -688,6 +696,8 @@ final class PartnerCycleSharing: ObservableObject {
     /// wasted round trip; the local flag is cleared if the save fails, so a
     /// first launch with no network still gets a subscription eventually.
     func subscribeToUpdates() async {
+        guard Self.silentPushEnabled else { return }
+
         let flag = "forge.cycle.sharing.subscribed.v1"
         guard !UserDefaults.standard.bool(forKey: flag) else { return }
 

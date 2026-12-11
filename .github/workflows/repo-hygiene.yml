@@ -176,6 +176,24 @@ jobs:
       - name: Check usage strings
         run: python3 scripts/check-usage-strings.py
 
+  privacy-manifests:
+    name: Privacy manifests and silent push
+    needs: health-leak
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Required-reason declarations and UIBackgroundModes are not compiled.
+      # A missing SystemBootTime reason is an App Store rejection (ITMS-91053)
+      # that no unit test sees. Partner-cycle remote-notification stays off
+      # unless FORGEPartnerCyclePushEnabled is true; that decision is open.
+      - name: Check privacy manifests and background modes
+        run: python3 scripts/check-privacy-manifests.py
+
+      - name: Privacy manifest gate tests
+        run: python3 -m unittest scripts/test_check_privacy_manifests.py -v
+
   contacts-picker-only:
     name: Contacts picker-only
     needs: health-leak
