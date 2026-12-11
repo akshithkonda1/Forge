@@ -34,29 +34,21 @@ struct CyclePhaseWidgetView: View {
     @Environment(\.widgetFamily) var family
 
     private var mode: CycleDiscretionMode {
-        CycleDiscretionMode(rawValue: entry.snapshot?.cycleDiscretion ?? "") ?? .clinical
+        CycleDiscretionMode(rawValue: CycleSurfacePolicy.discretion(raw: entry.snapshot?.cycleDiscretion)) ?? .kind
     }
 
     private var phaseIcon: String {
-        switch entry.snapshot?.cyclePhase {
-        case "menstruation":  return "drop.fill"
-        case "follicular":    return "leaf.fill"
-        case "fertileWindow": return "waveform.path.ecg"
-        case "ovulation":     return "circle.circle"
-        case "luteal":        return "moon.fill"
-        default:              return "circle.dashed"
-        }
+        CycleSurfacePolicy.phaseIcon(entry.snapshot?.cyclePhase)
     }
 
     private var phaseLabel: String {
-        switch entry.snapshot?.cyclePhase {
-        case "menstruation":  return "Period"
-        case "follicular":    return "Follicular"
-        case "fertileWindow": return "Fertile"
-        case "ovulation":     return "Ovulation"
-        case "luteal":        return "Luteal"
-        default:              return "—"
-        }
+        CycleSurfacePolicy.presentation(
+            discretion: "clinical",
+            phase: entry.snapshot?.cyclePhase,
+            daysUntilPeriod: nil,
+            lifeStage: entry.snapshot?.cycleLifeStage,
+            lockSafeLine: nil
+        ).title
     }
 
     var body: some View {

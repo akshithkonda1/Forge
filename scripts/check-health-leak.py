@@ -91,6 +91,9 @@ def scan_persist() -> None:
     form = read(ROOT / "backend/infra/lambda/routes/form_check.py")
     if "generate_coach_vision" in form or "image_bytes" in form:
         fail("form_check still forwards a frame to a model")
+    sleep = read(ROOT / "backend/infra/lambda/routes/sleep.py")
+    if "generate_coach_vision" in sleep or "image_bytes" in sleep or "b64decode" in sleep:
+        fail("sleep environment check still forwards a frame to a model")
     cycle = read(ROOT / "backend/infra/lambda/routes/cycle.py")
     if 'application/pdf' in cycle and "octet-stream" not in cycle:
         fail("cycle report still mints a plaintext PDF content type")

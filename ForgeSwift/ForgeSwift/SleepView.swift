@@ -164,7 +164,14 @@ struct SleepHeaderView: View {
                     action: onPersonalize
                 )
             }
-            if !dynamicTypeSize.isAccessibilitySize {
+            // At accessibility sizes the status wraps instead of disappearing,
+            // so large-text readers keep it.
+            if dynamicTypeSize.isAccessibilitySize {
+                Text(presence.statusCaption)
+                    .font(FDS.TypeScale.Dynamic.caption)
+                    .foregroundColor(.textTertiary)
+                    .forgeWrapping()
+            } else {
                 Text(presence.statusCaption)
                     .font(FDS.TypeScale.Dynamic.caption)
                     .foregroundColor(.textTertiary)

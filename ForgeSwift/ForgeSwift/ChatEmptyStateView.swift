@@ -10,35 +10,19 @@ struct ChatEmptyStateView: View {
     @ObservedObject private var ariaContext = AriaContextStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    // Greeting message varies by mood
     private var greeting: String {
         let first = store.profile.userProfile.name.components(separatedBy: " ").first ?? ""
-        let who = first.isEmpty ? "" : ", \(first)"
-        switch mood {
-        case .energized: return "The window's open\(who).\nWant to step through it?"
-        case .focused:   return "I'm already listening\(who).\nYou don't have to know what to ask."
-        case .calm:      return "Quiet has a shape tonight\(who).\nWe can stay inside it."
-        case .pushed:    return "I felt that.\nWe don't have to name it yet."
-        }
+        return ChatTranscriptChrome.Empty.greeting(mood: mood, firstName: first)
     }
 
     private var subtext: String {
         let life = AriaLifeRead.from(tags: ariaContext.context.lifestyleTags)
-        if let story = life.story, !story.isEmpty { return story }
-        switch mood {
-        case .energized: return "You've got a window. We can train if you want."
-        case .focused:   return "I'll use last night and today's load — just talk."
-        case .calm:      return "Recovery is part of training. We can keep it light."
-        case .pushed:    return "We go at your pace. No pressure."
-        }
+        return ChatTranscriptChrome.Empty.subtext(mood: mood, lifeStory: life.story)
     }
 
-    private var prompts: [(title: String, icon: String)] {[
-        ("Who are you?", "person.crop.circle"),
-        ("How did I sleep?", "moon.fill"),
-        ("What should I train?", "figure.strengthtraining.traditional"),
-        ("How do I show up?", "heart.fill"),
-    ]}
+    private var prompts: [(title: String, icon: String)] {
+        ChatTranscriptChrome.Empty.prompts
+    }
 
     var body: some View {
         VStack(spacing: ForgeLayout.sectionGap) {
@@ -100,7 +84,7 @@ struct ChatEmptyStateView: View {
 
     private var promptsCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader(title: "OR BEGIN HERE") {
+            ForgeCardHeader(title: onVoiceTap == nil ? "Start with a question" : "Or start with a question") {
                 Text(mood.displayName.lowercased())
                     .font(HomeType.micro)
                     .foregroundStyle(mood.accentColor)

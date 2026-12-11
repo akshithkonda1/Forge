@@ -15,7 +15,7 @@
 	     Duplicating them here means a missing build-setting merge cannot
 	     ship an app that aborts on the first Allow tap. -->
 	<key>NSHealthShareUsageDescription</key>
-	<string>Forge reads Health app data such as activity, workouts, sleep, heart metrics, body measurements, cycle health, mobility, hydration, nutrition, and structured records to personalize training, recovery, and coaching.</string>
+	<string>Forge reads Health app data such as activity, workouts, sleep, heart metrics, body measurements, cycle health, mobility, hydration, nutrition, and structured records to personalize training, rest, and coaching.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Forge saves workouts, nutrition, hydration, and energy data to the Health app so your fitness history stays complete and personalized.</string>
 	<key>NSHealthClinicalHealthRecordsUsageDescription</key>
@@ -40,11 +40,20 @@
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 
-	<!-- Sleep soundscapes and the wake tone keep playing when the screen locks. -->
+	<!-- audio: sleep soundscapes and the wake tone keep playing when the
+	     screen locks. remote-notification: the silent CloudKit push
+	     (CKDatabaseSubscription, content-available only) that tells a
+	     supporter's phone to refetch the partner cycle digest. Without it
+	     iOS never wakes the app for that push. -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>remote-notification</string>
 	</array>
+
+	<!-- AlarmKit hard wake (iOS 26+). Empty or missing → system refuses schedule. -->
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Forge schedules a system wake alarm that still rings through Silent and Focus. Smart wake rides on top as an earlier nudge.</string>
 
 	<!-- Read at launch by ForgeAuthConfig.fromInfoDictionary.
 

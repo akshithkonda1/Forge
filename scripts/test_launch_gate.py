@@ -66,6 +66,65 @@ class ThresholdPins(unittest.TestCase):
         self.assertEqual(lg.T["PREP_WATCHDOG_S"], 60.0)
         self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 2.0)
 
+    def test_fresh_install_hold_outlasts_prep_watchdog(self):
+        raw = THRESHOLDS.read_text(encoding="utf-8")
+        self.assertIn("FRESH_INSTALL_HOLD_S=75\n", raw)
+        self.assertGreater(lg.T["FRESH_INSTALL_HOLD_S"], lg.T["PREP_WATCHDOG_S"])
+        prep = PREP.read_text(encoding="utf-8")
+        self.assertIn("static let watchdog: TimeInterval = 60", prep)
+
+
+class FreshInstallHold(unittest.TestCase):
+    """Cold, no input: the app must still be in the interview past the 60s
+    prep watchdog (run 46490507866 reached Home on its own)."""
+
+    def _run(self, onboarded, alive=True, start=30.0):
+        now = [start]
+        read_at = []
+
+        def sleep(_):
+            now[0] += 1
+
+        def read(_udid, key):
+            self.assertEqual(key, "forge.onboarding.completed")
+            read_at.append(now[0])
+            return onboarded
+
+        with mock.patch.object(lg, "pid_alive", return_value=alive), \
+             mock.patch.object(lg, "defaults_read", side_effect=read), \
+             mock.patch.object(lg.time, "sleep", side_effect=sleep):
+            ok, measured = lg.wait_fresh_install_held("udid", 1, lambda: now[0])
+        return ok, measured, read_at
+
+    def test_reads_flag_only_after_hold(self):
+        ok, _, read_at = self._run(onboarded=None)
+        self.assertTrue(ok)
+        self.assertEqual(len(read_at), 1)
+        self.assertGreaterEqual(read_at[0], lg.T["FRESH_INSTALL_HOLD_S"])
+
+    def test_onboarded_on_its_own_fails(self):
+        for value in ("1", "true", "YES"):
+            ok, measured, _ = self._run(onboarded=value)
+            self.assertFalse(ok, value)
+            self.assertIn(f"forge.onboarding.completed={value}", measured)
+
+    def test_still_in_interview_passes(self):
+        for value in (None, "0", "false"):
+            ok, _, _ = self._run(onboarded=value)
+            self.assertTrue(ok, value)
+
+    def test_dead_app_fails(self):
+        ok, measured, read_at = self._run(onboarded=None, alive=False)
+        self.assertFalse(ok)
+        self.assertIn("alive=False", measured)
+        self.assertLess(read_at[0], lg.T["FRESH_INSTALL_HOLD_S"])
+
+    def test_cold_scenario_runs_the_check(self):
+        src = SCRIPT.read_text(encoding="utf-8")
+        cold = src.split('    if name == "cold":\n', 1)[1].split("\n    simctl(", 1)[0]
+        self.assertIn("wait_fresh_install_held(udid, pid, el)", cold)
+        self.assertIn('check("interview_held"', cold)
+
 
 class HealthKitShortCircuit(unittest.TestCase):
     def test_await_is_not_an_or_autoclosure(self):
@@ -282,6 +341,256 @@ class IdleClassifier(unittest.TestCase):
         self.assertEqual(total, 300)
         self.assertEqual(idle, 0)
         self.assertEqual(busy, 3.0)
+
+
+def _drive_frames(script, deadline=8.0, consecutive=2):
+    """Replay a capture sequence. `script` items are start, end, dominant, diff."""
+    pos = {"i": 0}
+
+    def now():
+        if pos["i"] >= len(script):
+            return script[-1]["end"] if script else deadline
+        return script[pos["i"]]["start"]
+
+    def capture():
+        if pos["i"] >= len(script):
+            raise AssertionError("first-frame loop asked for a capture past the script")
+        item = script[pos["i"]]
+        pos["i"] += 1
+        return {"dominant": item["dominant"], "diff": item["diff"], "end": item["end"]}
+
+    frame_at, records = lg.collect_first_frame(
+        now,
+        capture,
+        deadline=deadline,
+        consecutive=consecutive,
+        blank_share=lg.T["BLANK_DOMINANT_SHARE"],
+        diff_min=lg.T["FRAME_DIFF_MIN_SHARE"],
+    )
+    return frame_at, records, pos["i"]
+
+
+class MainThreadAfterMain(unittest.TestCase):
+    """Recorded `sample` shapes from the 2026-12-08 launch-stability diagnosis.
+
+    The current parser reads only the first main-thread block. On
+    kill_relaunch that block is pre-main dyld (`blockOnSynchronousEvent`,
+    0 idle) and scores the whole 3s window busy.
+    """
+
+    def test_two_blocks_score_the_post_main_block_not_the_dyld_block(self):
+        # #578 run 46816810852 sample-kill_relaunch-0: header 25634 is
+        # pre-main dyld; the following 1162-sample block is the same thread
+        # after main(), of which 102 samples are under main and the rest are
+        # still dyld `start`.
+        text = (
+            "Call graph:\n"
+            "    25634 Thread_158663: Main Thread\n"
+            "    + 25634 start  (in dyld) + 6596\n"
+            "    +   21487 dyld4::RemoteNotificationResponder::blockOnSynchronousEvent(unsigned int)  (in dyld)\n"
+            "    +     21487 mach_msg2_trap  (in dyld)\n"
+            "    1162 Thread_158663   DispatchQueue_1: com.apple.main-thread  (serial)\n"
+            "      1060 start  (in dyld) + 6596\n"
+            "      ! 1060 dyld4::prepare(dyld4::APIs&, mach_o::UnsafeHeader const*)  (in dyld)\n"
+            "      102 start  (in dyld) + 6688\n"
+            "        102 start_sim  (in dyld_sim)\n"
+            "          101 main  (in ForgeSwift) + 12\n"
+            "          : 89 static ForgeSwiftApp.$main()  (in ForgeSwift)\n"
+            "          : 12 type metadata accessor for ForgeSwiftApp  (in ForgeSwift)\n"
+            "          1 main  (in ForgeSwift) + 0\n"
+            "    4 Thread_9\n"
+        )
+        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
+        self.assertEqual(idle, 0)
+        self.assertEqual(total, 1162)
+        self.assertAlmostEqual(busy, 102 / 1162 * 3.0)
+        self.assertLess(busy, lg.T["MAIN_THREAD_BLOCK_MAX_S"])
+        self.assertGreater(busy, 0.0)
+
+    def test_dyld_sibling_before_main_is_not_the_whole_window(self):
+        # #590 run 47702259876 sample-kill_relaunch-0: one block, 669 of 1021
+        # samples in blockOnSynchronousEvent, 89 under main. Trimmed to the
+        # same split (932 pre-main, 89 under main).
+        text = (
+            "Call graph:\n"
+            "    1021 Thread_175774: Main Thread   DispatchQueue_<multiple>\n"
+            "    + 932 start  (in dyld) + 6596\n"
+            "    + ! 932 dyld4::RemoteNotificationResponder::blockOnSynchronousEvent(unsigned int)  (in dyld)\n"
+            "    + !   669 mach_msg2_trap  (in dyld)\n"
+            "    + !   263 dyld4::prepare(dyld4::APIs&, mach_o::UnsafeHeader const*)  (in dyld)\n"
+            "    + 89 start  (in dyld) + 6688\n"
+            "    +   89 start_sim  (in dyld_sim)\n"
+            "    +     88 main  (in ForgeSwift) + 12\n"
+            "    +     : 87 static ForgeSwiftApp.$main()  (in ForgeSwift)\n"
+            "    +     : 1 ForgeSwiftApp.init()  (in ForgeSwift)\n"
+            "    +     1 main  (in ForgeSwift) + 0\n"
+            "    4 Thread_9\n"
+        )
+        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
+        self.assertEqual(total, 1021)
+        self.assertEqual(idle, 0)
+        self.assertAlmostEqual(busy, 89 / 1021 * 3.0)
+        self.assertLess(busy, lg.T["MAIN_THREAD_BLOCK_MAX_S"])
+
+    def test_every_post_main_block_is_summed(self):
+        # First block is the pre-main dyld window. The two blocks after main
+        # share the window: 60 busy samples and 240 idle run-loop samples.
+        text = (
+            "Call graph:\n"
+            "    3000 Thread_1: Main Thread\n"
+            "    + 3000 start  (in dyld) + 6596\n"
+            "    +   3000 dyld4::RemoteNotificationResponder::blockOnSynchronousEvent(unsigned int)  (in dyld)\n"
+            "    +     3000 mach_msg2_trap  (in dyld)\n"
+            "    100 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)\n"
+            "    + 100 main  (in ForgeSwift)\n"
+            "    +   40 __CFRunLoopServiceMachPort\n"
+            "    +     40 mach_msg2_trap\n"
+            "    +   60 ForgeSwiftApp.init()  (in ForgeSwift)\n"
+            "    200 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)\n"
+            "    + 200 main  (in ForgeSwift)\n"
+            "    +   200 CFRunLoopRun\n"
+            "    +     200 mach_msg2_trap\n"
+            "    4 Thread_9\n"
+        )
+        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
+        self.assertEqual(total, 300)
+        self.assertEqual(idle, 240)
+        self.assertAlmostEqual(busy, 60 / 300 * 3.0)
+
+    def test_pure_pre_main_dyld_window_is_not_scored_as_three_seconds(self):
+        text = (
+            "Call graph:\n"
+            "    25634 Thread_158663: Main Thread\n"
+            "    + 25634 start  (in dyld) + 6596\n"
+            "    +   21487 dyld4::RemoteNotificationResponder::blockOnSynchronousEvent(unsigned int)  (in dyld)\n"
+            "    +     21487 mach_msg2_trap  (in dyld)\n"
+            "    4 Thread_9\n"
+        )
+        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
+        self.assertEqual(idle, 0)
+        self.assertEqual(busy, 0.0)
+        self.assertEqual(total, 25634)
+
+    def test_async_main_thread_work_stays_busy(self):
+        # A Swift concurrency leaf beside `main` is real app work (the cold
+        # window's refreshDailyData shape). It is not pre-main dyld.
+        text = (
+            "Call graph:\n"
+            "    250 Thread_1: Main Thread   DispatchQueue_<multiple>\n"
+            "    + 200 start  (in dyld) + 6688\n"
+            "    +   200 main  (in ForgeSwift)\n"
+            "    +     200 CFRunLoopRun\n"
+            "    +       200 __CFRunLoopServiceMachPort\n"
+            "    +         200 mach_msg2_trap\n"
+            "    + 50 completeTaskWithClosure(swift::AsyncContext*, swift::SwiftError*)  (in libswift_Concurrency.dylib)\n"
+            "    +   50 AppStore.refreshDailyData(force:)  (in ForgeSwift)\n"
+            "    4 Thread_9\n"
+        )
+        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
+        self.assertEqual(total, 250)
+        self.assertEqual(idle, 200)
+        self.assertAlmostEqual(busy, 50 / 250 * 3.0)
+
+    def test_kevent_under_main_stays_busy(self):
+        # Metal compile waits (kevent_id) stay busy. That classification is
+        # out of scope for the pre-main measurement fix.
+        text = (
+            "Call graph:\n"
+            "    100 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)\n"
+            "    + 100 main  (in ForgeSwift)\n"
+            "    +   100 kevent_id\n"
+            "    4 Thread_9\n"
+        )
+        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
+        self.assertEqual(total, 100)
+        self.assertEqual(idle, 0)
+        self.assertEqual(busy, 3.0)
+
+
+class FirstFrameInFlight(unittest.TestCase):
+    """Capture sequences derived from the first_frame failures in the diagnosis.
+
+    The 8.0s limit and the 2-consecutive rule stay. A capture that started
+    before the deadline still counts when simctl returns after it.
+    """
+
+    def test_slow_qualifying_capture_finishes_the_streak_within_the_limit(self):
+        # #613 run 47760485743 cold/first_frame: last capture @12.0s,
+        # diff 0.955, dominant 0.285, reported "no app frame after 12.2s".
+        # The screenshot started inside the 8s window and was a real app frame.
+        frame_at, records, calls = _drive_frames([
+            {"start": 0.20, "end": 12.0, "dominant": 0.285, "diff": 0.955},
+            {"start": 12.05, "end": 13.10, "dominant": 0.280, "diff": 0.960},
+        ])
+        self.assertEqual(calls, 2)
+        self.assertEqual(len(records), 2)
+        self.assertTrue(records[0]["qualifies"])
+        self.assertAlmostEqual(records[0]["start"], 0.20)
+        self.assertAlmostEqual(records[0]["end"], 12.0)
+        self.assertLessEqual(frame_at, 8.0)
+        self.assertAlmostEqual(frame_at, 0.20)
+
+    def test_earlier_miss_then_in_flight_app_frame_still_meets_the_limit(self):
+        # #603 run 47719898268 prep_wedge/first_frame: earlier capture did not
+        # qualify; last frame @8.3s did (diff 0.965, dominant 0.73) and the
+        # gate reported "no app frame after 8.8s".
+        frame_at, records, calls = _drive_frames([
+            {"start": 0.30, "end": 3.50, "dominant": 0.990, "diff": 0.04},
+            {"start": 3.50, "end": 8.30, "dominant": 0.730, "diff": 0.965},
+            {"start": 8.40, "end": 9.10, "dominant": 0.730, "diff": 0.960},
+        ])
+        self.assertEqual(calls, 3)
+        self.assertFalse(records[0]["qualifies"])
+        self.assertTrue(records[1]["qualifies"])
+        self.assertTrue(records[2]["qualifies"])
+        self.assertAlmostEqual(frame_at, 3.50)
+        self.assertLessEqual(frame_at, 8.0)
+
+    def test_pair_that_finishes_inside_the_window_keeps_the_finish_time(self):
+        frame_at, records, calls = _drive_frames([
+            {"start": 0.40, "end": 1.40, "dominant": 0.40, "diff": 0.80},
+            {"start": 1.40, "end": 2.20, "dominant": 0.41, "diff": 0.81},
+        ])
+        self.assertEqual(calls, 2)
+        self.assertEqual(len(records), 2)
+        self.assertAlmostEqual(frame_at, 1.40)
+
+    def test_in_flight_second_frame_does_not_move_the_time_past_the_limit(self):
+        frame_at, records, calls = _drive_frames([
+            {"start": 0.50, "end": 6.00, "dominant": 0.40, "diff": 0.80},
+            {"start": 6.00, "end": 9.50, "dominant": 0.41, "diff": 0.81},
+        ])
+        self.assertEqual(calls, 2)
+        self.assertAlmostEqual(frame_at, 6.00)
+        self.assertLessEqual(frame_at, 8.0)
+        self.assertTrue(all(r["end"] - r["start"] >= 0 for r in records))
+
+    def test_nonqualifying_in_flight_capture_does_not_pass(self):
+        frame_at, records, calls = _drive_frames([
+            {"start": 0.20, "end": 12.0, "dominant": 0.999, "diff": 0.01},
+        ])
+        self.assertEqual(calls, 1)
+        self.assertEqual(len(records), 1)
+        self.assertFalse(records[0]["qualifies"])
+        self.assertIsNone(frame_at)
+
+    def test_capture_that_starts_at_the_deadline_is_not_taken(self):
+        frame_at, records, calls = _drive_frames([
+            {"start": 8.0, "end": 9.0, "dominant": 0.20, "diff": 0.90},
+        ])
+        self.assertEqual(calls, 0)
+        self.assertEqual(records, [])
+        self.assertIsNone(frame_at)
+
+    def test_confirmation_that_is_not_an_app_frame_fails(self):
+        frame_at, records, calls = _drive_frames([
+            {"start": 0.20, "end": 12.0, "dominant": 0.285, "diff": 0.955},
+            {"start": 12.10, "end": 13.0, "dominant": 0.999, "diff": 0.01},
+        ])
+        self.assertEqual(calls, 2)
+        self.assertIsNone(frame_at)
+        self.assertTrue(records[0]["qualifies"])
+        self.assertFalse(records[1]["qualifies"])
 
 
 if __name__ == "__main__":

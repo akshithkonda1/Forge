@@ -231,12 +231,9 @@ struct AISleepPredictionCard: View {
     }
 }
 
-/// Room-photo environment check — a real photo goes to `/sleep/environment-check`
-/// (`HealthKitSleepService.analyzeSleepEnvironment`), which only ever reports what
-/// the model actually saw. No local "evaluation" heuristic here on purpose: there
-/// is no sensor data to derive a light/noise/clutter read from, and inventing one
-/// would be exactly the fabricated reading `analyzeSleepEnvironment`'s own doc
-/// comment rules out.
+/// Room-photo environment check. The photo stays on this iPhone.
+/// `HealthKitSleepService.analyzeSleepEnvironment` reads it locally and does
+/// not upload it. The server route refuses a photo with 451.
 struct AISleepEnvironmentView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var hkService: HealthKitSleepService

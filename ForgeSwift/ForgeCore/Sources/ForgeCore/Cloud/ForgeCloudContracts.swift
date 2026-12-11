@@ -827,13 +827,13 @@ public enum CloudSourceLabel {
         case "apple-health", "apple_health", "healthkit":
             return "Apple Health"
         case "oura":
-            return "Oura via Terra"
+            return "Oura via Open Wearables"
         case "whoop":
-            return "WHOOP via Terra"
+            return "WHOOP via Open Wearables"
         case "garmin":
-            return "Garmin via Terra"
+            return "Garmin via Open Wearables"
         case "strava":
-            return "Strava via Terra"
+            return "Strava via Open Wearables"
         case "manual":
             return "Manual"
         default:

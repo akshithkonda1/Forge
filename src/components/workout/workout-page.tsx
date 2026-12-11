@@ -23,7 +23,7 @@ export function WorkoutPage() {
 
   return (
     <div className="relative flex min-h-full flex-col bg-background px-4 pb-8 pt-12">
-      <PremiumAtmosphere accent="#FF6B2B" secondary="#A9D8FF" intensity={0.45} />
+      <PremiumAtmosphere accent="#FF4D00" secondary="#A9D8FF" intensity={0.45} />
       <div className="relative z-10 flex w-full flex-col">
         {todayWorkout ? (
           <>
