@@ -199,6 +199,7 @@ enum CycleLifeStage: String, Codable, CaseIterable, Identifiable {
     case pregnant
     case postpartum
     case menopause
+    case noPeriodExpected
 
     var id: String { rawValue }
 
@@ -208,6 +209,7 @@ enum CycleLifeStage: String, Codable, CaseIterable, Identifiable {
         case .pregnant: return "Pregnancy"
         case .postpartum: return "Postpartum"
         case .menopause: return "Menopause"
+        case .noPeriodExpected: return "No period expected"
         }
     }
 
@@ -217,6 +219,7 @@ enum CycleLifeStage: String, Codable, CaseIterable, Identifiable {
         case .pregnant: return "heart.fill"
         case .postpartum: return "heart.text.square"
         case .menopause: return "thermometer.sun"
+        case .noPeriodExpected: return "moon.zzz"
         }
     }
 
@@ -231,6 +234,8 @@ enum CycleLifeStage: String, Codable, CaseIterable, Identifiable {
             return "Postpartum tracking keeps bleeding you log and withholds fertile-window labels. Switch back to cycling when you want period estimates again. This is not medical advice."
         case .menopause:
             return "Menopause tracking keeps symptoms and turns cycle-date predictions off. This is not a diagnosis."
+        case .noPeriodExpected:
+            return CycleVoice.noPeriodNote
         }
     }
 }
@@ -241,6 +246,8 @@ struct CycleSymptomPattern: Codable, Equatable, Identifiable {
     var hits: Int
     var windows: Int
     var line: String
+    /// Wave 3. The same count, said like someone who has been reading the log.
+    var spoken: String = ""
 
     var id: String { "\(symptom)-\(window)" }
 }
@@ -421,6 +428,10 @@ struct MenstrualCycleSnapshot: Codable, Equatable {
     var physiologyPullsLoad: Bool = false
     /// Log clusters such as cramps across recent late-luteal windows.
     var symptomPatterns: [CycleSymptomPattern] = []
+    /// The one physiology sentence worth showing under the month.
+    var physiologyLine: String = ""
+    /// Up to twelve inter-start lengths, oldest first. No fertile data.
+    var recentCycleLengths: [Int] = []
 
     /// Hero title. Life stage replaces a phase name that would be a guess.
     var displayTitle: String {
@@ -433,6 +444,8 @@ struct MenstrualCycleSnapshot: Codable, Equatable {
             return isCurrentlyBleeding ? "Postpartum · bleeding logged" : "Postpartum"
         case .menopause:
             return isCurrentlyBleeding ? "Menopause · bleeding logged" : "Menopause"
+        case .noPeriodExpected:
+            return isCurrentlyBleeding ? "Bleeding logged" : "No period expected"
         }
     }
 
@@ -502,4 +515,78 @@ struct CycleForecastRecord: Codable, Equatable, Identifiable {
     var scoredErrorDays: Int?
 
     var isOpen: Bool { scoredActualStartDayKey == nil }
+}
+
+/// Words the cycle product says out loud.
+///
+/// Each wave speaks more like a person. Wave 1 is short and plain.
+/// Later waves add a question, then a memory of your logs, then a handoff.
+enum CycleVoice {
+    /// Wave 1. The training board. Plain speech, still careful.
+    static func boardNote(lifeStage: CycleLifeStage, capped: Bool, volume: Double) -> String {
+        switch lifeStage {
+        case .pregnant:
+            return "We'll keep today easier while you track a pregnancy. How you feel comes first. This isn't prenatal care."
+        case .postpartum:
+            return "We'll keep today from getting harder on a guess. How you feel comes first."
+        case .menopause:
+            return "We won't add work just because of a cycle phase. How you feel comes first."
+        case .noPeriodExpected:
+            return "You asked us not to expect a period, so we won't make today harder from a cycle guess."
+        case .cycling:
+            if capped {
+                return "I'm not sure enough to make today harder."
+            }
+            if volume < 0.98 {
+                return "Today is a little lighter, so it matches how ready you are."
+            }
+            if volume > 1.02 {
+                return "Today can be a little harder. This read feels confident."
+            }
+            return ""
+        }
+    }
+
+    /// Wave 2. A question, then a sentence someone could say out loud.
+    static let discretionAskTitle = "What should someone see if they glance at your phone?"
+    static let discretionKindTitle = "Just say take it easy"
+    static let discretionKindDetail = "No period. No day count. You can change this later."
+    static let discretionClinicalTitle = "Say the phase and the day"
+    static let discretionClinicalDetail = "Your lock screen can name a period. Pick this only if that's okay."
+    static let discretionLockTitle = "Ask for Face ID before opening your cycle"
+    static let supporterAskTitle = "Here's what they'll see, and what stays on this iPhone."
+    static let supporterWillSee = "Energy building, a short note you wrote, and whether you're on your period if you chose to share that."
+    static let supporterStaysHere = "How heavy the bleeding is, symptoms, temperature, notes, ovulation, and whether you're pregnant, postpartum, or not expecting a period."
+    static let supporterConfirm = "They can see that, and nothing more."
+
+    /// Wave 3. A memory of your own log, not a chart label.
+    static let noPeriodNote = "You told us not to expect a period. We'll keep what you log, and we won't guess a date. This isn't a diagnosis."
+    static let thinStreamLine = "Health doesn't have enough nights from the devices you already use. A morning temperature or an ovulation test is what would move this window."
+
+    static func lengthBand(_ lengths: [Int]) -> String {
+        guard let low = lengths.min(), let high = lengths.max() else { return "" }
+        if low == high {
+            return "Your last \(lengths.count) cycles were about \(low) days. That's the band we use, not a single date."
+        }
+        return "Your last \(lengths.count) cycles ran about \(low) to \(high) days. We keep the spread, instead of pretending it's one date."
+    }
+
+    static func patternAside(label: String, hits: Int, windows: Int, duringPeriod: Bool) -> String {
+        let when = duringPeriod ? "during a period" : "in the days before a period"
+        if label == "Cramps" || label == "Fatigue" || label == "Pelvic pain" {
+            return "\(label) showed up \(hits) of the last \(windows) times \(when). We'll keep those days a little lighter."
+        }
+        return "\(label) showed up \(hits) of the last \(windows) times \(when). That's a pattern in what you logged, not a diagnosis."
+    }
+
+    static func supporterLine(for role: CycleSupportRole) -> String {
+        switch role {
+        case .child:
+            return "They'll know if extra patience helps. They won't see a fertile window or a pregnancy."
+        case .romantic:
+            return "They'll know how to show up. They won't see a fertile window."
+        case .family, .friend, .other:
+            return "They'll get a simple picture, with the name you chose. They won't see a fertile window."
+        }
+    }
 }

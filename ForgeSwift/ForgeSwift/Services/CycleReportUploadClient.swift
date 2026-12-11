@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ForgeCore
 
@@ -29,13 +30,15 @@ enum CycleReportUploadClient {
         var request = URLRequest(url: base.appendingPathComponent("cycle/report-upload"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let digest = Data(Insecure.MD5.hash(data: ciphertext)).base64EncodedString()
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "contentType": CycleReportCrypto.contentType,
             "encrypted": true,
             "cipher": CycleReportCrypto.algorithm,
             "keyBits": CycleReportCrypto.keyBits,
+            "boxVersion": 1,
             "byteLength": ciphertext.count,
-            "ciphertext": ciphertext.base64EncodedString(),
+            "contentMd5": digest,
             "windowMonths": windowMonths,
         ])
         let (data, _) = try await ForgeAPI.send(request)

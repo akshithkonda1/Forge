@@ -6,6 +6,26 @@ import ForgeCore
 
 extension MenstrualHealthStore {
 
+    /// A watch mark becomes a vaulted day log. Flow and one symptom only.
+    func applyPendingWatchBleed() {
+        guard let snap = WatchSnapshotStore.load(),
+              let raw = snap.pendingBleedFlow,
+              let flow = MenstrualFlowLevel(rawValue: raw),
+              flow.isBleeding,
+              let day = snap.pendingBleedDayKey,
+              !day.isEmpty else { return }
+        var symptoms: [CycleSymptom] = []
+        if let symptomRaw = snap.pendingBleedSymptom, let symptom = CycleSymptom(rawValue: symptomRaw) {
+            symptoms = [symptom]
+        }
+        upsertLog(CycleDayLog(dayKey: day, flow: flow, symptoms: symptoms, source: "watch"))
+        WatchSnapshotStore.update(reloadWidgets: false) { snapshot in
+            snapshot.pendingBleedFlow = nil
+            snapshot.pendingBleedSymptom = nil
+            snapshot.pendingBleedDayKey = nil
+        }
+    }
+
     /// Upsert a day log.
     ///
     /// `fieldsAreAuthoritative` distinguishes a *patch* (only non-nil fields overwrite —

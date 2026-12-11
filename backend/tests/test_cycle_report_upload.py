@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 
 import _bootstrap  # noqa: F401
 
-from cycle_crypto import generate_key, seal  # noqa: E402
 from handler import handler  # noqa: E402
 from responses import RouteError  # noqa: E402
 from routes import cycle as cycle_routes  # noqa: E402
@@ -17,17 +16,16 @@ from test_backend_handler import body, event  # noqa: E402
 
 
 def sealed_report(**extra):
-    """Box sealed with the route key. Payload is not a readable report."""
-    key = os.urandom(32)
-    os.environ["FORGE_CYCLE_VAULT_KEY"] = base64.b64encode(key).decode()
-    blob = seal(bytes(range(64)), key)
+    """Metadata only. The phone keeps the key. The blob never enters the POST."""
+    blob = bytes(range(64))
     payload = {
         "contentType": "application/octet-stream",
         "encrypted": True,
         "cipher": "AES-256-GCM",
         "keyBits": 256,
+        "boxVersion": 1,
         "byteLength": len(blob),
-        "ciphertext": base64.b64encode(blob).decode(),
+        "contentMd5": base64.b64encode(hashlib.md5(blob).digest()).decode(),
     }
     payload.update(extra)
     return payload, blob

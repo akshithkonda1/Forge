@@ -31,6 +31,7 @@ struct CycleSharingView: View {
     @State private var showInviteRules = false
     /// Non-nil while confirming removal of one specific supporter.
     @State private var revokeTarget: PartnerCycleSharing.ShareHandle?
+    @State private var showSupportIntro = false
 
     private var digest: PartnerCycleDigest { cycleStore.supporterDigest }
     private var lens: PartnerSupportLens {
@@ -66,6 +67,9 @@ struct CycleSharingView: View {
             }
             .sheet(isPresented: $showPreview) {
                 previewSheet
+            }
+            .sheet(isPresented: $showSupportIntro) {
+                supportIntroSheet
             }
             .confirmationDialog(
                 revokeTarget.map { "Stop sharing with \($0.name)?" } ?? "Stop sharing?",
@@ -220,7 +224,11 @@ struct CycleSharingView: View {
             title: isMinting ? "Creating…" : "Create iMessage invite",
             icon: "link.badge.plus"
         ) {
-            Task { await createInvite() }
+            if cycleStore.settings.supportIntroSeen {
+                Task { await createInvite() }
+            } else {
+                showSupportIntro = true
+            }
         }
         .disabled(unavailable)
         .opacity(unavailable ? 0.45 : 1)
@@ -494,7 +502,53 @@ struct CycleSharingView: View {
         return store.profile.userProfile.name.split(separator: " ").first.map(String.init) ?? ""
     }
 
+    private var supportIntroSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                    Text(CycleVoice.supporterAskTitle)
+                        .font(HomeType.sessionTitle)
+                        .forgeWrapping()
+                    Text(CycleVoice.supporterLine(for: role))
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("They will see")
+                            .font(ForgeType.bodyStrong)
+                        Text(digest.phase.label)
+                            .font(HomeType.body)
+                        Text(CycleVoice.supporterWillSee)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textSecondary)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Stays on this iPhone")
+                            .font(ForgeType.bodyStrong)
+                        Text(CycleVoice.supporterStaysHere)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textSecondary)
+                    }
+                    Button(CycleVoice.supporterConfirm) {
+                        cycleStore.updateSettings { $0.supportIntroSeen = true }
+                        showSupportIntro = false
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(ForgeLayout.screenInset)
+            }
+            .navigationTitle("Before you invite")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+    }
+
     private func createInvite() async {
+        guard cycleStore.settings.supportIntroSeen else {
+            showSupportIntro = true
+            return
+        }
         isMinting = true
         defer { isMinting = false }
         // The digest is published as part of minting, so a supporter who accepts

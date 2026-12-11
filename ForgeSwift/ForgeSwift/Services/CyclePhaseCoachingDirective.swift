@@ -54,7 +54,9 @@ enum CyclePhaseCoachingDirective {
             return "The user is tracking postpartum. Bleeding they log is real. Do not predict a fertile window or add load from a cycle phase. \(rail)"
         case (.menopause, .workout):
             return "The user is tracking menopause. Symptoms they log matter. Do not invent a cycle phase or add load from one. \(rail)"
-        case (.pregnant, _), (.postpartum, _), (.menopause, _):
+        case (.noPeriodExpected, .workout):
+            return "The user said not to expect a period. Keep what they log. Do not invent a date or add load from a cycle phase. \(rail)"
+        case (.pregnant, _), (.postpartum, _), (.menopause, _), (.noPeriodExpected, _):
             return "The user set a \(stage.label.lowercased()) tracking state. Follow how they feel. \(rail)"
         case (.cycling, _):
             return ""

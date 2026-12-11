@@ -304,6 +304,45 @@ final class CycleGoalCoachTests: XCTestCase {
     }
 }
 
+final class CycleVaultTransferTests: XCTestCase {
+    func testPassphraseWrapHidesTheChart() throws {
+        let plain = Data("cramps on Tuesday".utf8)
+        let passphrase = "only-i-know!"
+        let boxed = try CycleVaultTransfer.wrap(plain, passphrase: passphrase)
+        XCTAssertEqual(boxed.first, CycleVaultTransfer.transferVersion)
+        XCTAssertNil(boxed.range(of: Data("cramps".utf8)))
+        XCTAssertEqual(try CycleVaultTransfer.unwrap(boxed, passphrase: passphrase), plain)
+        XCTAssertThrowsError(try CycleVaultTransfer.unwrap(boxed, passphrase: "wrong-pass"))
+        XCTAssertThrowsError(try CycleVaultTransfer.wrap(plain, passphrase: "short"))
+        XCTAssertThrowsError(try CycleVaultTransfer.wrap(plain, passphrase: "only-i-know"))
+        XCTAssertFalse(CycleHandoffCopy.watchBleed.localizedCaseInsensitiveContains("fertile"))
+        XCTAssertFalse(CycleHandoffCopy.watchBleed.localizedCaseInsensitiveContains("ovulation"))
+        XCTAssertTrue(CycleHandoffCopy.moveChart.localizedCaseInsensitiveContains("only you"))
+    }
+
+    func testScryptMatchesTheRFC7914EmptyVector() {
+        let derived = CycleVaultTransfer.scrypt(
+            password: Data(),
+            salt: Data(),
+            logN: 4,
+            r: 1,
+            p: 1,
+            length: 64
+        )
+        let expected = Data([
+            0x77, 0xd6, 0x57, 0x62, 0x38, 0x65, 0x7b, 0x20,
+            0x3b, 0x19, 0xca, 0x42, 0xc1, 0x8a, 0x04, 0x97,
+            0xf1, 0x6b, 0x48, 0x44, 0xe3, 0x07, 0x4a, 0xe8,
+            0xdf, 0xdf, 0xfa, 0x3f, 0xed, 0xe2, 0x14, 0x42,
+            0xfc, 0xd0, 0x06, 0x9d, 0xed, 0x09, 0x48, 0xf8,
+            0x32, 0x6a, 0x75, 0x3a, 0x0f, 0xc8, 0x1f, 0x17,
+            0xe8, 0xd3, 0xe0, 0xfb, 0x2e, 0x0d, 0x36, 0x28,
+            0xcf, 0x35, 0xe2, 0x0c, 0x38, 0xd1, 0x89, 0x06,
+        ])
+        XCTAssertEqual(derived, expected)
+    }
+}
+
 final class CycleInviteChannelTests: XCTestCase {
 
     func testFallbackBodyDoesNotCarryAShareURL() {

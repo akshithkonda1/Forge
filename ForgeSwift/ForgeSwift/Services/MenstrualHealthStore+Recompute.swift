@@ -104,7 +104,11 @@ extension MenstrualHealthStore {
                     ws.cycleNextPeriodDaysAway = fields.daysUntilNext
                     ws.cycleDiscretion = settings.discretionMode.rawValue
                     ws.cycleLockSafeLine = fields.lockLine
-                    ws.cycleLifeStage = settings.lifeStage.rawValue
+                    ws.cycleLifeStage = CycleSurfacePolicy.sharedLifeStage(
+                        trackingEnabled: true,
+                        discretion: settings.discretionMode.rawValue,
+                        lifeStage: settings.lifeStage.rawValue
+                    )
                     ws.cyclePhysiologySignal = snap.physiologySignal
                     ws.cycleStreamThick = snap.combinedStreamThick
                 }
@@ -115,6 +119,7 @@ extension MenstrualHealthStore {
                     ws.cycleNextPeriodDaysAway = nil
                     ws.cycleDiscretion = CycleDiscretionMode.stealth.rawValue
                     ws.cycleLockSafeLine = nil
+                    ws.cycleLifeStage = nil
                 }
             }
 
@@ -306,8 +311,9 @@ extension MenstrualHealthStore {
         Task { await refreshPhysiologyFromHealth() }
     }
 
-    /// Pulls wrist/skin temperature, resting heart rate, and HRV already in Health.
-    /// The samples stay in memory. They are not written into the vault.
+    /// Pulls wrist temperature, skin or body temperature, resting heart rate, and HRV
+    /// already in Health, from whichever device wrote them. The samples stay in
+    /// memory. They are not written into the vault. Forge does not add its own sensor.
     func refreshPhysiologyFromHealth() async {
         guard settings.enabled else { return }
         let samples = await ForgeHealthQueries.recentCyclePhysiology(

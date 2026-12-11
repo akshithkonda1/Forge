@@ -24,17 +24,16 @@ from responses import RouteError  # noqa: E402
 from routes import cycle as cycle_routes  # noqa: E402
 
 
-def _sealed_body():
-    key = os.urandom(32)
-    os.environ["FORGE_CYCLE_VAULT_KEY"] = base64.b64encode(key).decode()
-    blob = seal(bytes(range(64)), key)
+def _metadata_body(blob: bytes | None = None):
+    blob = blob if blob is not None else bytes(range(64))
     return {
         "contentType": "application/octet-stream",
         "encrypted": True,
         "cipher": CIPHER,
         "keyBits": KEY_BITS,
+        "boxVersion": 1,
         "byteLength": len(blob),
-        "ciphertext": base64.b64encode(blob).decode(),
+        "contentMd5": base64.b64encode(hashlib.md5(blob).digest()).decode(),
     }, blob
 
 
@@ -79,7 +78,10 @@ class CycleCryptoTests(unittest.TestCase):
         self.assertNotIn("0.2", str(thin.exception))
         with self.assertRaises(CycleCryptoError):
             upload_contract({})
-        body, blob = _sealed_body()
+        with self.assertRaises(CycleCryptoError) as chart:
+            upload_contract({"ciphertext": base64.b64encode(b"period started").decode(), "cipher": CIPHER})
+        self.assertNotIn("period started", str(chart.exception))
+        body, blob = _metadata_body()
         contract = upload_contract(body)
         self.assertEqual(contract["cipher"], CIPHER)
         self.assertEqual(contract["keyBits"], KEY_BITS)
@@ -96,7 +98,7 @@ class CycleCryptoTests(unittest.TestCase):
                 return f"https://uploads.test/{Params['Key']}"
 
         fake = FakeS3()
-        body, blob = _sealed_body()
+        body, blob = _metadata_body()
         response = cycle_routes.handle_post_cycle_report_upload(
             "user-abc",
             body,
@@ -129,34 +131,19 @@ class CycleCryptoTests(unittest.TestCase):
         self.assertEqual(refused.exception.status_code, 400)
         self.assertNotIn("cramps", str(refused.exception))
 
-    def test_route_key_authenticates_the_gcm_tag(self):
-        key = os.urandom(32)
-        os.environ["FORGE_CYCLE_VAULT_KEY"] = base64.b64encode(key).decode()
-        blob = seal(bytes(range(64)), key)
-        contract = upload_contract({
-            "cipher": CIPHER,
-            "keyBits": KEY_BITS,
-            "byteLength": len(blob),
-            "ciphertext": base64.b64encode(blob).decode(),
-        })
-        self.assertEqual(contract["byteLength"], len(blob))
-        forged = bytes([1]) + (b"\x00" * 64) + b"%PDF-1.4 readable cycle report"
-        with self.assertRaises(CycleCryptoError):
-            upload_contract({
-                "cipher": CIPHER,
-                "keyBits": KEY_BITS,
-                "byteLength": len(forged),
-                "ciphertext": base64.b64encode(forged).decode(),
-            })
-        readable = seal(b"%PDF-1.4 readable cycle report", key)
-        with self.assertRaises(CycleCryptoError) as opened_pdf:
-            upload_contract({
-                "cipher": CIPHER,
-                "keyBits": KEY_BITS,
-                "byteLength": len(readable),
-                "ciphertext": base64.b64encode(readable).decode(),
-            })
-        self.assertNotIn("readable cycle", str(opened_pdf.exception))
+    def test_route_never_opens_a_phone_sealed_box(self):
+        route = Path(__file__).resolve().parents[1].joinpath("infra/lambda/routes/cycle.py").read_text()
+        crypto = Path(__file__).resolve().parents[1].joinpath("infra/lambda/cycle_crypto.py").read_text()
+        self.assertNotIn("open_box", route)
+        self.assertNotIn("FORGE_CYCLE_VAULT_KEY", route)
+        contract = crypto.split("def upload_contract", 1)[1].split("\ndef ", 1)[0]
+        self.assertNotIn("open_box", contract)
+        self.assertNotIn("FORGE_CYCLE_VAULT_KEY", contract)
+        body, blob = _metadata_body()
+        os.environ.pop("FORGE_CYCLE_VAULT_KEY", None)
+        contract_body = upload_contract(body)
+        self.assertEqual(contract_body["byteLength"], len(blob))
+        self.assertEqual(contract_body["contentMd5"], body["contentMd5"])
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ struct HomeCycleModule: View {
     }
 
     private var title: String {
-        if stealthHome { return "Cycle Health" }
+        if stealthHome { return "Forge" }
         if kindHome { return CycleDiscretionMode.kind.lockSafeLine }
         if cycleStore.settings.enabled, let day = cycleStore.snapshot.dayInCycle {
             return "\(cycleStore.snapshot.phase.label) · Day \(day)"
@@ -61,7 +61,7 @@ struct HomeCycleModule: View {
             return CyclePrivacy.shortPromise
         }
         if kindHome {
-            return "Open Cycle Health for your log"
+            return "Open when you want the details."
         }
         if cycleStore.settings.enabled {
             return cycleStore.snapshot.trainingNote
@@ -78,8 +78,14 @@ struct HomeCycleModule: View {
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: FDS.Spacing.md) {
-                Text("CYCLE")
-                    .forgeSectionLabel()
+                HStack {
+                    Text(stealthHome || kindHome ? "Today" : "Cycle")
+                        .forgeSectionLabel()
+                    Spacer()
+                    Text("Open")
+                        .font(FDS.TypeScale.Dynamic.caption)
+                        .foregroundStyle(accent)
+                }
 
                 HStack(spacing: FDS.Spacing.md) {
                     ZStack {

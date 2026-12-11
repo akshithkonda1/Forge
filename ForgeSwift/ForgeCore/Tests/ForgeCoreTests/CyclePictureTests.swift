@@ -57,7 +57,7 @@ final class CyclePictureTests: XCTestCase {
         XCTAssertEqual(picture.physiologySignal, "thin")
         XCTAssertFalse(picture.combinedStreamThick)
         XCTAssertFalse(picture.canRaiseLoad)
-        XCTAssertTrue(picture.insight.localizedCaseInsensitiveContains("too sparse"))
+        XCTAssertTrue(picture.insight.localizedCaseInsensitiveContains("enough nights"))
     }
 
     func testKindIsTheDefaultSurfaceAndHidesFertileLanguage() {
@@ -86,5 +86,15 @@ final class CyclePictureTests: XCTestCase {
         )
         XCTAssertEqual(pregnant.title, "Pregnant")
         XCTAssertFalse(pregnant.showsFertileLanguage)
+        XCTAssertEqual(
+            CycleSurfacePolicy.sharedLifeStage(trackingEnabled: true, discretion: "clinical", lifeStage: "pregnant"),
+            "pregnant"
+        )
+        XCTAssertNil(CycleSurfacePolicy.sharedLifeStage(trackingEnabled: true, discretion: "kind", lifeStage: "pregnant"))
+        XCTAssertNil(CycleSurfacePolicy.sharedLifeStage(trackingEnabled: true, discretion: "stealth", lifeStage: "menopause"))
+        XCTAssertNil(CycleSurfacePolicy.sharedLifeStage(trackingEnabled: false, discretion: "clinical", lifeStage: "pregnant"))
+        XCTAssertTrue(CycleSurfacePolicy.allowsBleedMark(discretion: "clinical"))
+        XCTAssertFalse(CycleSurfacePolicy.allowsBleedMark(discretion: "kind"))
+        XCTAssertFalse(CycleSurfacePolicy.allowsBleedMark(discretion: "stealth"))
     }
 }
