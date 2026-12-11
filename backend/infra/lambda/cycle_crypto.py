@@ -186,7 +186,9 @@ def upload_contract(body: dict) -> dict:
         raise CycleCryptoError("byteLength must match the sealed box.") from exc
     if claimed != len(blob):
         raise CycleCryptoError("byteLength must match the sealed box.")
-    digest = base64.b64encode(hashlib.md5(blob).digest()).decode("ascii")
+    # S3 Content-MD5 is the MD5 checksum of the body. It is not a password
+    # or signature; usedforsecurity=False keeps Bandit from treating it as one.
+    digest = base64.b64encode(hashlib.md5(blob, usedforsecurity=False).digest()).decode("ascii")
     return {
         "cipher": CIPHER,
         "keyBits": KEY_BITS,

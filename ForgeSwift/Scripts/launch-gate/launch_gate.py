@@ -310,8 +310,18 @@ def parse_main_thread_busy(text, window):
             "total": total, "idle": idle, "pre": pre, "started": started, "pure": pure,
         })
     started = [block for block in blocks if block["started"]]
+    # Pure pre-main dyld blocks are part of this sample window. They are not
+    # busy, and they stay in the denominator. Dropping them makes a short
+    # tail of `main` (ForgeSwiftApp.init during dyld) look like the whole
+    # 3s window — kill_relaunch sample 0 was 55/61 × 3s = 2.70s when 963 of
+    # 1024 samples were still `prepareSim`.
     if started:
         chosen = started
+        # Only this path. The all-dyld return below already scores 0, and the
+        # fallback scores the first block on its own.
+        pure_pre_weight = sum(
+            block["total"] for block in blocks if block not in started and block["pure"]
+        )
     elif blocks and all(block["pure"] for block in blocks):
         # The window is the dyld synchronous-notification stall. There is
         # no app main-thread time in it, so it is not a 3s hang.
@@ -322,9 +332,10 @@ def parse_main_thread_busy(text, window):
     else:
         chosen = [blocks[0]]
         chosen[0] = dict(chosen[0], pre=0)
-    total = sum(block["total"] for block in chosen)
+        pure_pre_weight = 0
+    total = sum(block["total"] for block in chosen) + pure_pre_weight
     idle = sum(block["idle"] for block in chosen)
-    pre = sum(block["pre"] for block in chosen)
+    pre = sum(block["pre"] for block in chosen) + pure_pre_weight
     if total <= 0:
         raise RuntimeError("main thread total sample count is 0")
     if idle > total or pre > total or idle + pre > total:

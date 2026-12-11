@@ -402,8 +402,10 @@ class MainThreadAfterMain(unittest.TestCase):
         )
         busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
         self.assertEqual(idle, 0)
-        self.assertEqual(total, 1162)
-        self.assertAlmostEqual(busy, 102 / 1162 * 3.0)
+        # The pre-main dyld block shares the window. It is not busy, and it
+        # is not dropped, or the 102 samples under main become the whole 3s.
+        self.assertEqual(total, 25634 + 1162)
+        self.assertAlmostEqual(busy, 102 / (25634 + 1162) * 3.0)
         self.assertLess(busy, lg.T["MAIN_THREAD_BLOCK_MAX_S"])
         self.assertGreater(busy, 0.0)
 
@@ -453,9 +455,9 @@ class MainThreadAfterMain(unittest.TestCase):
             "    4 Thread_9\n"
         )
         busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
-        self.assertEqual(total, 300)
+        self.assertEqual(total, 3000 + 300)
         self.assertEqual(idle, 240)
-        self.assertAlmostEqual(busy, 60 / 300 * 3.0)
+        self.assertAlmostEqual(busy, 60 / (3000 + 300) * 3.0)
 
     def test_pure_pre_main_dyld_window_is_not_scored_as_three_seconds(self):
         text = (
@@ -490,6 +492,32 @@ class MainThreadAfterMain(unittest.TestCase):
         self.assertEqual(total, 250)
         self.assertEqual(idle, 200)
         self.assertAlmostEqual(busy, 50 / 250 * 3.0)
+
+    def test_dyld_tail_before_main_is_not_a_three_second_hang(self):
+        # PR #664 run 48639417874 sample-kill_relaunch-0: 963 samples still
+        # in dyld prepareSim, then 61 after main() of which 55 are
+        # ForgeSwiftApp.init. Scoring 55/61 × 3s reported 2.70s and failed
+        # the 2.0s gate. The limit stays 2.0s; those 55 samples are
+        # 55/1024 of the window.
+        text = (
+            "Call graph:\n"
+            "    963 Thread_135721: Main Thread\n"
+            "    + 963 start  (in dyld) + 6596\n"
+            "    +   963 dyld4::prepareSim(dyld4::RuntimeState&, char const*)  (in dyld)\n"
+            "    61 Thread_135721   DispatchQueue_1: com.apple.main-thread  (serial)\n"
+            "    + 55 start  (in dyld) + 6688\n"
+            "    +   55 main  (in ForgeSwift) + 12\n"
+            "    +     55 static ForgeSwiftApp.$main()  (in ForgeSwift)\n"
+            "    + 6 start  (in dyld) + 6596\n"
+            "    +   6 dyld4::prepare(dyld4::APIs&, mach_o::UnsafeHeader const*)  (in dyld)\n"
+            "    4 Thread_9\n"
+        )
+        busy, total, idle = lg.parse_main_thread_busy(text, 3.0)
+        self.assertEqual(total, 963 + 61)
+        self.assertEqual(idle, 0)
+        self.assertAlmostEqual(busy, 55 / (963 + 61) * 3.0)
+        self.assertLess(busy, lg.T["MAIN_THREAD_BLOCK_MAX_S"])
+        self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 2.0)
 
     def test_kevent_under_main_stays_busy(self):
         # Metal compile waits (kevent_id) stay busy. That classification is
