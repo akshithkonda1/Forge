@@ -20,12 +20,14 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
 
     private func schedule(
         showSheet: CurrentValueSubject<Bool, Never>,
+        meetAriaFinished: @escaping @MainActor () -> Bool = { true },
         sleep: WeeklyAriaReviewAutoPresent.Sleep? = nil
     ) -> Task<Void, Never> {
         WeeklyAriaReviewAutoPresent.schedule(
             afterNanoseconds: 1_500_000_000,
             showSheet: showSheet.eraseToAnyPublisher(),
             sleep: sleep ?? instant,
+            isEligible: meetAriaFinished,
             present: { [weak self] in self?.presentCount += 1 }
         )
     }
@@ -86,5 +88,39 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
         let second = schedule(showSheet: subject)
         await second.value
         XCTAssertEqual(presentCount, 1)
+    }
+
+    // MARK: Meet ARIA
+
+    func testNothingAutoPresentsWhileMeetAriaIsNotFinished() async {
+        let subject = CurrentValueSubject<Bool, Never>(false)
+        let task = schedule(showSheet: subject, meetAriaFinished: { false })
+        await task.value
+        XCTAssertEqual(presentCount, 0, "Meet ARIA comes first; no weekly review under or before it")
+    }
+
+    func testAutoPresentRunsOnceMeetAriaIsFinished() async {
+        let subject = CurrentValueSubject<Bool, Never>(false)
+        var finished = false
+        // onAppear's schedule fires while Meet ARIA is still up and is skipped.
+        let first = schedule(showSheet: subject, meetAriaFinished: { finished })
+        await first.value
+        XCTAssertEqual(presentCount, 0)
+
+        // ChatView schedules again when hasMetAria flips to true.
+        finished = true
+        let second = schedule(showSheet: subject, meetAriaFinished: { finished })
+        await second.value
+        XCTAssertEqual(presentCount, 1)
+    }
+
+    func testCancelledAutoPresentStaysCancelledEvenIfMeetAriaFinishesLater() async {
+        let subject = CurrentValueSubject<Bool, Never>(false)
+        var finished = false
+        let task = schedule(showSheet: subject, meetAriaFinished: { finished })
+        task.cancel()          // Chat left (Skip → Home) before the delay ended
+        finished = true
+        await task.value
+        XCTAssertEqual(presentCount, 0)
     }
 }
