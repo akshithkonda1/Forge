@@ -22,6 +22,11 @@
 	</dict>
 	<key>SuppressBuildableAutocreation</key>
 	<dict>
+		<key>1AKR010000000000000010</key>
+		<dict>
+			<key>primary</key>
+			<true/>
+		</dict>
 		<key>1TEST00100000000000000A</key>
 		<dict>
 			<key>primary</key>
