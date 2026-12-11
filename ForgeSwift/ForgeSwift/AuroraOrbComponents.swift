@@ -153,6 +153,14 @@ struct AriaNestSplashMark: View {
 }
 
 /// Soft-hex nest + metal sun. Single Canvas — one live paint path.
+///
+/// `rendersAsynchronously: true`: the first nest paint after launch compiles
+/// a Metal render pipeline. Drawn synchronously, that compile ran inside the
+/// main thread's Core Animation commit on the first Home frame (the tab-bar
+/// orb and the Today hero mark), about 130 of 468 samples in the 2.82s
+/// prep_wedge main_thread window on 7e26bde0. Async presentation keeps the
+/// same paint, geometry and timing source; only where the pixels are
+/// encoded changes.
 private struct AriaNestFieldView: View {
     let time: TimeInterval
     let presence: AriaNestGeometry.Presence
@@ -163,7 +171,7 @@ private struct AriaNestFieldView: View {
     private var energy: Double { max(0, min(1, Double(amplitude))) }
 
     var body: some View {
-        Canvas { context, canvasSize in
+        Canvas(rendersAsynchronously: true) { context, canvasSize in
             AriaNestCanvas.paint(
                 context: &context,
                 canvasSize: canvasSize,
