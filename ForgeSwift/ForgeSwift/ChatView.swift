@@ -258,7 +258,9 @@ struct ChatView: View {
     /// Auto-present the weekly review one beat after Chat settles, and only
     /// once Meet ARIA is finished (`session.hasMetAria`, the flag the meet
     /// screen's Talk / Skip set through `meetAria()`) with Chat still active.
-    /// A dismissal blocks it per `WeeklyAriaReviewAutoPresent.dismissalHold`.
+    /// A dismissal blocks it until the user leaves the Chat tab (Akshith's
+    /// decision): `WeeklyAriaReviewShownRecord.chatTab`, cleared by MainTabView
+    /// when `activeTab` moves off `.chat`, not by this view's onDisappear.
     private func makeWeeklyReviewAutoPresenterIfNeeded() -> WeeklyAriaReviewAutoPresenter {
         if let existing = weeklyReviewAutoPresenter { return existing }
         let presenter = WeeklyAriaReviewAutoPresenter(
