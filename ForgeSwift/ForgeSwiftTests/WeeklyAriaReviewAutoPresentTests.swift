@@ -21,7 +21,7 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
 
     private func schedule(
         showSheet: CurrentValueSubject<Bool, Never>,
-        record: WeeklyAriaReviewShownRecord = WeeklyAriaReviewShownRecord(),
+        record: WeeklyAriaReviewShownRecord? = nil,
         meetAriaFinished: @escaping @MainActor () -> Bool = { true },
         sleep: WeeklyAriaReviewAutoPresent.Sleep? = nil
     ) -> Task<Void, Never> {
