@@ -1,0 +1,140 @@
+name: 'Lambda Rollout'
+
+# Staged Lambda rollouts. With enable_staged_deploys = true, `terraform apply`
+# publishes a new Lambda version but leaves the "live" alias where it was.
+# This workflow then shifts traffic to the new version through CodeDeploy
+# (canary, automatic rollback on the Lambda-errors / API-5xx alarms) with
+# backend/tools/deploy_lambda.py. With the flag off the tool finds no
+# CodeDeploy application and exits green: apply already moved the alias.
+#
+# It runs after a successful Terraform run on a push to main (the run whose
+# apply job deployed), or by hand to roll out the newest version or to roll
+# back to an older one. It is a separate file so the apply job in
+# terraform.yml stays as it is; it repeats that job's credential and backend
+# steps on purpose and must change with them.
+#
+# Same gates as apply: GitHub Environment terraform-prod must approve, and a
+# missing credential or state bucket fails closed.
+on:
+  # workflow_run is the trigger zizmor calls dangerous: a fork PR can start
+  # it. That fork can't get past the job's `if:`, which requires the
+  # triggering run to be a push (forks only produce pull_request runs) from
+  # this repository, and then the terraform-prod environment's approval.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ['Terraform']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback_to:
+        description: Move the live alias straight to this version (no traffic shifting). Empty rolls out the newest version.
+        type: string
+        default: ''
+      dry_run:
+        description: Print what would happen and change nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One rollout at a time, and never cancel one in progress: a cancelled run
+# would leave a CodeDeploy deployment shifting traffic with nobody watching.
+concurrency:
+  group: lambda-rollout
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  TF_WORKING_DIR: backend/infra
+  TF_VAR_environment: dev
+
+jobs:
+  rollout:
+    name: 'Lambda Rollout (dev, approval-gated)'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    environment: terraform-prod
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ env.TF_WORKING_DIR }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit Terraform applied, not whatever main is now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: 1.17.0
+          terraform_wrapper: false
+
+      - name: Install boto3
+        working-directory: ${{ github.workspace }}
+        run: python3 -m pip install --user -r backend/requirements.txt
+
+      - name: Require AWS credentials
+        run: |
+          if [ -z "${{ secrets.AWS_ROLE_ARN }}" ] && { [ -z "${{ secrets.AWS_ACCESS_KEY_ID }}" ] || [ -z "${{ secrets.AWS_SECRET_ACCESS_KEY }}" ]; }; then
+            echo '::error::AWS credentials are missing. Configure AWS_ROLE_ARN (OIDC) or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY before a rollout.'
+            exit 1
+          fi
+
+      - name: Configure AWS credentials
+        id: aws-creds
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+
+      - name: Require remote state bucket and backend config
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          if [ -z "${TF_STATE_BUCKET}" ]; then
+            echo '::error::Repository variable TF_STATE_BUCKET is empty. The rollout reads names from Terraform state.'
+            exit 1
+          fi
+          if [ ! -f backend/dev.s3.tfbackend ]; then
+            echo '::error::backend/infra/backend/dev.s3.tfbackend is missing.'
+            exit 1
+          fi
+
+      - name: Terraform Init (read state)
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: terraform init -input=false -no-color -backend-config=backend/dev.s3.tfbackend -backend-config="bucket=${TF_STATE_BUCKET}"
+
+      # deploy_lambda.py reads five named outputs, one at a time. It never runs
+      # a bare `terraform output`, which would print state secrets.
+      - name: Roll out
+        env:
+          ROLLBACK_TO: ${{ inputs.rollback_to }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=(--from-terraform . --region "${AWS_REGION}")
+          if [ -n "${ROLLBACK_TO}" ]; then
+            args+=(--rollback-to "${ROLLBACK_TO}")
+          else
+            args+=(--skip-if-unstaged)
+          fi
+          if [ "${DRY_RUN}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python3 ../tools/deploy_lambda.py "${args[@]}"
