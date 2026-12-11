@@ -21,7 +21,7 @@ Status key: **BLOCKER** · **FLAG (Akshith)** · **QUALITY** · **CLEAN** · **O
 
 | # | Item | Status | Owner | Notes |
 |---|------|--------|-------|-------|
-| B1 | Hosted privacy-policy URL | **FLAG (Akshith)** | This branch | Settings opens the policy on the iPhone. The public page is `docs/privacy.html`, also served by the web app at `/privacy`. `ForgeLegalConfig.privacyPolicyURLString` is `https://akshithkonda1.github.io/Forge/privacy.html`. That URL resolves after the Privacy page workflow is the GitHub Pages source. |
+| B1 | Hosted privacy-policy URL | **FLAG (Akshith)** | This branch | Settings opens the policy on the iPhone. The public page is `docs/privacy.html`, also served by the web app at `/privacy`. `ForgeLegalConfig.privacyPolicyURLString` is `https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md`. |
 | B2 | iOS / watchOS deployment target | **CLEAN** | Project | `IPHONEOS_DEPLOYMENT_TARGET` and `WATCHOS_DEPLOYMENT_TARGET` are `26.0`. The iOS 27 SDK is what local development uses. iOS 27-only APIs are availability-checked. |
 | B3 | `NSAppleMusicUsageDescription` placeholder | **CLEAN** | #360 | The placeholder is gone. Both app configs say “Forge uses Apple Music so you can play and control your music during workouts.” |
 | B4 | Push entitlement is `development` | **BLOCKER** (if remote notifications are used) | Signing | `ForgeSwift.entitlements` sets `aps-environment` = `development` so local debug push still works. Cycle CloudKit share wake-ups need **production** on a TestFlight IPA. `scripts/archive-forge.sh` checks the exported app and exits 1 when the entitlement is still `development`. |
@@ -56,7 +56,7 @@ Ranked by user-visible impact on a TestFlight first session.
 | Q6 | “Recovery-first” Home copy | **This PR** | Home | `HomePrimaryAction` said “Recovery-first day…”. Banned by lock. Now friend-coach “Easy session” / “Keep today light.” Enum case `recoveryDay` is internal only. |
 | Q7 | Sleep tab polish | **Landed (night hero)** | Sleep | Day leads with last night: score when calibrated, duration, and a stage ribbon (share of time, not a fake bout order). Empty and loading stay on the day tab. Hold-to-dismiss fill snaps under Reduce Motion. Bout-level timeline still waits on `SleepResearchHook.timeline`. |
 | Q8 | Train tab polish | **Landed (chrome)** | Train | Idle intensity uses `TrainIntensityChrome` (ember / amber / steel, not alert red). Exercise rows show planned set marks. Live Train leads with the clock. Summary leads with duration, volume, and sets. Suggestion-engine contracts are unchanged. |
-| Q9 | Lifestyle tab polish | **Landed (wellbeing hero)** | Lifestyle | Wellbeing opens on the quality-of-life arcs, then the 30-day line with an average rule. The mindful chart and the line respect Reduce Motion. The readiness card no longer says “Active Recovery.” |
+| Q9 | Lifestyle tab polish | **Landed (wellbeing hero)** | Lifestyle | Wellbeing opens on the quality-of-life arcs and a 30-day line. Both draw in one canvas and hold still under Reduce Motion. The readiness card no longer says “Active Recovery.” |
 | Q10 | Chat polish | **Landed (transcript)** | Chat | ARIA's replies sit on the page. Your messages stay in one quiet well. Thinking uses a paused clock (≤12 Hz), not a looping label. Chart cards say when there is nothing to draw. The header names the readiness band instead of painting a second ring. Dummy ARIA stays default. |
 | Q11 | Onboarding / auth | **QUALITY** | Onboarding | Interview + Forge prep + age-gate (13+). DEBUG skip only. Age-blocked is clinical-legal, not coach. Reduce Motion on interview voice delay exists; ambient motion should be audited on-device. |
 | Q12 | Settings / You | **QUALITY** | Settings | Hero + destinations grid is dense. Privacy row is honest about the missing URL. Export my data opens the on-device file surface (preparing, quiet, ready, and write-failed). Backend URL editor is a tester foot-gun — keep Dummy as default; do not expose a live Bedrock toggle in TestFlight. |
@@ -180,7 +180,7 @@ Watch extras: always-location + motion. No `NSPhotoLibrary*` / Bluetooth usage s
 ### `privacyPolicyURLString`
 
 ```swift
-static let privacyPolicyURLString = "https://akshithkonda1.github.io/Forge/privacy.html"
+static let privacyPolicyURLString = "https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md"
 ```
 
 The policy text is `docs/privacy-policy.md`. It matches the manifest (Health, Fitness, email, user id, other user content, no tracking) and the on-device promise in `ForgePrivacyCopy`.

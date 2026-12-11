@@ -676,6 +676,27 @@ final class LifestyleWellbeingHeroTests: XCTestCase {
         XCTAssertEqual(LifestyleQoLChart.average([1, 2]), 2)
     }
 
+    func testMonotoneCurveStaysBetweenNeighboringScores() {
+        let scores = [5, 40, 40, 10, 90, 20, 0, 100, 0]
+        let steps = 8
+        let samples = LifestyleQoLChart.monotoneSamples(scores, stepsPerSegment: steps)
+        XCTAssertEqual(samples.count, (scores.count - 1) * steps + 1)
+        XCTAssertEqual(samples.first ?? -1, 5, accuracy: 0.001)
+        XCTAssertEqual(samples.last ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(LifestyleQoLChart.monotoneSamples([]), [] as [Double])
+        XCTAssertEqual(LifestyleQoLChart.monotoneSamples([42]), [42.0])
+        for index in 0..<(scores.count - 1) {
+            let low = Double(min(scores[index], scores[index + 1]))
+            let high = Double(max(scores[index], scores[index + 1]))
+            let start = index * steps
+            let end = start + steps
+            for sample in samples[start...end] {
+                XCTAssertGreaterThanOrEqual(sample, low - 0.001, "segment \(index) left \(low)...\(high)")
+                XCTAssertLessThanOrEqual(sample, high + 0.001, "segment \(index) left \(low)...\(high)")
+            }
+        }
+    }
+
     func testWellbeingOpensOnTheQualityOfLifeHero() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -697,9 +718,16 @@ final class LifestyleWellbeingHeroTests: XCTestCase {
             XCTAssertLessThan(hero.lowerBound, habits.lowerBound)
             XCTAssertLessThan(trend.lowerBound, habits.lowerBound)
         }
-        XCTAssertTrue(wellbeing.contains(".interpolationMethod(.monotone)"))
-        XCTAssertTrue(wellbeing.contains("RuleMark"))
+        XCTAssertTrue(wellbeing.contains("monotoneSamples"))
+        XCTAssertTrue(wellbeing.contains("rendersAsynchronously: true"))
+        XCTAssertTrue(wellbeing.contains("reduceMotion ? CGFloat(1) : reveal"))
+        XCTAssertFalse(wellbeing.contains("AreaMark"))
+        XCTAssertFalse(wellbeing.contains("import Charts"))
+        XCTAssertTrue(health.contains("rendersAsynchronously: true"))
+        XCTAssertTrue(health.contains("reduceMotion ? CGFloat(1) : reveal"))
+        XCTAssertFalse(health.contains("ForgeMotion.sweep"))
         XCTAssertFalse(optimization.contains("MultiArcQOLCard"))
+        XCTAssertFalse(optimization.contains("QOLTrendCard"))
         XCTAssertFalse(health.contains("Consider Active Recovery"))
         XCTAssertFalse(health.contains("Recovery Status"))
         XCTAssertTrue(health.contains("Keep today light"))

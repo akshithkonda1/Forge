@@ -3,10 +3,8 @@ import UIKit
 import ForgeCore
 
 private enum ForgeLegalConfig {
-    /// Public page. GitHub Pages serves `docs/privacy.html` after the
-    /// privacy-pages workflow is the Pages source. Settings still shows
-    /// the same text on the phone.
-    static let privacyPolicyURLString = "https://akshithkonda1.github.io/Forge/privacy.html"
+    /// Public policy in this repo.
+    static let privacyPolicyURLString = "https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md"
     static var privacyPolicyURL: URL? { URL(string: privacyPolicyURLString) }
 }
 

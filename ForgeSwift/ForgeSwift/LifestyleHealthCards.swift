@@ -529,7 +529,10 @@ struct RecoveryMetricRow: View {
 /// contributor row per pillar (Home's metric rows), then ARIA's read.
 struct MultiArcQOLCard: View {
     let metrics: LifestyleMetrics
-    @State private var appeared = false
+    /// One-shot arc reveal. Reduce Motion ignores this and draws the arcs still.
+    @State private var reveal: CGFloat = 0
+    /// Decoded once per visit, not on every body pass while the arcs draw.
+    @State private var livingSnapshot = QualityOfLifeLivingStore.load()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The arc chart grows a little with Dynamic Type (capped at 1.15x so it
@@ -542,21 +545,17 @@ struct MultiArcQOLCard: View {
     /// distinct and pink has no token, so the existing literal is declared once.
     private static let pillarPink = Color(hex: "F472B6")
     private static let chartBase: CGFloat = 230
-    /// Radii step by 12, so a 6 pt stroke leaves an even 6 pt of air between
-    /// rings, and the inner arc (radius 36) keeps a clear hole for the score.
-    private static let arcStroke: CGFloat = 6
+    /// Radii step by 12. A 4 pt stroke keeps air between the rings, and the
+    /// inner arc (radius 36) keeps a clear hole for the score.
+    private static let arcStroke: CGFloat = 4
     private static let scoreHole: CGFloat = 56
-
-    private var snapshot: QualityOfLifeLivingStore.Snapshot? {
-        QualityOfLifeLivingStore.load()
-    }
 
     private var chartSide: CGFloat {
         ForgeLayout.scaledCap(qolChartSize, base: MultiArcQOLCard.chartBase, maxGrowth: 1.15)
     }
 
-    /// Takes the snapshot so the body decodes the living store once per render
-    /// instead of three times.
+    /// Pillar order matches the arcs. The living snapshot wins; otherwise the
+    /// card projects the metrics it already has.
     private func pillarArcs(_ snap: QualityOfLifeLivingStore.Snapshot?) -> [PillarArc] {
         let colors: [Color] = [
             Color.aurora, Color.success, Color.amber,
@@ -570,9 +569,13 @@ struct MultiArcQOLCard: View {
         }
     }
 
-    private func arcFraction(_ value: Int, drawn: Bool) -> CGFloat {
-        guard drawn else { return 0 }
-        return CGFloat(max(0, min(100, value))) / 100
+    private func arcFraction(_ value: Int) -> CGFloat {
+        CGFloat(max(0, min(100, value))) / 100
+    }
+
+    /// Legacy pillar inputs, so a same-score pillar change still reloads the snapshot.
+    private var snapshotToken: String {
+        "\(metrics.qualityOfLifeScore)|\(metrics.sleepQuality)|\(metrics.physicalHealth)|\(metrics.nutritionScore)|\(metrics.energyLevels)|\(metrics.mentalWellbeing)"
     }
 
     /// Status map (spec §5), applied locally so the model stays untouched:
@@ -603,7 +606,7 @@ struct MultiArcQOLCard: View {
     }
 
     var body: some View {
-        let snap = snapshot
+        let snap = livingSnapshot
         let arcs = pillarArcs(snap)
         let band = snap?.qualityBand ?? QualityOfLifeBand(score: metrics.qualityOfLifeScore)
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
@@ -624,35 +627,65 @@ struct MultiArcQOLCard: View {
             }
         }
         .forgeContentCard(tint: .vitality)
-        .onAppear { appeared = true }
+        .onAppear {
+            livingSnapshot = QualityOfLifeLivingStore.load()
+            if reduceMotion {
+                reveal = 1
+                return
+            }
+            guard reveal == 0 else { return }
+            withAnimation(.easeOut(duration: 0.35)) { reveal = 1 }
+        }
+        .onChange(of: snapshotToken) { _, _ in
+            livingSnapshot = QualityOfLifeLivingStore.load()
+        }
     }
 
-    /// The arcs sweep in once on appear (no stagger, no glow); under Reduce
-    /// Motion they render at rest.
+    /// One canvas draws every pillar arc. Reduce Motion paints them complete.
+    /// Otherwise a single reveal sweeps them, instead of fourteen shape layers.
     private func arcChart(_ arcs: [PillarArc], band: QualityOfLifeBand) -> some View {
         let unit = chartSide / MultiArcQOLCard.chartBase
         let lineWidth = MultiArcQOLCard.arcStroke * unit
-        let drawn = appeared || reduceMotion
+        let drawn = reduceMotion ? CGFloat(1) : reveal
         return VStack(spacing: ForgeLayout.pairGap) {
             ZStack {
-                ForEach(Array(arcs.enumerated()), id: \.offset) { _, arc in
-                    Circle()
-                        .stroke(Color.white.opacity(0.08), lineWidth: lineWidth)
-                        .frame(width: arc.radius * 2 * unit, height: arc.radius * 2 * unit)
+                Canvas(rendersAsynchronously: true) { context, size in
+                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                    for arc in arcs {
+                        let radius = arc.radius * unit
+                        let track = Path(ellipseIn: CGRect(
+                            x: center.x - radius,
+                            y: center.y - radius,
+                            width: radius * 2,
+                            height: radius * 2
+                        ))
+                        context.stroke(
+                            track,
+                            with: .color(Color.white.opacity(0.06)),
+                            lineWidth: lineWidth
+                        )
+                        let fraction = arcFraction(arc.value) * drawn
+                        guard fraction > 0.001 else { continue }
+                        var sweep = Path()
+                        sweep.addArc(
+                            center: center,
+                            radius: radius,
+                            startAngle: .degrees(-90),
+                            endAngle: .degrees(-90 + 360 * fraction),
+                            clockwise: false
+                        )
+                        context.stroke(
+                            sweep,
+                            with: .color(arc.color),
+                            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                        )
+                    }
                 }
-
-                ForEach(Array(arcs.enumerated()), id: \.offset) { _, arc in
-                    Circle()
-                        .trim(from: 0, to: arcFraction(arc.value, drawn: drawn))
-                        .stroke(arc.color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                        .frame(width: arc.radius * 2 * unit, height: arc.radius * 2 * unit)
-                        .rotationEffect(.degrees(-90))
-                }
+                .frame(width: chartSide, height: chartSide)
 
                 centerScore(maxWidth: MultiArcQOLCard.scoreHole * unit)
             }
             .frame(width: chartSide, height: chartSide)
-            .animation(reduceMotion ? nil : ForgeMotion.sweep, value: appeared)
 
             // At accessibility sizes the meta label moves under the chart so
             // the score keeps the whole hole.
