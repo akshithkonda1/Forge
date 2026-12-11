@@ -8,6 +8,12 @@ parser to run-loop waits only (no sampler-stall skip, no harness warmup).
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
+import plistlib
+import subprocess
+import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -591,6 +597,439 @@ class FirstFrameInFlight(unittest.TestCase):
         self.assertIsNone(frame_at)
         self.assertTrue(records[0]["qualifies"])
         self.assertFalse(records[1]["qualifies"])
+
+
+def _prep_flag(*, pending, exit_elapsed=None, readable=True):
+    """Handoff snapshot the gate reads from the app plist."""
+    if not readable:
+        return {
+            "readable": False,
+            "interviewComplete": None,
+            "onboarded": None,
+            "pending": None,
+            "exitElapsed": None,
+            "error": "prefs plist missing",
+        }
+    return {
+        "readable": True,
+        "interviewComplete": "true" if pending else "false",
+        "onboarded": "false",
+        "pending": pending,
+        "exitElapsed": exit_elapsed,
+        "error": None,
+    }
+
+
+class PrepWatchdogLateGate(unittest.TestCase):
+    """Gate clock and app time are different clocks.
+
+    Runs 48535932085 (gate 67s) and 48603008846 (gate 132s) failed
+    prep_watchdog as "still in AriaForgePrep" without reading the flag,
+    because the poll started at `pending = True` and skipped the loop once
+    the gate clock was already past 60s. The 60s limit is app time.
+    """
+
+    def _judge(self, gate, flag, log_text="", alive=True, timeline=None):
+        return lg.judge_prep_watchdog(
+            gate_elapsed=gate,
+            flag=flag,
+            log_text=log_text,
+            alive=alive,
+            limit=lg.T["PREP_WATCHDOG_S"],
+            timeline=timeline,
+        )
+
+    def test_gate_clock_past_60_passes_when_flag_shows_prep_left_at_42s(self):
+        flag = _prep_flag(pending=False, exit_elapsed=42.0)
+        for gate in (67.0, 132.0):
+            ok, measured = self._judge(gate, flag)
+            self.assertTrue(ok, measured)
+            self.assertIn("left prep", measured)
+            self.assertIn("42", measured)
+            self.assertNotIn("still in AriaForgePrep", measured)
+            self.assertNotIn("prep flag unreadable", measured)
+
+    def test_flag_still_pending_past_60s_fails(self):
+        flag = _prep_flag(pending=True, exit_elapsed=None)
+        for gate in (60.0, 67.0, 132.0):
+            ok, measured = self._judge(gate, flag)
+            self.assertFalse(ok, measured)
+            self.assertIn("still in AriaForgePrep", measured)
+            self.assertIn("alive=True", measured)
+
+    def test_pending_before_the_limit_is_not_a_failure_yet(self):
+        ok, measured = self._judge(42.0, _prep_flag(pending=True))
+        self.assertIsNone(ok, measured)
+        self.assertIn("pending", measured)
+
+    def test_exit_at_the_limit_is_still_in_prep(self):
+        ok, measured = self._judge(
+            67.0, _prep_flag(pending=False, exit_elapsed=60.0)
+        )
+        self.assertFalse(ok, measured)
+        self.assertIn("still in AriaForgePrep", measured)
+
+    def test_exit_just_under_the_limit_passes(self):
+        ok, measured = self._judge(
+            80.0, _prep_flag(pending=False, exit_elapsed=59.999)
+        )
+        self.assertTrue(ok, measured)
+
+    def test_logged_exit_is_preferred_over_the_flag(self):
+        # The plist still looks pending and even carries a later stamp.
+        # The app log is the exit time the check uses.
+        flag = _prep_flag(pending=True, exit_elapsed=70.0)
+        log = (
+            "prep watchdog timer fired elapsed=42.100s\n"
+            "ForgeSwift [com.forge.aria:prep.watchdog] "
+            "prep watchdog exit elapsed=42.000s\n"
+        )
+        ok, measured = self._judge(132.0, flag, log_text=log)
+        self.assertTrue(ok, measured)
+        self.assertIn("42", measured)
+        self.assertIn("log", measured)
+        self.assertNotIn("70", measured)
+
+    def test_logged_exit_at_the_limit_fails_even_if_the_flag_says_42s(self):
+        flag = _prep_flag(pending=False, exit_elapsed=42.0)
+        ok, measured = self._judge(
+            70.0, flag, log_text="prep watchdog exit elapsed=60.000s\n"
+        )
+        self.assertFalse(ok, measured)
+        self.assertIn("still in AriaForgePrep", measured)
+        self.assertIn("log", measured)
+
+    def test_unreadable_flag_fails_instead_of_passing(self):
+        ok, measured = self._judge(67.0, _prep_flag(pending=False, readable=False))
+        self.assertFalse(ok, measured)
+        self.assertIn("prep flag unreadable", measured)
+
+    def test_logged_exit_still_counts_when_the_flag_is_unreadable(self):
+        ok, measured = self._judge(
+            132.0,
+            _prep_flag(pending=False, readable=False),
+            log_text="prep watchdog exit elapsed=42.000s\n",
+        )
+        self.assertTrue(ok, measured)
+        self.assertIn("left prep", measured)
+
+    def test_dead_app_fails_even_when_prep_was_left_at_42s(self):
+        ok, measured = self._judge(
+            67.0, _prep_flag(pending=False, exit_elapsed=42.0), alive=False
+        )
+        self.assertFalse(ok, measured)
+        self.assertIn("left prep", measured)
+        self.assertIn("alive=False", measured)
+
+    def test_timeline_still_pending_at_60s_fails_a_later_clear(self):
+        timeline = [
+            {"offset_s": 40.0, "readable": True, "pending": True, "exitElapsed": None},
+            {"offset_s": 60.0, "readable": True, "pending": True, "exitElapsed": None},
+            {"offset_s": 67.0, "readable": True, "pending": False, "exitElapsed": None},
+        ]
+        ok, measured = self._judge(
+            67.0, _prep_flag(pending=False, exit_elapsed=None), timeline=timeline
+        )
+        self.assertFalse(ok, measured)
+        self.assertIn("still in AriaForgePrep", measured)
+
+    def test_flag_exit_at_42s_beats_a_later_pending_timeline_sample(self):
+        timeline = [
+            {"offset_s": 61.0, "readable": True, "pending": True, "exitElapsed": None},
+        ]
+        ok, measured = self._judge(
+            132.0,
+            _prep_flag(pending=False, exit_elapsed=42.0),
+            timeline=timeline,
+        )
+        self.assertTrue(ok, measured)
+        self.assertIn("42", measured)
+
+    def test_parse_ignores_the_timer_fired_line_and_keeps_the_last_exit(self):
+        text = (
+            "prep watchdog timer fired elapsed=60.000s\n"
+            "prep watchdog no handoff pending; onboarding left as is elapsed=24.000s\n"
+            "prep watchdog exit elapsed=10.000s\n"
+            "prep watchdog exit elapsed=42.500s\n"
+        )
+        self.assertEqual(lg.parse_prep_watchdog_exit_elapsed(text), 42.5)
+        self.assertIsNone(lg.parse_prep_watchdog_exit_elapsed(""))
+        self.assertIsNone(lg.parse_prep_watchdog_exit_elapsed("no exit line"))
+
+    def test_watch_reads_the_flag_when_the_gate_clock_is_already_past_60s(self):
+        calls = {"reads": 0, "sleeps": []}
+
+        def now():
+            return 67.0
+
+        def read_flag():
+            calls["reads"] += 1
+            return _prep_flag(pending=False, exit_elapsed=42.0)
+
+        result = lg.watch_prep_flag(
+            now,
+            read_flag,
+            lambda: "",
+            limit=lg.T["PREP_WATCHDOG_S"],
+            interval=2.0,
+            sleep=lambda seconds: calls["sleeps"].append(seconds),
+            alive=lambda: True,
+        )
+        self.assertEqual(calls["reads"], 1)
+        self.assertEqual(calls["sleeps"], [])
+        self.assertTrue(result["ok"], result["measured"])
+        self.assertIn("42", result["measured"])
+
+    def test_watch_fails_a_flag_that_is_still_pending_past_60s(self):
+        calls = {"reads": 0}
+
+        def read_flag():
+            calls["reads"] += 1
+            return _prep_flag(pending=True)
+
+        result = lg.watch_prep_flag(
+            lambda: 132.0,
+            read_flag,
+            lambda: "",
+            limit=lg.T["PREP_WATCHDOG_S"],
+            interval=2.0,
+            sleep=lambda _seconds: self.fail("slept after the limit"),
+            alive=lambda: True,
+        )
+        self.assertEqual(calls["reads"], 1)
+        self.assertFalse(result["ok"])
+        self.assertIn("still in AriaForgePrep", result["measured"])
+
+    def test_watch_polls_on_the_2s_cadence_until_the_limit(self):
+        clock = [50.0]
+        reads = []
+
+        def now():
+            return clock[0]
+
+        def sleep(seconds):
+            self.assertEqual(seconds, 2.0)
+            clock[0] += seconds
+
+        def read_flag():
+            reads.append(clock[0])
+            return _prep_flag(pending=True)
+
+        result = lg.watch_prep_flag(
+            now,
+            read_flag,
+            lambda: "",
+            limit=lg.T["PREP_WATCHDOG_S"],
+            interval=2.0,
+            sleep=sleep,
+            alive=lambda: True,
+        )
+        self.assertEqual(reads[0], 50.0)
+        self.assertGreaterEqual(reads[-1], 60.0)
+        self.assertFalse(result["ok"])
+        self.assertLess(len(reads), 20)
+
+    def test_watch_stops_when_the_flag_clears_before_the_limit(self):
+        clock = [10.0]
+
+        def now():
+            return clock[0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        def read_flag():
+            if clock[0] >= 42.0:
+                return _prep_flag(pending=False, exit_elapsed=42.0)
+            return _prep_flag(pending=True)
+
+        result = lg.watch_prep_flag(
+            now,
+            read_flag,
+            lambda: "",
+            limit=lg.T["PREP_WATCHDOG_S"],
+            interval=2.0,
+            sleep=sleep,
+            alive=lambda: True,
+        )
+        self.assertTrue(result["ok"], result["measured"])
+        self.assertLess(clock[0], lg.T["PREP_WATCHDOG_S"])
+        self.assertGreaterEqual(clock[0], 42.0)
+
+    def test_prep_watchdog_block_reads_instead_of_assuming_pending(self):
+        src = SCRIPT.read_text(encoding="utf-8")
+        body = src.split("def run_scenario", 1)[1]
+        block = body.split('    if name == "prep_wedge":\n')[-1].split(
+            '    if name == "cold":\n', 1
+        )[0]
+        self.assertNotIn("pending = True", block)
+        self.assertIn("watch_prep_flag", block)
+        self.assertIn('T["PREP_WATCHDOG_S"]', block)
+        self.assertIn("capture_app_log", src)
+        self.assertIn("prep_wedge-flag-timeline.json", src)
+        self.assertIn("sample-window-offsets.json", src)
+        self.assertIn("relative to launch", src)
+        raw = THRESHOLDS.read_text(encoding="utf-8")
+        self.assertIn("PREP_WATCHDOG_S=60\n", raw)
+
+
+class PrepFlagRead(unittest.TestCase):
+    def test_plist_exit_elapsed_is_app_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "prefs.plist")
+            with open(path, "wb") as fh:
+                plistlib.dump(
+                    {
+                        "forge.onboarding.interviewComplete": False,
+                        "forge.onboarding.completed": False,
+                        "forge.prep.watchdog.exitElapsed": 42.0,
+                    },
+                    fh,
+                )
+            flag = lg.read_prep_flag("udid", plist_path=path, defaults_fn=lambda _key: None)
+        self.assertTrue(flag["readable"])
+        self.assertFalse(flag["pending"])
+        self.assertEqual(flag["exitElapsed"], 42.0)
+
+    def test_missing_plist_and_defaults_is_unreadable(self):
+        flag = lg.read_prep_flag(
+            "udid",
+            plist_path="/tmp/launch-gate-does-not-exist.plist",
+            defaults_fn=lambda _key: None,
+        )
+        self.assertFalse(flag["readable"])
+        self.assertTrue(flag.get("error"))
+        self.assertIn("unreadable", flag["error"].lower())
+
+    def test_defaults_fallback_when_the_plist_is_missing(self):
+        values = {
+            "forge.onboarding.interviewComplete": "false",
+            "forge.onboarding.completed": "true",
+            "forge.prep.watchdog.exitElapsed": "42",
+        }
+        flag = lg.read_prep_flag(
+            "udid",
+            plist_path="/tmp/launch-gate-does-not-exist.plist",
+            defaults_fn=values.get,
+        )
+        self.assertTrue(flag["readable"])
+        self.assertFalse(flag["pending"])
+        self.assertEqual(flag["exitElapsed"], 42.0)
+
+    def test_corrupt_plist_without_defaults_is_unreadable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "prefs.plist")
+            with open(path, "wb") as fh:
+                fh.write(b"not a plist")
+            flag = lg.read_prep_flag("udid", plist_path=path, defaults_fn=lambda _key: None)
+        self.assertFalse(flag["readable"])
+        self.assertIn("unreadable", (flag.get("error") or "").lower())
+
+
+class PrepDiagnosticsArtifacts(unittest.TestCase):
+    def test_sample_window_line_logs_the_start_offset(self):
+        line = lg.format_sample_window_line(
+            index=2,
+            start_offset=12.5,
+            busy=0.2,
+            total=100,
+            idle=90,
+            pre_main=0,
+            blocks=1,
+        )
+        self.assertIn("sample 2:", line)
+        self.assertIn("start 12.50s relative to launch", line)
+        self.assertIn("main busy 0.20s", line)
+
+    def test_sample_offsets_artifact_keeps_each_window(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sample-window-offsets.json")
+            lg.write_sample_window_offsets(path, "prep_wedge", [
+                {"window": 0, "start_offset_s": 8.5},
+                {"window": 1, "start_offset_s": 12.25},
+            ])
+            lg.write_sample_window_offsets(path, "cold", [
+                {"window": 0, "start_offset_s": 1.5},
+            ])
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        self.assertEqual(data["prep_wedge"][1]["start_offset_s"], 12.25)
+        self.assertEqual(data["cold"][0]["window"], 0)
+
+    def test_timeline_loop_records_flag_state_until_stopped(self):
+        offsets = iter([0.0, 2.0, 4.0])
+
+        def el():
+            return next(offsets)
+
+        reads = {"n": 0}
+
+        def read_flag():
+            reads["n"] += 1
+            pending = reads["n"] < 2
+            return _prep_flag(pending=pending, exit_elapsed=None if pending else 42.0)
+
+        records = []
+        stop = threading.Event()
+
+        def wrapped_read():
+            flag = read_flag()
+            if reads["n"] >= 3:
+                stop.set()
+            return flag
+
+        lg.prep_flag_timeline_loop(el, wrapped_read, records, stop, 0.01)
+        self.assertEqual(len(records), 3)
+        self.assertEqual(records[0]["offset_s"], 0.0)
+        self.assertTrue(records[0]["pending"])
+        self.assertEqual(records[1]["offset_s"], 2.0)
+        self.assertFalse(records[1]["pending"])
+        self.assertEqual(records[1]["exitElapsed"], 42.0)
+        self.assertEqual(records[2]["offset_s"], 4.0)
+
+    def test_timeline_artifact_records_the_cadence(self):
+        records = [
+            lg.prep_flag_timeline_record(2.0, _prep_flag(pending=True)),
+            lg.prep_flag_timeline_record(42.0, _prep_flag(pending=False, exit_elapsed=42.0)),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "prep_wedge-flag-timeline.json")
+            lg.write_prep_flag_timeline(path, records, interval=2.0)
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        self.assertEqual(data["interval_s"], 2.0)
+        self.assertEqual(data["samples"][1]["offset_s"], 42.0)
+        self.assertFalse(data["samples"][1]["pending"])
+        self.assertEqual(data["samples"][1]["exitElapsed"], 42.0)
+
+    def test_app_log_capture_uses_simctl_and_keeps_the_exit_line(self):
+        args = lg.app_log_show_args("UDID", start="2026-12-11 12:00:00")
+        self.assertEqual(args[:4], ["spawn", "UDID", "log", "show"])
+        self.assertIn("--info", args)
+        self.assertIn("--style", args)
+        self.assertIn("compact", args)
+        self.assertIn("--start", args)
+        predicate = args[args.index("--predicate") + 1]
+        self.assertIn("prep watchdog", predicate)
+        self.assertIn("com.forge.aria", predicate)
+        self.assertIn("prep.watchdog", predicate)
+
+        text = (
+            "2026-12-11 12:00:42 ForgeSwift [com.forge.aria:prep.watchdog] "
+            "prep watchdog exit elapsed=42.000s\n"
+        )
+
+        def fake_simctl(*sim_args, **_kwargs):
+            self.assertIn("log", sim_args)
+            self.assertIn("show", sim_args)
+            return subprocess.CompletedProcess(sim_args, 0, text, "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "prep_wedge-app.log")
+            with mock.patch.object(lg, "simctl", side_effect=fake_simctl):
+                got = lg.capture_app_log("UDID", path, start="2026-12-11 12:00:00")
+            saved = Path(path).read_text(encoding="utf-8")
+        self.assertIn("prep watchdog exit elapsed=42.000s", got)
+        self.assertIn("prep watchdog exit elapsed=42.000s", saved)
+        self.assertEqual(lg.parse_prep_watchdog_exit_elapsed(saved), 42.0)
 
 
 if __name__ == "__main__":
