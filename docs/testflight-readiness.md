@@ -21,7 +21,7 @@ Status key: **BLOCKER** · **FLAG (Akshith)** · **QUALITY** · **CLEAN** · **O
 
 | # | Item | Status | Owner | Notes |
 |---|------|--------|-------|-------|
-| B1 | Hosted privacy-policy URL | **FLAG (Akshith)** | This branch | Settings opens the policy on the iPhone. The public page is `docs/privacy.html`, also served by the web app at `/privacy`. `ForgeLegalConfig.privacyPolicyURLString` is `https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md`. |
+| B1 | Hosted privacy-policy URL | **FLAG (Akshith)** | This branch | Settings opens the policy on the iPhone. The public page is `docs/privacy.html`, also served by the web app at `/privacy`. `ForgeLegalConfig.privacyPolicyURLString` is `https://akshithkonda1.github.io/Forge/privacy.html`. That URL resolves after the Privacy page workflow is the GitHub Pages source. |
 | B2 | iOS / watchOS deployment target | **CLEAN** | Project | `IPHONEOS_DEPLOYMENT_TARGET` and `WATCHOS_DEPLOYMENT_TARGET` are `26.0`. The iOS 27 SDK is what local development uses. iOS 27-only APIs are availability-checked. |
 | B3 | `NSAppleMusicUsageDescription` placeholder | **CLEAN** | #360 | The placeholder is gone. Both app configs say “Forge uses Apple Music so you can play and control your music during workouts.” |
 | B4 | Push entitlement is `development` | **BLOCKER** (if remote notifications are used) | Signing | `ForgeSwift.entitlements` sets `aps-environment` = `development` so local debug push still works. Cycle CloudKit share wake-ups need **production** on a TestFlight IPA. `scripts/archive-forge.sh` checks the exported app and exits 1 when the entitlement is still `development`. |
@@ -180,7 +180,7 @@ Watch extras: always-location + motion. No `NSPhotoLibrary*` / Bluetooth usage s
 ### `privacyPolicyURLString`
 
 ```swift
-static let privacyPolicyURLString = "https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md"
+static let privacyPolicyURLString = "https://akshithkonda1.github.io/Forge/privacy.html"
 ```
 
 The policy text is `docs/privacy-policy.md`. It matches the manifest (Health, Fitness, email, user id, other user content, no tracking) and the on-device promise in `ForgePrivacyCopy`.
