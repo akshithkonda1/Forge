@@ -661,6 +661,10 @@ class PrepWatchdogLateGate(unittest.TestCase):
         ok, measured = self._judge(42.0, _prep_flag(pending=True))
         self.assertIsNone(ok, measured)
         self.assertIn("pending", measured)
+        # 59.9 must not render as 60. The poll has not reached the limit.
+        ok, measured = self._judge(59.9, _prep_flag(pending=True))
+        self.assertIsNone(ok, measured)
+        self.assertIn("59.9", measured)
 
     def test_exit_at_the_limit_is_still_in_prep(self):
         ok, measured = self._judge(
@@ -721,17 +725,25 @@ class PrepWatchdogLateGate(unittest.TestCase):
         self.assertIn("left prep", measured)
         self.assertIn("alive=False", measured)
 
-    def test_timeline_still_pending_at_60s_fails_a_later_clear(self):
+    def test_cleared_final_read_passes_when_the_timeline_is_still_pending(self):
+        """24s fail-open, the 55s cap, and normal completion write no exit
+        stamp. Timeline offsets are gate time, so a pending sample at or
+        after 60s must not fail a final read that shows prep left.
+        Replaces test_timeline_still_pending_at_60s_fails_a_later_clear,
+        which treated that gate-clock sample as app time."""
         timeline = [
+            {"offset_s": 10.0, "readable": True, "pending": True, "exitElapsed": None},
             {"offset_s": 40.0, "readable": True, "pending": True, "exitElapsed": None},
             {"offset_s": 60.0, "readable": True, "pending": True, "exitElapsed": None},
-            {"offset_s": 67.0, "readable": True, "pending": False, "exitElapsed": None},
+            {"offset_s": 68.0, "readable": True, "pending": True, "exitElapsed": None},
+            {"offset_s": 132.0, "readable": True, "pending": True, "exitElapsed": None},
         ]
-        ok, measured = self._judge(
-            67.0, _prep_flag(pending=False, exit_elapsed=None), timeline=timeline
-        )
-        self.assertFalse(ok, measured)
-        self.assertIn("still in AriaForgePrep", measured)
+        flag = _prep_flag(pending=False, exit_elapsed=None)
+        for gate in (58.0, 67.0, 132.0):
+            ok, measured = self._judge(gate, flag, timeline=timeline)
+            self.assertTrue(ok, measured)
+            self.assertIn("left prep", measured)
+            self.assertNotIn("still in AriaForgePrep", measured)
 
     def test_flag_exit_at_42s_beats_a_later_pending_timeline_sample(self):
         timeline = [
@@ -886,44 +898,62 @@ class PrepFlagRead(unittest.TestCase):
                     },
                     fh,
                 )
-            flag = lg.read_prep_flag("udid", plist_path=path, defaults_fn=lambda _key: None)
+            flag = lg.read_prep_flag("udid", plist_path=path)
         self.assertTrue(flag["readable"])
         self.assertFalse(flag["pending"])
         self.assertEqual(flag["exitElapsed"], 42.0)
 
-    def test_missing_plist_and_defaults_is_unreadable(self):
+    def test_missing_plist_is_unreadable(self):
         flag = lg.read_prep_flag(
             "udid",
             plist_path="/tmp/launch-gate-does-not-exist.plist",
-            defaults_fn=lambda _key: None,
         )
         self.assertFalse(flag["readable"])
         self.assertTrue(flag.get("error"))
         self.assertIn("unreadable", flag["error"].lower())
 
-    def test_defaults_fallback_when_the_plist_is_missing(self):
-        values = {
-            "forge.onboarding.interviewComplete": "false",
-            "forge.onboarding.completed": "true",
-            "forge.prep.watchdog.exitElapsed": "42",
-        }
-        flag = lg.read_prep_flag(
-            "udid",
-            plist_path="/tmp/launch-gate-does-not-exist.plist",
-            defaults_fn=values.get,
-        )
-        self.assertTrue(flag["readable"])
-        self.assertFalse(flag["pending"])
-        self.assertEqual(flag["exitElapsed"], 42.0)
+    def _stale_yes(self, *args, **_kwargs):
+        """The YES write_prep_wedge_flags stored, which defaults read can keep."""
+        self.assertIn("defaults", args)
+        return subprocess.CompletedProcess(args, 0, "1\n", "")
 
-    def test_corrupt_plist_without_defaults_is_unreadable(self):
+    def test_stale_defaults_yes_does_not_make_a_missing_plist_pending(self):
+        with mock.patch.object(lg, "simctl", side_effect=self._stale_yes):
+            flag = lg.read_prep_flag(
+                "udid",
+                plist_path="/tmp/launch-gate-does-not-exist.plist",
+            )
+        self.assertFalse(flag["readable"])
+        self.assertIsNone(flag["pending"])
+        self.assertIn("unreadable", flag["error"].lower())
+
+    def test_plist_without_the_interview_key_is_unreadable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "prefs.plist")
+            with open(path, "wb") as fh:
+                plistlib.dump({"forge.onboarding.completed": False}, fh)
+            with mock.patch.object(lg, "simctl", side_effect=self._stale_yes):
+                flag = lg.read_prep_flag("udid", plist_path=path)
+        self.assertFalse(flag["readable"])
+        self.assertIsNone(flag["pending"])
+        self.assertIsNone(flag["interviewComplete"])
+        self.assertIn("unreadable", flag["error"].lower())
+
+    def test_corrupt_plist_is_unreadable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "prefs.plist")
             with open(path, "wb") as fh:
                 fh.write(b"not a plist")
-            flag = lg.read_prep_flag("udid", plist_path=path, defaults_fn=lambda _key: None)
+            flag = lg.read_prep_flag("udid", plist_path=path)
         self.assertFalse(flag["readable"])
         self.assertIn("unreadable", (flag.get("error") or "").lower())
+
+    def test_coerce_elapsed_rejects_non_finite_and_negative(self):
+        for value in (float("nan"), float("inf"), float("-inf"), -1, -0.01, "nan", "inf", "-3"):
+            self.assertIsNone(lg._coerce_elapsed(value), value)
+        self.assertEqual(lg._coerce_elapsed(0), 0.0)
+        self.assertEqual(lg._coerce_elapsed("42.5"), 42.5)
+        self.assertIsNone(lg._coerce_elapsed(True))
 
 
 class PrepDiagnosticsArtifacts(unittest.TestCase):

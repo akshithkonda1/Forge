@@ -517,17 +517,22 @@ def _fmt_seconds(value):
 
 
 def _coerce_elapsed(value):
+    """App-time seconds from a plist value. NaN, inf, and negatives are not times."""
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return float(value)
-    text = str(value).strip()
-    if not text:
+        number = float(value)
+    else:
+        text = str(value).strip()
+        if not text:
+            return None
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+    if number < 0 or number != number or number == float("inf") or number == float("-inf"):
         return None
-    try:
-        return float(text)
-    except ValueError:
-        return None
+    return number
 
 
 def _pref_text(value):
@@ -536,14 +541,6 @@ def _pref_text(value):
     if isinstance(value, bool):
         return "true" if value else "false"
     return str(value).strip()
-
-
-def _defaults_spawn(udid, key):
-    result = simctl("spawn", udid, "defaults", "read", BUNDLE, key, check=False)
-    if result.returncode != 0:
-        return None
-    text = (result.stdout or "").strip()
-    return text or None
 
 
 def _write_json(path, payload):
@@ -569,16 +566,15 @@ def parse_prep_watchdog_exit_elapsed(log_text):
     return float(found[-1])
 
 
-def read_prep_flag(udid, plist_path=None, defaults_fn=None):
-    """Read the AriaForgePrep handoff the app flushes to its container plist.
+def read_prep_flag(udid, plist_path=None):
+    """Read the AriaForgePrep handoff from the app container plist only.
 
-    `readable` is False when neither the plist nor defaults can supply the
-    interview flag or the app's exit stamp. An explicit false is a real
-    observation that prep was left; a missing plist is not.
+    `simctl spawn defaults read` is not consulted. It can keep the YES
+    `write_prep_wedge_flags` wrote before launch, and that YES would look
+    like the app was still in prep. A missing file, a parse error, or a
+    plist with neither the interview key nor an exit stamp is unreadable.
+    An explicit false in the plist is a real observation that prep was left.
     """
-    if defaults_fn is None:
-        defaults_fn = lambda key: _defaults_spawn(udid, key)
-
     data = None
     error = None
     path = plist_path
@@ -602,20 +598,19 @@ def read_prep_flag(udid, plist_path=None, defaults_fn=None):
     elif error is None:
         error = "prep flag unreadable: prefs plist missing"
 
-    def from_defaults(key):
-        try:
-            return defaults_fn(key)
-        except Exception:
-            return None
+    if data is None:
+        return {
+            "readable": False,
+            "interviewComplete": None,
+            "onboarded": None,
+            "pending": None,
+            "exitElapsed": None,
+            "error": error or "prep flag unreadable",
+        }
 
-    def value_for(key):
-        if data is not None and key in data:
-            return data[key]
-        return from_defaults(key)
-
-    interview = _pref_text(value_for(PREP_INTERVIEW_KEY))
-    onboarded = _pref_text(value_for(PREP_ONBOARDED_KEY))
-    exit_elapsed = _coerce_elapsed(value_for(PREP_EXIT_KEY))
+    interview = _pref_text(data[PREP_INTERVIEW_KEY]) if PREP_INTERVIEW_KEY in data else None
+    onboarded = _pref_text(data[PREP_ONBOARDED_KEY]) if PREP_ONBOARDED_KEY in data else None
+    exit_elapsed = _coerce_elapsed(data[PREP_EXIT_KEY]) if PREP_EXIT_KEY in data else None
     if interview is None and exit_elapsed is None:
         return {
             "readable": False,
@@ -623,7 +618,7 @@ def read_prep_flag(udid, plist_path=None, defaults_fn=None):
             "onboarded": onboarded,
             "pending": None,
             "exitElapsed": None,
-            "error": error or "prep flag unreadable",
+            "error": "prep flag unreadable: interview flag missing",
         }
     return {
         "readable": True,
@@ -643,10 +638,20 @@ def judge_prep_watchdog(*, gate_elapsed, flag, log_text, alive, limit, timeline=
     limit does not mean the app was still in prep.
 
     The logged `prep watchdog exit elapsed=` wins over the plist stamp
-    `forge.prep.watchdog.exitElapsed`. The check fails only when that app
-    time is at or after `limit`, or the flag was still pending at or after
-    `limit` and no earlier app-time exit was recorded. If the flag cannot
-    be read and the log has no exit, the check fails closed.
+    `forge.prep.watchdog.exitElapsed`. Those are the only app-time clocks.
+    The 24s fail-open, the 55s cap, and normal completion write neither,
+    so a cleared final read passes with no stamp.
+
+    `timeline` is the gate-clock sample log. Its offsets are not compared
+    to `limit`. A pending sample at gate time >= 60s does not fail a
+    final read that shows prep was left.
+
+    A final read that is still pending fails once the harness poll has
+    reached `limit`. That is the same stop the old loop used, after the
+    flag has actually been read. It is not a timeline comparison.
+
+    If the flag cannot be read and the log has no exit, the check fails
+    closed. A logged exit still decides when the flag is unreadable.
 
     Returns (ok, measured). ok is None while the flag is still pending and
     the gate clock is still under `limit` — the caller keeps polling.
@@ -694,15 +699,10 @@ def judge_prep_watchdog(*, gate_elapsed, flag, log_text, alive, limit, timeline=
     if not readable:
         return finish(False, f"prep flag unreadable at gate {gate_elapsed:.0f}s")
 
-    if timeline:
-        for sample in timeline:
-            if not sample.get("readable") or not sample.get("pending"):
-                continue
-            if float(sample.get("offset_s") or 0) >= limit:
-                return finish(
-                    False,
-                    f"still in AriaForgePrep at {limit:.0f}s, gate {gate_elapsed:.0f}s",
-                )
+    # Gate-clock samples stay in the artifact. They are not app time:
+    # comparing offset_s to PREP_WATCHDOG_S failed healthy 24s/55s exits
+    # whose final read had already cleared the handoff.
+    _ = timeline
 
     if pending:
         if not alive_bit or gate_elapsed >= limit:
@@ -710,7 +710,7 @@ def judge_prep_watchdog(*, gate_elapsed, flag, log_text, alive, limit, timeline=
                 False,
                 f"still in AriaForgePrep at {gate_elapsed:.0f}s",
             )
-        return None, f"pending at gate {gate_elapsed:.0f}s, alive={alive_bit}"
+        return None, f"pending at gate {gate_elapsed:.1f}s, alive={alive_bit}"
 
     return finish(True, f"left prep at gate {gate_elapsed:.0f}s")
 
