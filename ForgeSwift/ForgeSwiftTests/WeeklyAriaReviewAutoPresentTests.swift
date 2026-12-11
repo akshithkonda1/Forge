@@ -86,7 +86,12 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
         XCTAssertEqual(presentCount, 0)
     }
 
-    func testAnOpenAfterTheDelayDoesNotAffectTheNextPendingDelayRecord() async {
+    /// Helper-level only: a bare `schedule` call with no record gets a fresh
+    /// private record, so one call's open doesn't leak into the next call.
+    /// This is NOT the app rule. The app's presenter uses the one shared
+    /// `WeeklyAriaReviewShownRecord.chatTab` record until the user leaves the
+    /// Chat tab (Akshith's decision); see the presenter tests below.
+    func testBareScheduleWithoutARecordUsesAFreshPrivateRecordPerCall() async {
         let subject = CurrentValueSubject<Bool, Never>(false)
         let first = schedule(showSheet: subject)
         subject.send(true)
