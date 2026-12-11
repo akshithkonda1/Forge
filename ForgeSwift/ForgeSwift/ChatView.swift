@@ -46,9 +46,10 @@ struct ChatView: View {
     @ObservedObject private var weeklyReview = WeeklyAriaReviewStore.shared
     /// Settle before the weekly review auto-presents (see onAppear).
     private static let weeklyReviewSettleNanos: UInt64 = 1_500_000_000
-    /// Pending auto-present. Cancelled on disappear: the sheet belongs to
-    /// MainTabView, so it must not open over another tab after Chat is gone.
-    @State private var weeklyReviewTask: Task<Void, Never>? = nil
+    /// Pending auto-present for the weekly review. Cancelled on disappear: the
+    /// sheet belongs to MainTabView, so it must not open over another tab after
+    /// Chat is gone. Created on first appear; state keeps it across re-appears.
+    @State private var weeklyReviewAutoPresenter: WeeklyAriaReviewAutoPresenter? = nil
 
     // Cancellable timers for transient UI so nothing fires after teardown.
     @State private var proactiveInsightTask:  Task<Void, Never>? = nil
@@ -174,7 +175,7 @@ struct ChatView: View {
             // there made UISheetPresentationController lay out the brand-new
             // shell inside the transition (LS prep_wedge s2 2.91s, #667). Same
             // sheet, same animation, same due/snooze rules — one beat later.
-            scheduleWeeklyReviewAutoPresent()
+            makeWeeklyReviewAutoPresenterIfNeeded().chatAppeared()
             store.startAriaFirstBondIfNeeded()
             if store.session.isInAriaFirstBond {
                 showQuickActions = true
@@ -183,7 +184,10 @@ struct ChatView: View {
         .onChange(of: store.session.hasMetAria) { _, met in
             // Meet ARIA finished while Chat is up: the first schedule (onAppear)
             // was skipped under the meet screen, so run the normal one now.
-            if met { scheduleWeeklyReviewAutoPresent() }
+            if met { weeklyReviewAutoPresenter?.meetAriaFinished() }
+        }
+        .onChange(of: weeklyReview.showSheet) { _, showing in
+            weeklyReviewAutoPresenter?.sheetShowingChanged(showing)
         }
         .onChange(of: store.chat.ariaPendingChatPrompt) { _, _ in
             tryConsumeHandoff()
@@ -210,7 +214,7 @@ struct ChatView: View {
             speech.cancel()
             AriaVoiceSession.shared.stop()
             proactiveInsightTask?.cancel()
-            weeklyReviewTask?.cancel()
+            weeklyReviewAutoPresenter?.chatDisappeared()
             sendTask?.cancel()
             isTyping = false
             showVoiceOrb = false
@@ -254,16 +258,19 @@ struct ChatView: View {
     /// Auto-present the weekly review one beat after Chat settles, and only
     /// once Meet ARIA is finished (`session.hasMetAria`, the flag the meet
     /// screen's Talk / Skip set through `meetAria()`) with Chat still active.
-    private func scheduleWeeklyReviewAutoPresent() {
-        weeklyReviewTask?.cancel()
-        weeklyReviewTask = WeeklyAriaReviewAutoPresent.schedule(
-            afterNanoseconds: Self.weeklyReviewSettleNanos,
+    /// A dismissal blocks it per `WeeklyAriaReviewAutoPresent.dismissalHold`.
+    private func makeWeeklyReviewAutoPresenterIfNeeded() -> WeeklyAriaReviewAutoPresenter {
+        if let existing = weeklyReviewAutoPresenter { return existing }
+        let presenter = WeeklyAriaReviewAutoPresenter(
+            delayNanoseconds: Self.weeklyReviewSettleNanos,
             showSheet: weeklyReview.$showSheet.eraseToAnyPublisher(),
             isEligible: { [store = self.store] in
                 store.session.hasMetAria && store.navigation.activeTab == .chat
             },
             present: { [weeklyReview = self.weeklyReview] in weeklyReview.considerPresenting() }
         )
+        weeklyReviewAutoPresenter = presenter
+        return presenter
     }
 
     private var weeklyReviewBanner: some View {
