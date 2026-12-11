@@ -53,7 +53,7 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
     func testCancellingBeforeTheDelayEndsStopsThePresent() async {
         let subject = CurrentValueSubject<Bool, Never>(false)
         // A sleep that honors cancellation, like Task.sleep.
-        let task = schedule(showSheet: subject) { _ in try await Task.sleep(nanoseconds: 60_000_000_000) }
+        let task = schedule(showSheet: subject, sleep: { _ in try await Task.sleep(nanoseconds: 60_000_000_000) })
         task.cancel()
         await task.value
         XCTAssertEqual(presentCount, 0)
@@ -62,7 +62,7 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
     func testCancellationStopsThePresentEvenIfTheSleepSwallowsIt() async {
         let subject = CurrentValueSubject<Bool, Never>(false)
         // A sleep that returns normally after cancel (the old `try?` shape).
-        let task = schedule(showSheet: subject) { _ in }
+        let task = schedule(showSheet: subject, sleep: { _ in })
         task.cancel()
         await task.value
         XCTAssertEqual(presentCount, 0, "isCancelled must be checked after the sleep")

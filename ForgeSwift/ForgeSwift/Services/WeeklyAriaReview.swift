@@ -200,7 +200,7 @@ enum WeeklyAriaReviewAutoPresent {
         afterNanoseconds delay: UInt64,
         showSheet: AnyPublisher<Bool, Never>,
         record: WeeklyAriaReviewShownRecord? = nil,
-        sleep: @escaping Sleep = defaultSleep,
+        sleep: Sleep? = nil,
         isEligible: @escaping @MainActor () -> Bool = { true },
         present: @escaping @MainActor () -> Void
     ) -> Task<Void, Never> {
@@ -208,6 +208,7 @@ enum WeeklyAriaReviewAutoPresent {
         // publisher, so an already-open sheet is seen right away, and any
         // open during the delay is recorded even if it is dismissed again.
         let record = record ?? WeeklyAriaReviewShownRecord()
+        let sleep = sleep ?? defaultSleep
         let subscription = showSheet.sink { isShowing in
             if isShowing { record.wasShown = true }
         }
@@ -241,14 +242,14 @@ final class WeeklyAriaReviewAutoPresenter {
         delayNanoseconds: UInt64,
         showSheet: AnyPublisher<Bool, Never>,
         record: WeeklyAriaReviewShownRecord? = nil,
-        sleep: @escaping WeeklyAriaReviewAutoPresent.Sleep = WeeklyAriaReviewAutoPresent.defaultSleep,
+        sleep: WeeklyAriaReviewAutoPresent.Sleep? = nil,
         isEligible: @escaping @MainActor () -> Bool,
         present: @escaping @MainActor () -> Void
     ) {
         self.delayNanoseconds = delayNanoseconds
         self.showSheet = showSheet
         self.record = record ?? WeeklyAriaReviewShownRecord.chatTab
-        self.sleep = sleep
+        self.sleep = sleep ?? WeeklyAriaReviewAutoPresent.defaultSleep
         self.isEligible = isEligible
         self.present = present
     }
