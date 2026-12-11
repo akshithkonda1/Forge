@@ -153,7 +153,7 @@ def upload_contract(body: dict) -> dict:
         raise CycleCryptoError("byteLength must match the sealed box.") from exc
     if claimed != len(blob):
         raise CycleCryptoError("byteLength must match the sealed box.")
-    digest = base64.b64encode(hashlib.md5(blob).digest()).decode("ascii")
+    digest = content_md5(blob)
     return {
         "cipher": CIPHER,
         "keyBits": KEY_BITS,
@@ -166,6 +166,16 @@ def upload_contract(body: dict) -> dict:
             "box-version": str(BOX_VERSION),
         },
     }
+
+
+def content_md5(blob: bytes) -> str:
+    """S3 Content-MD5 of a sealed box.
+
+    The presigned PUT requires this checksum. It is not an authenticator;
+    the AES-GCM tag is. ``usedforsecurity=False`` records that.
+    """
+    digest = hashlib.md5(blob, usedforsecurity=False).digest()
+    return base64.b64encode(digest).decode("ascii")
 
 
 def _decode_ciphertext(raw: object) -> bytes:

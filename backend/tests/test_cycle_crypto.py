@@ -1,5 +1,4 @@
 import base64
-import hashlib
 import json
 import os
 import unittest
@@ -12,6 +11,7 @@ from cycle_crypto import (  # noqa: E402
     CIPHER,
     KEY_BITS,
     CycleCryptoError,
+    content_md5,
     generate_key,
     key_from_env,
     open_box,
@@ -112,7 +112,7 @@ class CycleCryptoTests(unittest.TestCase):
         self.assertEqual(fake.calls[0][1]["ServerSideEncryption"], "aws:kms")
         self.assertEqual(
             fake.calls[0][1]["ContentMD5"],
-            base64.b64encode(hashlib.md5(blob).digest()).decode(),
+            content_md5(blob),
         )
         os.environ["UPLOADS_BUCKET_NAME"] = "forge-uploads-test"
         with self.assertRaises(RouteError) as refused:
