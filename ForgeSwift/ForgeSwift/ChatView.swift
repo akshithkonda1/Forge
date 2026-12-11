@@ -43,6 +43,8 @@ struct ChatView: View {
     @State private var showContextInspector = false
     @State private var proactiveInsight: String?
     @ObservedObject private var weeklyReview = WeeklyAriaReviewStore.shared
+    /// Settle before the weekly review auto-presents (see onAppear).
+    private static let weeklyReviewSettleNanos: UInt64 = 1_500_000_000
 
     // Cancellable timers for transient UI so nothing fires after teardown.
     @State private var proactiveInsightTask:  Task<Void, Never>? = nil
@@ -162,7 +164,16 @@ struct ChatView: View {
                 proactiveInsight = insight
             }
             consumePendingHomeHandoff()
-            weeklyReview.considerPresenting()
+            // Weekly review auto-present waits for the shell to settle. Prep's
+            // handoff sets activeTab = .chat, so this onAppear fires in the same
+            // commit as the prep → MainTabView swap; presenting the form sheet
+            // there made UISheetPresentationController lay out the brand-new
+            // shell inside the transition (LS prep_wedge s2 2.91s, #667). Same
+            // sheet, same animation, same due/snooze rules — one beat later.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: Self.weeklyReviewSettleNanos)
+                weeklyReview.considerPresenting()
+            }
             store.startAriaFirstBondIfNeeded()
             if store.session.isInAriaFirstBond {
                 showQuickActions = true
