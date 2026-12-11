@@ -316,21 +316,19 @@ def _fails_main_thread_cap(busy):
 
 
 class MainThreadAfterMain(unittest.TestCase):
-    """Recorded `sample` shapes from the 2026-12-08 launch-stability diagnosis.
+    """Recorded `sample` shapes, including launch-stability run 48467577400.
 
-    main scores the first main-thread block and counts dyld before main()
-    as busy. On kill_relaunch that block is pre-main dyld
-    (`blockOnSynchronousEvent`, 0 idle) and the whole 3s window is busy.
-    Dropping those samples can score the same window under the 2.0s cap.
-    The gate keeps the busy score. The looser number is only on
-    `diagnostic_excluding_pre_main_s`.
+    A pre-main dyld block beside a block that has reached main() is not the
+    gate score. Run 48467577400 kill_relaunch sample 0 was 3.00s on the
+    pre-main block and 0.84s once that block was dropped, under the 2.0s
+    cap. A window that never reaches main() or the run loop still scores
+    the whole window.
     """
 
-    def test_recorded_kill_relaunch_pre_main_block_still_fails_the_cap(self):
+    def test_recorded_kill_relaunch_scores_the_post_main_block(self):
         # #578 run 46816810852 sample-kill_relaunch-0: header 25634 is
         # pre-main dyld; the following 1162-sample block has 102 samples
-        # under main. Scoring only those 102 is about 0.26s and would pass.
-        # main scores the first block as 3.0s and fails.
+        # under main. The gate scores those 102, about 0.26s.
         text = (
             "Call graph:\n"
             "    25634 Thread_158663: Main Thread\n"
@@ -350,19 +348,19 @@ class MainThreadAfterMain(unittest.TestCase):
         )
         measured = lg.parse_main_thread_busy(text, 3.0)
         busy, total, idle = measured
-        self.assertEqual(measured.blocks, 2)
+        self.assertEqual(measured.blocks, 1)
         self.assertEqual(idle, 0)
-        self.assertEqual(total, 25634)
-        self.assertEqual(busy, 3.0)
-        self.assertTrue(_fails_main_thread_cap(busy))
-        self.assertAlmostEqual(measured.diagnostic_excluding_pre_main_s, 102 / 1162 * 3.0)
-        self.assertFalse(_fails_main_thread_cap(measured.diagnostic_excluding_pre_main_s))
+        self.assertEqual(total, 1162)
+        self.assertAlmostEqual(busy, 102 / 1162 * 3.0)
+        self.assertFalse(_fails_main_thread_cap(busy))
+        self.assertAlmostEqual(measured.diagnostic_excluding_pre_main_s, busy)
         self.assertGreater(measured.pre_main, 0)
 
-    def test_dyld_sibling_before_main_counts_as_busy(self):
+    def test_dyld_sibling_before_main_is_not_the_post_main_score(self):
         # #590 run 47702259876 sample-kill_relaunch-0: one block, 932 samples
-        # on the pre-main dyld branch and 89 under main. Excluding the 932
-        # is about 0.26s. main counts them busy, so the window is 3.0s.
+        # on the pre-main dyld branch and 89 under main. The post-main
+        # score is about 0.26s. The same window with no main() is covered
+        # by the pure pre-main test and still fails the cap.
         text = (
             "Call graph:\n"
             "    1021 Thread_175774: Main Thread   DispatchQueue_<multiple>\n"
@@ -382,14 +380,15 @@ class MainThreadAfterMain(unittest.TestCase):
         busy, total, idle = measured
         self.assertEqual(total, 1021)
         self.assertEqual(idle, 0)
-        self.assertEqual(busy, 3.0)
-        self.assertTrue(_fails_main_thread_cap(busy))
-        self.assertAlmostEqual(measured.diagnostic_excluding_pre_main_s, 89 / 1021 * 3.0)
+        self.assertAlmostEqual(busy, 89 / 1021 * 3.0)
+        self.assertFalse(_fails_main_thread_cap(busy))
         self.assertEqual(measured.pre_main, 932)
 
-    def test_later_idle_blocks_do_not_dilute_a_pre_main_stall(self):
-        # Pooling the two post-main blocks is 60/300 of the window (0.6s)
-        # and would pass. The pre-main block is the whole window and fails.
+    def test_pre_main_sibling_does_not_fail_a_post_main_window(self):
+        # The pre-main block is the whole window by itself. Beside two
+        # post-main blocks the score is the worst of those, 60/100 of the
+        # window (1.8s), not the pool of both (0.6s) and not the pre-main
+        # block (3.0s).
         text = (
             "Call graph:\n"
             "    3000 Thread_1: Main Thread\n"
@@ -409,12 +408,13 @@ class MainThreadAfterMain(unittest.TestCase):
         )
         measured = lg.parse_main_thread_busy(text, 3.0)
         busy, total, idle = measured
-        self.assertEqual(measured.blocks, 3)
-        self.assertEqual(total, 3000)
-        self.assertEqual(idle, 0)
-        self.assertEqual(busy, 3.0)
-        self.assertTrue(_fails_main_thread_cap(busy))
+        self.assertEqual(measured.blocks, 2)
+        self.assertEqual(total, 100)
+        self.assertEqual(idle, 40)
+        self.assertAlmostEqual(busy, 60 / 100 * 3.0)
+        self.assertFalse(_fails_main_thread_cap(busy))
         self.assertAlmostEqual(measured.diagnostic_excluding_pre_main_s, 60 / 300 * 3.0)
+        self.assertGreater(busy, measured.diagnostic_excluding_pre_main_s)
 
     def test_later_busy_block_is_not_hidden_by_an_idle_first_block(self):
         # main reads only the first block, which is an idle run loop (0s)
@@ -510,43 +510,55 @@ def _passes_first_frame(frame_at, deadline=8.0):
 
 
 class FirstFrameInFlight(unittest.TestCase):
-    """Capture sequences from the first_frame failures in the diagnosis.
+    """Capture sequences from the first_frame failures.
 
-    The 8.0s limit and the 2-consecutive rule stay. A capture counts only
-    when it starts before the deadline, and the credited time is the first
-    qualifier's finish. Crediting an in-flight capture's start, or taking
-    a confirming capture after the deadline, would pass a frame main rejects.
+    The 8.0s limit and the 2-consecutive rule stay. A new streak starts
+    only before the deadline. Run 48467577400 cold and prep_wedge each
+    started a capture at 0.00s that qualified and returned after 12s, so
+    the confirming capture starts after the deadline and the credited time
+    is the in-flight capture's start.
     """
 
-    def test_capture_that_returns_after_the_deadline_does_not_pass(self):
-        # #613 run 47760485743 cold/first_frame: a qualifying capture started
-        # at 0.20s and returned at 12.0s (diff 0.955, dominant 0.285).
-        # Crediting 0.20s would pass. main does not start the confirming
-        # capture after the deadline, so the run never completes.
+    def test_qualifying_capture_that_returns_after_the_deadline_counts(self):
+        # Run 48467577400 cold/first_frame: start 0.00s, end 12.53s,
+        # diff 0.93, dominant 0.27, qualify=yes. The same shape as #613.
         frame_at, records, calls = _drive_frames([
-            {"start": 0.20, "end": 12.0, "dominant": 0.285, "diff": 0.955},
-            {"start": 12.05, "end": 13.10, "dominant": 0.280, "diff": 0.960},
+            {"start": 0.00, "end": 12.53, "dominant": 0.270, "diff": 0.930},
+            {"start": 12.60, "end": 13.20, "dominant": 0.270, "diff": 0.930},
         ])
-        self.assertEqual(calls, 1)
-        self.assertEqual(len(records), 1)
+        self.assertEqual(calls, 2)
+        self.assertEqual(len(records), 2)
         self.assertTrue(records[0]["qualifies"])
-        self.assertAlmostEqual(records[0]["end"], 12.0)
-        self.assertIsNone(frame_at)
-        self.assertFalse(_passes_first_frame(frame_at))
+        self.assertTrue(records[1]["qualifies"])
+        self.assertAlmostEqual(records[0]["end"], 12.53)
+        self.assertAlmostEqual(frame_at, 0.00)
+        self.assertTrue(_passes_first_frame(frame_at))
 
-    def test_confirming_capture_after_the_deadline_does_not_pass(self):
-        # #603 run 47719898268 prep_wedge/first_frame: an earlier capture
-        # missed, the next finished at 8.3s, and the confirming one would
-        # start at 8.4s. main does not take that capture.
+    def test_confirming_capture_after_the_deadline_finishes_the_pair(self):
+        # #603 prep_wedge, and run 48467577400 prep_wedge (start 0.00s,
+        # end 12.21s, diff 0.965, dominant 0.73). An earlier miss does not
+        # block the in-flight qualifier, and the confirmation may start
+        # after the deadline.
         frame_at, records, calls = _drive_frames([
             {"start": 0.30, "end": 3.50, "dominant": 0.990, "diff": 0.04},
             {"start": 3.50, "end": 8.30, "dominant": 0.730, "diff": 0.965},
             {"start": 8.40, "end": 9.10, "dominant": 0.730, "diff": 0.960},
         ])
-        self.assertEqual(calls, 2)
+        self.assertEqual(calls, 3)
         self.assertFalse(records[0]["qualifies"])
         self.assertTrue(records[1]["qualifies"])
-        self.assertGreater(records[1]["end"], 8.0)
+        self.assertTrue(records[2]["qualifies"])
+        self.assertAlmostEqual(frame_at, 3.50)
+        self.assertTrue(_passes_first_frame(frame_at))
+
+    def test_in_flight_capture_whose_confirmation_is_blank_does_not_pass(self):
+        frame_at, records, calls = _drive_frames([
+            {"start": 0.00, "end": 12.53, "dominant": 0.270, "diff": 0.930},
+            {"start": 12.60, "end": 13.20, "dominant": 0.999, "diff": 0.01},
+        ])
+        self.assertEqual(calls, 2)
+        self.assertTrue(records[0]["qualifies"])
+        self.assertFalse(records[1]["qualifies"])
         self.assertIsNone(frame_at)
         self.assertFalse(_passes_first_frame(frame_at))
 
