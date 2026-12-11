@@ -164,7 +164,9 @@ final class WeeklyAriaReviewStore: ObservableObject {
 /// The caller keeps the returned task and cancels it on disappear. After the
 /// delay the review only auto-presents if the task is still live and the sheet
 /// was neither showing at schedule time nor shown (then dismissed) in between.
-/// `present` is `WeeklyAriaReviewStore.considerPresenting`, so the due and
+/// `isEligible` is checked once more at fire time: ChatView passes "Meet ARIA
+/// is finished and Chat is the active tab", so nothing auto-presents under or
+/// before the first-meet screen. `present` is `WeeklyAriaReviewStore.considerPresenting`, so the due and
 /// snooze rules are unchanged.
 @MainActor
 enum WeeklyAriaReviewAutoPresent {
@@ -177,6 +179,7 @@ enum WeeklyAriaReviewAutoPresent {
         afterNanoseconds delay: UInt64,
         showSheet: AnyPublisher<Bool, Never>,
         sleep: @escaping Sleep = defaultSleep,
+        isEligible: @escaping @MainActor () -> Bool = { true },
         present: @escaping @MainActor () -> Void
     ) -> Task<Void, Never> {
         // Subscribe now, not inside the task: `showSheet` is a current-value
@@ -193,7 +196,7 @@ enum WeeklyAriaReviewAutoPresent {
             } catch {
                 return
             }
-            guard !Task.isCancelled, !seen.value else { return }
+            guard !Task.isCancelled, !seen.value, isEligible() else { return }
             present()
         }
     }

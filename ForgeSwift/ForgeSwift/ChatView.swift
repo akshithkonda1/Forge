@@ -174,16 +174,16 @@ struct ChatView: View {
             // there made UISheetPresentationController lay out the brand-new
             // shell inside the transition (LS prep_wedge s2 2.91s, #667). Same
             // sheet, same animation, same due/snooze rules — one beat later.
-            weeklyReviewTask?.cancel()
-            weeklyReviewTask = WeeklyAriaReviewAutoPresent.schedule(
-                afterNanoseconds: Self.weeklyReviewSettleNanos,
-                showSheet: weeklyReview.$showSheet.eraseToAnyPublisher(),
-                present: { [weeklyReview] in weeklyReview.considerPresenting() }
-            )
+            scheduleWeeklyReviewAutoPresent()
             store.startAriaFirstBondIfNeeded()
             if store.session.isInAriaFirstBond {
                 showQuickActions = true
             }
+        }
+        .onChange(of: store.session.hasMetAria) { _, met in
+            // Meet ARIA finished while Chat is up: the first schedule (onAppear)
+            // was skipped under the meet screen, so run the normal one now.
+            if met { scheduleWeeklyReviewAutoPresent() }
         }
         .onChange(of: store.chat.ariaPendingChatPrompt) { _, _ in
             tryConsumeHandoff()
@@ -249,6 +249,21 @@ struct ChatView: View {
             .padding(.top, ForgeLayout.screenTop)
             .padding(.bottom, ForgeLayout.blockGap)
         }
+    }
+
+    /// Auto-present the weekly review one beat after Chat settles, and only
+    /// once Meet ARIA is finished (`session.hasMetAria`, the flag the meet
+    /// screen's Talk / Skip set through `meetAria()`) with Chat still active.
+    private func scheduleWeeklyReviewAutoPresent() {
+        weeklyReviewTask?.cancel()
+        weeklyReviewTask = WeeklyAriaReviewAutoPresent.schedule(
+            afterNanoseconds: Self.weeklyReviewSettleNanos,
+            showSheet: weeklyReview.$showSheet.eraseToAnyPublisher(),
+            isEligible: { [store = self.store] in
+                store.session.hasMetAria && store.navigation.activeTab == .chat
+            },
+            present: { [weeklyReview = self.weeklyReview] in weeklyReview.considerPresenting() }
+        )
     }
 
     private var weeklyReviewBanner: some View {
