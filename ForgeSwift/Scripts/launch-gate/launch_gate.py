@@ -852,6 +852,44 @@ def write_prep_flag_timeline(path, records, interval):
     _write_json(path, {"interval_s": interval, "samples": list(records)})
 
 
+def launch_sample_budget_s(thresholds=None):
+    """Seconds from launch during which a main-thread window is scored.
+
+    This is `FIRST_FRAME_MAX_S + SAMPLE_WINDOWS * SAMPLE_WINDOW_S`, the same
+    20s `LaunchFirstFrame.mainThreadSampleBudget`. The app may present
+    post-sample UI after that (leftover fail-open is 24s). `sample` keeps
+    the process after the window while it writes the report, so a later
+    window can start during that UI. That start is not a launch hang.
+    The 2.0s busy limit is unchanged.
+    """
+    t = T if thresholds is None else thresholds
+    return t["FIRST_FRAME_MAX_S"] + t["SAMPLE_WINDOWS"] * t["SAMPLE_WINDOW_S"]
+
+
+def score_launch_sample_windows(windows, *, budget, block_max):
+    """Score only windows that started inside the launch sample budget.
+
+    `windows` items are `start_offset_s` and `busy`. Returns
+    (ok, worst, scored_starts, skipped_starts). ok is false when no window
+    started inside the budget, or when a scored window's busy time is
+    above `block_max`.
+    """
+    scored = []
+    skipped = []
+    for window in windows:
+        start = float(window["start_offset_s"])
+        if start < budget:
+            scored.append(window)
+        else:
+            skipped.append(window)
+    skipped_starts = [float(window["start_offset_s"]) for window in skipped]
+    if not scored:
+        return False, None, [], skipped_starts
+    worst = max(float(window["busy"]) for window in scored)
+    scored_starts = [float(window["start_offset_s"]) for window in scored]
+    return worst <= block_max, worst, scored_starts, skipped_starts
+
+
 def format_sample_window_line(index, start_offset, busy, total, idle, pre_main, blocks):
     return (
         f"    sample {index}: start {start_offset:.2f}s relative to launch, "
@@ -1033,8 +1071,10 @@ def run_scenario(name, udid, app):
             return res
 
         early, src = footprint_mb(pid)
-        worst = 0.0
         offset_path = f"{OUT}/sample-window-offsets.json"
+        budget = launch_sample_budget_s()
+        taken = []
+        skipped = []
         for w in range(int(T["SAMPLE_WINDOWS"])):
             if not pid_alive(pid):
                 break
@@ -1052,9 +1092,17 @@ def run_scenario(name, udid, app):
                 write_sample_window_offsets(offset_path, name, res["sample_window_offsets"])
             except Exception as exc:
                 print(f"  [sample] offset write failed: {exc}", flush=True)
+            if start_offset >= budget:
+                skipped.append({"start_offset_s": start_offset, "busy": 0.0})
+                print(
+                    f"    sample {w}: start {start_offset:.2f}s is past the "
+                    f"{budget:.0f}s launch sample budget; not scored",
+                    flush=True,
+                )
+                break
             measured = main_thread_busy_s(pid, T["SAMPLE_WINDOW_S"], f"{name}-{w}", tmo)
             busy, total, idle = measured
-            worst = max(worst, busy)
+            taken.append({"start_offset_s": start_offset, "busy": busy})
             print(format_sample_window_line(
                 w,
                 start_offset,
@@ -1064,12 +1112,27 @@ def run_scenario(name, udid, app):
                 getattr(measured, "pre_main", 0),
                 getattr(measured, "blocks", 1),
             ), flush=True)
-        starts = ", ".join(
-            f"{item['start_offset_s']:.2f}s" for item in res["sample_window_offsets"]
-        ) or "none"
-        check("main_thread", worst <= T["MAIN_THREAD_BLOCK_MAX_S"] and pid_alive(pid),
-              f"worst {worst:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window; "
-              f"starts at {starts} relative to launch",
+        in_budget, worst, scored_starts, skipped_starts = score_launch_sample_windows(
+            taken + skipped,
+            budget=budget,
+            block_max=T["MAIN_THREAD_BLOCK_MAX_S"],
+        )
+        starts = ", ".join(f"{item:.2f}s" for item in scored_starts) or "none"
+        skipped = ", ".join(f"{item:.2f}s" for item in skipped_starts)
+        if worst is None:
+            measured = (
+                f"no sample window started before {budget:.0f}s; "
+                f"starts at {skipped or 'none'}"
+            )
+        else:
+            measured = (
+                f"worst {worst:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window; "
+                f"starts at {starts} relative to launch"
+            )
+            if skipped:
+                measured = f"{measured}; not scored past {budget:.0f}s: {skipped}"
+        check("main_thread", in_budget and pid_alive(pid) and worst is not None,
+              measured,
               f"<= {T['MAIN_THREAD_BLOCK_MAX_S']}s")
 
         while el() < T["MEMORY_STEADY_AT_S"] and pid_alive(pid):

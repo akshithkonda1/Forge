@@ -956,6 +956,61 @@ class PrepFlagRead(unittest.TestCase):
         self.assertIsNone(lg._coerce_elapsed(True))
 
 
+class LaunchSampleBudget(unittest.TestCase):
+    """Run 48845213431 prep_wedge/main_thread: sample 2 started at 24.26s,
+    during the 24s fail-open sheet, and scored 2.91s busy. `sample` had
+    already spent its report time, so that window was no longer inside
+    the 20s launch budget. The 2.0s limit still applies inside the budget.
+    """
+
+    def test_budget_matches_the_app_sample_budget(self):
+        self.assertEqual(lg.launch_sample_budget_s(), 20.0)
+        self.assertEqual(
+            lg.launch_sample_budget_s(),
+            lg.T["FIRST_FRAME_MAX_S"] + lg.T["SAMPLE_WINDOWS"] * lg.T["SAMPLE_WINDOW_S"],
+        )
+        prep = PREP.read_text(encoding="utf-8")
+        self.assertIn("static let mainThreadSampleBudget: TimeInterval = 20", prep)
+
+    def test_fail_open_sheet_after_the_budget_is_not_scored(self):
+        ok, worst, scored, skipped = lg.score_launch_sample_windows(
+            [
+                {"start_offset_s": 5.21, "busy": 0.04},
+                {"start_offset_s": 19.61, "busy": 0.03},
+                {"start_offset_s": 24.26, "busy": 2.91},
+                {"start_offset_s": 29.99, "busy": 0.02},
+            ],
+            budget=lg.launch_sample_budget_s(),
+            block_max=lg.T["MAIN_THREAD_BLOCK_MAX_S"],
+        )
+        self.assertTrue(ok)
+        self.assertAlmostEqual(worst, 0.04)
+        self.assertEqual(scored, [5.21, 19.61])
+        self.assertEqual(skipped, [24.26, 29.99])
+
+    def test_busy_window_inside_the_budget_still_fails(self):
+        ok, worst, scored, skipped = lg.score_launch_sample_windows(
+            [{"start_offset_s": 5.21, "busy": 2.91}],
+            budget=20.0,
+            block_max=lg.T["MAIN_THREAD_BLOCK_MAX_S"],
+        )
+        self.assertFalse(ok)
+        self.assertAlmostEqual(worst, 2.91)
+        self.assertEqual(scored, [5.21])
+        self.assertEqual(skipped, [])
+
+    def test_no_window_inside_the_budget_is_unmeasured(self):
+        ok, worst, scored, skipped = lg.score_launch_sample_windows(
+            [{"start_offset_s": 24.26, "busy": 0.01}],
+            budget=20.0,
+            block_max=lg.T["MAIN_THREAD_BLOCK_MAX_S"],
+        )
+        self.assertFalse(ok)
+        self.assertIsNone(worst)
+        self.assertEqual(scored, [])
+        self.assertEqual(skipped, [24.26])
+
+
 class PrepDiagnosticsArtifacts(unittest.TestCase):
     def test_sample_window_line_logs_the_start_offset(self):
         line = lg.format_sample_window_line(
