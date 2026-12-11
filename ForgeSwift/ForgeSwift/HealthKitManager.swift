@@ -319,6 +319,9 @@ class HealthKitManager: ObservableObject {
     var liveHeartRateQuery: HKQuery?
     private var liveRefreshTask: Task<Void, Never>?
     private var isObserving = false
+    /// Bumped when a sync start or stop is requested. A setup that finishes
+    /// after a stop does not keep its queries.
+    private var observerSyncGeneration: UInt64 = 0
     /// Last Test-Ready pack successfully written. Persisted so Simulator
     /// relaunch does not delete and rewrite HealthKit.
     var installedTestReadySeed: Int? {
@@ -380,11 +383,12 @@ class HealthKitManager: ObservableObject {
     
     func checkAuthorizationStatus() async -> Bool {
         guard isHealthDataAvailable() else {
-            isAuthorized = false
-            return false
+            writeProbeGeneration &+= 1
+            canWriteAnyRequestedType = false
+            return publishLiveAuthorization(hasReadableSamples: false, onboardingConnected: false)
         }
 
-        let canWrite = await probeCanWriteAnyRequestedType()
+        _ = await probeCanWriteAnyRequestedType()
         // HealthKit hides read authorization. A shown Allow sheet / UserDefaults
         // `HealthKitAuthorizationRequested` is not a grant — Deny and empty
         // reads must stay offline. Write-sharing or a real sample is live.
@@ -397,18 +401,16 @@ class HealthKitManager: ObservableObject {
         // Launch never calls this until after the first frame. A cache
         // hit skips the store probe; otherwise read samples.
         let readable = cachedReadable ? true : await hasReadableHealthEvidence()
-        isAuthorized = HealthKitOnboardingAuthorization.isLive(
-            canWrite: canWrite,
+        // The probe result is not captured across that await. Publish reads
+        // the current grant, which a newer probe may already have replaced.
+        let live = publishLiveAuthorization(
             hasReadableSamples: readable,
             onboardingConnected: onboardingConnected
         )
-        if isAuthorized {
-            startBidirectionalSync()
-        } else {
-            stopBidirectionalSync()
+        if !live {
             Task { await self.upgradeLiveStatusFromHealthEvidence() }
         }
-        return isAuthorized
+        return live
     }
 
     /// Sample queries stay off the first-frame path. If they later prove
@@ -417,18 +419,14 @@ class HealthKitManager: ObservableObject {
         guard isHealthDataAvailable(), !isAuthorized else { return }
         let probed = await hasReadableHealthEvidence()
         guard probed else { return }
+        _ = await probeCanWriteAnyRequestedType()
         let onboardingConnected = UserDefaults.standard.bool(
             forKey: HealthKitOnboardingAuthorization.connectedDefaultsKey
         )
-        let canWrite = await probeCanWriteAnyRequestedType()
-        isAuthorized = HealthKitOnboardingAuthorization.isLive(
-            canWrite: canWrite,
+        _ = publishLiveAuthorization(
             hasReadableSamples: true,
             onboardingConnected: onboardingConnected
         )
-        if isAuthorized {
-            startBidirectionalSync()
-        }
     }
 
     /// True when today's cached stats or a probe snapshot actually has samples.
@@ -440,7 +438,51 @@ class HealthKitManager: ObservableObject {
     }
 
     /// Last write-side grant. Reading this does not call HealthKit.
+    /// `publishLiveAuthorization` reads it at the assignment. A bool saved
+    /// from an earlier probe is not a permission to publish.
     private(set) var canWriteAnyRequestedType = false
+
+    /// Sample and onboarding evidence from the last live check. The write
+    /// grant is not kept here.
+    private var lastReadableSamples = false
+    private var lastOnboardingConnected = false
+
+    /// Publishes `isAuthorized` from the current write grant plus this
+    /// check's sample and onboarding evidence. Call it after any await, so
+    /// the grant is the one a newer probe has already stored.
+    @discardableResult
+    func publishLiveAuthorization(hasReadableSamples: Bool, onboardingConnected: Bool) -> Bool {
+        lastReadableSamples = hasReadableSamples
+        lastOnboardingConnected = onboardingConnected
+        return republishLiveAuthorization()
+    }
+
+    /// Publishes `isAuthorized` again from the current grant. Sample evidence
+    /// stays what the last check observed.
+    ///
+    /// `syncObservers` is false on the daily-refresh and chat-turn publish.
+    /// Those run inside the launch sample windows. Registering HealthKit
+    /// observers there is a main-thread healthd loop (prep_wedge measured
+    /// 2.67s). `checkAuthorizationStatus` still passes true.
+    @discardableResult
+    func republishLiveAuthorization(syncObservers: Bool = true) -> Bool {
+        let live = HealthKitOnboardingAuthorization.isLive(
+            canWrite: canWriteAnyRequestedType,
+            hasReadableSamples: lastReadableSamples,
+            onboardingConnected: lastOnboardingConnected
+        )
+        if isAuthorized != live {
+            isAuthorized = live
+        }
+        if syncObservers {
+            if live {
+                startBidirectionalSync()
+            } else {
+                stopBidirectionalSync()
+            }
+        }
+        return live
+    }
 
     /// Bumped on the main actor when a probe starts. A result is stored only
     /// when this is still the caller's generation after the off-main read.
@@ -765,30 +807,49 @@ class HealthKitManager: ObservableObject {
 
     /// Live HealthKit → Forge. Observer queries fire when Apple Health, Watch,
     /// or another app writes a type we also write, then we re-read the ledger.
+    ///
+    /// The execute / background-delivery loop is healthd IPC. On the main
+    /// actor it filled a prep_wedge sample window (2.70s of 3s). The queries
+    /// are built off the main thread; delivery still hops back here.
     func startBidirectionalSync() {
         guard isAuthorized, !isObserving else { return }
         isObserving = true
-
-        for type in Self.bidirectionalSampleTypes {
-            let query = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, completion, error in
-                Task { @MainActor in
-                    await self?.handleObserverDelivery(error: error, completion: completion)
+        observerSyncGeneration &+= 1
+        let generation = observerSyncGeneration
+        let store = healthStore
+        let types = Self.bidirectionalSampleTypes
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var built: [HKObserverQuery] = []
+            for type in types {
+                let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completion, error in
+                    Task { @MainActor in
+                        await self?.handleObserverDelivery(error: error, completion: completion)
+                    }
+                }
+                store.execute(query)
+                built.append(query)
+                store.enableBackgroundDelivery(for: type, frequency: .immediate) { success, deliveryError in
+                    if let deliveryError {
+                        HealthKitObserverGate.recordBackgroundDeliveryFailure(
+                            typeIdentifier: type.identifier,
+                            error: deliveryError
+                        )
+                    } else if !success {
+                        HealthKitObserverGate.recordBackgroundDeliveryFailure(
+                            typeIdentifier: type.identifier,
+                            error: nil
+                        )
+                    }
                 }
             }
-            healthStore.execute(query)
-            observerQueries.append(query)
-            healthStore.enableBackgroundDelivery(for: type, frequency: .immediate) { success, deliveryError in
-                if let deliveryError {
-                    HealthKitObserverGate.recordBackgroundDeliveryFailure(
-                        typeIdentifier: type.identifier,
-                        error: deliveryError
-                    )
-                } else if !success {
-                    HealthKitObserverGate.recordBackgroundDeliveryFailure(
-                        typeIdentifier: type.identifier,
-                        error: nil
-                    )
+            DispatchQueue.main.async {
+                guard let self, self.isObserving, self.observerSyncGeneration == generation else {
+                    for query in built {
+                        store.stop(query)
+                    }
+                    return
                 }
+                self.observerQueries.append(contentsOf: built)
             }
         }
     }
@@ -796,13 +857,18 @@ class HealthKitManager: ObservableObject {
     func stopBidirectionalSync() {
         liveRefreshTask?.cancel()
         liveRefreshTask = nil
+        observerSyncGeneration &+= 1
         for query in observerQueries {
             healthStore.stop(query)
         }
         observerQueries.removeAll()
         if isObserving {
-            for type in Self.bidirectionalSampleTypes {
-                healthStore.disableBackgroundDelivery(for: type) { _, _ in }
+            let store = healthStore
+            let types = Self.bidirectionalSampleTypes
+            DispatchQueue.global(qos: .utility).async {
+                for type in types {
+                    store.disableBackgroundDelivery(for: type) { _, _ in }
+                }
             }
         }
         isObserving = false

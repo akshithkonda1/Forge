@@ -78,12 +78,26 @@ extension AppStore {
     }
 
     /// Chat's weekly sheet waits here. The flag flips only after leftover
-    /// ingest, including this refresh, has finished.
+    /// ingest, including this refresh, has finished. This suspends until
+    /// `settlePrepHandoff`. A yield loop would spin the main actor while the
+    /// ingest task is still nil.
     func waitUntilPrepHandoffSettled() async {
-        while !prepHandoffSettled {
-            await Task.yield()
-            await AriaForgePrep.awaitLeftoverIngest()
+        if prepHandoffSettled { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            if self.prepHandoffSettled {
+                continuation.resume()
+                return
+            }
+            self.prepHandoffWaiters.append(continuation)
         }
+    }
+
+    /// Lets every chat waiter proceed. Only this path resumes them.
+    func settlePrepHandoff() {
+        prepHandoffSettled = true
+        let waiters = prepHandoffWaiters
+        prepHandoffWaiters.removeAll()
+        waiters.forEach { $0.resume() }
     }
 
     private func executeRefreshDailyData(force: Bool) async {
@@ -97,6 +111,11 @@ extension AppStore {
         let hk = HealthKitManager.shared
         let seeded = await seedTestReadyHealthKitIfNeeded()
         let authorized = await hk.checkAuthorizationStatus()
+        // Same turn as the authorization publish. A later assign during the
+        // prep animation is a second full layout (prep_wedge sample 1, 2.83s).
+        if health.healthKitLive != hk.isAuthorized {
+            health.healthKitLive = hk.isAuthorized
+        }
 
         var readinessContext: ReadinessHealthContext?
         var snapshot: HealthDataSnapshot?
@@ -140,7 +159,6 @@ extension AppStore {
         }
         let computed = await computedTask
         commitDailyRefresh(
-            authorized: authorized,
             seeded: seeded,
             hasSignal: signal,
             readinessContext: readinessContext,
@@ -160,7 +178,6 @@ extension AppStore {
 
     /// One main-actor assignment for the refresh. `.loading` is not published.
     func commitDailyRefresh(
-        authorized: Bool,
         seeded: Bool,
         hasSignal: Bool,
         readinessContext: ReadinessHealthContext?,
@@ -168,7 +185,12 @@ extension AppStore {
         pack: FakeHealthPack?,
         computed: DailyRefreshComputed
     ) {
-        health.healthKitLive = authorized
+        // Re-read the grant after the off-main compute. Skip the assign when
+        // it is unchanged so the prep view does not lay out twice.
+        let liveNow = HealthKitManager.shared.republishLiveAuthorization(syncObservers: false)
+        if health.healthKitLive != liveNow {
+            health.healthKitLive = liveNow
+        }
         if let readinessContext {
             self.readinessHealthContext = readinessContext
         }
@@ -390,7 +412,6 @@ extension AppStore {
 
         let hk = HealthKitManager.shared
         let authorized = await hk.checkAuthorizationStatus()
-        health.healthKitLive = authorized
 
         if authorized {
             if let snapshot = await hk.fetchRecentSnapshot(requireAuthorization: false),
@@ -436,6 +457,10 @@ extension AppStore {
         }
 
         lastAriaTurnHydrate = Date()
+        let liveNow = hk.republishLiveAuthorization(syncObservers: false)
+        if health.healthKitLive != liveNow {
+            health.healthKitLive = liveNow
+        }
         AriaLiveGroundingHub.shared.publish(from: self, force: true)
     }
 
