@@ -214,7 +214,7 @@ enum WeeklyAriaReviewAutoPresent {
     static func schedule(
         afterNanoseconds delay: UInt64,
         showSheet: AnyPublisher<Bool, Never>,
-        record: WeeklyAriaReviewShownRecord = WeeklyAriaReviewShownRecord(),
+        record: WeeklyAriaReviewShownRecord? = nil,
         sleep: @escaping Sleep = defaultSleep,
         isEligible: @escaping @MainActor () -> Bool = { true },
         present: @escaping @MainActor () -> Void
@@ -222,6 +222,7 @@ enum WeeklyAriaReviewAutoPresent {
         // Subscribe now, not inside the task: `showSheet` is a current-value
         // publisher, so an already-open sheet is seen right away, and any
         // open during the delay is recorded even if it is dismissed again.
+        let record = record ?? WeeklyAriaReviewShownRecord()
         let subscription = showSheet.sink { isShowing in
             if isShowing { record.wasShown = true }
         }
