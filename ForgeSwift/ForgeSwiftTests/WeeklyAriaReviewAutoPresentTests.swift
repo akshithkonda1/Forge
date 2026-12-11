@@ -16,7 +16,12 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
     override func setUp() {
         super.setUp()
         presentCount = 0
-        WeeklyAriaReviewShownRecord.session.wasShown = false
+        WeeklyAriaReviewShownRecord.chatTab.wasShown = false
+    }
+
+    override func tearDown() {
+        WeeklyAriaReviewShownRecord.chatTab.wasShown = false
+        super.tearDown()
     }
 
     private func schedule(
@@ -89,7 +94,7 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
         await first.value
         XCTAssertEqual(presentCount, 0)
 
-        // A fresh record is the `.pendingDelay` hold: the next schedule decides afresh.
+        // No record passed: each schedule gets its own, so this one decides afresh.
         let second = schedule(showSheet: subject)
         await second.value
         XCTAssertEqual(presentCount, 1)
@@ -102,37 +107,18 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
         XCTAssertEqual(presentCount, 0, "Meet ARIA comes first; no weekly review under or before it")
     }
 
-    // MARK: dismissal hold (the one constant Akshith has not decided yet)
-
-    func testDismissalHoldPlaceholderIsTheCurrentChatVisitBehavior() {
-        // PENDING AKSHITH'S CALL: this pins the placeholder so changing the
-        // constant is a deliberate edit, not an accident.
-        if case .chatVisit = WeeklyAriaReviewAutoPresent.dismissalHold { return }
-        XCTFail("dismissalHold changed; Akshith has not picked a value yet")
-    }
-
-    func testRecordSelectionPerHold() {
-        let visit = WeeklyAriaReviewShownRecord()
-        XCTAssertTrue(WeeklyAriaReviewAutoPresent.record(for: .chatVisit, visit: visit) === visit)
-        XCTAssertTrue(WeeklyAriaReviewAutoPresent.record(for: .session, visit: visit) === WeeklyAriaReviewShownRecord.session)
-        let a = WeeklyAriaReviewAutoPresent.record(for: .pendingDelay, visit: visit)
-        let b = WeeklyAriaReviewAutoPresent.record(for: .pendingDelay, visit: visit)
-        XCTAssertFalse(a === visit)
-        XCTAssertFalse(a === b)
-    }
-
     // MARK: presenter (the wiring ChatView forwards its lifecycle into)
 
     private func makePresenter(
         subject: CurrentValueSubject<Bool, Never>,
-        hold: WeeklyAriaReviewDismissalHold = .chatVisit,
+        record: WeeklyAriaReviewShownRecord? = nil,
         eligible: @escaping @MainActor () -> Bool = { true },
         present: (@MainActor () -> Void)? = nil
     ) -> WeeklyAriaReviewAutoPresenter {
         WeeklyAriaReviewAutoPresenter(
             delayNanoseconds: 1_500_000_000,
             showSheet: subject.eraseToAnyPublisher(),
-            hold: hold,
+            record: record,
             sleep: instant,
             isEligible: eligible,
             present: present ?? { [weak self] in self?.presentCount += 1 }
@@ -179,7 +165,7 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
         XCTAssertEqual(presentCount, 1)
     }
 
-    /// Arnold's case: a deep link or notification opens the sheet while Meet
+    /// Arnold's case (and Akshith's rule: no re-pop until Chat is left): a deep link or notification opens the sheet while Meet
     /// ARIA is up (no pending task is running then), the user dismisses it,
     /// taps Talk, and the reschedule must not open it again.
     func testSheetOpenedAndDismissedDuringMeetAriaIsNotReopenedAfterTalk() async {
@@ -224,32 +210,85 @@ final class WeeklyAriaReviewAutoPresentTests: XCTestCase {
         XCTAssertEqual(presentCount, 1, "One present per Chat visit")
     }
 
-    func testANewChatVisitDecidesAfreshUnderTheChatVisitHold() async {
-        let subject = CurrentValueSubject<Bool, Never>(false)
-        let first = makePresenter(subject: subject)
-        first.chatAppeared()
-        subject.send(true); first.sheetShowingChanged(true)
-        subject.send(false); first.sheetShowingChanged(false)
-        await first.pending?.value
-        XCTAssertEqual(presentCount, 0)
+    // MARK: dismissal lasts until the user leaves the Chat tab (Akshith's decision)
 
-        let nextVisit = makePresenter(subject: subject) // ChatView state is new
-        nextVisit.chatAppeared()
-        await nextVisit.pending?.value
-        XCTAssertEqual(presentCount, 1)
+    /// Mirrors MainTabView's `onChange(of: activeTab)` forwarding.
+    private func switchTab(from old: Bool, to new: Bool, record: WeeklyAriaReviewShownRecord) {
+        record.activeTabChanged(wasChat: old, isChat: new)
     }
 
-    func testSessionHoldBlocksANewChatVisitToo() async {
-        let subject = CurrentValueSubject<Bool, Never>(false)
-        let first = makePresenter(subject: subject, hold: .session)
-        first.chatAppeared()
-        subject.send(true); first.sheetShowingChanged(true)
-        subject.send(false); first.sheetShowingChanged(false)
-        await first.pending?.value
+    /// Shows then dismisses the sheet the way a user would, through the presenter.
+    private func showAndDismiss(_ subject: CurrentValueSubject<Bool, Never>, _ presenter: WeeklyAriaReviewAutoPresenter) {
+        subject.send(true); presenter.sheetShowingChanged(true)
+        subject.send(false); presenter.sheetShowingChanged(false)
+    }
 
-        let nextVisit = makePresenter(subject: subject, hold: .session)
-        nextVisit.chatAppeared()
-        await nextVisit.pending?.value
+    func testSwitchingTabsAndComingBackToChatRePopsWhenStillDue() async {
+        let record = WeeklyAriaReviewShownRecord()
+        let subject = CurrentValueSubject<Bool, Never>(false)
+        let first = makePresenter(subject: subject, record: record)
+        first.chatAppeared()
+        showAndDismiss(subject, first)
+        await first.pending?.value
+        XCTAssertEqual(presentCount, 0, "Dismissed: no re-pop while still on Chat")
+
+        // Leave Chat (activeTab .chat -> .home), then come back. ChatView and
+        // its presenter are rebuilt by MainTabView's tab switch.
+        first.chatDisappeared()
+        switchTab(from: true, to: false, record: record)
+        let back = makePresenter(subject: subject, record: record)
+        switchTab(from: false, to: true, record: record)
+        back.chatAppeared()
+        await back.pending?.value
+        XCTAssertEqual(presentCount, 1, "Left Chat and returned: re-pops if still due (due/snooze run in present)")
+    }
+
+    func testPresentAndDismissCycleDoesNotResetTheRecord() async {
+        let record = WeeklyAriaReviewShownRecord()
+        let subject = CurrentValueSubject<Bool, Never>(false)
+        var presenterRef: WeeklyAriaReviewAutoPresenter?
+        let presenter = makePresenter(subject: subject, record: record, present: { [weak self] in
+            self?.presentCount += 1
+            subject.send(true)
+            presenterRef?.sheetShowingChanged(true)
+        })
+        presenterRef = presenter
+        presenter.chatAppeared()
+        await presenter.pending?.value
+        XCTAssertEqual(presentCount, 1)
+        XCTAssertTrue(record.wasShown)
+
+        // Presenting may fire Chat's onDisappear, dismissing its onAppear. Neither
+        // is an `activeTab` change, so the record must survive and nothing re-pops.
+        presenter.chatDisappeared()
+        subject.send(false); presenter.sheetShowingChanged(false)
+        XCTAssertTrue(record.wasShown, "Sheet present/dismiss and Chat disappear must not clear the record")
+        presenter.chatAppeared()
+        await presenter.pending?.value
+        XCTAssertEqual(presentCount, 1)
+        XCTAssertTrue(record.wasShown)
+    }
+
+    func testOnlyLeavingChatClearsTheRecord() {
+        let record = WeeklyAriaReviewShownRecord()
+        record.wasShown = true
+        record.activeTabChanged(wasChat: false, isChat: true)  // arriving at Chat
+        XCTAssertTrue(record.wasShown)
+        record.activeTabChanged(wasChat: false, isChat: false) // between other tabs
+        XCTAssertTrue(record.wasShown)
+        record.activeTabChanged(wasChat: true, isChat: true)   // no-op change
+        XCTAssertTrue(record.wasShown)
+        record.activeTabChanged(wasChat: true, isChat: false)  // leaving Chat
+        XCTAssertFalse(record.wasShown)
+    }
+
+    func testPresenterDefaultsToTheSharedChatTabRecord() async {
+        let subject = CurrentValueSubject<Bool, Never>(false)
+        let presenter = makePresenter(subject: subject)
+        presenter.sheetShowingChanged(true)
+        XCTAssertTrue(WeeklyAriaReviewShownRecord.chatTab.wasShown)
+        presenter.chatAppeared()
+        await presenter.pending?.value
         XCTAssertEqual(presentCount, 0)
     }
 }

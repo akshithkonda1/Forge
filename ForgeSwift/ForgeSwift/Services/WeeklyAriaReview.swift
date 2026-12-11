@@ -159,24 +159,26 @@ final class WeeklyAriaReviewStore: ObservableObject {
 }
 
 /// Whether the weekly review sheet has been shown, kept outside any one
-/// pending delay so a reschedule inside the same Chat visit cannot forget it.
+/// pending delay (and outside `ChatView`'s own state) so a reschedule cannot
+/// forget a dismissal.
+///
+/// How long a dismissal lasts is Akshith's decision: "A dismissed weekly
+/// review shouldn't auto-pop again until they leave the Chat tab." So the
+/// record is cleared only when `activeTab` changes away from `.chat`
+/// (`activeTabChanged`, called from `MainTabView`, which outlives Chat). It is
+/// deliberately not cleared in `ChatView.onDisappear`: presenting a sheet may
+/// fire that too.
 @MainActor
 final class WeeklyAriaReviewShownRecord {
     var wasShown = false
 
-    /// Backing record for `DismissalHold.session`.
-    static let session = WeeklyAriaReviewShownRecord()
-}
+    /// The one record the app uses: shown-or-dismissed since Chat was last left.
+    static let chatTab = WeeklyAriaReviewShownRecord()
 
-/// How long a shown-then-dismissed weekly review blocks the auto-present.
-enum WeeklyAriaReviewDismissalHold {
-    /// Only while one delay is pending (the first behavior of this PR).
-    case pendingDelay
-    /// For the whole life of the Chat screen's state (re-appears and
-    /// reschedules included). A new Chat visit decides afresh.
-    case chatVisit
-    /// For the whole app session.
-    case session
+    /// Call on every `activeTab` change. Only leaving `.chat` clears the record.
+    func activeTabChanged(wasChat: Bool, isChat: Bool) {
+        if wasChat && !isChat { wasShown = false }
+    }
 }
 
 /// Delayed auto-present for the weekly review, kept out of `ChatView` so the
@@ -192,23 +194,6 @@ enum WeeklyAriaReviewAutoPresent {
     typealias Sleep = @Sendable (UInt64) async throws -> Void
 
     static let defaultSleep: Sleep = { try await Task.sleep(nanoseconds: $0) }
-
-    /// How long a dismissal blocks the auto-present. PENDING AKSHITH'S CALL:
-    /// `.chatVisit` is a placeholder (the current behavior), not a decision.
-    /// Change this one constant to switch; nothing else reads a duration.
-    static let dismissalHold: WeeklyAriaReviewDismissalHold = .chatVisit
-
-    /// The record a schedule checks and writes under `hold`.
-    static func record(
-        for hold: WeeklyAriaReviewDismissalHold,
-        visit: WeeklyAriaReviewShownRecord
-    ) -> WeeklyAriaReviewShownRecord {
-        switch hold {
-        case .pendingDelay: return WeeklyAriaReviewShownRecord()
-        case .chatVisit: return visit
-        case .session: return WeeklyAriaReviewShownRecord.session
-        }
-    }
 
     @discardableResult
     static func schedule(
@@ -249,28 +234,23 @@ final class WeeklyAriaReviewAutoPresenter {
     private let sleep: WeeklyAriaReviewAutoPresent.Sleep
     private let isEligible: @MainActor () -> Bool
     private let present: @MainActor () -> Void
-    private let hold: WeeklyAriaReviewDismissalHold
-    private let visitRecord: WeeklyAriaReviewShownRecord
-    private var activeRecord: WeeklyAriaReviewShownRecord
+    private let record: WeeklyAriaReviewShownRecord
     private(set) var pending: Task<Void, Never>?
 
     init(
         delayNanoseconds: UInt64,
         showSheet: AnyPublisher<Bool, Never>,
-        hold: WeeklyAriaReviewDismissalHold = WeeklyAriaReviewAutoPresent.dismissalHold,
+        record: WeeklyAriaReviewShownRecord? = nil,
         sleep: @escaping WeeklyAriaReviewAutoPresent.Sleep = WeeklyAriaReviewAutoPresent.defaultSleep,
         isEligible: @escaping @MainActor () -> Bool,
         present: @escaping @MainActor () -> Void
     ) {
         self.delayNanoseconds = delayNanoseconds
         self.showSheet = showSheet
-        self.hold = hold
+        self.record = record ?? WeeklyAriaReviewShownRecord.chatTab
         self.sleep = sleep
         self.isEligible = isEligible
         self.present = present
-        let visit = WeeklyAriaReviewShownRecord()
-        self.visitRecord = visit
-        self.activeRecord = WeeklyAriaReviewAutoPresent.record(for: hold, visit: visit)
     }
 
     /// Chat appeared (also fires again if SwiftUI re-appears the same view).
@@ -289,16 +269,15 @@ final class WeeklyAriaReviewAutoPresenter {
     /// `onChange`, so a sheet opened (deep link, notification) and dismissed
     /// between two schedules is still remembered.
     func sheetShowingChanged(_ isShowing: Bool) {
-        if isShowing { activeRecord.wasShown = true }
+        if isShowing { record.wasShown = true }
     }
 
     private func schedule() {
         pending?.cancel()
-        activeRecord = WeeklyAriaReviewAutoPresent.record(for: hold, visit: visitRecord)
         pending = WeeklyAriaReviewAutoPresent.schedule(
             afterNanoseconds: delayNanoseconds,
             showSheet: showSheet,
-            record: activeRecord,
+            record: record,
             sleep: sleep,
             isEligible: isEligible,
             present: present
