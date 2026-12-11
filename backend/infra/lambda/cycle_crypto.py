@@ -186,7 +186,7 @@ def upload_contract(body: dict) -> dict:
         raise CycleCryptoError("byteLength must match the sealed box.") from exc
     if claimed != len(blob):
         raise CycleCryptoError("byteLength must match the sealed box.")
-    digest = base64.b64encode(hashlib.md5(blob).digest()).decode("ascii")
+    digest = content_md5(blob)
     return {
         "cipher": CIPHER,
         "keyBits": KEY_BITS,
@@ -199,6 +199,16 @@ def upload_contract(body: dict) -> dict:
             "box-version": str(BOX_VERSION),
         },
     }
+
+
+def content_md5(blob: bytes) -> str:
+    """S3 Content-MD5 for the sealed box.
+
+    The header is the base64 MD5 of the object bytes. That is the checksum
+    S3 requires, not a password hash.
+    """
+    digest = hashlib.md5(blob, usedforsecurity=False).digest()
+    return base64.b64encode(digest).decode("ascii")
 
 
 def _decode_ciphertext(raw: object) -> bytes:
