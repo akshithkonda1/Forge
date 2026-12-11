@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import ForgeCore
@@ -154,6 +155,51 @@ final class WeeklyAriaReviewStore: ObservableObject {
         let summary = json["summary"] as? String ?? ""
         let facts = json["facts"] as? [String] ?? []
         return RemoteResult(summary: summary, facts: facts)
+    }
+}
+
+/// Delayed auto-present for the weekly review, kept out of `ChatView` so the
+/// cancel and "already shown" rules can be tested without sleeping.
+///
+/// The caller keeps the returned task and cancels it on disappear. After the
+/// delay the review only auto-presents if the task is still live and the sheet
+/// was neither showing at schedule time nor shown (then dismissed) in between.
+/// `present` is `WeeklyAriaReviewStore.considerPresenting`, so the due and
+/// snooze rules are unchanged.
+@MainActor
+enum WeeklyAriaReviewAutoPresent {
+    typealias Sleep = @Sendable (UInt64) async throws -> Void
+
+    static let defaultSleep: Sleep = { try await Task.sleep(nanoseconds: $0) }
+
+    @discardableResult
+    static func schedule(
+        afterNanoseconds delay: UInt64,
+        showSheet: AnyPublisher<Bool, Never>,
+        sleep: @escaping Sleep = defaultSleep,
+        present: @escaping @MainActor () -> Void
+    ) -> Task<Void, Never> {
+        // Subscribe now, not inside the task: `showSheet` is a current-value
+        // publisher, so an already-open sheet is seen right away, and any
+        // open during the delay is recorded even if it is dismissed again.
+        let seen = ShownFlag()
+        let subscription = showSheet.sink { isShowing in
+            if isShowing { seen.value = true }
+        }
+        return Task { @MainActor in
+            defer { subscription.cancel() }
+            do {
+                try await sleep(delay)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, !seen.value else { return }
+            present()
+        }
+    }
+
+    private final class ShownFlag {
+        var value = false
     }
 }
 
