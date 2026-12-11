@@ -329,6 +329,8 @@ final class HomeTodayProgressTests: XCTestCase {
             AriaRingFieldGeometry.visibleRingIndices(size: HomeMetrics.heroFieldSize).count,
             AriaRingFieldGeometry.ellipseCount
         )
+        XCTAssertEqual(AriaRingFieldHeroClock.tickHz, 2, accuracy: 0.0001)
+        XCTAssertLessThan(AriaRingFieldHeroClock.tickHz, 8)
         XCTAssertLessThanOrEqual(AriaRingFieldHeroClock.tickHz, AriaNestGeometry.paintHz)
         XCTAssertLessThanOrEqual(AriaRingFieldHeroClock.tickHz, 12)
         XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: true, minimalAnimation: false, sceneActive: true))

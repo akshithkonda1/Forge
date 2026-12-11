@@ -312,9 +312,10 @@ struct HomeContributorRow: View {
 
 // MARK: - Readiness ring-field
 
-/// Clock for the Home readiness field. Slow orbit, under the nest paint ceiling.
+/// Clock for the Home readiness field. The orbit is 0.04 Hz, so two paints
+/// a second are enough. That stays well under the 12 Hz nest ceiling.
 enum AriaRingFieldHeroClock {
-    static let tickHz: Double = 8
+    static let tickHz: Double = 2
     static var tickInterval: Double { 1.0 / tickHz }
 
     static func isFrozen(reduceMotion: Bool, minimalAnimation: Bool, sceneActive: Bool) -> Bool {
@@ -349,7 +350,7 @@ struct AriaRingFieldHero: View {
         VStack(spacing: FDS.Spacing.sm) {
             ZStack {
                 AriaRingFieldCanvas(size: fieldSize, frozen: frozen)
-                scoreWell
+                scoreText
             }
             .frame(width: fieldSize, height: fieldSize)
             .frame(maxWidth: .infinity)
@@ -385,39 +386,20 @@ struct AriaRingFieldHero: View {
         return HomeReadiness.voiceOverLabel(score)
     }
 
-    /// Quiet well inside the innermost ellipse so the digits stay readable.
-    private var scoreWell: some View {
-        let pose = AriaRingFieldGeometry.ellipse(
-            index: 0,
-            time: AriaRingFieldGeometry.stillPose,
-            speaking: false,
-            reduceMotion: true
-        )
-        let disc = fieldSize * pose.ry * 0.82
-        return ZStack {
-            Circle()
-                .fill(Color.surface)
-                .frame(width: disc, height: disc)
-            scoreText
-                .frame(maxWidth: disc * 0.86)
-        }
-        .allowsHitTesting(false)
-    }
-
+    /// The number sits in the open center. No filled disc.
     @ViewBuilder
     private var scoreText: some View {
         if let score {
             Text("\(score)")
-                .font(HomeType.heroScore)
+                .font(HomeType.metric)
                 .foregroundStyle(HomeReadiness.color(score))
-                .minimumScaleFactor(0.45)
+                .minimumScaleFactor(0.6)
                 .lineLimit(1)
-                .contentTransition(.numericText(value: Double(score)))
         } else {
             Text("—")
-                .font(HomeType.heroScore)
+                .font(HomeType.metric)
                 .foregroundStyle(Color.textTertiary)
-                .minimumScaleFactor(0.45)
+                .minimumScaleFactor(0.6)
                 .lineLimit(1)
         }
     }
@@ -428,45 +410,45 @@ private struct AriaRingFieldCanvas: View {
     let frozen: Bool
 
     var body: some View {
-        TimelineView(
-            .animation(minimumInterval: AriaRingFieldHeroClock.tickInterval, paused: frozen)
-        ) { timeline in
-            let time = AriaRingFieldHeroClock.paintTime(
-                now: timeline.date.timeIntervalSinceReferenceDate,
-                frozen: frozen
-            )
-            Canvas { context, canvasSize in
-                let span = min(canvasSize.width, canvasSize.height)
-                guard span >= 2 else { return }
-                let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
-                let orange = Color(hex: AriaRingFieldGeometry.forgeOrangeHex)
-                let indices = AriaRingFieldGeometry.visibleRingIndices(size: span)
-                for index in indices.reversed() {
-                    let pose = AriaRingFieldGeometry.ellipse(
-                        index: index,
-                        time: time,
-                        speaking: false,
-                        reduceMotion: frozen
-                    )
-                    let width = span * pose.rx
-                    let height = span * pose.ry
-                    let local = CGRect(x: -width / 2, y: -height / 2, width: width, height: height)
-                    // Rotate around the origin, then move the field to center.
-                    let transform = CGAffineTransform(translationX: center.x, y: center.y)
-                        .concatenating(CGAffineTransform(rotationAngle: pose.rotation))
-                    let path = Path(ellipseIn: local).applying(transform)
-                    context.stroke(
-                        path,
-                        with: .color(orange.opacity(pose.opacity)),
-                        style: StrokeStyle(
-                            lineWidth: AriaRingFieldGeometry.strokeWidth(size: span),
-                            lineCap: .round
-                        )
-                    )
+        Group {
+            if frozen {
+                paint(time: AriaRingFieldGeometry.stillPose)
+            } else {
+                TimelineView(.periodic(from: .now, by: AriaRingFieldHeroClock.tickInterval)) { timeline in
+                    paint(time: timeline.date.timeIntervalSinceReferenceDate)
                 }
             }
         }
         .frame(width: size, height: size)
         .allowsHitTesting(false)
+    }
+
+    private func paint(time: Double) -> some View {
+        Canvas { context, canvasSize in
+            let span = min(canvasSize.width, canvasSize.height)
+            guard span >= 2 else { return }
+            let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
+            let orange = Color(hex: AriaRingFieldGeometry.forgeOrangeHex)
+            let indices = AriaRingFieldGeometry.visibleRingIndices(size: span)
+            let line = StrokeStyle(
+                lineWidth: AriaRingFieldGeometry.strokeWidth(size: span),
+                lineCap: .round
+            )
+            for index in indices.reversed() {
+                let pose = AriaRingFieldGeometry.ellipse(
+                    index: index,
+                    time: time,
+                    speaking: false,
+                    reduceMotion: frozen
+                )
+                let width = span * pose.rx
+                let height = span * pose.ry
+                let local = CGRect(x: -width / 2, y: -height / 2, width: width, height: height)
+                let transform = CGAffineTransform(translationX: center.x, y: center.y)
+                    .concatenating(CGAffineTransform(rotationAngle: pose.rotation))
+                let path = Path(ellipseIn: local).applying(transform)
+                context.stroke(path, with: .color(orange.opacity(pose.opacity)), style: line)
+            }
+        }
     }
 }
