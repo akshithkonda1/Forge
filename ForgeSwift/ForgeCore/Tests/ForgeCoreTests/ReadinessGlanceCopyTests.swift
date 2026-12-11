@@ -192,4 +192,15 @@ final class AriaDayBriefTests: XCTestCase {
         let line = AriaDayBrief.line(for: context, recommendation: nil)
         XCTAssertFalse(line.contains("Tomorrow"))
     }
+
+    func testDayBriefSurfacesARIATonightAction() {
+        var context = WatchARIAContext()
+        context.readinessOverall = 70
+        context.readinessConfidence = 0.8
+        context.tonightNextAction = "Earlier wind-down · because you felt groggy"
+        context.timestamp = Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: Date()) ?? Date()
+        let line = AriaDayBrief.line(for: context, recommendation: nil)
+        XCTAssertTrue(line.contains("ARIA"), line)
+        XCTAssertTrue(line.contains("Earlier wind-down"), line)
+    }
 }

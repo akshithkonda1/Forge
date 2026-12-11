@@ -21,8 +21,12 @@ public struct SleepTonightDecision: Equatable, Sendable {
     public var receiptLine: String
     /// Lock Screen / widget glance (shorter).
     public var glanceLine: String
-    /// ARIA opener — same primary meaning as receiptLine.
+    /// ARIA chat opener — same primary meaning as receiptLine.
     public var ariaLine: String
+    /// Home / Watch briefing beat in ARIA's voice (decisive, lifestyle).
+    public var briefingBeat: String
+    /// Morning-card action chip ARIA owns.
+    public var morningAction: String
     public var softerWake: Bool
     public var windDownEarlierMinutes: Double
     /// Sound dock is the only P0 evening payoff.
@@ -30,6 +34,11 @@ public struct SleepTonightDecision: Equatable, Sendable {
     public var quietWeek: Bool
     /// Notification ids in priority order (≤2 after policy). Empty in quiet week.
     public var preferredNudgeIds: [String]
+
+    /// Lifestyle tag for ARIA context payloads (never medical).
+    public var lifestyleTag: String {
+        "sleep_tonight:\(primary.rawValue)"
+    }
 
     public static let stretchEarlierThresholdHours = 0.5
 
@@ -77,8 +86,6 @@ public struct SleepTonightDecision: Equatable, Sendable {
             }
         }()
 
-        let aria = "Tonight's move: \(picked.action), \(picked.because). Keep it lifestyle — no medical claims. Guide me through that one step, then the sound dock."
-
         let dock: String = {
             switch picked.kind {
             case .caffeineCutoff:
@@ -89,6 +96,14 @@ public struct SleepTonightDecision: Equatable, Sendable {
                 return "Primary ask done → open the sound dock."
             }
         }()
+
+        let briefing = "ARIA's pick tonight: \(picked.action) — \(picked.because)."
+        let morning = "\(picked.action) tonight"
+        let aria = """
+        You are ARIA, Forge's decisive lifestyle sleep coach. Hold one plan tonight: \(picked.action), \(picked.because). \
+        Do not offer three options or hedge. Soften wake if needed: \(softWake ? "yes" : "no"). \
+        After the primary step, land in the sound dock (\(dock)). Lifestyle coaching only — no diagnosis, stages stay estimates.
+        """
 
         let nudges: [String] = {
             if quietWeek { return [] }
@@ -113,6 +128,8 @@ public struct SleepTonightDecision: Equatable, Sendable {
             receiptLine: receipt,
             glanceLine: glance,
             ariaLine: aria,
+            briefingBeat: briefing,
+            morningAction: morning,
             softerWake: softWake,
             windDownEarlierMinutes: earlierMinutes,
             dockPayoffHint: dock,

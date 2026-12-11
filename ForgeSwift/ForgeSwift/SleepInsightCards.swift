@@ -176,12 +176,36 @@ struct SleepFeelingCheckIn: View {
                         .foregroundStyle(Color.ember)
                         .forgeWrapping()
                         .accessibilityLabel(receipt.receiptLine)
+                    Text("ARIA holds this plan tonight — one move, not a tip list.")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .forgeWrapping()
                     if receipt.softerWake {
                         Text("Wake softens tonight · \(receipt.dockPayoffHint)")
                             .font(HomeType.micro)
                             .foregroundStyle(Color.textTertiary)
                             .forgeWrapping()
                     }
+                    Button {
+                        store.openChat(with: receipt.ariaLine, voice: false)
+                    } label: {
+                        HStack(spacing: ForgeLayout.rowGap) {
+                            ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.22)
+                                .accessibilityHidden(true)
+                            Text("Ask ARIA to lock tonight")
+                                .font(HomeType.status)
+                                .foregroundStyle(Color.textPrimary)
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color.textTertiary)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: ForgeUX.minTap)
+                        .forgeWell()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens chat with ARIA holding tonight's plan")
                 }
             }
             .forgeContentCard(tint: .steel)

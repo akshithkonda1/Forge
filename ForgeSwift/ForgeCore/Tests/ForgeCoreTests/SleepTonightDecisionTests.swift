@@ -82,7 +82,18 @@ final class SleepTonightDecisionTests: XCTestCase {
         XCTAssertTrue(d.receiptLine.contains(d.actionTitle))
         XCTAssertTrue(d.receiptLine.contains(d.because))
         XCTAssertTrue(d.ariaLine.contains(d.actionTitle) || d.ariaLine.contains("Earlier"), d.ariaLine)
+        XCTAssertTrue(d.briefingBeat.localizedCaseInsensitiveContains("ARIA"), d.briefingBeat)
+        XCTAssertTrue(d.briefingBeat.contains(d.actionTitle), d.briefingBeat)
+        XCTAssertEqual(d.lifestyleTag, "sleep_tonight:\(d.primary.rawValue)")
         XCTAssertNil(SleepCoachCopy.containsBannedPhrase(d.receiptLine), d.receiptLine)
+        XCTAssertNil(SleepCoachCopy.containsBannedPhrase(d.briefingBeat), d.briefingBeat)
         XCTAssertNil(SleepCoachCopy.containsBannedPhrase(d.ariaLine), d.ariaLine)
+    }
+
+    func testAriaLineIsDecisiveCoachPrompt() {
+        let d = SleepTonightDecision.make(feeling: .groggy)
+        XCTAssertTrue(d.ariaLine.localizedCaseInsensitiveContains("decisive"), d.ariaLine)
+        XCTAssertTrue(d.ariaLine.localizedCaseInsensitiveContains("do not offer three options"), d.ariaLine)
+        XCTAssertTrue(d.morningAction.localizedCaseInsensitiveContains("wind-down"), d.morningAction)
     }
 }

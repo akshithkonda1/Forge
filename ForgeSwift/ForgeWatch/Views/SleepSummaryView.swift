@@ -36,9 +36,9 @@ struct SleepSummaryView: View {
                 )
 
                 ContextCard(
-                    systemImage: "moon.stars.fill",
-                    title: "Tonight's move",
-                    body_: tonightDecision.receiptLine,
+                    systemImage: "sparkles",
+                    title: "ARIA's pick tonight",
+                    body_: tonightDecision.briefingBeat,
                     accent: ForgePalette.violet
                 )
 

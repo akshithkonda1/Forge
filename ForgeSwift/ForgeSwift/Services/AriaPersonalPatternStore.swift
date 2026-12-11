@@ -50,6 +50,23 @@ final class AriaPersonalPatternStore: ObservableObject {
         )
         let previous = loadPreviousNumbers()
         let prefs = AriaCompanionPreferencesStore.load()
+        let feeling = SleepData.lastNight(in: store.health.sleepData).flatMap { SleepFeelingStore.feeling(on: $0.date) }
+        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        let stretch: Double = {
+            guard !asleep.isEmpty else { return 0 }
+            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+            return SleepDebtMeter.make(
+                nightsByDate: byDate,
+                needHours: need,
+                asleepHoursOldestFirst: asleep
+            ).stretchHours
+        }()
+        let tonight = SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretch,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
         lastCard = AriaMorningCardBuilder.build(
             .init(
                 numbers: numbers,
@@ -61,7 +78,8 @@ final class AriaPersonalPatternStore: ObservableObject {
                 safetyFlags: lastSafety.flags,
                 talkativeness: prefs.talkativeness,
                 quietMode: store.profile.quietMode,
-                hasLifeSignal: store.hasMeaningfulLifeSignal || observation.sleepHours != nil
+                hasLifeSignal: store.hasMeaningfulLifeSignal || observation.sleepHours != nil,
+                tonightSleepAction: tonight.morningAction
             )
         )
         savePreviousNumbers(numbers)

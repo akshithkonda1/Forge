@@ -103,7 +103,7 @@ struct SleepNightTab: View {
                 ARIAIdentityMark(state: .idle, mood: .energized, size: 22, amplitude: 0.24)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                    Text("Ask ARIA to get you to bed")
+                    Text("ARIA walks tonight's move")
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
                         .lineLimit(2)
@@ -361,14 +361,16 @@ struct SleepTonightHero: View {
 }
 
 /// Ranked primary evening nudge — caffeine or wind-down — then sound dock payoff.
+/// ARIA owns the pick; the dock is the ritual payoff.
 struct SleepTonightPrimaryNudge: View {
     let decision: SleepTonightDecision
     var onSounds: () -> Void
+    @EnvironmentObject private var store: AppStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader(
-                title: decision.quietWeek ? "TONIGHT · QUIET WEEK" : "TONIGHT'S MOVE",
+                title: decision.quietWeek ? "ARIA · QUIET WEEK" : "ARIA'S PICK TONIGHT",
                 tint: .ember
             )
             Text(decision.actionTitle)
@@ -383,15 +385,34 @@ struct SleepTonightPrimaryNudge: View {
                 .font(HomeType.body)
                 .foregroundStyle(Color.textTertiary)
                 .forgeWrapping()
-            if decision.primary != .caffeineCutoff {
-                ForgeSecondaryButton(title: "Open sound dock", icon: "speaker.wave.2.fill", accent: .steel) {
-                    onSounds()
+            ForgeAdaptiveStack(spacing: ForgeLayout.tileGap) {
+                if decision.primary != .caffeineCutoff {
+                    ForgeSecondaryButton(title: "Open sound dock", icon: "speaker.wave.2.fill", accent: .steel) {
+                        onSounds()
+                    }
                 }
+                Button {
+                    store.openChat(with: decision.ariaLine, voice: false)
+                } label: {
+                    HStack(spacing: ForgeLayout.rowGap) {
+                        ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.22)
+                            .accessibilityHidden(true)
+                        Text("Walk it with ARIA")
+                            .font(HomeType.status)
+                            .foregroundStyle(Color.textPrimary)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                    .forgeWell()
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens chat so ARIA guides tonight's one move")
             }
         }
         .forgeContentCard(tint: .ember)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(decision.receiptLine). \(decision.dockPayoffHint)")
+        .accessibilityLabel("ARIA's pick. \(decision.receiptLine). \(decision.dockPayoffHint)")
     }
 }
 

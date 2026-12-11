@@ -631,7 +631,7 @@ struct NextWakePlanCard: View {
         } label: {
             HStack(spacing: FDS.Spacing.sm) {
                 ARIAIdentityMark(state: .idle, mood: .energized, size: 16, amplitude: 0.22)
-                Text("Ask ARIA about this morning")
+                Text(decision.softerWake ? "ARIA softens this wake" : "Ask ARIA about this morning")
                     .font(HomeType.label)
                     .foregroundStyle(Color.textPrimary)
                     .multilineTextAlignment(.leading)

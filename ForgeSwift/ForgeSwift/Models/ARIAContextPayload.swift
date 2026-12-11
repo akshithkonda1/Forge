@@ -32,6 +32,12 @@ struct ARIAContextPayload: Codable, Equatable {
         var hrv: Double? = nil
         var restingHR: Double? = nil
         var nightsAvailable: Int? = nil
+        /// Decisive tonight coach — same Action · because… as Day/Tonight/Wake.
+        var tonightPrimary: String? = nil
+        var tonightAction: String? = nil
+        var tonightBecause: String? = nil
+        var tonightReceipt: String? = nil
+        var softerWake: Bool? = nil
     }
 
     struct ReadinessDomain: Codable, Equatable {
