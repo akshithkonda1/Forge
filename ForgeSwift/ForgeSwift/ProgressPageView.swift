@@ -14,15 +14,15 @@ struct ProgressPageView: View {
 
     // Skeletons only on first load — during pull-to-refresh existing content stays put.
     private var isInitialLoading: Bool {
-        store.dataLoadState == .loading && store.workoutHistory.isEmpty && store.progressSummary == nil
+        store.health.dataLoadState == .loading && store.health.workoutHistory.isEmpty && store.progressSummary == nil
     }
 
     private var hasNoProgressData: Bool {
-        store.workoutHistory.isEmpty && store.progressSummary == nil && store.personalRecords.isEmpty
+        store.health.workoutHistory.isEmpty && store.progressSummary == nil && store.health.personalRecords.isEmpty
     }
 
     private var hasFailedWithoutData: Bool {
-        store.dataLoadState == .failed && hasNoProgressData
+        store.health.dataLoadState == .failed && hasNoProgressData
     }
 
     var body: some View {
@@ -121,17 +121,18 @@ struct ProgressPageView: View {
 
 struct MonthlySummaryView: View {
     @EnvironmentObject var store: AppStore
+    @State private var focus: SurfaceTalk.MonthFocus = .overview
 
     private var monthLabel: String {
         Date().formatted(.dateTime.month(.wide))
     }
 
     private var workoutsCompleted: String {
-        String(store.progressSummary?.workoutsCompleted ?? store.workoutHistory.count)
+        String(store.progressSummary?.workoutsCompleted ?? store.health.workoutHistory.count)
     }
 
     private var newPRs: String {
-        String(store.progressSummary?.newPRCount ?? store.personalRecords.count)
+        String(store.progressSummary?.newPRCount ?? store.health.personalRecords.count)
     }
 
     private var recoveryDelta: String {
@@ -150,17 +151,46 @@ struct MonthlySummaryView: View {
             ForgeCardHeader("This month", meta: monthLabel, tint: .ember)
 
             ForgeStatGrid(columns: 3) {
-                StatPillCard(value: workoutsCompleted, label: "Workouts")
-                StatPillCard(value: newPRs, label: "New PRs")
-                StatPillCard(value: recoveryDelta, label: "Readiness")
+                monthStat(.workouts, value: workoutsCompleted, label: "Workouts")
+                monthStat(.marks, value: newPRs, label: "New PRs")
+                monthStat(.nights, value: recoveryDelta, label: "Readiness")
             }
 
-            Text(summaryText)
+            Text(
+                SurfaceTalk.monthLine(
+                    focus: focus,
+                    workouts: workoutsCompleted,
+                    marks: newPRs,
+                    nights: recoveryDelta,
+                    overview: summaryText
+                )
+            )
                 .font(HomeType.body)
                 .foregroundStyle(Color.textSecondary)
                 .forgeWrapping()
         }
         .forgeContentCard(tint: .ember)
+    }
+
+    private func monthStat(
+        _ kind: SurfaceTalk.MonthFocus,
+        value: String,
+        label: String
+    ) -> some View {
+        let selected = focus == kind
+        return Button {
+            ForgeHaptics.play(.selection)
+            withForgeMotion(ForgeMotion.smooth) {
+                focus = selected ? .overview : kind
+            }
+        } label: {
+            StatPillCard(value: value, label: label, selected: selected)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(selected ? "Shows the month as a whole" : "Explains this number")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -172,6 +202,7 @@ struct StatPillCard: View {
     let label: String
     var appeared: Bool = false
     var delay: Double = 0
+    var selected: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
@@ -183,11 +214,15 @@ struct StatPillCard: View {
                 .contentTransition(.numericText())
             Text(label)
                 .font(HomeType.micro)
-                .foregroundStyle(Color.textTertiary)
+                .foregroundStyle(selected ? Color.textPrimary : Color.textTertiary)
                 .lineLimit(2)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, maxHeight: .infinity, alignment: .topLeading)
         .forgeWell()
+        .overlay(
+            RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
+                .stroke(selected ? Color.textPrimary.opacity(0.35) : Color.clear, lineWidth: ForgeUX.hairline)
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label) \(value)")
     }
@@ -196,6 +231,7 @@ struct StatPillCard: View {
 struct CalendarHeatmapView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var selectedDate: String?
 
     private static let gridGap: CGFloat = 6
     private static let dayLabels = ["M", "T", "W", "T", "F", "S", "S"]
@@ -205,7 +241,7 @@ struct CalendarHeatmapView: View {
     // multi-session day keeps its highest intensity.
     var dateMap: [String: Int] {
         var m: [String: Int] = [:]
-        for w in store.workoutHistory {
+        for w in store.health.workoutHistory {
             let level: Int
             switch w.intensity {
             case .max, .high:     level = 3
@@ -311,9 +347,35 @@ struct CalendarHeatmapView: View {
                 }
             }
 
+            if let selectedDate, let cell = weeks.flatMap({ $0 }).first(where: { $0.date == selectedDate }) {
+                let today = ForgeDates.yyyyMMdd(from: Date())
+                let session = sessionName(on: selectedDate)
+                Text(
+                    SurfaceTalk.calendarLine(
+                        level: cell.level,
+                        isToday: selectedDate == today,
+                        isFuture: selectedDate > today,
+                        sessionName: session
+                    )
+                )
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.updatesFrequently)
+            }
+
             legend
         }
         .forgeContentCard(tint: .ember)
+    }
+
+    private func sessionName(on date: String) -> String? {
+        store.health.workoutHistory.first { workout in
+            if let parsed = WorkoutHistoryWindow.parseDate(workout.date) {
+                return ForgeDates.yyyyMMdd(from: parsed) == date
+            }
+            return workout.date == date
+        }?.name
     }
 
     @ViewBuilder
@@ -322,21 +384,32 @@ struct CalendarHeatmapView: View {
             let today = ForgeDates.yyyyMMdd(from: Date())
             let isToday = cell.date == today
             let isFuture = cell.date > today
+            let selected = cell.date == selectedDate
             let spoken = ForgeDates.displayDate(cell.date)
             let status = isFuture ? "Upcoming" : Self.sessionName(for: cell.level)
-            RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous)
-                .fill(heatColor(cell.level))
-                .aspectRatio(1, contentMode: .fit)
-                .overlay { dayNumber(day, level: cell.level) }
-                .overlay {
-                    if isToday {
-                        RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous)
-                            .stroke(Color.ember, lineWidth: 1.5)
-                    }
+            Button {
+                ForgeHaptics.play(.selection)
+                withForgeMotion(ForgeMotion.smooth) {
+                    selectedDate = selected ? nil : cell.date
                 }
-                .opacity(isFuture ? 0.4 : 1)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(spoken), \(status)\(isToday ? ", today" : "")")
+            } label: {
+                RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous)
+                    .fill(heatColor(cell.level))
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay { dayNumber(day, level: cell.level) }
+                    .overlay {
+                        if isToday || selected {
+                            RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous)
+                                .stroke(selected ? Color.textPrimary : Color.ember, lineWidth: selected ? 1.5 : 1)
+                        }
+                    }
+                    .opacity(isFuture ? 0.4 : 1)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(spoken), \(status)\(isToday ? ", today" : "")")
+            .accessibilityHint("Shows what this day was")
+            .accessibilityAddTraits(selected ? .isSelected : [])
         } else {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
@@ -377,11 +450,12 @@ struct PersonalRecordsBoardView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAllPRs = false
+    @State private var openRecord: String?
 
     private static let collapsedCount = 3
 
     private var visibleRecords: [PersonalRecord] {
-        showAllPRs ? store.personalRecords : Array(store.personalRecords.prefix(Self.collapsedCount))
+        showAllPRs ? store.health.personalRecords : Array(store.health.personalRecords.prefix(Self.collapsedCount))
     }
 
     private func toggleShowAll() {
@@ -396,7 +470,7 @@ struct PersonalRecordsBoardView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             header
 
-            if store.personalRecords.isEmpty {
+            if store.health.personalRecords.isEmpty {
                 ForgeEmptyNote(
                     title: "No records yet",
                     message: "Finish a few workouts and your personal bests will show up here.",
@@ -406,13 +480,13 @@ struct PersonalRecordsBoardView: View {
             } else {
                 VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                     ForEach(visibleRecords) { pr in
-                        recordRow(pr)
+                        recordBlock(pr)
                     }
                 }
 
-                if store.personalRecords.count > Self.collapsedCount {
+                if store.health.personalRecords.count > Self.collapsedCount {
                     ForgeTextLink(
-                        title: showAllPRs ? "Show Less" : "View All (\(store.personalRecords.count))",
+                        title: showAllPRs ? "Show Less" : "View All (\(store.health.personalRecords.count))",
                         accent: .amber,
                         expanded: showAllPRs
                     ) {
@@ -426,10 +500,46 @@ struct PersonalRecordsBoardView: View {
 
     @ViewBuilder
     private var header: some View {
-        if store.personalRecords.isEmpty {
+        if store.health.personalRecords.isEmpty {
             ForgeCardHeader("Personal Records", tint: .amber)
         } else {
-            ForgeCardHeader("Personal Records", meta: "\(store.personalRecords.count) total", tint: .amber)
+            ForgeCardHeader("Personal Records", meta: "\(store.health.personalRecords.count) total", tint: .amber)
+        }
+    }
+
+    private func recordBlock(_ pr: PersonalRecord) -> some View {
+        let open = openRecord == pr.exercise
+        return VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+            Button {
+                ForgeHaptics.play(.selection)
+                withForgeMotion(ForgeMotion.smooth) {
+                    openRecord = open ? nil : pr.exercise
+                }
+            } label: {
+                recordRow(pr)
+                    .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(open ? "Hides the note" : "Says what this mark means")
+            .accessibilityAddTraits(open ? .isSelected : [])
+
+            if open {
+                Text(SurfaceTalk.recordLine(exercise: pr.exercise, value: pr.formattedValue, unit: pr.unit))
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForgeTextLink(title: "Ask ARIA", accent: .amber) {
+                    store.openChat(
+                        with: SurfaceTalk.recordAsk(
+                            exercise: pr.exercise,
+                            value: pr.formattedValue,
+                            unit: pr.unit
+                        ),
+                        voice: false
+                    )
+                }
+            }
         }
     }
 
@@ -455,7 +565,7 @@ struct PersonalRecordsBoardView: View {
                 Text(pr.unit)
                     .font(HomeType.label)
                     .foregroundStyle(Color.amber)
-                    .lineLimit(1)
+                    .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
             }
             .layoutPriority(1)
         }
@@ -473,7 +583,7 @@ struct BehavioralInsightView: View {
     }
 
     private var insightBody: String {
-        if let remote = store.remoteProgressReview, !remote.isEmpty {
+        if let remote = store.health.remoteProgressReview, !remote.isEmpty {
             return remote
         }
         if let insight = store.primaryTrainingInsight {

@@ -8,7 +8,7 @@ simulators: iPhone 16/17 + Watch Ultra 2 (49mm) and Series 9/10 41mm.
 | Screen | 41mm | 45/49mm | Always-On dim | Reduce Motion | Minimal Animation |
 |---|---|---|---|---|---|
 | Onboarding (3 pages) | ☐ | ☐ | n/a | ☐ | ☐ |
-| Home (orb, greeting, cards) | ☐ | ☐ | ☐ orb frozen, ring dimmed | ☐ static orb | ☐ static orb |
+| Home (ring, greeting, cards) | ☐ | ☐ | ☐ ring dimmed, no nest | ☐ still ring | ☐ still ring |
 | Mindfulness pre-session | ☐ | ☐ | n/a | ☐ | ☐ |
 | Breathing session | ☐ 60s watch: no dropped frames | ☐ | ☐ paused canvas | ☐ opacity-only | ☐ opacity-only |
 | Workout start / countdown | ☐ | ☐ | n/a | ☐ no scale pulse | ☐ |

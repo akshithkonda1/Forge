@@ -23,7 +23,7 @@ struct LoadTimelineView: View {
     }()
 
     private var picture: TrainingLoadModel.LoadPicture {
-        TrainingLoadModel.picture(sessions: loadSessions(from: store.workoutHistory))
+        TrainingLoadModel.picture(sessions: loadSessions(from: store.health.workoutHistory))
     }
 
     var body: some View {

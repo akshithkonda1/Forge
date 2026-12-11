@@ -17,10 +17,8 @@ device providers already referenced in the codebase.
 
 - `CloudSourceLabel.displayName()` —
   `ForgeSwift/ForgeCore/Sources/ForgeCore/Cloud/ForgeCloudContracts.swift:824-843`
-  — currently renders `"Oura via Terra"` etc. **Needs to change** — the
-  "via Terra" suffix is inaccurate once Open Wearables is the real pipe;
-  either drop the suffix or rename it descriptively once the integration
-  lands.
+  — renders `"Oura via Open Wearables"` (and WHOOP / Garmin / Strava). Terra
+  naming scrubbed; full cloud sync still scaffold-only.
 - `POST /integrations/{provider}/sync` —
   `backend/infra/lambda/routes/integrations.py` — accepts
   `{apple-health, oura, whoop, garmin, strava}`, writes a fake `"syncing"`
@@ -128,8 +126,7 @@ candidates — none are self-hostable or under a $200/mo-or-year floor.
    itself.
 2. **Provider scope**: ship all four (oura/whoop/garmin/strava) at once, or
    start with one to validate the pipe end-to-end first?
-3. **`CloudSourceLabel`'s "via Terra" strings** need to change regardless,
-   since they're now simply wrong.
+3. **`CloudSourceLabel`** now says Open Wearables (Terra scrub done).
 4. **Precedence vs. HealthKit**: some Open Wearables-covered devices (e.g.
    WHOOP) already write some data to Apple Health directly. If a user
    connects both paths, which source wins for the same night's sleep or

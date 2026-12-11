@@ -6,13 +6,16 @@
 # swept the conflict copies in alongside the real changes. Nothing referenced
 # them, so no build broke and nothing flagged it.
 #
-# No branch filter and no path filter — this is a filename scan with no build
-# step, so it costs seconds and should gate every push and every pull request.
+# No path filter: these are text scans with no build step, so they cost
+# seconds and gate every pull request. Push runs only on main. A push to a PR
+# branch is already scanned by the pull_request run, and running both put
+# every check on the PR twice.
 
 name: Repo Hygiene
 
 on:
   push:
+    branches: [main]
   pull_request:
   merge_group:
 
@@ -35,6 +38,8 @@ jobs:
     steps:
       # Actions must be pinned to a full-length commit SHA (repo policy).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Scan tracked files
         run: scripts/check-conflict-copies.sh
@@ -46,6 +51,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # project.pbxproj is hand-edited in this repo, and its two nastiest
       # failures — a source file in no target, a build file pointing at a
@@ -68,6 +75,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Supporter-facing code must never name MenstrualCycleSnapshot, and the
       # Messages extension must never gain a purchase check. Neither is
@@ -83,6 +92,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Reminders and shared conversations are read on this iPhone and only
       # counts and Forge-written facts may leave the code that reads them. A
@@ -92,6 +103,24 @@ jobs:
       - name: Check Life Context privacy boundary
         run: python3 scripts/check-life-context-privacy.py
 
+  pnpm-lockfile:
+    name: pnpm lockfile is valid
+    needs: health-leak
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Dependabot PRs that each touch pnpm-lock.yaml have landed duplicate
+      # mapping keys on main (#552 / #554 / #555 → #558). pnpm then dies at
+      # install and Frontend CI skips lint/typecheck/test/build. This is the
+      # same finding in about a second, on Linux, before merge.
+      - name: Check pnpm-lock.yaml
+        run: python3 scripts/check-pnpm-lockfile.py
+
+      - name: Lockfile hygiene tests
+        run: python3 scripts/test_check_pnpm_lockfile.py
+
   duplicate-decls:
     name: No duplicate Swift declarations
     needs: health-leak
@@ -99,6 +128,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # A function pasted twice into the same type is an 'invalid redeclaration'
       # error that only appears on macOS, minutes into a build, and blocks every
@@ -114,6 +145,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Splitting a class into Type.swift + Type+Concern.swift changes what
       # `private` means: from "this type" to "this file". A private member read
@@ -131,6 +164,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # A permission-gated API without its Info.plist usage string is not a
       # warning and not a denied permission — iOS sends SIGABRT the moment the
@@ -166,6 +201,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The people screen must never enumerate the address book. The system
       # picker returns only tapped contacts and needs no usage string; a
@@ -180,6 +217,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Info-Add.plist carries the API base URL, Cognito ids and environment
       # name that ForgeAuthConfig reads at launch. The committed values are
@@ -204,6 +243,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # ForgeCore's Package.swift names every file instead of letting SwiftPM
       # walk the directory, to avoid picking up Finder " 2.swift" duplicates.
@@ -223,6 +264,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # iOS mouth is Apache/MIT only: kokoro-coreml v2.0 + MisakiSwift.
       # FluidAudio docs list eSpeak-NG (GPL-3.0). This fails if the pin
@@ -238,6 +281,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # WidgetKit only shows what the bundle lists, so a widget that is on
       # disk, in the Xcode target and compiling can still be invisible on
@@ -255,6 +300,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # LocalTestingOrchestrator's own doc comment promises it holds no
       # network transport — AriaWebResearch is the one intentional, isolated
@@ -273,6 +320,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The phone decides 911 / triage turns offline with ForgeCore's
       # AriaSafetyLexicon, generated from backend guidance.py. A needle or a
@@ -288,6 +337,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # scripts/check-aria-mark.py used to SystemExit(0) when pillow/numpy
       # were missing, so a runner without those packages reported success
@@ -312,6 +363,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # HUD chrome, AriaOrb, HomeAuroraBackground, a second card API, and
       # other pre-rewrite widgets compile clean if they return. This fails

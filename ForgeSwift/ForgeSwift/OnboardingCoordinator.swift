@@ -82,6 +82,8 @@ final class OnboardingCoordinator {
     var lastHealthSharingHint: String?
     /// One-time empty-backfill line under Continue. Never restored on relaunch.
     var emptyBackfillLine: String?
+    /// Presentation only. The Health beat stays one graph step.
+    var healthWhyDismissed = false
 
     /// Back walks the active graph. Intro and Name have no predecessor —
     /// leaving the interview is sign-out, not a silent return to the splash.
@@ -135,6 +137,19 @@ final class OnboardingCoordinator {
 
     /// Every visible question is skippable. Skip gathers nothing and moves on
     /// — never an interrogation chain.
+    /// Why-Health sits in front of the connection rows. Authorized or pulling
+    /// skips it — there is already a status to show. Not a graph step.
+    var showsHealthWhy: Bool {
+        OnboardingGraph.normalized(step.graph) == .health
+            && !healthWhyDismissed
+            && healthKitState != .authorized
+            && !isHealthPulling
+    }
+
+    func dismissHealthWhy() {
+        healthWhyDismissed = true
+    }
+
     var canSkipCurrentBeat: Bool {
         switch OnboardingGraph.normalized(step.graph) {
         case .name, .health, .freeTime, .coaching:
@@ -211,16 +226,21 @@ final class OnboardingCoordinator {
 
     /// Kill-app mid-prep: interview is already persisted, so skip the questions
     /// and continue loading profiles / Health like a console boot.
-    func resumePrep(in store: AppStore) {
-        guard !isPrepping else { return }
+    ///
+    /// Returns the in-flight prep task. Launch ignores it. Tests await it so
+    /// the injected clock can reach the cap without a wall-clock poll sharing
+    /// the main actor with `runPrep`.
+    @discardableResult
+    func resumePrep(in store: AppStore) -> Task<Void, Never>? {
+        guard !isPrepping else { return nil }
         hasStarted = true
         clearDraft()
         isCompleting = true
         isPrepping = true
         interruptInterviewVoice()
         ariaOrbState = .processing
-        prepHealthConnected = store.healthKitLive || healthKitState == .authorized
-        Task { await runPrep(in: store, leftoverResume: true) }
+        prepHealthConnected = store.health.healthKitLive || healthKitState == .authorized
+        return Task { await runPrep(in: store, leftoverResume: true) }
     }
 
     /// Pulls name, last name, and first quest chosen during Day 0 sign-up.
@@ -343,7 +363,7 @@ final class OnboardingCoordinator {
         if healthKitState != .authorized {
             healthKitState = healthKitState == .unavailable ? .unavailable : .denied
         }
-        appendUser("I'll add it later")
+        appendUser(AriaInterviewVoice.healthWhyLater)
         Task {
             await ariaSay(AriaInterviewVoice.acknowledgeHealthSkip(), mood: .calm)
             await advanceTo(.freeTime)
@@ -352,6 +372,7 @@ final class OnboardingCoordinator {
 
     func connectHealthKit() {
         guard step == .health else { return }
+        healthWhyDismissed = true
         interruptInterviewVoice()
         let action = HealthKitOnboardingAuthorization.tapAction(
             alreadyConnected: healthKitState == .authorized,
@@ -372,7 +393,7 @@ final class OnboardingCoordinator {
             lastHealthSharingHint = nil
             Task { await requestHealthKit() }
         case .stayWithoutRedirect:
-            appendUser("I'll add it later")
+            appendUser(AriaInterviewVoice.healthWhyLater)
             lastHealthSharingHint = nil
             Task { await ariaSay(AriaInterviewVoice.acknowledgeHealthSkip(), mood: .calm) }
         }
@@ -394,6 +415,7 @@ final class OnboardingCoordinator {
     }
 
     func connectCalendar() async {
+        healthWhyDismissed = true
         await requestCalendar()
     }
 
@@ -403,6 +425,7 @@ final class OnboardingCoordinator {
 
     func connectContacts() {
         guard step == .health else { return }
+        healthWhyDismissed = true
         interruptInterviewVoice()
         appendUser("Connect Contacts")
         contactsPickerSettled = false
@@ -418,6 +441,7 @@ final class OnboardingCoordinator {
 
     func connectReminders() {
         guard step == .health else { return }
+        healthWhyDismissed = true
         interruptInterviewVoice()
         appendUser("Connect Reminders")
         remindersState = .requesting
@@ -1047,7 +1071,7 @@ final class OnboardingCoordinator {
         interruptInterviewVoice()
         ariaOrbState = .processing
 
-        store.userProfile = profile.toCoreProfile()
+        store.profile.userProfile = profile.toCoreProfile()
         store.markOnboardingInterviewComplete()
         clearDraft()
         // Seed the Train suggestion box from this conversation: the weekly
@@ -1056,9 +1080,9 @@ final class OnboardingCoordinator {
         let onboardingSports = profile.preferredWorkouts
             .filter { $0.coreType == .sportSpecific }
             .map(\.label)
-        store.trainingHabits.seedFromProfile(
-            weeklySplit: store.userProfile.weeklySplit,
-            scheduleMode: store.userProfile.schedulePlanningMode,
+        store.profile.trainingHabits.seedFromProfile(
+            weeklySplit: store.profile.userProfile.weeklySplit,
+            scheduleMode: store.profile.userProfile.schedulePlanningMode,
             sportNames: onboardingSports
         )
         if let sex = profile.biologicalSex {
@@ -1067,7 +1091,7 @@ final class OnboardingCoordinator {
         let healthConnected = healthKitState == .authorized
         prepHealthConnected = healthConnected
         if healthConnected {
-            store.healthKitLive = true
+            store.health.healthKitLive = true
         }
 
         AriaContextStore.shared.seedFromOnboarding(
@@ -1104,13 +1128,17 @@ final class OnboardingCoordinator {
 
         AriaForgePrep.armLeftoverTimeout(store: store)
 
-        let healthConnected = prepHealthConnected || store.healthKitLive || healthKitState == .authorized
+        let healthConnected = prepHealthConnected || store.health.healthKitLive || healthKitState == .authorized
         prepHealthConnected = healthConnected
-        let cycleTracking = profile.biologicalSex?.cycleAutoEnabled == true
+        var cycleTracking = profile.biologicalSex?.cycleAutoEnabled == true
             || profile.educationalCycleMode
-            || store.userProfile.biologicalSex?.cycleAutoEnabled == true
-            || store.userProfile.educationalCycleMode
-            || MenstrualHealthStore.shared.settings.enabled
+            || store.profile.userProfile.biologicalSex?.cycleAutoEnabled == true
+            || store.profile.userProfile.educationalCycleMode
+        // Leftover first-access of MenstrualHealthStore constructs HK
+        // objects whose MainActor callbacks pinned sample 3.
+        if !leftoverResume {
+            cycleTracking = cycleTracking || MenstrualHealthStore.shared.settings.enabled
+        }
         let initial = AriaForgePrep.Load.estimated(
             healthConnected: healthConnected,
             cycleTracking: cycleTracking,
@@ -1118,17 +1146,17 @@ final class OnboardingCoordinator {
         )
         let theme = profile.trainingTheme != .classic
             ? profile.trainingTheme
-            : store.userProfile.trainingTheme
+            : store.profile.userProfile.trainingTheme
 
-        if profile.trimmedName.isEmpty, !store.userProfile.name.isEmpty {
+        if profile.trimmedName.isEmpty, !store.profile.userProfile.name.isEmpty {
             AriaContextStore.shared.seedFromOnboarding(
-                name: store.userProfile.name,
-                goals: store.userProfile.fitnessGoals.map(\.label),
-                experienceLevel: store.userProfile.experienceLevel.rawValue,
-                preferredWorkouts: store.userProfile.preferredWorkouts.map(\.label),
-                coachingStyle: store.userProfile.coachingStyle.label,
+                name: store.profile.userProfile.name,
+                goals: store.profile.userProfile.fitnessGoals.map(\.label),
+                experienceLevel: store.profile.userProfile.experienceLevel.rawValue,
+                preferredWorkouts: store.profile.userProfile.preferredWorkouts.map(\.label),
+                coachingStyle: store.profile.userProfile.coachingStyle.label,
                 healthConnected: healthConnected,
-                lifestyleTags: store.userProfile.interestTags,
+                lifestyleTags: store.profile.userProfile.interestTags,
                 trainingTheme: theme
             )
         }
@@ -1162,7 +1190,7 @@ final class OnboardingCoordinator {
         store.finishForgePrep()
         isPrepping = false
 
-        store.activeTab = .chat
+        store.navigation.activeTab = .chat
         // Interview → chat opener. On Dummy / Test-Ready, skip First Bond so
         // the next user message hits AriaDummyOrchestrator immediately —
         // required for tuning ARIA without live AI.
@@ -1191,7 +1219,7 @@ final class OnboardingCoordinator {
         prepStage = .ready
         prepProgress = 1
         ariaOrbState = .idle
-        store.activeTab = .chat
+        store.navigation.activeTab = .chat
         store.finishForgePrep()
         isPrepping = false
 
@@ -1200,7 +1228,7 @@ final class OnboardingCoordinator {
             return
         }
 
-        let healthConnected = prepHealthConnected || store.healthKitLive || healthKitState == .authorized
+        let healthConnected = prepHealthConnected || store.health.healthKitLive || healthKitState == .authorized
         prepHealthConnected = healthConnected
         let welcome = AriaOnboardingGuide.welcomeChatMessage(
             profile: profile,
@@ -1220,7 +1248,7 @@ final class OnboardingCoordinator {
         }
     }
 
-    /// "Review birthday" — closes the block and swaps the composer to the
+    /// "Check birthday" — closes the block and swaps the composer to the
     /// birthday field so the Health-prefilled date can be corrected.
     func resetAfterAgeBlock() {
         interruptInterviewVoice()

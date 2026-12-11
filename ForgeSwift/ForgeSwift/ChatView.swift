@@ -147,12 +147,12 @@ struct ChatView: View {
         }
         .onAppear {
             ariaMood = ARIAMood.derive(
-                readiness: store.readiness.overall,
-                sleepScore: SleepData.lastNight(in: store.sleepData)?.score
+                readiness: store.health.readiness.overall,
+                sleepScore: SleepData.lastNight(in: store.health.sleepData)?.score
             )
             speech.conversationalMood = ariaMood
             ariaContext.updateProfile(
-                goals: store.userProfile.fitnessGoals.map(\.label)
+                goals: store.profile.userProfile.fitnessGoals.map(\.label)
             )
             Task { await store.syncChatHistoryFromCloud() }
             proactiveInsightTask?.cancel()
@@ -164,24 +164,24 @@ struct ChatView: View {
             consumePendingHomeHandoff()
             weeklyReview.considerPresenting()
             store.startAriaFirstBondIfNeeded()
-            if store.isInAriaFirstBond {
+            if store.session.isInAriaFirstBond {
                 showQuickActions = true
             }
         }
-        .onChange(of: store.ariaPendingChatPrompt) { _, _ in
+        .onChange(of: store.chat.ariaPendingChatPrompt) { _, _ in
             tryConsumeHandoff()
         }
-        .onChange(of: store.pendingIntimacySession) { _, _ in
+        .onChange(of: store.chat.pendingIntimacySession) { _, _ in
             tryConsumeHandoff()
         }
-        .onChange(of: store.ariaVoiceLaunch) { _, _ in
+        .onChange(of: store.chat.ariaVoiceLaunch) { _, _ in
             tryConsumeHandoff()
         }
-        .onChange(of: store.readiness.overall) { _, val in
+        .onChange(of: store.health.readiness.overall) { _, val in
             withAnimation(motion(ForgeMotion.smooth)) {
                 ariaMood = ARIAMood.derive(
                     readiness: val,
-                    sleepScore: SleepData.lastNight(in: store.sleepData)?.score
+                    sleepScore: SleepData.lastNight(in: store.health.sleepData)?.score
                 )
             }
         }
@@ -222,6 +222,7 @@ struct ChatView: View {
                     ProactiveCardView(
                         insight: insight,
                         relationshipLevel: ariaContext.context.relationshipLevel,
+                        actionTitle: "Ask about this",
                         onTap: { sendMessage("Tell me more about: \(insight)") }
                     )
                 }
@@ -239,11 +240,11 @@ struct ChatView: View {
             HStack(spacing: ForgeLayout.rowGap) {
                 ForgeIconWell(systemImage: "calendar.badge.clock", tint: .ember)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                    Text("Weekly evaluation is due")
+                    Text("Your weekly evaluation is ready")
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
                         .lineLimit(2)
-                    Text("Five questions. ARIA files the answers as standing context.")
+                    Text("Five questions. ARIA keeps your answers in mind when it coaches you.")
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
@@ -265,23 +266,23 @@ struct ChatView: View {
 
     /// Home / tab → chat bridge (prompt + optional one-shot voice orb).
     private func tryConsumeHandoff() {
-        guard store.ariaPendingChatPrompt != nil
-                || store.ariaVoiceLaunch
-                || store.pendingIntimacySession != nil else { return }
+        guard store.chat.ariaPendingChatPrompt != nil
+                || store.chat.ariaVoiceLaunch
+                || store.chat.pendingIntimacySession != nil else { return }
         consumePendingHomeHandoff()
     }
 
     private func consumePendingHomeHandoff() {
         let result = ARIAChatHandoff.consume(
             .init(
-                pendingPrompt: store.ariaPendingChatPrompt,
-                voiceLaunch: store.ariaVoiceLaunch,
-                intimacySession: store.pendingIntimacySession
+                pendingPrompt: store.chat.ariaPendingChatPrompt,
+                voiceLaunch: store.chat.ariaVoiceLaunch,
+                intimacySession: store.chat.pendingIntimacySession
             )
         )
-        store.ariaPendingChatPrompt = nil
-        store.ariaVoiceLaunch = false
-        store.pendingIntimacySession = nil
+        store.chat.ariaPendingChatPrompt = nil
+        store.chat.ariaVoiceLaunch = false
+        store.chat.pendingIntimacySession = nil
 
         if result.startVoice {
             startVoiceCapture()
@@ -313,12 +314,12 @@ struct ChatView: View {
 
     func sendMessage(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, !isTyping, !store.isGeneratingResponse else { return }
+        guard !trimmed.isEmpty, !isTyping, !store.chat.isGeneratingResponse else { return }
 
         // "Call 911" / "Call or text 988" / "Call Poison Control" during a
         // safety session place the call instead of chatting about it. That is
         // escalation achieved: voice off, then the relationship check-in.
-        if store.ariaSafetySession != nil, let number = AriaSafetyDialer.number(forAction: trimmed) {
+        if store.chat.ariaSafetySession != nil, let number = AriaSafetyDialer.number(forAction: trimmed) {
             ForgeHaptics.play(.press)
             AriaSafetyDialer.dial(number)
             speech.cancel()
@@ -335,12 +336,12 @@ struct ChatView: View {
 
         inputText = ""
         isTyping = true
-        showQuickActions = store.isInAriaFirstBond
+        showQuickActions = store.session.isInAriaFirstBond
         swipeReplyTarget = nil
         proactiveInsight = nil
 
         sendTask?.cancel()
-        if store.ariaVoiceMode || showVoiceOrb {
+        if store.chat.ariaVoiceMode || showVoiceOrb {
             let safetyTurn = AriaService.shared.decidesSafetyOnDevice(trimmed, store: store)
             AriaVoiceSession.shared.start(store: store, speech: speech, captureMic: false, onDevice: safetyTurn)
             AriaVoiceSession.shared.markThinking()
@@ -349,28 +350,28 @@ struct ChatView: View {
             await store.sendMessage(trimmed)
             guard !Task.isCancelled else { return }
             isTyping = false
-            if store.isInAriaFirstBond { showQuickActions = true }
+            if store.session.isInAriaFirstBond { showQuickActions = true }
             // Voice-first safety: a triage question or an emergency turns
             // ARIA's voice on by itself, on this iPhone's own voice; triage
             // listens for the answer once the question has been asked.
-            let safety = store.ariaSafetySession
+            let safety = store.chat.ariaSafetySession
             if let safety, safety.wantsVoice {
-                store.ariaVoiceMode = true
+                store.chat.ariaVoiceMode = true
                 withAnimation(motion(ForgeMotion.gentle)) { showVoiceOrb = true }
                 AriaVoiceSession.shared.start(store: store, speech: speech, captureMic: false, onDevice: true)
                 if safety.isTriage {
                     AriaVoiceSession.shared.listenAfterSpeaking()
                 }
             }
-            if store.ariaVoiceMode || showVoiceOrb || AriaVoiceSession.shared.isActive,
-               let reply = store.chatMessages.last(where: {
+            if store.chat.ariaVoiceMode || showVoiceOrb || AriaVoiceSession.shared.isActive,
+               let reply = store.chat.chatMessages.last(where: {
                    $0.role == .trainer && !AppStore.isSafetyCheckIn($0)
                }) {
                 let spoken = AriaResponse(proseSummary: reply.content, message: reply.content)
                 if safety?.isResolved == true {
                     // Responsible resolution: say it, then voice turns off.
                     // The check-in bubble is already posted under the reply.
-                    store.ariaVoiceMode = false
+                    store.chat.ariaVoiceMode = false
                     withAnimation(motion(ForgeMotion.gentle)) { showVoiceOrb = false }
                     AriaVoiceSession.shared.speakAndEnd(spoken)
                 } else {

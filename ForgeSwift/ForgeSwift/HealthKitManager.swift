@@ -384,7 +384,7 @@ class HealthKitManager: ObservableObject {
             return false
         }
 
-        let canWrite = canWriteAnyRequestedType
+        let canWrite = await canWriteAnyRequestedType()
         // HealthKit hides read authorization. A shown Allow sheet / UserDefaults
         // `HealthKitAuthorizationRequested` is not a grant — Deny and empty
         // reads must stay offline. Write-sharing or a real sample is live.
@@ -421,7 +421,7 @@ class HealthKitManager: ObservableObject {
             forKey: HealthKitOnboardingAuthorization.connectedDefaultsKey
         )
         isAuthorized = HealthKitOnboardingAuthorization.isLive(
-            canWrite: canWriteAnyRequestedType,
+            canWrite: await canWriteAnyRequestedType(),
             hasReadableSamples: true,
             onboardingConnected: onboardingConnected
         )
@@ -439,19 +439,44 @@ class HealthKitManager: ObservableObject {
     }
 
     /// Cheap write-side grant. Does not probe samples or UserDefaults.
-    var canWriteAnyRequestedType: Bool {
+    /// The `authorizationStatus(for:)` loop runs off the main actor: each
+    /// call is a synchronous XPC round-trip to healthd (up to 13 write
+    /// types), and on the main actor it stalls launch — Launch Stability
+    /// caught the main thread busy 2.49s in one cold window (PR #571).
+    /// `HKHealthStore` is thread-safe, so the loop runs on a detached task.
+    func canWriteAnyRequestedType() async -> Bool {
         guard isHealthDataAvailable() else { return false }
-        return writeTypes.contains { type in
-            healthStore.authorizationStatus(for: type) == .sharingAuthorized
-        }
+        let store = healthStore
+        return await Task.detached(priority: .utility) {
+            Self.probeWriteAuthorization(store: store)
+        }.value
     }
 
     /// iOS will not re-present Allow once a request has finished.
-    var canPresentAuthorizationSheet: Bool {
+    /// Probes off the main actor, same as `canWriteAnyRequestedType()`.
+    func canPresentAuthorizationSheet() async -> Bool {
         guard isHealthDataAvailable() else { return false }
         guard !UserDefaults.standard.bool(forKey: authorizationRequestedKey) else { return false }
-        return writeTypes.allSatisfy { type in
-            healthStore.authorizationStatus(for: type) == .notDetermined
+        let store = healthStore
+        return await Task.detached(priority: .utility) {
+            Self.probeCanPresentSheet(store: store)
+        }.value
+    }
+
+    /// Synchronous authorization-status loops. `nonisolated` so they can run
+    /// on a detached task; `HKHealthStore.authorizationStatus(for:)` is
+    /// thread-safe. Never call these from the main actor.
+    nonisolated private static func probeWriteAuthorization(store: HKHealthStore) -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        return HealthKitAuthorizationPlan.writeTypes.contains { type in
+            store.authorizationStatus(for: type) == .sharingAuthorized
+        }
+    }
+
+    nonisolated private static func probeCanPresentSheet(store: HKHealthStore) -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        return HealthKitAuthorizationPlan.writeTypes.allSatisfy { type in
+            store.authorizationStatus(for: type) == .notDetermined
         }
     }
 

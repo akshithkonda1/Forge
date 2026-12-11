@@ -24,6 +24,19 @@ struct ContentView: View {
     /// AuthWelcome / interview / Home attach after that paint — every build,
     /// not a simulator env.
     @State private var revealRoot = Self.didFinishSplash
+    /// Home builds under the splash, a beat after its first frame. Before
+    /// this it was built only after the splash lifted, so the first Home
+    /// build landed on a frozen ember square.
+    @State private var mountHome = Self.didFinishSplash
+    /// Set by MainTabView's first `onAppear` under the curtain — the real
+    /// "Home is up" signal the splash waits on before it lifts.
+    @State private var homeAppeared = Self.didFinishSplash
+    /// The launch-time notification ask, kept so finishing onboarding can wait
+    /// for an answer that is still on screen instead of stacking on it.
+    @State private var notificationAsk: Task<Void, Never>?
+    /// Holds ARIA's voice-download sheet while onboarding hands off to Home:
+    /// notifications are asked first, then the sheet after `voicePromptSettle`.
+    @State private var holdVoicePrompt = false
     private static var didFinishSplash = false
 
     var body: some View {
@@ -32,11 +45,11 @@ struct ContentView: View {
         )
         ZStack {
             launchRoot(leftoverPrep: leftoverPrep)
-                .animation(reduceMotion ? nil : ForgeMotion.crossfade, value: store.isAuthenticated)
-                .animation(reduceMotion ? nil : ForgeMotion.crossfade, value: store.isOnboarded)
+                .animation(reduceMotion ? nil : ForgeMotion.crossfade, value: store.session.isAuthenticated)
+                .animation(reduceMotion ? nil : ForgeMotion.crossfade, value: store.session.isOnboarded)
 
             if showSplash && LaunchFirstCommit.splashCoversFirstCommit(leftoverPrep: leftoverPrep) {
-                ForgeSplashScreen(signedIn: store.isAuthenticated, onSkip: { dismissSplash() })
+                ForgeSplashScreen(signedIn: store.session.isAuthenticated, onSkip: { dismissSplash() })
                     .transition(.opacity)
                     .zIndex(999)
                     // Decorative: keep VoiceOver off "FORGE" / "Forged." as it fades.
@@ -52,6 +65,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: kokoroPromptBinding(
             blocked: LaunchPromptGate.blocksPresentation(leftoverPrep: leftoverPrep, splashVisible: showSplash)
+                || holdVoicePrompt
         )) {
             if let kokoroVoiceGate {
                 AriaKokoroVoiceSheet(gate: kokoroVoiceGate)
@@ -59,13 +73,22 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                // Unsigned welcome and leftover prep: catalog / on-device
+                // model probes on this hop are Home work. Same onboarded
+                // guard as didBecomeActive.
+                guard store.session.isOnboarded, !store.needsForgePrep else { return }
                 neuralVoiceGate?.refreshCatalog()
                 store.refreshOnDeviceModel()
+            } else if phase == .background {
+                // Chat saves run on a background queue; land them before
+                // iOS can suspend or terminate the process.
+                store.flushChatPersistence()
             }
         }
         .onAppear {
             if leftoverPrep {
                 revealRoot = true
+                mountHome = true
                 showSplash = false
                 splashBlocksHits = false
                 Self.didFinishSplash = true
@@ -77,12 +100,16 @@ struct ContentView: View {
             )
             if leftoverPrep {
                 revealRoot = true
+                mountHome = true
                 showSplash = false
                 splashBlocksHits = false
                 Self.didFinishSplash = true
                 AriaForgePrep.armLeftoverTimeout(store: store)
                 AriaForgePrep.armWatchdogTimer(store: store)
                 await LaunchFirstFrame.afterPaint()
+                // AlarmKit silent sync waits for firstFrameSettle — never
+                // during the prep first-frame window.
+                Task { await SleepAlarmScheduler.releaseLaunchGateAndSync() }
                 return
             }
             await LaunchFirstFrame.afterPaint()
@@ -94,29 +121,70 @@ struct ContentView: View {
             if store.needsForgePrep {
                 AriaForgePrep.armLeftoverTimeout(store: store)
                 AriaForgePrep.armWatchdogTimer(store: store)
-            } else if !store.isOnboarded {
+            } else if !store.session.isOnboarded {
                 AriaForgePrep.refreshInterviewOffMainActor(store: store)
             }
             guard showSplash else {
-                attachVoiceGates(presentKokoroPrompt: false)
+                mountHome = true
+                // Unsigned welcome is a static nest. Kokoro / neural catalog
+                // XPC on this hop pinned kill_relaunch sample 0.
+                if store.session.isAuthenticated {
+                    attachVoiceGates(presentKokoroPrompt: false)
+                }
+                Task { await SleepAlarmScheduler.releaseLaunchGateAndSync() }
                 return
             }
-            try? await Task.sleep(
-                nanoseconds: ForgeSplashTiming.pauseNanoseconds(
-                    reduceMotion: reduceMotion,
-                    signedIn: store.isAuthenticated
-                )
+            let total = ForgeSplashTiming.hold(
+                reduceMotion: reduceMotion,
+                signedIn: store.session.isAuthenticated
             )
+            let started = ContinuousClock.now
+            let mountAt = min(ForgeSplashTiming.mountDelay, total / 2)
+            try? await Task.sleep(nanoseconds: UInt64(mountAt * 1_000_000_000))
+            mountHome = true
+            // Lift on readiness: wait for Home's first appear under the
+            // curtain (capped by freezeCeiling so it can never wedge), then
+            // only what is left of the beat. Sign-in and onboarding never
+            // mount Home, so they skip the wait and keep their own hold.
+            while !homeAppeared,
+                  ForgeSplashTiming.waitsForHomeAppear(root: store.launchRootDestination),
+                  (ContinuousClock.now - started) / .seconds(1) < ForgeSplashTiming.freezeCeiling {
+                try? await Task.sleep(nanoseconds: 16_000_000)
+            }
+            let remaining = total - (ContinuousClock.now - started) / .seconds(1)
+            if remaining > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+            }
             dismissSplash()
-            attachVoiceGates(presentKokoroPrompt: false)
-            if store.isAuthenticated, !store.isOnboarded {
-                await presentDeferredNotifications()
+            // AlarmKit / Live Activity after the splash lift — still deferred
+            // until firstFrameSettle inside releaseLaunchGateAndSync.
+            Task { await SleepAlarmScheduler.releaseLaunchGateAndSync() }
+            // Unsigned welcome is a static nest. Kokoro / neural catalog XPC
+            // on this hop pinned kill_relaunch sample 0 at 3.00s after SIGKILL.
+            if store.session.isAuthenticated {
+                attachVoiceGates(presentKokoroPrompt: false)
+            }
+            if store.session.isAuthenticated, !store.session.isOnboarded {
+                let ask = Task { await presentDeferredNotifications() }
+                notificationAsk = ask
+                await ask.value
             }
         }
-        .onChange(of: store.isOnboarded) { _, onboarded in
+        .onChange(of: store.session.isOnboarded) { _, onboarded in
             if onboarded, !store.needsForgePrep {
+                // One ask at a time. The voice sheet used to open in the same
+                // beat as Home's first build and the notification alert, so
+                // the alert, the sheet and the Home tutorial stacked on screen.
+                // Presenting the sheet was 58% of the main-thread window that
+                // went over budget (2.49s) in the launch gate's cold run.
+                holdVoicePrompt = true
                 attachVoiceGates(presentKokoroPrompt: true)
-                Task { await presentDeferredNotifications() }
+                Task {
+                    await notificationAsk?.value
+                    await presentDeferredNotifications()
+                    try? await Task.sleep(for: .seconds(LaunchPromptGate.voicePromptSettle))
+                    holdVoicePrompt = false
+                }
             }
         }
     }
@@ -130,20 +198,30 @@ struct ContentView: View {
         } else {
             switch store.launchRootDestination {
             case .authWelcome:
-                AuthWelcomeView()
-            case .onboarding:
-                OnboardingView()
-            case .home:
                 if showSplash {
                     LaunchBrandField()
                 } else {
+                    AuthWelcomeView()
+                }
+            case .onboarding:
+                if showSplash {
+                    LaunchBrandField()
+                } else {
+                    OnboardingView()
+                }
+            case .home:
+                if mountHome {
                     MainTabView()
+                        .onAppear { homeAppeared = true }
+                } else {
+                    LaunchBrandField()
                 }
             }
         }
     }
 
     private func dismissSplash() {
+        mountHome = true
         Self.didFinishSplash = true
         splashBlocksHits = false
         withAnimation(.easeOut(duration: ForgeSplashTiming.fadeOut)) {
@@ -204,9 +282,8 @@ struct ContentView: View {
 /// hand-off cannot jump; the live nest stays procedural everywhere else.
 struct LaunchBrandField: View {
     static let markSide: CGFloat = 220
-    static let background = Color(red: 8 / 255, green: 8 / 255, blue: 12 / 255)
-    /// Forge orange anvil under the splash strike (`ForgeSplashScreen`).
-    static let ember = Color(red: 1, green: 77 / 255, blue: 0)
+    static let backgroundHex = ForgeDesignTokens.ColorHex.background
+    static let background = Color(hex: backgroundHex)
     static let ariaMarkAsset = "LaunchAriaMark"
 
     var body: some View {
@@ -222,78 +299,85 @@ struct LaunchBrandField: View {
 
 // MARK: - Splash Screen
 
+/// The launch beat: the storyboard's still nest, the FORGE wordmark, and a
+/// hairline over the hold. The living nest stays off this screen. A Canvas
+/// here compiles Metal on the main thread and pinned cold sample 0.
 struct ForgeSplashScreen: View {
-    static let backdropHex = "09090B"
+    /// Same field as `LaunchScreen.storyboard` and `LaunchBrandField`.
+    static let backdropHex = LaunchBrandField.backgroundHex
     static let launchColorName = "LaunchBackground"
+    static let markAsset = LaunchBrandField.ariaMarkAsset
 
     var signedIn: Bool = false
     var onSkip: (() -> Void)? = nil
 
-    // Visible on the first commit. Starting at opacity 0 made the splash a
-    // uniform black frame, which the launch gate counts as blank.
-    @State private var logoOpacity: Double = 1
-    @State private var textOffset: CGFloat = 0
+    // The first commit shows the launch screen's still nest. Wordmark and
+    // hairline ease in. Starting the nest at opacity 0 made the field blank.
+    @State private var ignited = false
+    @State private var progress: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var side: CGFloat { LaunchBrandField.markSide }
-    private var settled: Bool { reduceMotion || signedIn }
 
     var body: some View {
         ZStack {
-            Color(hex: Self.backdropHex)
+            LaunchBrandField.background
                 .ignoresSafeArea()
 
-            // 220 pt ember anvil under the strike. Without this mark the
-            // first SwiftUI commit is a blank field and the launch gate resets
-            // its streak. The storyboard and `LaunchBrandField` show ARIA's
-            // nest instead, so the hand-off to this frame changes the mark.
-            RoundedRectangle(cornerRadius: 36, style: .continuous)
-                .fill(LaunchBrandField.ember)
-                .frame(width: side, height: side)
-                .accessibilityHidden(true)
-
             VStack(spacing: FDS.Spacing.xl) {
-                ForgeStrikeMark(playback: settled ? .trimmed : .full)
+                // Same static nest as the storyboard. A live Canvas
+                // (`ForgeStrikeMark` or `AriaNestSplashMark`) compiles Metal
+                // on this hop and pinned cold sample 0 at 2.03s.
+                Image(Self.markAsset)
                     .frame(width: side, height: side)
+                    .accessibilityHidden(true)
 
                 VStack(spacing: FDS.Spacing.md) {
-                    HStack(spacing: FDS.Spacing.md) {
-                        ForgeBrandMark(size: 22)
-                        Text("FORGE")
-                            .font(ForgeType.display)
-                            .tracking(6)
-                            .foregroundColor(Color.paper)
-                    }
+                    Text("FORGE")
+                        .font(ForgeType.display)
+                        .tracking(8)
+                        .foregroundColor(Color.paper)
 
-                    Text("Forged.")
+                    Text("Built around you.")
                         .font(ForgeType.micro)
                         .tracking(ForgeType.eyebrowTracking)
                         .foregroundColor(.textTertiary)
                 }
-                .opacity(logoOpacity)
-                .offset(y: textOffset)
+                .opacity(ignited ? 1 : 0)
+                .offset(y: ignited ? 0 : 8)
+
+                // Progress hairline: determinate, so the wait reads as
+                // progress and never as a hang.
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.12))
+                    Capsule()
+                        .fill(Color.ember)
+                        .scaleEffect(x: max(progress, 0.001), y: 1, anchor: .leading)
+                }
+                .frame(width: 112, height: 2)
+                .opacity(ignited ? 1 : 0)
             }
         }
         .contentShape(Rectangle())
         .onTapGesture { onSkip?() }
         .accessibilityAction(.escape) { onSkip?() }
         .task {
-            // One rigid tap as the hammer lands. Off under Reduce Motion
-            // and on the signed-in trim (no swing).
-            guard !settled else { return }
-            try? await Task.sleep(nanoseconds: UInt64(ForgeStrikeGeometry.splashImpactTime * 1_000_000_000))
+            // One rigid tap as the wordmark arrives — first meeting only. Off
+            // under Reduce Motion and for returning users (no tap per launch).
+            guard !reduceMotion, !signedIn else { return }
+            try? await Task.sleep(nanoseconds: 450_000_000)
             guard !Task.isCancelled else { return }
             ForgeHaptics.playStrike()
         }
         .onAppear {
-            if settled {
-                logoOpacity = 1
-                textOffset = 0
+            if reduceMotion {
+                ignited = true
+                progress = 1
                 return
             }
-            withAnimation(ForgeMotion.gentle.delay(ForgeStrikeGeometry.splashImpactTime)) {
-                logoOpacity = 1
-                textOffset = 0
+            withAnimation(.easeOut(duration: 0.8)) { ignited = true }
+            withAnimation(.linear(duration: ForgeSplashTiming.hold(reduceMotion: false, signedIn: signedIn))) {
+                progress = 1
             }
         }
     }
@@ -324,7 +408,7 @@ struct MainTabView: View {
     private var waitingToMeetAria: Bool {
         // Only on the ARIA tab. Covering Home from launch left the splash
         // and meet sheet stacked and made the page look frozen.
-        !store.hasMetAria && store.activeTab == .chat
+        !store.session.hasMetAria && store.navigation.activeTab == .chat
     }
 
     var body: some View {
@@ -335,7 +419,7 @@ struct MainTabView: View {
                 .forgeScreenBackground(accent: .ember)
 
             Group {
-                switch store.activeTab {
+                switch store.navigation.activeTab {
                 case .home:      HomeView()
                 case .workout:   WorkoutView()
                 case .chat:      ChatView()
@@ -347,7 +431,7 @@ struct MainTabView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.opacity)
-            .animation(ForgeMotion.crossfade, value: store.activeTab)
+            .animation(ForgeMotion.crossfade, value: store.navigation.activeTab)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !waitingToMeetAria && !keyboardVisible {
                     ForgeBottomNav(namespace: namespace)
@@ -358,22 +442,22 @@ struct MainTabView: View {
                 AriaMeetView(
                     onTalk: {
                         store.meetAria()
-                        store.activeTab = .chat
+                        store.navigation.activeTab = .chat
                     },
                     onSkip: {
                         store.meetAria()
-                        store.activeTab = .home
+                        store.navigation.activeTab = .home
                     }
                 )
                 .zIndex(40)
             }
 
-            if store.isOnboarded && !waitingToMeetAria {
+            if store.session.isOnboarded && !waitingToMeetAria {
                 ForgeTutorialCoach()
                     .zIndex(30)
             }
         }
-        .onChange(of: store.activeTab) { _, tab in
+        .onChange(of: store.navigation.activeTab) { _, tab in
             switch tab {
             case .home: store.recordTutorial(.openedHome)
             case .sleep: store.recordTutorial(.openedSleep)
@@ -390,26 +474,26 @@ struct MainTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             keyboardVisible = false
         }
-        .onChange(of: store.pendingCycleHealthOpen) { _, open in
+        .onChange(of: store.navigation.pendingCycleHealthOpen) { _, open in
             guard open else { return }
             presentCycleHealth()
         }
-        .onChange(of: store.pendingHydrationOpen) { _, open in
+        .onChange(of: store.navigation.pendingHydrationOpen) { _, open in
             guard open else { return }
             presentHydration()
         }
-        .onChange(of: store.pendingClinicalOpen) { _, open in
+        .onChange(of: store.navigation.pendingClinicalOpen) { _, open in
             guard open else { return }
             presentClinical()
         }
         .onAppear {
-            if store.pendingCycleHealthOpen {
+            if store.navigation.pendingCycleHealthOpen {
                 presentCycleHealth()
             }
-            if store.pendingHydrationOpen {
+            if store.navigation.pendingHydrationOpen {
                 presentHydration()
             }
-            if store.pendingClinicalOpen {
+            if store.navigation.pendingClinicalOpen {
                 presentClinical()
             }
         }
@@ -459,23 +543,23 @@ struct MainTabView: View {
 
     private func presentHydration() {
         showHydration = true
-        store.pendingHydrationOpen = false
+        store.navigation.pendingHydrationOpen = false
     }
 
     private func presentClinical() {
         showClinicalData = true
-        store.pendingClinicalOpen = false
+        store.navigation.pendingClinicalOpen = false
     }
 
     private func presentCycleHealth() {
-        if store.pendingCyclePane == "partner" {
+        if store.navigation.pendingCyclePane == "partner" {
             cycleInitialPane = .partner
         } else {
             cycleInitialPane = .me
         }
         showCycleHealth = true
-        store.pendingCycleHealthOpen = false
-        store.pendingCyclePane = nil
+        store.navigation.pendingCycleHealthOpen = false
+        store.navigation.pendingCyclePane = nil
     }
     
 }
@@ -575,14 +659,14 @@ struct RegularForgeTab: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isActive: Bool { store.activeTab == tab }
+    private var isActive: Bool { store.navigation.activeTab == tab }
     private var tint: Color { isActive ? ShellTabStyle.active : ShellTabStyle.inactive }
 
     var body: some View {
         Button {
             ForgeHaptics.play(.selection)
             withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
-                store.activeTab = tab
+                store.navigation.activeTab = tab
             }
         } label: {
             VStack(spacing: 3) {
@@ -633,15 +717,15 @@ struct ARIATabButton: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isActive: Bool { store.activeTab == .chat }
-    private var isVoiceMode: Bool { store.ariaVoiceMode }
+    private var isActive: Bool { store.navigation.activeTab == .chat }
+    private var isVoiceMode: Bool { store.chat.ariaVoiceMode }
     private var title: String { isVoiceMode ? "Voice" : "ARIA" }
 
     var body: some View {
         Button {
             ForgeHaptics.play(.selection)
             withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
-                store.activeTab = .chat
+                store.navigation.activeTab = .chat
             }
         } label: {
             VStack(spacing: 3) {
@@ -690,9 +774,9 @@ struct ARIATabButton: View {
     private func toggleVoiceMode() {
         ForgeHaptics.play(.press)
         withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
-            store.ariaVoiceMode.toggle()
-            store.activeTab = .chat
-            store.ariaVoiceLaunch = store.ariaVoiceMode
+            store.chat.ariaVoiceMode.toggle()
+            store.navigation.activeTab = .chat
+            store.chat.ariaVoiceLaunch = store.chat.ariaVoiceMode
         }
     }
 }

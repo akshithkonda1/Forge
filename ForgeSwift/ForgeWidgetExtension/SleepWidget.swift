@@ -14,7 +14,7 @@ struct SleepWidgetView: View {
             VStack(spacing: 1) {
                 Image(systemName: "moon.stars.fill")
                     .font(.caption)
-                Text(HomeWidgetSleepDisplay.hoursText(snap, style: .circular))
+                Text(circularText)
                     .font(ForgeFont.sans(.caption2, weight: .bold))
                     .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.6)
@@ -23,7 +23,7 @@ struct SleepWidgetView: View {
         case .accessoryRectangular, .accessoryInline:
             HStack(spacing: 6) {
                 Image(systemName: "moon.stars.fill")
-                Text(HomeWidgetSleepDisplay.hoursText(snap, style: .lastNight))
+                Text(lockScreenLine)
                     .font(.caption.weight(.semibold))
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
@@ -48,8 +48,23 @@ struct SleepWidgetView: View {
                         .font(ForgeType.Compact.caption)
                         .foregroundStyle(ForgePalette.violet)
                 }
-                if HomeWidgetSleepDisplay.hasHoursToShow(snap.sleepHours),
-                   let window = snap.sleepWindowTitle, family != .systemSmall {
+                if let debtNeed = HomeWidgetSleepDisplay.debtNeedLine(snap), family != .systemSmall {
+                    Text(debtNeed)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(ForgePalette.textSecondary)
+                        .lineLimit(1)
+                } else if let stretch = HomeWidgetSleepDisplay.shortStretchText(snap.shortStretchHours) {
+                    Text(stretch)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(ForgePalette.textSecondary)
+                        .lineLimit(1)
+                }
+                if let energy = HomeWidgetSleepDisplay.energyGlanceLine(snap), family != .systemSmall {
+                    Text(energy)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(ForgePalette.textSecondary)
+                } else if HomeWidgetSleepDisplay.hasHoursToShow(snap.sleepHours),
+                          let window = snap.sleepWindowTitle, family != .systemSmall {
                     Text(window)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(ForgePalette.textSecondary)
@@ -58,6 +73,23 @@ struct SleepWidgetView: View {
             }
             .padding(16)
         }
+    }
+
+    private var circularText: String {
+        if let stretch = snap.shortStretchHours, stretch > 0.05 {
+            return String(format: "%.1fh", stretch)
+        }
+        return HomeWidgetSleepDisplay.hoursText(snap, style: .circular)
+    }
+
+    private var lockScreenLine: String {
+        if let debtNeed = HomeWidgetSleepDisplay.debtNeedLine(snap) {
+            return debtNeed
+        }
+        if let energy = HomeWidgetSleepDisplay.energyGlanceLine(snap) {
+            return energy
+        }
+        return HomeWidgetSleepDisplay.hoursText(snap, style: .lastNight)
     }
 }
 
@@ -73,7 +105,7 @@ struct SleepWidget: Widget {
                 .widgetURL(ForgeWidgetLink.sleep)
         }
         .configurationDisplayName("Sleep")
-        .description("Last night's sleep and the energy window you are in.")
+        .description("Last night, short stretch, need, and the energy window you are in.")
         .supportedFamilies([
             .systemSmall,
             .systemMedium,

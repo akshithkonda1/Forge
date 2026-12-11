@@ -3,25 +3,25 @@ import ForgeCore
 
 extension AppStore {
     var lifestyleTargets: LifestyleTargets {
-        LifestyleTargets.resolve(profile: userProfile, overrides: nutritionPreferences)
+        LifestyleTargets.resolve(profile: self.profile.userProfile, overrides: self.profile.nutritionPreferences)
     }
 
     var progressSummary: ProgressSummary? {
-        guard !workoutHistory.isEmpty || !personalRecords.isEmpty else { return nil }
+        guard !self.health.workoutHistory.isEmpty || !self.health.personalRecords.isEmpty else { return nil }
 
         let calendar = Calendar.current
         let now = Date()
         let monthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
-        let monthlyWorkouts = workoutHistory.filter { workout in
+        let monthlyWorkouts = self.health.workoutHistory.filter { workout in
             guard let date = ForgeDates.parse(workout.date) else { return false }
             return date >= monthStart && date <= now
         }
-        let monthlyRecords = personalRecords.filter { record in
+        let monthlyRecords = self.health.personalRecords.filter { record in
             guard let date = ForgeDates.parse(record.date) else { return false }
             return date >= monthStart && date <= now
         }
-        let recoveryDelta = Double(readiness.recoveryScore - readiness.sleepQuality)
-        let summary = "You completed \(monthlyWorkouts.count) workouts this month with \(monthlyRecords.count) new PRs. Recovery is \(readiness.recoveryScore >= readiness.sleepQuality ? "trending up" : "asking for more attention")."
+        let recoveryDelta = Double(self.health.readiness.recoveryScore - self.health.readiness.sleepQuality)
+        let summary = "You completed \(monthlyWorkouts.count) workouts this month with \(monthlyRecords.count) new PRs. \(self.health.readiness.recoveryScore >= self.health.readiness.sleepQuality ? "Today your readiness is at or above your sleep score." : "Today your readiness is below your sleep score.")"
 
         return ProgressSummary(
             workoutsCompleted: monthlyWorkouts.count,
@@ -32,25 +32,25 @@ extension AppStore {
     }
 
     var primaryTrainingInsight: TrainingInsight? {
-        guard !workoutHistory.isEmpty else { return nil }
+        guard !self.health.workoutHistory.isEmpty else { return nil }
 
         switch readinessTrend {
         case .improving:
             return TrainingInsight(
-                title: "Recovery Trend Improving",
+                title: "Readiness Ahead of Sleep",
                 observation: "Your readiness is running above your recent sleep-score baseline.",
                 recommendation: "This is a good window for progressive overload if soreness is manageable."
             )
         case .declining:
             return TrainingInsight(
-                title: "Recovery Needs Attention",
+                title: "Sleep Needs Attention",
                 observation: "Your readiness is trailing your recent sleep-score baseline.",
                 recommendation: "Keep intensity controlled and prioritize sleep before the next hard session."
             )
         case .stable:
             return TrainingInsight(
                 title: "Consistency Pattern",
-                observation: "Your training and recovery signals are holding steady.",
+                observation: "Your training and sleep signals are holding steady.",
                 recommendation: "Maintain the current rhythm and look for small weekly volume increases."
             )
         }
@@ -71,11 +71,11 @@ extension AppStore {
     }
 
     func updateNotificationSettings(_ settings: AppNotificationSettings) {
-        notificationSettings = settings   // didSet persists + reschedules
+        self.profile.notificationSettings = settings   // didSet persists + reschedules
     }
 
     func setBriefNotificationsEnabled(_ isEnabled: Bool) {
-        briefNotificationsEnabled = isEnabled   // didSet persists + reschedules
+        self.profile.briefNotificationsEnabled = isEnabled   // didSet persists + reschedules
     }
 
     func updateBriefNotificationSchedule(
@@ -96,33 +96,33 @@ extension AppStore {
     }
 
     func updateNutritionPreferences(_ preferences: NutritionPreferences) {
-        nutritionPreferences = preferences   // didSet persists
+        self.profile.nutritionPreferences = preferences   // didSet persists
         publishHomeWidgets()
     }
 
     func resyncNotifications(promptIfUndetermined: Bool = false) async {
         await ForgeNotificationScheduler.sync(
-            settings: notificationSettings,
-            briefEnabled: briefNotificationsEnabled,
+            settings: self.profile.notificationSettings,
+            briefEnabled: self.profile.briefNotificationsEnabled,
             brief: ForgePersistence.loadBriefNotificationSettings(),
             promptIfUndetermined: promptIfUndetermined
         )
     }
 
     func loadDashboardFromAPI() async {
-        dataLoadState = .loading
+        self.health.dataLoadState = .loading
         await syncHealthBatchAndDashboard()
         await applyRemoteDailyPlan()
         await refreshCoachInsightsIfNeeded()
         publishHomeWidgets()
-        dataLoadState = .loaded
+        self.health.dataLoadState = .loaded
         objectWillChange.send()
     }
 
     func deleteLocalAccount() {
         MedicationPharmacy.wipeSaved()
         PeopleDirectoryStore.forget()
-        userProfile = emptyProfile
+        self.profile.userProfile = emptyProfile
         signOut()
     }
 
@@ -131,53 +131,53 @@ extension AppStore {
         HealthKitManager.shared.stopBidirectionalSync()
         ForgeAuthClient.shared.signOut()
         AriaContextStore.shared.configure(userId: "local-\(UUID().uuidString)")
-        isAuthenticated = false
-        isOnboarded = false
-        authProvider = ""
-        authEmail = ""
+        self.session.isAuthenticated = false
+        self.session.isOnboarded = false
+        self.session.authProvider = ""
+        self.session.authEmail = ""
         AriaForgePrepHandoff.clearInterviewComplete()
         UserDefaults.standard.set(false, forKey: "forge.auth.session.v1")
         UserDefaults.standard.removeObject(forKey: "forge.auth.provider.v1")
         UserDefaults.standard.removeObject(forKey: "forge.auth.email.v1")
         resetInMemoryChat()
-        lastCloudSyncError = nil
-        lastLifeIngestError = nil
-        isHealthKitPulling = false
-        healthKitLive = false
-        remoteSleepInsight = nil
-        remoteProgressReview = nil
-        metricSources = []
-        activeTab = .home
-        onboardingStep = 0
+        self.health.lastCloudSyncError = nil
+        self.health.lastLifeIngestError = nil
+        self.health.isHealthKitPulling = false
+        self.health.healthKitLive = false
+        self.health.remoteSleepInsight = nil
+        self.health.remoteProgressReview = nil
+        self.health.metricSources = []
+        self.navigation.activeTab = .home
+        self.session.onboardingStep = 0
     }
 
-    func exportUserDataJSON() -> String {
-        let payload: [String: Any] = [
-            "exportedAt": ISO8601DateFormatter().string(from: Date()),
-            "userId": persistenceUserId(),
-            "profileName": userProfile.name,
-            "readiness": readiness.overall,
-            "dailyMetrics": [
-                "steps": dailyMetrics.steps,
-                "activeCalories": dailyMetrics.activeCalories,
-                "hrv": dailyMetrics.hrv,
-                "restingHR": dailyMetrics.restingHR,
-                "totalSleepMinutes": dailyMetrics.totalSleep,
-            ],
-            "sources": metricSources,
-            "workouts": workoutHistory.map {
-                ["id": $0.id, "date": $0.date, "name": $0.name, "duration": $0.duration]
+    func dataExportSnapshot(now: Date = Date()) -> ForgeDataExport.Snapshot {
+        ForgeDataExport.Snapshot(
+            exportedAt: now,
+            profileName: profile.userProfile.name,
+            readinessOverall: health.readiness.overall,
+            steps: health.dailyMetrics.steps,
+            activeCalories: health.dailyMetrics.activeCalories,
+            hrv: health.dailyMetrics.hrv,
+            restingHR: health.dailyMetrics.restingHR,
+            totalSleepMinutes: health.dailyMetrics.totalSleep,
+            sources: health.metricSources,
+            workouts: health.workoutHistory.map {
+                ForgeDataExport.WorkoutLine(id: $0.id, date: $0.date, name: $0.name, duration: $0.duration)
             },
-            "personalRecords": personalRecords.map {
-                ["exercise": $0.exercise, "value": $0.value, "unit": $0.unit, "date": $0.date]
-            },
-        ]
-        guard JSONSerialization.isValidJSONObject(payload),
-              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: data, encoding: .utf8) else {
+            personalRecords: health.personalRecords.map {
+                ForgeDataExport.RecordLine(exercise: $0.exercise, value: $0.value, unit: $0.unit, date: $0.date)
+            }
+        )
+    }
+
+    func exportUserDataJSON(now: Date = Date()) -> String {
+        switch ForgeDataExport.document(from: dataExportSnapshot(now: now)) {
+        case .success(let document):
+            return document.json
+        case .failure:
             return "{}"
         }
-        return text
     }
 
     /// Force HealthKit reconnect from Settings / Home offline pill.
@@ -185,9 +185,13 @@ extension AppStore {
     /// Does not wait on `refreshDailyData` before returning — flip status first.
     func reconnectHealthKit() async {
         let hk = HealthKitManager.shared
+        // `await` cannot sit on the right of `||` (autoclosure), so evaluate
+        // the probe first, preserving the short-circuit: skip the XPC loop
+        // entirely when HealthKit is already live.
+        let canWrite = self.health.healthKitLive ? true : await hk.canWriteAnyRequestedType()
         let action = HealthKitLiveEvidence.reconnectAction(
-            isLive: healthKitLive || hk.canWriteAnyRequestedType,
-            canPresentSheet: hk.canPresentAuthorizationSheet
+            isLive: self.health.healthKitLive || canWrite,
+            canPresentSheet: await hk.canPresentAuthorizationSheet()
         )
         switch action {
         case .resync:
@@ -195,28 +199,28 @@ extension AppStore {
         case .requestSheet:
             do {
                 try await hk.requestAuthorization()
-                healthKitLive = hk.isAuthorized
+                self.health.healthKitLive = hk.isAuthorized
                 objectWillChange.send()
-                if healthKitLive {
+                if self.health.healthKitLive {
                     scheduleHealthKitHydrate()
                 } else {
-                    lastLifeIngestError = LifeIngestError.skipped(
+                    self.health.lastLifeIngestError = LifeIngestError.skipped(
                         doing: "Couldn't reconnect Apple Health",
                         because: hk.authorizationErrorMessage
                             ?? "the Health permission sheet finished without granting read access"
                     )
                 }
             } catch {
-                healthKitLive = false
-                lastLifeIngestError = hk.authorizationErrorMessage
+                self.health.healthKitLive = false
+                self.health.lastLifeIngestError = hk.authorizationErrorMessage
                     ?? LifeIngestError.explain(
                         error,
                         doing: "Couldn't reconnect Apple Health"
                     )
             }
         case .openHealthSharing:
-            healthKitLive = false
-            lastLifeIngestError = HealthKitLiveEvidence.sharingAfterDeny
+            self.health.healthKitLive = false
+            self.health.lastLifeIngestError = HealthKitLiveEvidence.sharingAfterDeny
             hk.openAppleHealthSharingDestination()
         }
         objectWillChange.send()
@@ -224,13 +228,13 @@ extension AppStore {
 
     /// Hydrate after an honest status flip. Keep Home / You interactive.
     private func scheduleHealthKitHydrate() {
-        isHealthKitPulling = true
+        self.health.isHealthKitPulling = true
         objectWillChange.send()
         Task { @MainActor in
             await HealthKitManager.shared.applyConnectedHealthToForge()
             await refreshDailyData()
-            healthKitLive = await HealthKitManager.shared.checkAuthorizationStatus()
-            isHealthKitPulling = false
+            self.health.healthKitLive = await HealthKitManager.shared.checkAuthorizationStatus()
+            self.health.isHealthKitPulling = false
             objectWillChange.send()
         }
     }

@@ -252,4 +252,89 @@ final class FriendFirstOnboardingTests: XCTestCase {
         XCTAssertTrue(store.memory.active.contains { $0.source == "onboarding" })
         XCTAssertFalse(store.memory.active.contains { $0.text.lowercased().contains("recovery") })
     }
+
+    func testHealthWhyScreenIsFriendCopyAndAStillMark() {
+        XCTAssertEqual(AriaInterviewVoice.healthWhyTitle, "Learn the day with me")
+        XCTAssertEqual(AriaInterviewVoice.healthWhyConnect, "Connect Apple Health")
+        XCTAssertEqual(AriaInterviewVoice.healthWhyChoose, "Choose what to share")
+        XCTAssertEqual(AriaInterviewVoice.healthWhyReasons.count, 3)
+        XCTAssertEqual(
+            AriaInterviewVoice.healthWhyReasons.map(\.id),
+            ["sleep", "move", "phone"]
+        )
+        XCTAssertEqual(
+            AriaInterviewVoice.healthWhyReasons.last?.body,
+            ForgePrivacyCopy.healthStaysOnDevice
+        )
+        XCTAssertTrue(AriaInterviewVoice.healthWhyLead.localizedCaseInsensitiveContains("not to judge"))
+
+        let copy = (
+            [
+                AriaInterviewVoice.healthWhyTitle,
+                AriaInterviewVoice.healthWhyLead,
+                AriaInterviewVoice.healthWhyChoose,
+                AriaInterviewVoice.healthWhyLater,
+                AriaInterviewVoice.ageGateTitle,
+                AriaInterviewVoice.ageGateMessage,
+                AriaInterviewVoice.ageGateCTA,
+            ] + AriaInterviewVoice.healthWhyReasons.flatMap { [$0.title, $0.body] }
+        ).joined(separator: " ")
+        for banned in ["recovery week", "diagnos", "treatment", "clinical", "access restricted"] {
+            XCTAssertFalse(
+                copy.localizedCaseInsensitiveContains(banned),
+                "onboarding copy includes \(banned)"
+            )
+        }
+        XCTAssertTrue(AriaInterviewVoice.ageGateMessage.contains("13"))
+        XCTAssertFalse(AriaInterviewVoice.ageGateTitle.localizedCaseInsensitiveContains("restricted"))
+
+        XCTAssertEqual(HealthWhyIllustration.kind, "health-why-still")
+        XCTAssertEqual(HealthWhyIllustration.assetName, "AriaMark")
+        XCTAssertFalse(HealthWhyIllustration.assetName.localizedCaseInsensitiveContains("logo"))
+        XCTAssertEqual(HealthWhyIllustration.tickHz, 0, accuracy: 0.0001)
+        XCTAssertGreaterThanOrEqual(HealthWhyIllustration.size, AriaRingFieldGeometry.heroMinimumSize)
+        XCTAssertEqual(HealthWhyIllustration.paintedRingCount, 5)
+        XCTAssertEqual(
+            HealthWhyIllustration.pose(index: 2, time: 0).rotation,
+            HealthWhyIllustration.pose(index: 2, time: 99).rotation
+        )
+        XCTAssertTrue(HealthWhyIllustration.isClockPaused(reduceMotion: false, sceneActive: true, onscreen: true))
+        XCTAssertTrue(HealthWhyIllustration.isClockPaused(reduceMotion: true, sceneActive: false, onscreen: false))
+
+        XCTAssertTrue(OnboardingAmbient.isClockPaused(reduceMotion: true, sceneActive: true, onscreen: true))
+        XCTAssertFalse(OnboardingAmbient.isClockPaused(reduceMotion: false, sceneActive: true, onscreen: true))
+        XCTAssertEqual(
+            TypingIndicator.isClockPaused(reduceMotion: true, sceneActive: true, onscreen: true),
+            OnboardingAmbient.isClockPaused(reduceMotion: true, sceneActive: true, onscreen: true)
+        )
+
+        XCTAssertEqual(
+            OnboardingGraph.activeSteps,
+            [.intro, .name, .health, .freeTime, .coaching, .ready]
+        )
+    }
+
+    @MainActor
+    func testHealthWhyIsPresentationOnly() {
+        let coordinator = OnboardingCoordinator()
+        coordinator.step = .health
+        XCTAssertTrue(coordinator.showsHealthWhy)
+        XCTAssertEqual(coordinator.progressStepCount, 6)
+
+        coordinator.dismissHealthWhy()
+        XCTAssertFalse(coordinator.showsHealthWhy)
+        XCTAssertEqual(coordinator.step, .health)
+
+        coordinator.healthWhyDismissed = false
+        coordinator.healthKitState = .authorized
+        XCTAssertFalse(coordinator.showsHealthWhy)
+
+        coordinator.healthKitState = .unknown
+        coordinator.isHealthPulling = true
+        XCTAssertFalse(coordinator.showsHealthWhy)
+
+        coordinator.isHealthPulling = false
+        coordinator.step = .name
+        XCTAssertFalse(coordinator.showsHealthWhy)
+    }
 }

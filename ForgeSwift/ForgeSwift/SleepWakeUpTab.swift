@@ -126,8 +126,8 @@ struct SleepWakeScreen: View {
 
     private var morningPrompt: String {
         SleepWakeCoach.morningPrompt(
-            sleepScore: SleepData.lastNight(in: store.sleepData)?.score,
-            lastNightHours: SleepData.lastNight(in: store.sleepData)?.totalHours
+            sleepScore: SleepData.lastNight(in: store.health.sleepData)?.score,
+            lastNightHours: SleepData.lastNight(in: store.health.sleepData)?.totalHours
         )
     }
 
@@ -223,7 +223,7 @@ struct SleepWakeScreen: View {
                 .forgeWrapping()
                 .padding(.top, FDS.Spacing.sm)
         }
-        if WakeScreenPreferences.showWorkout, let name = store.todayWorkout?.name {
+        if WakeScreenPreferences.showWorkout, let name = store.workout.todayWorkout?.name {
             Text(name)
                 .font(HomeType.label)
                 .foregroundColor(.white.opacity(0.8))
@@ -262,7 +262,7 @@ struct SleepWakeScreen: View {
                     .font(HomeType.label)
                     .monospacedDigit()
                     .foregroundColor(.white.opacity(0.78))
-                    .lineLimit(1)
+                    .forgeSingleLine()
             }
             .padding(.horizontal, FDS.Spacing.lg)
             .padding(.vertical, FDS.Spacing.md)
@@ -384,6 +384,7 @@ struct SleepWakeRing: View {
 
 struct HoldToWakeButton: View {
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var progress: CGFloat = 0
     @State private var holdTask: Task<Void, Never>?
 
@@ -417,7 +418,11 @@ struct HoldToWakeButton: View {
 
     private func beginHold() {
         guard holdTask == nil else { return }
-        withAnimation(.linear(duration: 1.2)) { progress = 1 }
+        if reduceMotion {
+            progress = 1
+        } else {
+            withAnimation(.linear(duration: 1.2)) { progress = 1 }
+        }
         holdTask = Task {
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard !Task.isCancelled else { return }
@@ -429,7 +434,11 @@ struct HoldToWakeButton: View {
     private func cancelHold() {
         holdTask?.cancel()
         holdTask = nil
-        withAnimation(.easeOut(duration: 0.18)) { progress = 0 }
+        if reduceMotion {
+            progress = 0
+        } else {
+            withAnimation(.easeOut(duration: 0.18)) { progress = 0 }
+        }
     }
 }
 
@@ -443,8 +452,8 @@ struct WakeUpTab: View {
     private var coach: SleepWakeCoach {
         SleepWakeCoach.make(
             alarms: store.alarms,
-            sleepScore: SleepData.lastNight(in: appStore.sleepData)?.score,
-            lastNightHours: SleepData.lastNight(in: appStore.sleepData)?.totalHours,
+            sleepScore: SleepData.lastNight(in: appStore.health.sleepData)?.score,
+            lastNightHours: SleepData.lastNight(in: appStore.health.sleepData)?.totalHours,
             smartWindowMinutes: store.next.map {
                 hkService.adaptiveSmartWakeMinutes(base: $0.smartWakeWindow, depth: store.sleeperDepth)
             }
@@ -932,7 +941,7 @@ struct WakeGreetingCard: View {
     @State private var showSleepScore = WakeScreenPreferences.showSleepScore
 
     private var firstName: String {
-        store.userProfile.name.components(separatedBy: " ").first ?? ""
+        store.profile.userProfile.name.components(separatedBy: " ").first ?? ""
     }
 
     /// The greeting this person would write for themselves, not the one the
@@ -998,7 +1007,7 @@ struct WakeGreetingCard: View {
                         .foregroundStyle(Color.amber)
                 }
                 if showWorkout {
-                    Label(store.todayWorkout?.name ?? "Rest day", systemImage: "dumbbell.fill")
+                    Label(store.workout.todayWorkout?.name ?? "Rest day", systemImage: "dumbbell.fill")
                         .foregroundStyle(Color.ember)
                 }
             }
@@ -1018,7 +1027,7 @@ struct WakeGreetingCard: View {
     }
 
     private var sleepScoreText: String {
-        SleepData.lastNight(in: store.sleepData).map { "Sleep \($0.score)" } ?? "Sleep"
+        SleepData.lastNight(in: store.health.sleepData).map { "Sleep \($0.score)" } ?? "Sleep"
     }
 }
 

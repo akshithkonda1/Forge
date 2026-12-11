@@ -15,10 +15,10 @@ struct SleepView: View {
     private var presence: SleepSurfacePresence { store.sleepSurface }
 
     /// Nil when the newest stored night is older than yesterday.
-    private var lastNight: SleepData? { SleepData.lastNight(in: store.sleepData) }
+    private var lastNight: SleepData? { SleepData.lastNight(in: store.health.sleepData) }
 
     private var tonightCoach: SleepBedtimeCoach {
-        SleepBedtimeCoach.make(from: store.sleepData, lowEnergyDay: store.readiness.overall < 60)
+        SleepBedtimeCoach.make(from: store.health.sleepData, lowEnergyDay: store.health.readiness.overall < 60)
     }
 
     private var wakeCoach: SleepWakeCoach {
@@ -45,7 +45,7 @@ struct SleepView: View {
     }
 
     private func consumePendingSleepTab() {
-        guard let leaf = store.pendingSleepTab else { return }
+        guard let leaf = store.navigation.pendingSleepTab else { return }
         switch leaf {
         case "alarms", "wake":
             selectedTab = .alarms
@@ -54,7 +54,7 @@ struct SleepView: View {
         default:
             break
         }
-        store.pendingSleepTab = nil
+        store.navigation.pendingSleepTab = nil
     }
 
     var body: some View {
@@ -102,10 +102,10 @@ struct SleepView: View {
                 .environmentObject(store)
         }
         .onAppear { consumePendingSleepTab() }
-        .onChange(of: store.pendingSleepTab) { _, _ in consumePendingSleepTab() }
+        .onChange(of: store.navigation.pendingSleepTab) { _, _ in consumePendingSleepTab() }
         .task {
             await hkService.refreshFromAppleHealth(into: store)
-            let debt = hkService.computeSleepDebt(from: store.sleepData)
+            let debt = hkService.computeSleepDebt(from: store.health.sleepData)
             let recentScore = lastNight?.score
             _ = hkService.computeAdaptiveSunrise(
                 debt: debt,
@@ -164,7 +164,14 @@ struct SleepHeaderView: View {
                     action: onPersonalize
                 )
             }
-            if !dynamicTypeSize.isAccessibilitySize {
+            // At accessibility sizes the status wraps instead of disappearing,
+            // so large-text readers keep it.
+            if dynamicTypeSize.isAccessibilitySize {
+                Text(presence.statusCaption)
+                    .font(FDS.TypeScale.Dynamic.caption)
+                    .foregroundColor(.textTertiary)
+                    .forgeWrapping()
+            } else {
                 Text(presence.statusCaption)
                     .font(FDS.TypeScale.Dynamic.caption)
                     .foregroundColor(.textTertiary)

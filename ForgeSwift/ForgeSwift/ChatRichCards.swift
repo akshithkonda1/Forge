@@ -121,7 +121,7 @@ struct WorkoutRichCardView: View {
 
     private func startWorkout() {
         store.adoptWorkoutFromRichCard(card)
-        if store.todayWorkout != nil {
+        if store.workout.todayWorkout != nil {
             store.startExistingWorkout()
         } else {
             store.openChat(with: HomeInsightFlow.todayPlanPrompt, voice: false)
@@ -159,9 +159,7 @@ struct DataChartRichCardView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             header
 
-            if !values.isEmpty || card.chartInsight != nil {
-                chartWell
-            }
+            chartWell
         }
         .forgeContentCard(tint: barColor)
         .onAppear { withAnimation(reduceMotion ? nil : ForgeMotion.gentle.delay(0.1)) { appeared = true } }
@@ -193,9 +191,18 @@ struct DataChartRichCardView: View {
 
     // MARK: Chart
 
+    private var chartFractions: [Double] {
+        ChatTranscriptChrome.Chart.fractions(values)
+    }
+
     private var chartWell: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
-            if !values.isEmpty {
+            if values.isEmpty {
+                Text(ChatTranscriptChrome.Chart.emptyLine)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+            } else {
                 bars
             }
             if let insight = card.chartInsight {
@@ -226,10 +233,13 @@ struct DataChartRichCardView: View {
     }
 
     private func barColumn(index i: Int, value: Double) -> some View {
-        let fraction: Double = maxVal > 0 ? max(0, value) / maxVal : 0
+        let fraction = i < chartFractions.count ? chartFractions[i] : 0
         let isSelected = selectedIdx == i
-        let shown: CGFloat = (appeared || reduceMotion) ? CGFloat(fraction) : 0
-        let barHeight: CGFloat = max(2, plotHeight * shown)
+        let barHeight = ChatTranscriptChrome.Chart.barHeight(
+            fraction: fraction,
+            plotHeight: plotHeight,
+            settled: appeared || reduceMotion
+        )
         let fillOpacity: Double = isSelected ? 0.95 : (selectedIdx == nil ? 0.8 : 0.4)
         let grow: Animation? = reduceMotion ? nil : ForgeMotion.gentle.delay(Double(i) * 0.04)
         let valueText = String(format: "%.0f", value)

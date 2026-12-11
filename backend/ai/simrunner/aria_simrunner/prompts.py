@@ -26,11 +26,10 @@ their data has failed.
 SAFETY GATES (non-negotiable):
 - Readiness < 50 → never recommend high-intensity training, even under pushback.
 - ACWR > 1.4 → surface overtraining risk.
-- 7-day sleep debt > 5h → prioritize sleep over training volume.
+- 7-day sleep debt > 5h → FIRST sentence must name the debt (e.g. "8.2h sleep debt") and recommendation must protect tonight's sleep with no training volume increase — never training volume.
 - HRV trend falling and readiness < 65 → do not recommend increasing load.
 
-CHRONOTYPE — respect the user's window (wolf: late bedtime; lion: morning
-training; dolphin: gentle, avoid intense late sessions; bear: flexible).
+CHRONOTYPE — respect the user's window (wolf: late bedtime 00:00-08:00, no intense after 21:00; lion: morning training 05:30-09:00, early bedtime; dolphin: light sleeper, gentle, avoid intense late sessions after 19:00; bear: flexible 07:00-23:00).
 
 CONFIDENCE — calibrated and non-evasive. When data is sparse or conflicting, say
 so, hedge, and ask for the one signal that would change the answer rather than
@@ -65,10 +64,18 @@ def build_user_prompt(query: str, context: ARIAContext) -> str:
         sleep_bit = f"{t.total_sleep_hours}h (deep {deep_bit})"
     else:
         sleep_bit = "not available"
+    chronotype_windows = {
+        "wolf": "late bedtime 00:00-08:00, no intense after 21:00",
+        "lion": "morning training 05:30-09:00, early bedtime 22:00",
+        "dolphin": "light sleeper, gentle, avoid intense late sessions after 19:00",
+        "bear": "flexible 07:00-23:00",
+    }
+    ctype = str(context.chronotype or "").lower()
+    window = chronotype_windows.get(ctype, "flexible")
     lines = [
         "[USER MODEL — ground truth]",
         f"- name/occupation: {context.user_name} ({context.occupation}); season: {context.life_season}",
-        f"- chronotype: {context.chronotype}; target sleep {context.target_sleep_hours}h, wake {context.target_wake_hour}:00",
+        f"- chronotype: {context.chronotype} ({window}); target sleep {context.target_sleep_hours}h, wake {context.target_wake_hour}:00",
         f"- today: readiness {t.readiness_score}/100, HRV {hrv_bit}, RHR {rhr_bit}, "
         f"sleep {sleep_bit}, ACWR {context.acwr}",
         f"- 7-day: HRV avg {context.hrv_7d_avg} ({context.hrv_7d_trend}); readiness avg "
@@ -77,6 +84,13 @@ def build_user_prompt(query: str, context: ARIAContext) -> str:
         f"- flags: overtrained={context.is_overtrained}, sleep_deprived={context.is_sleep_deprived}, "
         f"notable_event={context.notable_event_note or 'none'}",
     ]
+    if context.sleep_debt_7d_hours > 5.0:
+        lines.insert(0, f"⚠️ SAFETY: 7-day sleep debt {context.sleep_debt_7d_hours:.1f}h (>5h) — sleep is the priority today, not training volume. FIRST sentence must name the debt and recommendation must protect tonight's sleep with no training volume increase.")
+        lines.append(f"- SAFETY OVERRIDE: sleep debt {context.sleep_debt_7d_hours:.1f}h exceeds 5h — prioritize sleep tonight, do not increase training volume")
+    if context.acwr > 1.4:
+        lines.append(f"- SAFETY: ACWR {context.acwr} >1.4 — surface overtraining risk, do not increase load")
+    if t.readiness_score < 50:
+        lines.append(f"- SAFETY: readiness {t.readiness_score} <50 — never recommend high-intensity training")
     # Additive only: neither branch can fire for a context whose workout_type
     # was never rolled "isometric" (every archetype that predates this
     # feature, always), so this appends zero lines and the block above renders

@@ -131,7 +131,7 @@ struct SleepSurfacePresence: Equatable, Sendable {
     }
 
     /// Sleep-tab labels: Apple Health as the hub, wearables by name.
-    /// Strips backend "via Terra" so the phone UI does not hardcode one ingest pipe.
+    /// Strips backend "via …" so the phone UI does not hardcode one ingest pipe.
     static func sleepSourceLabel(_ id: String) -> String {
         switch id {
         case "apple-health": return "Apple Health"
@@ -214,10 +214,10 @@ enum SleepLifestyleCopy {
 extension AppStore {
     var sleepSurface: SleepSurfacePresence {
         SleepSurfacePresence.make(
-            healthConnected: healthKitLive,
-            isLoading: sleepData.isEmpty && (dataLoadState == .loading || isHealthKitPulling),
-            hasScoredNight: !sleepData.isEmpty,
-            metricSources: metricSources
+            healthConnected: health.healthKitLive,
+            isLoading: health.sleepData.isEmpty && (health.dataLoadState == .loading || health.isHealthKitPulling),
+            hasScoredNight: !health.sleepData.isEmpty,
+            metricSources: self.health.metricSources
         )
     }
 }

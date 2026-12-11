@@ -260,6 +260,36 @@ class ChatRouteGuardTests(unittest.TestCase):
         self.assertNotIn("plan #2", blob)
         self.assertIsNone(body.get("recommendation"))
 
+    def test_live_reply_is_honesty_gated_without_a_second_model_call(self):
+        calls = {"n": 0}
+
+        def live(*_args, **_kwargs):
+            calls["n"] += 1
+            return {
+                "message": "Do a hard interval session today.",
+                "prose_summary": "Do a hard interval session today.",
+                "recommendation": "intervals",
+                "response_type": "plan",
+                "confidence": 0.92,
+                "data_sparse": True,
+                "missing_fields": ["sleep", "hrv", "load"],
+            }
+
+        with (
+            patch.object(aria_routes.aria_engine, "bedrock_enabled", return_value=True),
+            patch.object(aria_routes.aria_engine, "generate_response_live", side_effect=live),
+        ):
+            result = aria_routes.handle_post_ai_chat(
+                {"message": "How did I sleep last night?", "user_id": "test-user-00000000"},
+                user_id="test-user-00000000",
+            )
+        self.assertEqual(calls["n"], 1)
+        body = json.loads(result["body"])
+        spoken = f"{body.get('message') or ''} {body.get('prose_summary') or ''}".lower()
+        self.assertIn("estimate", spoken)
+        self.assertNotIn("interval", spoken)
+        self.assertIsNone(body.get("recommendation"))
+
 
 if __name__ == "__main__":
     unittest.main()

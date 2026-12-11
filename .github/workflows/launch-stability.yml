@@ -70,6 +70,8 @@ jobs:
         working-directory: ForgeSwift
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Thresholds
         run: |
@@ -168,6 +170,8 @@ jobs:
       - name: Crash reports
         if: failure()
         run: |
+          # ls -t sorts by mtime, which find can't do on its own; report names have no spaces.
+          # shellcheck disable=SC2012
           ls -t ~/Library/Logs/DiagnosticReports/ForgeSwift* 2>/dev/null | head -3 | while read -r f; do echo "::group::$f"; head -120 "$f"; echo "::endgroup::"; done
           echo "(listing done)"
 

@@ -19,10 +19,7 @@ struct HomeWidgetBoard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.md) {
-            HStack {
-                Text("WIDGETS")
-                    .forgeSectionLabel()
-                Spacer()
+            ForgeCardHeader(title: "WIDGETS") {
                 if !HomeWidgetBoardStore.availableToAdd(from: pins).isEmpty {
                     Menu {
                         ForEach(HomeWidgetBoardStore.availableToAdd(from: pins)) { kind in
@@ -41,11 +38,15 @@ struct HomeWidgetBoard: View {
                     }
                     .accessibilityLabel("Add a widget to Home")
                 }
-                Button(editing ? "Done" : "Edit") {
-                    withForgeMotion(ForgeMotion.smooth) { editing.toggle() }
+                if !pins.isEmpty {
+                    Button(editing ? "Done" : "Edit") {
+                        withForgeMotion(ForgeMotion.smooth) { editing.toggle() }
+                    }
+                    .font(FDS.TypeScale.Dynamic.caption)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeTapOutset(vertical: 14, horizontal: 8)
+                    .accessibilityLabel(editing ? "Done editing widgets" : "Edit widgets")
                 }
-                .font(FDS.TypeScale.Dynamic.caption)
-                .foregroundStyle(Color.textSecondary)
             }
 
             if pins.isEmpty {
@@ -56,6 +57,8 @@ struct HomeWidgetBoard: View {
                         HomePinnedWidgetCard(kind: kind, snapshot: snapshot, editing: editing) {
                             HomeWidgetBoardStore.remove(kind)
                             pins = HomeWidgetBoardStore.load()
+                            ForgeHaptics.play(.press)
+                            if pins.isEmpty { editing = false }
                         }
                     }
                 }
@@ -66,11 +69,11 @@ struct HomeWidgetBoard: View {
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
-            Text("No widgets on this page")
+            Text("Nothing pinned yet")
                 .font(ForgeType.bodyStrong)
                 .foregroundColor(.textPrimary)
-            Text("Add Hydration, Sleep, Cycle, Workout or Lifestyle. The same cards can live on your iPhone Home Screen.")
-                .font(ForgeFont.sans(12))
+            Text("Tap Add to pin Hydration, Sleep, Cycle, Workout or Lifestyle here. The same cards work as iPhone Home Screen widgets.")
+                .font(ForgeFont.sans(12, relativeTo: .caption))
                 .foregroundColor(.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -97,11 +100,6 @@ private struct HomePinnedWidgetCard: View {
                         .tracking(0.5)
                         .foregroundColor(.textTertiary)
                     Spacer(minLength: 0)
-                    if editing {
-                        Image(systemName: "minus.circle.fill")
-                            .foregroundStyle(Color.alert)
-                            .onTapGesture(perform: onRemove)
-                    }
                 }
                 content
                 Spacer(minLength: 0)
@@ -110,7 +108,22 @@ private struct HomePinnedWidgetCard: View {
             .forgeContentCard(padding: FDS.Spacing.md)
         }
         .buttonStyle(.plain)
-        .accessibilityHint(editing ? "Remove from Home" : "Opens \(kind.title)")
+        .accessibilityHint(editing ? "" : "Opens \(kind.title)")
+        .accessibilityRemoveTraits(editing ? .isButton : [])
+        .overlay(alignment: .topTrailing) {
+            if editing {
+                Button(action: onRemove) {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Color.alert)
+                        .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(kind.title) from Home")
+                .forgeTransition(.opacity)
+            }
+        }
     }
 
     @ViewBuilder
@@ -121,23 +134,23 @@ private struct HomePinnedWidgetCard: View {
                 .font(FDS.TypeScale.Dynamic.metric)
                 .foregroundColor(.textPrimary)
             Text("\(Int((snapshot.hydrationFraction * 100).rounded()))% of need")
-                .font(ForgeFont.sans(11))
+                .font(ForgeFont.sans(11, relativeTo: .caption2))
                 .foregroundColor(.textSecondary)
         case .sleep:
             Text(String(format: "%.1f h", snapshot.sleepHours))
                 .font(FDS.TypeScale.Dynamic.metric)
                 .foregroundColor(.textPrimary)
             Text(snapshot.sleepWindowTitle ?? "Last night")
-                .font(ForgeFont.sans(11))
+                .font(ForgeFont.sans(11, relativeTo: .caption2))
                 .foregroundColor(.textSecondary)
-                .lineLimit(1)
+                .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
         case .cycle:
             Text(snapshot.cyclePhase?.capitalized ?? "—")
                 .font(FDS.TypeScale.Dynamic.metric)
                 .foregroundColor(.textPrimary)
             if let day = snapshot.cycleDay {
                 Text("Day \(day)")
-                    .font(ForgeFont.sans(11))
+                    .font(ForgeFont.sans(11, relativeTo: .caption2))
                     .foregroundColor(.textSecondary)
             }
         case .workout:
@@ -146,14 +159,14 @@ private struct HomePinnedWidgetCard: View {
                 .foregroundColor(.textPrimary)
                 .lineLimit(2)
             Text(snapshot.workoutName == nil ? "Ask ARIA to build one" : "Ready when you are")
-                .font(ForgeFont.sans(11))
+                .font(ForgeFont.sans(11, relativeTo: .caption2))
                 .foregroundColor(.textSecondary)
         case .lifestyle:
             Text("\(snapshot.qol)")
                 .font(FDS.TypeScale.Dynamic.metric)
                 .foregroundColor(.textPrimary)
-            Text(snapshot.topRecommendation ?? "QOL")
-                .font(ForgeFont.sans(11))
+            Text(snapshot.topRecommendation ?? "Quality of life")
+                .font(ForgeFont.sans(11, relativeTo: .caption2))
                 .foregroundColor(.textSecondary)
                 .lineLimit(2)
         }
@@ -170,13 +183,13 @@ private struct HomePinnedWidgetCard: View {
     }
 
     private func open() {
-        guard !editing else { onRemove(); return }
+        guard !editing else { return }
         switch kind {
         case .hydration: store.openHydration()
-        case .sleep:     store.activeTab = .sleep
+        case .sleep:     store.navigation.activeTab = .sleep
         case .cycle:     store.openCycleHealth(pane: "me")
-        case .workout:   store.activeTab = .workout
-        case .lifestyle: store.activeTab = .lifestyle
+        case .workout:   store.navigation.activeTab = .workout
+        case .lifestyle: store.navigation.activeTab = .lifestyle
         }
     }
 

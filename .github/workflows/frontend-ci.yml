@@ -6,10 +6,13 @@
 
 name: Frontend CI
 
-# pull_request is unfiltered so required checks always report. Push keeps a
-# path filter. The heavy job no-ops green when nothing frontend-relevant changed.
+# pull_request is unfiltered so required checks always report. Push runs only
+# on main, with a path filter: a push to a PR branch is already tested by the
+# pull_request run, and a second push run only doubled every check. The heavy
+# job no-ops green when nothing frontend-relevant changed.
 on:
   push:
+    branches: [main]
     paths:
       - "src/**"
       - "public/**"
@@ -24,6 +27,8 @@ on:
       - "scripts/check-aria-frontend.ts"
       - "scripts/check-readiness-frontend.ts"
       - "scripts/check-design-tokens-frontend.ts"
+      - "scripts/check-pnpm-lockfile.py"
+      - "scripts/test_check_pnpm_lockfile.py"
       - ".github/workflows/frontend-ci.yml"
   pull_request:
   merge_group:
@@ -44,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -63,6 +69,8 @@ jobs:
               - "scripts/check-aria-frontend.ts"
               - "scripts/check-readiness-frontend.ts"
               - "scripts/check-design-tokens-frontend.ts"
+              - "scripts/check-pnpm-lockfile.py"
+              - "scripts/test_check_pnpm_lockfile.py"
               - ".github/workflows/frontend-ci.yml"
 
   health-leak:
@@ -78,11 +86,20 @@ jobs:
         run: echo "No frontend changes; succeeding as a no-op so required checks report."
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
         if: needs.changes.outputs.relevant == 'true'
+
+      # Duplicate YAML keys and importer-specifier drift fail here with a
+      # named key/line, instead of at `pnpm install --frozen-lockfile` as
+      # ERR_PNPM_BROKEN_LOCKFILE (#558) or ERR_PNPM_OUTDATED_LOCKFILE.
+      - name: Check pnpm-lock.yaml
+        if: needs.changes.outputs.relevant == 'true'
+        run: python3 scripts/check-pnpm-lockfile.py
 
       - name: Setup Node
         if: needs.changes.outputs.relevant == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           # v5 turns package-manager-cache on when package.json has

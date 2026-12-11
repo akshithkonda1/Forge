@@ -8,118 +8,17 @@ import FoundationModels
 @MainActor
 final class AppStore: ObservableObject {
 
-    // MARK: - Published State
-    
-    // Onboarding
-    @Published var isOnboarded: Bool = false {
-        didSet {
-            UserDefaults.standard.set(isOnboarded, forKey: Self.onboardedDefaultsKey)
-            // simctl `defaults read` sees the on-disk plist. Without a
-            // flush the launch-stability prep watchdog keeps reading the
-            // pre-launch handoff flags for tens of seconds.
-            UserDefaults.standard.synchronize()
-        }
-    }
-    @Published var onboardingStep: Int = 0
+    // MARK: - Domain stores
 
-    // Auth (local session gate — production wires IdP tokens)
-    @Published var isAuthenticated: Bool = false {
-        didSet { UserDefaults.standard.set(isAuthenticated, forKey: Self.authDefaultsKey) }
-    }
-    @Published var authProvider: String = ""
-    @Published var authEmail: String = ""
-
-    // User Profile
-    @Published var userProfile: UserProfile = emptyProfile {
-        didSet { persistUserProfile() }
-    }
-
-    // Readiness & Metrics — empty until Apple Health (or a log) writes something real.
-    @Published var readiness: ReadinessData = emptyReadiness
-    @Published var dailyMetrics: DailyMetrics = emptyMetrics
-
-    // Today's Workout — written by AriaPlanEngine from this person's life, never a catalog default.
-    @Published var todayWorkout: WorkoutPlan? = nil
-
-    // Training habits — the algorithmic learner behind the Train suggestion box.
-    // Records what this person trains on which weekday (and whether ARIA or the
-    // user owns the plan) so ARIA can predict instead of asking every time.
-    @Published var trainingHabits: TrainingHabits = TrainingHabits() {
-        didSet { persistTrainingHabits() }
-    }
-
-    // Active Workout State
-    @Published var isWorkoutActive: Bool = false
-    @Published var currentExerciseIndex: Int = 0
-    @Published var currentSet: Int = 1
-
-    // Chat
-    @Published var chatMessages: [ChatMessage] = []
-    @Published var isGeneratingResponse: Bool = false
-
-    /// Durable memory anchors (goals, injuries, standing insights) — not full history.
-    @Published var durableMemoryAnchors: [String] = []
-
-    // Chat momentum — lives here (not in the view) so XP and level survive
-    // relaunches and stay consistent with the rest of the ARIA context.
-    @Published var chatXP: Int = UserDefaults.standard.integer(forKey: AppStore.chatXPKey) {
-        didSet { UserDefaults.standard.set(chatXP, forKey: Self.chatXPKey) }
-    }
-    @Published var chatLevel: Int = max(1, UserDefaults.standard.integer(forKey: AppStore.chatLevelKey)) {
-        didSet { UserDefaults.standard.set(chatLevel, forKey: Self.chatLevelKey) }
-    }
-
-    // Sleep
-    @Published var sleepData: [SleepData] = []
-
-    // History & Records
-    @Published var workoutHistory: [WorkoutHistory] = []
-    @Published var personalRecords: [PersonalRecord] = []
-    /// Lifecycle of refreshDailyData(), the load that populates the two properties
-    /// above. Progress's skeleton keys off `.loading` for the first-load case only
-    /// -- see ProgressPageView.isInitialLoading.
-    @Published var dataLoadState: DataLoadState = .idle
-
-    // Navigation
-    @Published var activeTab: TabItem = .home
-    @Published var pendingProfileSubTab: String? = nil
-    /// When true, main shell presents Cycle Health full-screen (Settings / Home deep-link).
-    @Published var pendingCycleHealthOpen: Bool = false
-    /// Optional Cycle pane: "me" or "partner".
-    @Published var pendingCyclePane: String? = nil
-    /// When true, Cycle Health opens the sharing sheet on top. Set by the
-    /// `forge://cycle/sharing` deep link the Messages extension uses when it has
-    /// no invite staged and has to hand the user back to the app.
-    @Published var pendingCycleSharingOpen: Bool = false
-    /// Lifestyle sub-segment deep link: `nutrition` | `restaurants` | `wellbeing` | `aiOptimization` | `home` / `tomorrow`
-    @Published var pendingLifestyleSegment: String? = nil
-    /// When true, main shell presents Hydration full-screen.
-    @Published var pendingHydrationOpen: Bool = false
-    /// Sleep page leaf: `alarms` / `wake` opens the Wake tab.
-    @Published var pendingSleepTab: String? = nil
-    /// Shell presents the Medicine / clinical-data (non-PHI) page.
-    @Published var pendingClinicalOpen: Bool = false
-
-    // Quiet mode — damp proactive noise (persisted)
-    @Published var quietMode: Bool = UserDefaults.standard.bool(forKey: "forge.quiet.mode.v1") {
-        didSet {
-            UserDefaults.standard.set(quietMode, forKey: "forge.quiet.mode.v1")
-            AriaContextStore.shared.setQuietMode(quietMode)
-        }
-    }
-
-    // MARK: - Metabolic Health
-
-    /// Metabolic Health pillar: the meals ↔ glucose story plus Apple Watch-derived
-    /// estimates. Default ON — the feature ships today, so switching it off is a
-    /// deliberate act. When off, `MetabolicHealthSnapshot.evaluate` returns
-    /// `.empty` and every metabolic surface hides.
-    @Published var metabolicHealthEnabled: Bool = {
-        if UserDefaults.standard.object(forKey: AppStore.metabolicHealthKey) == nil { return true }
-        return UserDefaults.standard.bool(forKey: AppStore.metabolicHealthKey)
-    }() {
-        didSet { UserDefaults.standard.set(metabolicHealthEnabled, forKey: AppStore.metabolicHealthKey) }
-    }
+    // State lives in these @Observable stores (AppDomainStores.swift). Each
+    // view now re-renders only for the properties it reads, instead of on
+    // every change to any of them.
+    let session = SessionStore()
+    let profile = ProfileStore()
+    let health = HealthDataStore()
+    let workout = WorkoutStore()
+    let chat = ChatStore()
+    let navigation = NavigationStore()
 
     /// Reads the persisted toggle without touching the AppStore singleton —
     /// LifestyleViewModel is a separate singleton and calls this directly.
@@ -128,113 +27,38 @@ final class AppStore: ObservableObject {
         return UserDefaults.standard.bool(forKey: AppStore.metabolicHealthKey)
     }
 
-    /// Nil means ARIA picks the specialist. Persisted so the same coach comes back.
-    @Published var pinnedCoachAgent: AriaCoachAgent? = {
-        let raw = UserDefaults.standard.string(forKey: "forge.aria.pinnedCoach.v1") ?? ""
-        return AriaCoachAgent(rawValue: raw)
-    }() {
-        didSet {
-            UserDefaults.standard.set(pinnedCoachAgent?.rawValue ?? "", forKey: "forge.aria.pinnedCoach.v1")
-        }
-    }
 
-    /// Last specialist that actually answered. Header and bubbles read this.
-    @Published var lastRoutedCoachAgent: AriaCoachAgent = .aria
-    /// Every worker spawned for the last turn. Header lists them when there
-    /// is more than one.
-    @Published var lastCoachWorkers: [AriaCoachWorker] = []
 
-    // Settings — @Published so SwiftUI observes them directly, instead of
-    // decoding UserDefaults on every access with a manual objectWillChange.
-    // didSet persists (and reschedules notifications) the same way as before.
-    @Published var notificationSettings: AppNotificationSettings = ForgePersistence.loadNotificationSettings() {
-        didSet {
-            ForgePersistence.saveNotificationSettings(notificationSettings)
-            Task { await resyncNotifications(promptIfUndetermined: true) }
-        }
-    }
-    @Published var briefNotificationsEnabled: Bool = ForgePersistence.loadBriefNotificationsEnabled() {
-        didSet {
-            ForgePersistence.saveBriefNotificationsEnabled(briefNotificationsEnabled)
-            Task { await resyncNotifications(promptIfUndetermined: true) }
-        }
-    }
-    @Published var nutritionPreferences: NutritionPreferences = ForgePersistence.loadNutritionPreferences() {
-        didSet { ForgePersistence.saveNutritionPreferences(nutritionPreferences) }
-    }
 
     // ARIA bridge
-    /// When set, Train presents the library detail so ARIA can show the move.
-    @Published var pendingShowHow: ExerciseDefinition? = nil
-    @Published var ariaVoiceMode: Bool = false
-    /// One-shot: open the voice orb on the next chat appear / handoff. Cleared
-    /// after consume so a sticky Voice tab does not re-listen on every visit.
-    @Published var ariaVoiceLaunch: Bool = false
-    @Published var ariaPendingChatPrompt: String? = nil
-    /// Cycle intimacy CTA → seeded ARIA conversation (user opener + ARIA opening).
-    @Published var pendingIntimacySession: IntimacyChatSession? = nil
-    @Published var lastSuggestedActions: [String] = []
-    /// Voice-first safety session from the latest reply (triage / escalate /
-    /// resolved). Chat turns ARIA's voice on or off from it.
-    @Published var ariaSafetySession: AriaSafetySession? = nil
     /// The open triage question's reply topic. The next chat turn answers it.
     var pendingTriageTopic: String? = nil
     /// Relationship check-in to post once escalation is achieved.
     var pendingSafetyCheckIn: String? = nil
-    @Published var healthKitLive: Bool = false
-    /// First Health sync after connect — You / Home show “Pulling…”, not a blank Home.
-    @Published var isHealthKitPulling: Bool = false
-    /// Last successful metrics refresh (Home status pill).
-    @Published var lastMetricsRefresh: Date? = nil
     /// Last slim HealthKit → AppStore hydrate for a Dummy / local ARIA turn.
     var lastAriaTurnHydrate: Date? = nil
-    /// True when today's numbers came from ForgeCore's Test-Ready Health pack
-    /// because Apple Health had nothing. Never set from a real sample.
-    @Published var usingTestReadyHealthPack: Bool = false
-    /// Ingest sources last seen on `/dashboard/today` (Apple Health, Oura, …).
-    @Published var metricSources: [String] = []
-    /// Server-side sync failures that should not be dressed up as coaching.
-    @Published var lastCloudSyncError: String? = nil
-    /// Health / calendar ingest failures with a reason, never a silent crash.
-    @Published var lastLifeIngestError: String? = nil
-    @Published var lastCloudSyncAt: Date? = nil
-    @Published var remoteSleepInsight: String? = nil
-    @Published var remoteProgressReview: String? = nil
 
-    /// Visual first-meet page. Completes once; first login or first ARIA tap.
-    @Published var hasMetAria: Bool = UserDefaults.standard.bool(forKey: AppStore.ariaMeetKey) {
-        didSet { UserDefaults.standard.set(hasMetAria, forKey: AppStore.ariaMeetKey) }
-    }
-    @Published var showAriaMeetOnLaunch: Bool = true
 
     func meetAria() {
-        hasMetAria = true
-        showAriaMeetOnLaunch = false
+        session.hasMetAria = true
+        session.showAriaMeetOnLaunch = false
     }
 
-    /// First conversation with ARIA. Completes once; replay from Settings.
-    @Published var hasCompletedAriaUseOnboarding: Bool = UserDefaults.standard.bool(forKey: AriaUseOnboarding.storageKey) {
-        didSet { UserDefaults.standard.set(hasCompletedAriaUseOnboarding, forKey: AriaUseOnboarding.storageKey) }
-    }
-    @Published var isInAriaFirstBond: Bool = false
     var ariaFirstBondBeat: AriaFirstBond.Beat = .opening
     var ariaFirstBondForceReplay: Bool = false
-    @Published var showContextInspector: Bool = false
 
     func completeAriaUseOnboarding() {
-        isInAriaFirstBond = false
-        hasCompletedAriaUseOnboarding = true
+        session.isInAriaFirstBond = false
+        session.hasCompletedAriaUseOnboarding = true
     }
 
     func replayAriaUseOnboarding() {
-        hasCompletedAriaUseOnboarding = false
+        session.hasCompletedAriaUseOnboarding = false
         ariaFirstBondForceReplay = true
-        activeTab = .chat
+        navigation.activeTab = .chat
         startAriaFirstBondIfNeeded()
     }
 
-    /// Jump-point tutorial: unused Health → personal indexes → ARIA → mosaic win.
-    @Published var mosaicTutorial: ForgeTutorial.State = AppStore.loadMosaicTutorial()
     private var tutorialBeatAppearedAt: Date = Date()
 
     static func loadMosaicTutorial() -> ForgeTutorial.State {
@@ -245,17 +69,33 @@ final class AppStore: ObservableObject {
         return state
     }
 
+    /// JSON encode + UserDefaults write for the tutorial. The onboarding
+    /// handoff calls this on the same main-thread turn as interview
+    /// `onDisappear` → `SpeechManager.cancel()`. Keep the snapshot, move
+    /// the encode and the write off the main thread. A serial queue keeps
+    /// older snapshots from landing after newer ones.
+    /// A kill before this queue runs drops only the latest snapshot. The
+    /// in-memory state is what the session uses; the next launch reloads
+    /// the previous write. That loss is accepted — a scene-phase flush
+    /// would wait on this queue on the main thread.
+    private static let mosaicTutorialPersistQueue = DispatchQueue(
+        label: "com.forge.mosaic-tutorial.persist",
+        qos: .utility
+    )
+
     func persistMosaicTutorial() {
-        if let data = try? JSONEncoder().encode(mosaicTutorial) {
+        let state = session.mosaicTutorial
+        Self.mosaicTutorialPersistQueue.async {
+            guard let data = try? JSONEncoder().encode(state) else { return }
             UserDefaults.standard.set(data, forKey: ForgeTutorial.storageKey)
         }
     }
 
     func recordTutorial(_ gesture: ForgeTutorial.Gesture) {
-        guard isOnboarded else { return }
+        guard session.isOnboarded else { return }
         let latency = Date().timeIntervalSince(tutorialBeatAppearedAt)
-        let outcome = ForgeTutorial.apply(state: mosaicTutorial, gesture: gesture, latency: latency)
-        mosaicTutorial = outcome.state
+        let outcome = ForgeTutorial.apply(state: session.mosaicTutorial, gesture: gesture, latency: latency)
+        session.mosaicTutorial = outcome.state
         persistMosaicTutorial()
         if outcome.rewarded, gesture == .askedAria {
             let picture = healthPotentialPicture()
@@ -265,11 +105,11 @@ final class AppStore: ObservableObject {
 
     func noteTutorialBeatAppeared() {
         tutorialBeatAppearedAt = Date()
-        if mosaicTutorial.beat != .done {
+        if session.mosaicTutorial.beat != .done {
             Task { @MainActor in
-                let wait = ForgeTutorial.hesitateSeconds(for: mosaicTutorial.opening)
+                let wait = ForgeTutorial.hesitateSeconds(for: session.mosaicTutorial.opening)
                 try? await Task.sleep(for: .seconds(wait))
-                guard mosaicTutorial.beat != .done else { return }
+                guard session.mosaicTutorial.beat != .done else { return }
                 let waited = Date().timeIntervalSince(tutorialBeatAppearedAt)
                 if waited >= wait - 0.05 {
                     recordTutorial(.hesitated)
@@ -279,18 +119,18 @@ final class AppStore: ObservableObject {
     }
 
     func replayMosaicTutorial() {
-        mosaicTutorial = ForgeTutorial.start(
+        session.mosaicTutorial = ForgeTutorial.start(
             hasRealMosaicData: hasRealMosaicData,
-            experience: userProfile.experienceLevel.rawValue,
-            goals: userProfile.fitnessGoals.map(\.rawValue),
-            ariaPaused: mosaicTutorial.ariaPaused
+            experience: profile.userProfile.experienceLevel.rawValue,
+            goals: profile.userProfile.fitnessGoals.map(\.rawValue),
+            ariaPaused: session.mosaicTutorial.ariaPaused
         )
         persistMosaicTutorial()
-        activeTab = .home
+        navigation.activeTab = .home
     }
 
     var hasRealMosaicData: Bool {
-        dailyMetrics.totalSleep > 0 || dailyMetrics.steps > 0 || !sleepData.isEmpty
+        health.dailyMetrics.totalSleep > 0 || health.dailyMetrics.steps > 0 || !health.sleepData.isEmpty
     }
 
     func healthPotentialPicture() -> ForgeHealthPotential.Picture {
@@ -298,22 +138,20 @@ final class AppStore: ObservableObject {
     }
 
     func healthPotentialHistory() -> ForgeHealthPotential.History {
-        let nights = sleepData.map(\.totalHours)
+        let nights = health.sleepData.map(\.totalHours)
         return ForgeHealthPotential.History(
-            name: userProfile.name,
+            name: profile.userProfile.name,
             sleepHours: nights,
-            steps: dailyMetrics.steps > 0 ? [Double(dailyMetrics.steps)] : [],
+            steps: health.dailyMetrics.steps > 0 ? [Double(health.dailyMetrics.steps)] : [],
             workoutsThisWeek: weeklyWorkoutFrequency,
             workoutGoal: 3,
             habitsDone: 0,
             habitsGoal: 3,
-            weightKg: userProfile.weight,
-            heightCm: userProfile.height
+            weightKg: profile.userProfile.weight,
+            heightCm: profile.userProfile.height
         )
     }
     
-    // Streak tracking — consecutive calendar days with a completed session.
-    @Published var currentStreak: Int = 0
 
     /// What Health said about last night and this person's normal — overnight
     /// HRV, resting HR, staged sleep, 60-day personal baselines. Read with the
@@ -321,8 +159,6 @@ final class AppStore: ObservableObject {
     /// the wrist compute one number with one formula.
     var readinessHealthContext = ReadinessHealthContext()
     
-    // AI Configuration
-    @Published var aiModelAvailable: Bool = false
     
     // MARK: - Private Properties
     
@@ -336,7 +172,13 @@ final class AppStore: ObservableObject {
         // `SystemLanguageModel.default` in FoundationModelsResponseGenerator
         // can trap or stall launch; probe it after paint, never in init.
         self.responseGenerator = RuleBasedResponseGenerator()
-        self.aiModelAvailable = false
+        self.chat.aiModelAvailable = false
+        // Store side effects that need AppStore (see AppDomainStores.swift).
+        profile.onUserProfileChange = { [weak self] in self?.persistUserProfile() }
+        profile.onNotificationPreferencesChange = { [weak self] in
+            guard let self else { return }
+            Task { await self.resyncNotifications(promptIfUndetermined: true) }
+        }
         AriaForgePrep.markProcessStart()
         AriaForgePrep.bindLeftoverStore(self)
         
@@ -368,7 +210,7 @@ final class AppStore: ObservableObject {
         // Leftover / wedged prep paints AriaForgePrep on the first SwiftUI
         // commit. Fail-open is leftoverFailOpen from process start so the
         // 60s launch watchdog still sees the handoff with real margin.
-        if !isOnboarded, AriaForgePrepHandoff.isInterviewComplete {
+        if !session.isOnboarded, AriaForgePrepHandoff.isInterviewComplete {
             AriaForgePrep.armLeftoverTimeout(store: self)
         }
         Task { @MainActor in
@@ -376,7 +218,7 @@ final class AppStore: ObservableObject {
             #if canImport(FoundationModels) && !targetEnvironment(simulator)
             let foundationModelsGenerator = FoundationModelsResponseGenerator()
             if foundationModelsGenerator.isAvailable {
-                self.aiModelAvailable = true
+                self.chat.aiModelAvailable = true
                 self.responseGenerator = foundationModelsGenerator
             }
             #endif
@@ -388,11 +230,11 @@ final class AppStore: ObservableObject {
             if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
                 self.restoreChatHistory()
             }
-            if !self.isOnboarded { return }
+            if !self.session.isOnboarded { return }
             await self.refreshDailyData()
             // Never prompt for notifications at launch. Returning users who
             // already granted can reschedule; fresh installs wait for onboarding.
-            if self.isOnboarded {
+            if self.session.isOnboarded {
                 await self.resyncNotifications()
             }
         }
@@ -403,10 +245,10 @@ final class AppStore: ObservableObject {
     /// comes back to the foreground instead of waiting for a relaunch.
     func refreshOnDeviceModel() {
         #if canImport(FoundationModels) && !targetEnvironment(simulator)
-        if !aiModelAvailable {
+        if !chat.aiModelAvailable {
             let foundationModelsGenerator = FoundationModelsResponseGenerator()
             if foundationModelsGenerator.isAvailable {
-                aiModelAvailable = true
+                chat.aiModelAvailable = true
                 responseGenerator = foundationModelsGenerator
             }
         }
@@ -436,7 +278,7 @@ final class AppStore: ObservableObject {
     func persistenceUserId() -> String {
         let id = AriaContextStore.shared.context.userId.trimmingCharacters(in: .whitespacesAndNewlines)
         if !id.isEmpty { return id }
-        if !authEmail.isEmpty { return authEmail.lowercased() }
+        if !session.authEmail.isEmpty { return session.authEmail.lowercased() }
         return "local"
     }
 
@@ -452,9 +294,6 @@ final class AppStore: ObservableObject {
         return "\(Self.profileDefaultsKey).\(userId)"
     }
 
-    /// Message currently being typewriter-revealed (nil when idle).
-    @Published var streamingMessageId: String? = nil
-    @Published var streamingVisibleCount: Int = 0
     var streamingRevealTask: Task<Void, Never>?
     private     var persistProfileTask: Task<Void, Never>?
     /// Serializes overlapping refreshDailyData() so the empty-profile launch
@@ -492,7 +331,7 @@ final class AppStore: ObservableObject {
 
     private func persistUserProfile() {
         persistProfileTask?.cancel()
-        let snapshot = userProfile
+        let snapshot = profile.userProfile
         let key = profileStorageKey()
         persistProfileTask = Task {
             try? await Task.sleep(for: .milliseconds(80))
@@ -501,19 +340,15 @@ final class AppStore: ObservableObject {
         }
     }
 
+
     // MARK: - Training Habits Persistence
 
-    private func persistTrainingHabits() {
-        if let data = try? JSONEncoder().encode(trainingHabits) {
-            UserDefaults.standard.set(data, forKey: Self.trainingHabitsKey)
-        }
-    }
-
+    // Writes happen in `ProfileStore.trainingHabits`.
     private func restoreTrainingHabits() {
         guard let data = UserDefaults.standard.data(forKey: Self.trainingHabitsKey),
               let habits = try? JSONDecoder().decode(TrainingHabits.self, from: data)
         else { return }
-        trainingHabits = habits
+        profile.trainingHabits = habits
     }
 
     /// Reads a profile from the Keychain, migrating a plaintext `UserDefaults`
@@ -535,7 +370,7 @@ final class AppStore: ObservableObject {
     // MARK: - Onboarding → ARIA handoff
 
     var needsForgePrep: Bool {
-        AriaForgePrepHandoff.needsPrep(isOnboarded: isOnboarded, isAuthenticated: isAuthenticated)
+        AriaForgePrepHandoff.needsPrep(isOnboarded: session.isOnboarded, isAuthenticated: session.isAuthenticated)
     }
 
     /// Same switch `ContentView` uses after first paint. Leftover fail-open
@@ -547,8 +382,8 @@ final class AppStore: ObservableObject {
     }
 
     var launchRootDestination: LaunchRootDestination {
-        if !isAuthenticated { return .authWelcome }
-        if !isOnboarded { return .onboarding }
+        if !session.isAuthenticated { return .authWelcome }
+        if !session.isOnboarded { return .onboarding }
         return .home
     }
 
@@ -560,12 +395,12 @@ final class AppStore: ObservableObject {
         // Leftover timeout may fire with no session (auth restore lagged).
         // Clear the prep hang so the launch gate is not stuck; do not mark
         // onboarded and skip sign-in.
-        if isAuthenticated {
-            isOnboarded = true
+        if session.isAuthenticated {
+            session.isOnboarded = true
             UserDefaults.standard.set(true, forKey: Self.onboardedDefaultsKey)
         }
-        AriaForgePrepHandoff.flushHandoff(onboarded: isAuthenticated)
-        if isAuthenticated {
+        AriaForgePrepHandoff.flushHandoff(onboarded: session.isAuthenticated)
+        if session.isAuthenticated {
             refreshTutorialOpeningFromProfile()
             // HealthKit ingest is @MainActor. Do not start it on this hop —
             // leftover fail-open must publish isOnboarded first, and leftover
@@ -580,12 +415,12 @@ final class AppStore: ObservableObject {
     /// First-launch tutorial uses the onboarding experience/goal signal so
     /// ARIA's opening is already personalized on the first beat.
     func refreshTutorialOpeningFromProfile() {
-        guard !mosaicTutorial.isComplete else { return }
+        guard !session.mosaicTutorial.isComplete else { return }
         let opening = ForgeTutorial.Opening.resolve(
-            experience: userProfile.experienceLevel.rawValue,
-            goals: userProfile.fitnessGoals.map(\.rawValue) + userProfile.fitnessGoals.map(\.label)
+            experience: profile.userProfile.experienceLevel.rawValue,
+            goals: profile.userProfile.fitnessGoals.map(\.rawValue) + profile.userProfile.fitnessGoals.map(\.label)
         )
-        mosaicTutorial.opening = opening
+        session.mosaicTutorial.opening = opening
         persistMosaicTutorial()
     }
     
@@ -594,7 +429,7 @@ final class AppStore: ObservableObject {
 extension AppStore {
     /// Keep both health and calendar reasons when they fail in the same launch.
     func recordLifeIngestError(_ message: String?) {
-        lastLifeIngestError = LifeIngestError.combine(existing: lastLifeIngestError, incoming: message)
+        health.lastLifeIngestError = LifeIngestError.combine(existing: health.lastLifeIngestError, incoming: message)
     }
 
     /// Calculate weekly workout frequency
@@ -603,7 +438,7 @@ extension AppStore {
         let now = Date()
         let weekAgo = calendar.date(byAdding: .day, value: -7, to: now)!
         
-        return workoutHistory.filter { history in
+        return health.workoutHistory.filter { history in
             guard let date = ISO8601DateFormatter().date(from: history.date) else { return false }
             return date >= weekAgo && date <= now
         }.count
@@ -616,11 +451,11 @@ extension AppStore {
     
     var readinessTrend: ReadinessTrend {
         // Compare current readiness with 7-day average
-        let recentScores = sleepData.prefix(7).map { $0.score }
+        let recentScores = health.sleepData.prefix(7).map { $0.score }
         guard !recentScores.isEmpty else { return .stable }
         
         let average = Double(recentScores.reduce(0, +)) / Double(recentScores.count)
-        let difference = Double(readiness.overall) - average
+        let difference = Double(health.readiness.overall) - average
         
         if difference > 5 {
             return .improving
@@ -633,14 +468,14 @@ extension AppStore {
     
     /// Check if user should train today based on readiness
     var shouldTrainToday: Bool {
-        readiness.overall >= 50
+        health.readiness.overall >= 50
     }
     
     /// Get recommended intensity for today
     var recommendedIntensity: WorkoutIntensity {
-        if readiness.overall >= AriaPlanEngine.peakFloor {
+        if health.readiness.overall >= AriaPlanEngine.peakFloor {
             return .high
-        } else if readiness.overall >= AriaPlanEngine.solidFloor {
+        } else if health.readiness.overall >= AriaPlanEngine.solidFloor {
             return .moderate
         } else {
             return .low
