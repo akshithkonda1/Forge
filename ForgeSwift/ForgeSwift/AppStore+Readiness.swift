@@ -991,11 +991,13 @@ extension AppStore {
                 hasClockTime: workout.date.contains("T")
             )
         }
-        let prior = BaselineSeriesStore.load()
         let activeDays = Set(efforts.map { calendar.startOfDay(for: $0.at) })
         let earliest = efforts.map(\.at).min()
         let stamps = efforts.filter(\.hasClockTime).map(\.at)
+        // Preferences and the median math stay off the main thread. A prefs
+        // sync on the launch path has blown the 2.0s prep budget before.
         Task.detached(priority: .utility) { [weak self] in
+            let prior = BaselineSeriesStore.load()
             let assembled = BaselineReadiness.assemble(
                 nights: nights,
                 trends: trends,
@@ -1017,11 +1019,13 @@ extension AppStore {
             )
             let slot = HabitTimeSlotter.suggest(timestamps: stamps, calendar: calendar)
             let picture = BaselinePicture(readiness: readiness, habit: habit, timeSlot: slot)
-            await MainActor.run {
-                guard let self, self.baselineRefreshGeneration == generation else { return }
-                BaselineSeriesStore.save(merged)
-                self.objectWillChange.send()
+            let applied = await MainActor.run { () -> Bool in
+                guard let self, self.baselineRefreshGeneration == generation else { return false }
                 self.health.baselinePicture = picture
+                return true
+            }
+            if applied {
+                BaselineSeriesStore.save(merged)
             }
         }
     }
