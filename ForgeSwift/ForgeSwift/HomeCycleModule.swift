@@ -106,7 +106,7 @@ struct HomeCycleModule: View {
                         Text(title)
                             .font(FDS.TypeScale.Dynamic.title)
                             .foregroundColor(.textPrimary)
-                            .lineLimit(1)
+                            .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
                         Text(subtitle)
                             .font(FDS.TypeScale.Dynamic.caption)
                             .foregroundColor(.textTertiary)
@@ -120,33 +120,15 @@ struct HomeCycleModule: View {
                         .foregroundColor(.textTertiary)
                 }
 
-                // Mini chips
-                HStack(spacing: FDS.Spacing.sm) {
-                    if stealthHome {
-                        miniChip("Private", Color.vitality)
-                    } else if kindHome {
-                        miniChip("Take it easy", Color.indigo)
-                        miniChip("Private", Color.vitality)
-                    } else if cycleStore.settings.enabled {
-                        miniChip("\(Int(cycleStore.snapshot.confidence * 100))% conf", accent)
-                        if let next = cycleStore.snapshot.nextPeriod {
-                            miniChip("Next \(shortDate(next.medianDayKey))", Color.alert)
+                // Facts only. Privacy is the lock line below, so no "Private" chip.
+                let chips = factChips
+                if !chips.isEmpty {
+                    HStack(spacing: FDS.Spacing.sm) {
+                        ForEach(chips.indices, id: \.self) { i in
+                            miniChip(chips[i].text, chips[i].color)
                         }
-                        miniChip("Private", Color.vitality)
-                    } else if !cycleStore.consentedPeople.isEmpty {
-                        ForEach(cycleStore.consentedPeople.prefix(3)) { person in
-                            miniChip(person.role.shortLabel, Color.indigo)
-                        }
-                        if let snap = cycleStore.mostTimelyPerson.flatMap({ cycleStore.personSnapshots[$0.id] }) {
-                            miniChip(snap.phase.shortLabel, accent)
-                        }
-                        miniChip("Private", Color.vitality)
-                    } else {
-                        miniChip("My cycle", Color.alert)
-                        miniChip("Support", Color.indigo)
-                        miniChip("Private", Color.vitality)
+                        Spacer(minLength: 0)
                     }
-                    Spacer()
                 }
 
                 HStack(spacing: FDS.Spacing.xs) {
@@ -180,6 +162,30 @@ struct HomeCycleModule: View {
         guard let day = snap.dayInCycle else { return 0.12 }
         let len = max(21, min(45, snap.cycleLengthMedian))
         return min(0.95, CGFloat(day) / CGFloat(len))
+    }
+
+    private var factChips: [(text: String, color: Color)] {
+        if stealthHome { return [] }
+        if kindHome { return [("Take it easy", Color.indigo)] }
+        if cycleStore.settings.enabled {
+            var chips: [(text: String, color: Color)] = [
+                ("\(Int(cycleStore.snapshot.confidence * 100))% confidence", accent)
+            ]
+            if let next = cycleStore.snapshot.nextPeriod {
+                chips.append(("Next \(shortDate(next.medianDayKey))", Color.alert))
+            }
+            return chips
+        }
+        if !cycleStore.consentedPeople.isEmpty {
+            var chips: [(text: String, color: Color)] = cycleStore.consentedPeople.prefix(3).map {
+                ($0.role.shortLabel, Color.indigo)
+            }
+            if let snap = cycleStore.mostTimelyPerson.flatMap({ cycleStore.personSnapshots[$0.id] }) {
+                chips.append((snap.phase.shortLabel, accent))
+            }
+            return chips
+        }
+        return [("My cycle", Color.alert), ("Support", Color.indigo)]
     }
 
     private func miniChip(_ text: String, _ color: Color) -> some View {
@@ -253,7 +259,8 @@ struct HomeSupportPulseCard: View {
                     Text(pulseBriefLine)
                         .font(ForgeFont.sans(12, relativeTo: .caption))
                         .foregroundColor(.textTertiary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")

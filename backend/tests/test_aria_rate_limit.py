@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import _bootstrap  # noqa: F401
 
+import security
 from responses import RouteError, error_response
 from security import (
     _rate_window,
@@ -86,15 +87,28 @@ class AriaRateLimitTests(unittest.TestCase):
                     response = error_response(RouteError(429, str(exc) or "Too many requests."))
                     return int(response["statusCode"])
 
-            with patch.object(dynamodb, "get_item", side_effect=delayed_get):
-                with ThreadPoolExecutor(max_workers=64) as pool:
-                    codes = list(pool.map(lambda _: attempt(), range(200)))
+            window = _rate_window(hours=1)
+            with _pinned_rate_window(window):
+                with patch.object(dynamodb, "get_item", side_effect=delayed_get):
+                    with ThreadPoolExecutor(max_workers=64) as pool:
+                        codes = list(pool.map(lambda _: attempt(), range(200)))
 
             self.assertEqual(codes.count(200), 60, f"round {round_id}")
             self.assertEqual(codes.count(429), 140, f"round {round_id}")
-            key = rate_limit_key(uid, f"aria-chat:{_rate_window(hours=1)[0]}")
+            key = rate_limit_key(uid, f"aria-chat:{window[0]}")
             stored = dynamodb.get_item(key["pk"], key["sk"])
             self.assertEqual(int(stored["count"]), 60, f"round {round_id}")
+
+
+def _pinned_rate_window(window: tuple[str, int]):
+    """Hold the limiter on one hourly bucket for a concurrent round.
+
+    A round of 200 admissions takes from a fraction of a second to a few
+    seconds. If it straddles the top of the hour, the calls split across two
+    buckets: more than ``limit`` are admitted, and the read-back key misses
+    the counter. Pin the bucket the round started in.
+    """
+    return patch.object(security, "_rate_window", return_value=window)
 
 
 def _moto_or_skip() -> object:
@@ -202,11 +216,13 @@ class MotoRateLimitRaceTests(unittest.TestCase):
                 with patch.object(dynamodb, "_TABLE_NAME", self.TABLE):
                     for round_id in range(5):
                         uid = f"rate-limit-moto-user-{round_id}"
-                        with patch.object(dynamodb, "_get_table", side_effect=locking_table):
-                            with patch.object(dynamodb, "get_item", side_effect=delayed_get):
-                                with ThreadPoolExecutor(max_workers=64) as pool:
-                                    codes = list(pool.map(lambda _: attempt(uid), range(200)))
-                        key = rate_limit_key(uid, f"aria-chat:{_rate_window(hours=1)[0]}")
+                        window = _rate_window(hours=1)
+                        with _pinned_rate_window(window):
+                            with patch.object(dynamodb, "_get_table", side_effect=locking_table):
+                                with patch.object(dynamodb, "get_item", side_effect=delayed_get):
+                                    with ThreadPoolExecutor(max_workers=64) as pool:
+                                        codes = list(pool.map(lambda _: attempt(uid), range(200)))
+                        key = rate_limit_key(uid, f"aria-chat:{window[0]}")
                         stored = dynamodb.get_item(key["pk"], key["sk"])
                         self.assertEqual(codes.count(200), 60, f"round {round_id}")
                         self.assertEqual(codes.count(429), 140, f"round {round_id}")

@@ -17,6 +17,8 @@ import {
   PremiumPresenceBloom,
 } from "@/components/brand/premium-atmosphere";
 import { forgeSplashHoldMs, peekPersistedOnboarded } from "@/lib/forge-splash";
+import { tokenHex } from "@/lib/design-tokens";
+import { SampleDataNote } from "@/components/shared/sample-data-note";
 import { cn } from "@/lib/utils";
 
 const SleepPage = dynamic(
@@ -35,7 +37,7 @@ const ProfileTab = dynamic(
   }
 );
 
-const TABS: TabId[] = ["home", "chat", "workout", "sleep", "profile"];
+const TABS: TabId[] = ["home", "workout", "chat", "sleep", "profile"];
 let didFinishSplash = false;
 
 function subscribeForgeOnboarded(onChange: () => void) {
@@ -64,7 +66,7 @@ function BootSplash({
 }) {
   return (
     <div className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-background">
-      <PremiumAtmosphere accent="#FF6B2B" secondary="#A9D8FF" intensity={compact ? 0.55 : 0.9} />
+      <PremiumAtmosphere accent={tokenHex("ember")} secondary="#A9D8FF" intensity={compact ? 0.55 : 0.9} />
       <div className="relative z-10 flex flex-col items-center">
         {compact ? (
           <div className="relative flex h-28 w-28 items-center justify-center">
@@ -228,6 +230,7 @@ export default function Page() {
       >
         Skip to content
       </a>
+      <SampleDataNote />
       <main
         id="main"
         ref={mainRef}

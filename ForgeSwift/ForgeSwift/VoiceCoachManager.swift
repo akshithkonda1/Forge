@@ -158,12 +158,16 @@ final class VoiceCoachManager {
         
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
         guard let recognitionRequest else { return }
+        guard let recognizer = speechRecognizer, recognizer.supportsOnDeviceRecognition else {
+            error = "On-device speech isn't available"
+            return
+        }
         recognitionRequest.shouldReportPartialResults = true
-        recognitionRequest.requiresOnDeviceRecognition = false
+        recognitionRequest.requiresOnDeviceRecognition = true
         
         let inputNode = audioEngine.inputNode
         
-        recognitionTask = speechRecognizer?.recognitionTask(with: recognitionRequest) { [weak self] result, error in
+        recognitionTask = recognizer.recognitionTask(with: recognitionRequest) { [weak self] result, error in
             guard let self else { return }
             
             if let result {
