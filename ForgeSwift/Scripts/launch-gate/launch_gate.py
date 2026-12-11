@@ -15,13 +15,16 @@ Checks (thresholds in thresholds.env only):
   memory        phys_footprint peak <= MEMORY_MAX_MB, early->steady growth
                 <= MEMORY_GROWTH_MAX_MB
   prep_watchdog (prep_wedge only) handoff flag no longer pending by
-                PREP_WATCHDOG_S (stuck in AriaForgePrep / relaunch wedge)
+                PREP_WATCHDOG_S of app time (stuck in AriaForgePrep). The
+                flag is read even when the gate clock is already past that
+                limit. A logged "prep watchdog exit elapsed=" is the app
+                clock and wins over the plist stamp. An unreadable flag fails.
   interview_held (cold only) with no input, still not onboarded at
                 FRESH_INSTALL_HOLD_S (left the interview on its own)
 
 Any failed check, or any measurement that cannot be taken, fails the gate.
 """
-import json, os, plistlib, re, struct, subprocess, sys, time, zlib
+import json, os, plistlib, re, struct, subprocess, sys, threading, time, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUNDLE = "com.forge.ForgeSwift"
@@ -30,6 +33,20 @@ OUT = os.environ.get("LAUNCH_GATE_OUT", "/tmp/launch-gate")
 # sit above the trap in the same stack and would double-count idle.
 IDLE_FRAMES = ("mach_msg2_trap", "mach_msg_trap")
 RUNLOOP_WAIT = ("__CFRunLoopServiceMachPort", "CFRunLoopRun", "__CFRunLoopRun")
+# How often prep_wedge re-reads the handoff flag. Not a pass/fail threshold;
+# PREP_WATCHDOG_S is still the only prep limit, and it is app time.
+PREP_FLAG_POLL_S = 2.0
+PREP_INTERVIEW_KEY = "forge.onboarding.interviewComplete"
+PREP_ONBOARDED_KEY = "forge.onboarding.completed"
+PREP_EXIT_KEY = "forge.prep.watchdog.exitElapsed"
+_PREP_EXIT_RE = re.compile(r"prep watchdog exit elapsed=(\d+(?:\.\d+)?)s")
+# prep.watchdog only. The rest of com.forge.aria (kokoro, audio) stays out
+# of the gate artifact. print() lines have no subsystem, so the message
+# text is the second arm.
+_APP_LOG_PREDICATE = (
+    '(subsystem == "com.forge.aria" AND category == "prep.watchdog")'
+    ' OR eventMessage CONTAINS "prep watchdog"'
+)
 
 
 def load_thresholds():
@@ -489,6 +506,447 @@ def pref_is_true(value):
     return (value or "").strip().lower() in ("1", "true", "yes")
 
 
+def prep_flag_pending(interview_complete, onboarded):
+    """Still in AriaForgePrep: interview handoff set, onboarding not completed."""
+    return pref_is_true(interview_complete) and not pref_is_true(onboarded)
+
+
+def _fmt_seconds(value):
+    text = f"{float(value):.3f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _coerce_elapsed(value):
+    """App-time seconds from a plist value. NaN, inf, and negatives are not times."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+    else:
+        text = str(value).strip()
+        if not text:
+            return None
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+    if number < 0 or number != number or number == float("inf") or number == float("-inf"):
+        return None
+    return number
+
+
+def _pref_text(value):
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value).strip()
+
+
+def _write_json(path, payload):
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh, indent=2)
+        fh.write("\n")
+
+
+def parse_prep_watchdog_exit_elapsed(log_text):
+    """Last `prep watchdog exit elapsed=` in the app log, in app seconds.
+
+    `prep watchdog timer fired elapsed=` and the no-handoff line are not
+    this exit. The app writes the same sentence from os.Logger and print.
+    """
+    if not log_text:
+        return None
+    found = _PREP_EXIT_RE.findall(log_text)
+    if not found:
+        return None
+    return float(found[-1])
+
+
+def read_prep_flag(udid, plist_path=None):
+    """Read the AriaForgePrep handoff from the app container plist only.
+
+    `simctl spawn defaults read` is not consulted. It can keep the YES
+    `write_prep_wedge_flags` wrote before launch, and that YES would look
+    like the app was still in prep. A missing file, a parse error, or a
+    plist with neither the interview key nor an exit stamp is unreadable.
+    An explicit false in the plist is a real observation that prep was left.
+    """
+    data = None
+    error = None
+    path = plist_path
+    if path is None:
+        try:
+            path = prefs_plist(udid)
+        except Exception as exc:
+            path = None
+            error = f"prep flag unreadable: {exc}"
+
+    if path is not None and os.path.isfile(path):
+        try:
+            with open(path, "rb") as fh:
+                loaded = plistlib.load(fh)
+            if isinstance(loaded, dict):
+                data = loaded
+            else:
+                error = "prep flag unreadable: prefs plist is not a dict"
+        except Exception as exc:
+            error = f"prep flag unreadable: {exc}"
+    elif error is None:
+        error = "prep flag unreadable: prefs plist missing"
+
+    if data is None:
+        return {
+            "readable": False,
+            "interviewComplete": None,
+            "onboarded": None,
+            "pending": None,
+            "exitElapsed": None,
+            "error": error or "prep flag unreadable",
+        }
+
+    interview = _pref_text(data[PREP_INTERVIEW_KEY]) if PREP_INTERVIEW_KEY in data else None
+    onboarded = _pref_text(data[PREP_ONBOARDED_KEY]) if PREP_ONBOARDED_KEY in data else None
+    exit_elapsed = _coerce_elapsed(data[PREP_EXIT_KEY]) if PREP_EXIT_KEY in data else None
+    if interview is None and exit_elapsed is None:
+        return {
+            "readable": False,
+            "interviewComplete": None,
+            "onboarded": onboarded,
+            "pending": None,
+            "exitElapsed": None,
+            "error": "prep flag unreadable: interview flag missing",
+        }
+    return {
+        "readable": True,
+        "interviewComplete": interview,
+        "onboarded": onboarded,
+        "pending": prep_flag_pending(interview, onboarded),
+        "exitElapsed": exit_elapsed,
+        "error": None,
+    }
+
+
+def judge_prep_watchdog(*, gate_elapsed, flag, log_text, alive, limit, timeline=None):
+    """Decide prep_watchdog.
+
+    `limit` is app time (PREP_WATCHDOG_S). `gate_elapsed` is only the
+    harness clock since `simctl launch`. A gate clock already past the
+    limit does not mean the app was still in prep.
+
+    The logged `prep watchdog exit elapsed=` wins over the plist stamp
+    `forge.prep.watchdog.exitElapsed`. Those are the only app-time clocks.
+    The 24s fail-open, the 55s cap, and normal completion write neither,
+    so a cleared final read passes with no stamp.
+
+    `timeline` is the gate-clock sample log. Its offsets are not compared
+    to `limit`. A pending sample at gate time >= 60s does not fail a
+    final read that shows prep was left.
+
+    A final read that is still pending fails once the harness poll has
+    reached `limit`. That is the same stop the old loop used, after the
+    flag has actually been read. It is not a timeline comparison.
+
+    If the flag cannot be read and the log has no exit, the check fails
+    closed. A logged exit still decides when the flag is unreadable.
+
+    Returns (ok, measured). ok is None while the flag is still pending and
+    the gate clock is still under `limit` — the caller keeps polling.
+    """
+    logged = parse_prep_watchdog_exit_elapsed(log_text)
+    readable = bool(flag and flag.get("readable"))
+    flag_exit = None
+    pending = None
+    if readable:
+        flag_exit = _coerce_elapsed(flag.get("exitElapsed"))
+        if flag.get("pending") is not None:
+            pending = bool(flag.get("pending"))
+        else:
+            pending = prep_flag_pending(
+                flag.get("interviewComplete"), flag.get("onboarded")
+            )
+
+    if logged is not None:
+        app_exit, source = logged, "log"
+    elif flag_exit is not None:
+        app_exit, source = flag_exit, "flag"
+    else:
+        app_exit, source = None, None
+
+    alive_bit = bool(alive)
+
+    def finish(ok, detail):
+        if ok is True and not alive_bit:
+            ok = False
+        return ok, f"{detail}, alive={alive_bit}"
+
+    if app_exit is not None:
+        if app_exit < limit:
+            return finish(
+                True,
+                f"left prep at {_fmt_seconds(app_exit)}s app time ({source}), "
+                f"gate {gate_elapsed:.0f}s",
+            )
+        return finish(
+            False,
+            f"still in AriaForgePrep at {_fmt_seconds(app_exit)}s app time ({source}), "
+            f"gate {gate_elapsed:.0f}s",
+        )
+
+    if not readable:
+        return finish(False, f"prep flag unreadable at gate {gate_elapsed:.0f}s")
+
+    # Gate-clock samples stay in the artifact. They are not app time:
+    # comparing offset_s to PREP_WATCHDOG_S failed healthy 24s/55s exits
+    # whose final read had already cleared the handoff.
+    _ = timeline
+
+    if pending:
+        if not alive_bit or gate_elapsed >= limit:
+            return finish(
+                False,
+                f"still in AriaForgePrep at {gate_elapsed:.0f}s",
+            )
+        return None, f"pending at gate {gate_elapsed:.1f}s, alive={alive_bit}"
+
+    return finish(True, f"left prep at gate {gate_elapsed:.0f}s")
+
+
+def watch_prep_flag(
+    now, read_flag, read_log, *, limit, interval, sleep, alive, timeline=None, lock=None
+):
+    """Read the prep flag at least once.
+
+    Poll every `interval` while the flag is still pending and the gate
+    clock is under `limit`. A gate clock that is already past `limit`
+    still performs that read and does not sleep.
+    """
+    samples = []
+    while True:
+        gate_elapsed = now()
+        try:
+            flag = read_flag()
+        except Exception as exc:
+            flag = {
+                "readable": False,
+                "interviewComplete": None,
+                "onboarded": None,
+                "pending": None,
+                "exitElapsed": None,
+                "error": f"prep flag unreadable: {exc}",
+            }
+        try:
+            log_text = read_log() or ""
+        except Exception:
+            log_text = ""
+        record = prep_flag_timeline_record(gate_elapsed, flag)
+        samples.append(record)
+        if timeline is not None:
+            if lock is None:
+                timeline.append(record)
+            else:
+                with lock:
+                    timeline.append(record)
+        try:
+            is_alive = bool(alive())
+        except Exception:
+            is_alive = False
+        if lock is None:
+            seen = list(timeline) if timeline is not None else list(samples)
+        else:
+            with lock:
+                seen = list(timeline) if timeline is not None else list(samples)
+        ok, measured = judge_prep_watchdog(
+            gate_elapsed=gate_elapsed,
+            flag=flag,
+            log_text=log_text,
+            alive=is_alive,
+            limit=limit,
+            timeline=seen,
+        )
+        if ok is None and is_alive and gate_elapsed < limit:
+            sleep(interval)
+            continue
+        if ok is None:
+            ok = False
+            measured = f"still in AriaForgePrep at {gate_elapsed:.0f}s, alive={is_alive}"
+        return {"ok": bool(ok), "measured": measured, "samples": samples}
+
+
+def prep_flag_timeline_record(offset, flag):
+    flag = flag or {}
+    readable = bool(flag.get("readable"))
+    pending = flag.get("pending") if readable else None
+    if readable and pending is not None:
+        pending = bool(pending)
+    return {
+        "offset_s": round(float(offset), 3),
+        "readable": readable,
+        "interviewComplete": flag.get("interviewComplete") if readable else None,
+        "onboarded": flag.get("onboarded") if readable else None,
+        "pending": pending,
+        "exitElapsed": flag.get("exitElapsed") if readable else None,
+        "error": flag.get("error"),
+    }
+
+
+def prep_flag_timeline_loop(el, read_flag, records, stop, interval, lock=None, path=None):
+    """Sample the prep flag until `stop` is set. Writes `path` each sample."""
+    while not stop.is_set():
+        try:
+            flag = read_flag()
+        except Exception as exc:
+            flag = {
+                "readable": False,
+                "interviewComplete": None,
+                "onboarded": None,
+                "pending": None,
+                "exitElapsed": None,
+                "error": f"prep flag unreadable: {exc}",
+            }
+        try:
+            offset = float(el())
+        except Exception:
+            offset = -1.0
+        record = prep_flag_timeline_record(offset, flag)
+        if lock is None:
+            records.append(record)
+            snapshot = list(records)
+        else:
+            with lock:
+                records.append(record)
+                snapshot = list(records)
+        if path:
+            try:
+                write_prep_flag_timeline(path, snapshot, interval)
+            except Exception as exc:
+                print(f"  [prep] flag timeline write failed: {exc}", flush=True)
+        if stop.wait(interval):
+            break
+
+
+def start_prep_flag_timeline(udid, el, plist_path=None, interval=PREP_FLAG_POLL_S):
+    records = []
+    stop = threading.Event()
+    lock = threading.Lock()
+    path = os.path.join(OUT, "prep_wedge-flag-timeline.json")
+
+    def read_flag():
+        return read_prep_flag(udid, plist_path=plist_path)
+
+    thread = threading.Thread(
+        target=prep_flag_timeline_loop,
+        args=(el, read_flag, records, stop, interval),
+        kwargs={"lock": lock, "path": path},
+        name="prep-flag-timeline",
+        daemon=True,
+    )
+    thread.start()
+    return stop, thread, records, lock
+
+
+def write_prep_flag_timeline(path, records, interval):
+    _write_json(path, {"interval_s": interval, "samples": list(records)})
+
+
+def launch_sample_budget_s(thresholds=None):
+    """Seconds from launch during which a main-thread window is scored.
+
+    This is `FIRST_FRAME_MAX_S + SAMPLE_WINDOWS * SAMPLE_WINDOW_S`, the same
+    20s `LaunchFirstFrame.mainThreadSampleBudget`. The app may present
+    post-sample UI after that (leftover fail-open is 24s). `sample` keeps
+    the process after the window while it writes the report, so a later
+    window can start during that UI. That start is not a launch hang.
+    The 2.0s busy limit is unchanged.
+    """
+    t = T if thresholds is None else thresholds
+    return t["FIRST_FRAME_MAX_S"] + t["SAMPLE_WINDOWS"] * t["SAMPLE_WINDOW_S"]
+
+
+def score_launch_sample_windows(windows, *, budget, block_max):
+    """Score only windows that started inside the launch sample budget.
+
+    `windows` items are `start_offset_s` and `busy`. Returns
+    (ok, worst, scored_starts, skipped_starts). ok is false when no window
+    started inside the budget, or when a scored window's busy time is
+    above `block_max`.
+    """
+    scored = []
+    skipped = []
+    for window in windows:
+        start = float(window["start_offset_s"])
+        if start < budget:
+            scored.append(window)
+        else:
+            skipped.append(window)
+    skipped_starts = [float(window["start_offset_s"]) for window in skipped]
+    if not scored:
+        return False, None, [], skipped_starts
+    worst = max(float(window["busy"]) for window in scored)
+    scored_starts = [float(window["start_offset_s"]) for window in scored]
+    return worst <= block_max, worst, scored_starts, skipped_starts
+
+
+def format_sample_window_line(index, start_offset, busy, total, idle, pre_main, blocks):
+    return (
+        f"    sample {index}: start {start_offset:.2f}s relative to launch, "
+        f"main busy {busy:.2f}s "
+        f"(samples total={total} idle={idle} "
+        f"pre_main={pre_main} blocks={blocks})"
+    )
+
+
+def write_sample_window_offsets(path, scenario, offsets):
+    data = {}
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                loaded = json.load(fh)
+            if isinstance(loaded, dict):
+                data = loaded
+        except Exception:
+            data = {}
+    data[scenario] = list(offsets)
+    _write_json(path, data)
+
+
+def app_log_show_args(udid, start=None):
+    """`simctl spawn log show` for the prep watchdog lines since `start`."""
+    args = ["spawn", udid, "log", "show", "--info", "--style", "compact"]
+    if start:
+        args.extend(["--start", start])
+    else:
+        args.extend(["--last", "60m"])
+    args.extend(["--predicate", _APP_LOG_PREDICATE])
+    return args
+
+
+def capture_app_log(udid, path, start=None):
+    """Write the app's prep-watchdog log into a gate artifact. Returns the text."""
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    try:
+        result = simctl(*app_log_show_args(udid, start), check=False, timeout=90)
+        text = result.stdout or ""
+        if result.returncode != 0:
+            err = (result.stderr or "").strip()
+            note = f"app log capture rc={result.returncode}"
+            if err:
+                note = f"{note}: {err}"
+            if text and not text.endswith("\n"):
+                text += "\n"
+            text += note + "\n"
+    except Exception as exc:
+        text = f"app log capture failed: {exc}\n"
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return text
+
+
 def defaults_read(udid, key):
     # The app writes UserDefaults into its data-container plist.
     # `simctl spawn defaults` can keep the pre-launch YES the harness
@@ -523,7 +981,7 @@ def write_prep_wedge_flags(udid):
 
 
 def run_scenario(name, udid, app):
-    res = {"scenario": name, "checks": []}
+    res = {"scenario": name, "checks": [], "sample_window_offsets": []}
 
     def check(cname, ok, measured, limit):
         res["checks"].append({"check": cname, "ok": bool(ok), "measured": measured, "limit": limit})
@@ -548,99 +1006,220 @@ def run_scenario(name, udid, app):
 
     # prep_wedge flags live in the app-container plist (write_prep_wedge_flags).
     # The app runs the real 45–55s hold; there is no env shortcut.
-    pid, t0 = launch(udid)
-    el = lambda: time.monotonic() - t0
+    log_start = None
+    timeline = []
+    timeline_stop = None
+    timeline_thread = None
+    timeline_lock = None
+    recording_prep = name == "prep_wedge"
+    plist_path = None
+    try:
+        # Stamp before launch so `log show --start` includes the process's
+        # first watchdog lines. strftime drops subseconds; step back 2s.
+        log_start = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 2))
+        pid, t0 = launch(udid)
+        el = lambda: time.monotonic() - t0
+        if recording_prep:
+            try:
+                plist_path = prefs_plist(udid)
+            except Exception as exc:
+                print(f"  [prep] container lookup failed: {exc}", flush=True)
+            timeline_stop, timeline_thread, timeline, timeline_lock = start_prep_flag_timeline(
+                udid, el, plist_path=plist_path
+            )
 
-    # first frame: FIRST_FRAME_CONSECUTIVE consecutive captures that are
-    # non-blank AND >= FRAME_DIFF_MIN_SHARE changed vs baseline. The deadline
-    # is when a capture may start. A capture already in flight at the
-    # deadline still counts, and the credited time stays <= FIRST_FRAME_MAX_S.
-    def capture():
-        small, done = shot(udid, f"{OUT}/{name}-frame.png")
-        return {
-            "dominant": dominant_share(small),
-            "diff": diff_share(base, small),
-            "end": done - t0,
-            "path": small,
-        }
+        # first frame: FIRST_FRAME_CONSECUTIVE consecutive captures that are
+        # non-blank AND >= FRAME_DIFF_MIN_SHARE changed vs baseline. The deadline
+        # is when a capture may start. A capture already in flight at the
+        # deadline still counts, and the credited time stays <= FIRST_FRAME_MAX_S.
+        def capture():
+            small, done = shot(udid, f"{OUT}/{name}-frame.png")
+            return {
+                "dominant": dominant_share(small),
+                "diff": diff_share(base, small),
+                "end": done - t0,
+                "path": small,
+            }
 
-    frame_at, frames = collect_first_frame(
-        el,
-        capture,
-        deadline=T["FIRST_FRAME_MAX_S"],
-        consecutive=T["FIRST_FRAME_CONSECUTIVE"],
-        blank_share=T["BLANK_DOMINANT_SHARE"],
-        diff_min=T["FRAME_DIFF_MIN_SHARE"],
-    )
-    for i, rec in enumerate(frames, 1):
-        print(
-            f"  [frame] {name} capture {i}: start {rec['start']:.2f}s "
-            f"end {rec['end']:.2f}s duration {rec['end'] - rec['start']:.2f}s "
-            f"dominant {rec['dominant']:.3f} diff {rec['diff']:.3f} "
-            f"qualify={'yes' if rec['qualifies'] else 'no'}",
-            flush=True,
+        frame_at, frames = collect_first_frame(
+            el,
+            capture,
+            deadline=T["FIRST_FRAME_MAX_S"],
+            consecutive=T["FIRST_FRAME_CONSECUTIVE"],
+            blank_share=T["BLANK_DOMINANT_SHARE"],
+            diff_min=T["FRAME_DIFF_MIN_SHARE"],
         )
-        if rec.get("path"):
-            summarize(rec["path"], f"{name} capture {i} @{rec['end']:.1f}s")
-    summarize(base, f"{name} baseline")
-    share = frames[-1]["dominant"] if frames else None
-    diff = frames[-1]["diff"] if frames else None
-    check("alive@first_frame", pid_alive(pid), f"pid {pid}", "alive")
-    check("first_frame", frame_at is not None and frame_at <= T["FIRST_FRAME_MAX_S"],
-          f"{frame_at:.2f}s x{int(T['FIRST_FRAME_CONSECUTIVE'])} frames (diff vs baseline {diff:.2f}, dominant {share:.3f})" if frame_at is not None
-          else f"no app frame after {el():.1f}s (diff {diff}, dominant {share})",
-          f"<= {T['FIRST_FRAME_MAX_S']}s, non-blank, >= {T['FRAME_DIFF_MIN_SHARE']} changed vs baseline")
-    if not pid_alive(pid):
-        return res
-
-    early, src = footprint_mb(pid)
-    worst = 0.0
-    for w in range(int(T["SAMPLE_WINDOWS"])):
+        for i, rec in enumerate(frames, 1):
+            print(
+                f"  [frame] {name} capture {i}: start {rec['start']:.2f}s "
+                f"end {rec['end']:.2f}s duration {rec['end'] - rec['start']:.2f}s "
+                f"dominant {rec['dominant']:.3f} diff {rec['diff']:.3f} "
+                f"qualify={'yes' if rec['qualifies'] else 'no'}",
+                flush=True,
+            )
+            if rec.get("path"):
+                summarize(rec["path"], f"{name} capture {i} @{rec['end']:.1f}s")
+        summarize(base, f"{name} baseline")
+        share = frames[-1]["dominant"] if frames else None
+        diff = frames[-1]["diff"] if frames else None
+        check("alive@first_frame", pid_alive(pid), f"pid {pid}", "alive")
+        check("first_frame", frame_at is not None and frame_at <= T["FIRST_FRAME_MAX_S"],
+              f"{frame_at:.2f}s x{int(T['FIRST_FRAME_CONSECUTIVE'])} frames (diff vs baseline {diff:.2f}, dominant {share:.3f})" if frame_at is not None
+              else f"no app frame after {el():.1f}s (diff {diff}, dominant {share})",
+              f"<= {T['FIRST_FRAME_MAX_S']}s, non-blank, >= {T['FRAME_DIFF_MIN_SHARE']} changed vs baseline")
         if not pid_alive(pid):
-            break
-        tmo = T["SAMPLE_TIMEOUT_COLD_S"] if (name == "cold" and w == 0) else T["SAMPLE_TIMEOUT_S"]
-        measured = main_thread_busy_s(pid, T["SAMPLE_WINDOW_S"], f"{name}-{w}", tmo)
-        busy, total, idle = measured
-        worst = max(worst, busy)
-        print(
-            f"    sample {w}: main busy {busy:.2f}s "
-            f"(samples total={total} idle={idle} "
-            f"pre_main={getattr(measured, 'pre_main', 0)} "
-            f"blocks={getattr(measured, 'blocks', 1)})"
-        )
-    check("main_thread", worst <= T["MAIN_THREAD_BLOCK_MAX_S"] and pid_alive(pid),
-          f"worst {worst:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window",
-          f"<= {T['MAIN_THREAD_BLOCK_MAX_S']}s")
+            return res
 
-    while el() < T["MEMORY_STEADY_AT_S"] and pid_alive(pid):
-        time.sleep(1)
-    check("alive@steady", pid_alive(pid), f"{el():.0f}s", "alive")
-    if pid_alive(pid):
-        steady, _ = footprint_mb(pid)
-        peak = max(early, steady)
-        check("memory_peak", peak <= T["MEMORY_MAX_MB"], f"{peak:.0f}MB ({src})", f"<= {T['MEMORY_MAX_MB']:.0f}MB")
-        check("memory_growth", steady - early <= T["MEMORY_GROWTH_MAX_MB"],
-              f"{early:.0f}->{steady:.0f}MB", f"<= +{T['MEMORY_GROWTH_MAX_MB']:.0f}MB")
-
-    if name == "prep_wedge":
-        pending = True
-        while el() < T["PREP_WATCHDOG_S"]:
-            ic = defaults_read(udid, "forge.onboarding.interviewComplete")
-            ob = defaults_read(udid, "forge.onboarding.completed")
-            pending = pref_is_true(ic) and not pref_is_true(ob)
-            if not pending:
+        early, src = footprint_mb(pid)
+        offset_path = f"{OUT}/sample-window-offsets.json"
+        budget = launch_sample_budget_s()
+        taken = []
+        skipped = []
+        for w in range(int(T["SAMPLE_WINDOWS"])):
+            if not pid_alive(pid):
                 break
-            time.sleep(2)
-        check("prep_watchdog", not pending and pid_alive(pid),
-              f"{'still in AriaForgePrep' if pending else 'left prep'} at {el():.0f}s, alive={pid_alive(pid)}",
-              f"left prep by {T['PREP_WATCHDOG_S']:.0f}s")
-    if name == "cold":
-        held, measured = wait_fresh_install_held(udid, pid, el)
-        check("interview_held", held, measured,
-              f"not onboarded at {T['FRESH_INSTALL_HOLD_S']:.0f}s with no input")
-    simctl("io", udid, "screenshot", f"{OUT}/{name}-end.png", check=False)
-    simctl("terminate", udid, BUNDLE, check=False)
-    return res
+            tmo = T["SAMPLE_TIMEOUT_COLD_S"] if (name == "cold" and w == 0) else T["SAMPLE_TIMEOUT_S"]
+            start_offset = el()
+            res["sample_window_offsets"].append({
+                "window": w,
+                "start_offset_s": round(start_offset, 3),
+            })
+            print(
+                f"    sample {w}: start {start_offset:.2f}s relative to launch",
+                flush=True,
+            )
+            try:
+                write_sample_window_offsets(offset_path, name, res["sample_window_offsets"])
+            except Exception as exc:
+                print(f"  [sample] offset write failed: {exc}", flush=True)
+            if start_offset >= budget:
+                skipped.append({"start_offset_s": start_offset, "busy": 0.0})
+                print(
+                    f"    sample {w}: start {start_offset:.2f}s is past the "
+                    f"{budget:.0f}s launch sample budget; not scored",
+                    flush=True,
+                )
+                break
+            measured = main_thread_busy_s(pid, T["SAMPLE_WINDOW_S"], f"{name}-{w}", tmo)
+            busy, total, idle = measured
+            taken.append({"start_offset_s": start_offset, "busy": busy})
+            print(format_sample_window_line(
+                w,
+                start_offset,
+                busy,
+                total,
+                idle,
+                getattr(measured, "pre_main", 0),
+                getattr(measured, "blocks", 1),
+            ), flush=True)
+        in_budget, worst, scored_starts, skipped_starts = score_launch_sample_windows(
+            taken + skipped,
+            budget=budget,
+            block_max=T["MAIN_THREAD_BLOCK_MAX_S"],
+        )
+        starts = ", ".join(f"{item:.2f}s" for item in scored_starts) or "none"
+        skipped = ", ".join(f"{item:.2f}s" for item in skipped_starts)
+        if worst is None:
+            measured = (
+                f"no sample window started before {budget:.0f}s; "
+                f"starts at {skipped or 'none'}"
+            )
+        else:
+            measured = (
+                f"worst {worst:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window; "
+                f"starts at {starts} relative to launch"
+            )
+            if skipped:
+                measured = f"{measured}; not scored past {budget:.0f}s: {skipped}"
+        check("main_thread", in_budget and pid_alive(pid) and worst is not None,
+              measured,
+              f"<= {T['MAIN_THREAD_BLOCK_MAX_S']}s")
+
+        while el() < T["MEMORY_STEADY_AT_S"] and pid_alive(pid):
+            time.sleep(1)
+        check("alive@steady", pid_alive(pid), f"{el():.0f}s", "alive")
+        if pid_alive(pid):
+            steady, _ = footprint_mb(pid)
+            peak = max(early, steady)
+            check("memory_peak", peak <= T["MEMORY_MAX_MB"], f"{peak:.0f}MB ({src})", f"<= {T['MEMORY_MAX_MB']:.0f}MB")
+            check("memory_growth", steady - early <= T["MEMORY_GROWTH_MAX_MB"],
+                  f"{early:.0f}->{steady:.0f}MB", f"<= +{T['MEMORY_GROWTH_MAX_MB']:.0f}MB")
+
+        if name == "prep_wedge":
+            # Always read the flag, even when the gate clock is already past
+            # PREP_WATCHDOG_S. The limit is app time. Runs 48535932085 (67s) and
+            # 48603008846 (132s) failed here without a single flag read.
+            def read_log():
+                return capture_app_log(udid, f"{OUT}/{name}-app.log", log_start)
+
+            watched = watch_prep_flag(
+                el,
+                lambda: read_prep_flag(udid, plist_path=plist_path),
+                read_log,
+                limit=T["PREP_WATCHDOG_S"],
+                interval=PREP_FLAG_POLL_S,
+                sleep=time.sleep,
+                alive=lambda: pid_alive(pid),
+                timeline=timeline,
+                lock=timeline_lock,
+            )
+            if timeline_lock is None:
+                n_samples = len(timeline)
+            else:
+                with timeline_lock:
+                    n_samples = len(timeline)
+            measured = watched["measured"]
+            if n_samples:
+                measured = f"{measured}, timeline samples={n_samples}"
+            check(
+                "prep_watchdog",
+                watched["ok"] and pid_alive(pid),
+                measured,
+                f"left prep by {T['PREP_WATCHDOG_S']:.0f}s",
+            )
+        if name == "cold":
+            held, measured = wait_fresh_install_held(udid, pid, el)
+            check("interview_held", held, measured,
+                  f"not onboarded at {T['FRESH_INSTALL_HOLD_S']:.0f}s with no input")
+        simctl("io", udid, "screenshot", f"{OUT}/{name}-end.png", check=False)
+        simctl("terminate", udid, BUNDLE, check=False)
+        return res
+    finally:
+        if timeline_stop is not None:
+            timeline_stop.set()
+        if timeline_thread is not None:
+            timeline_thread.join(timeout=3)
+        if recording_prep:
+            try:
+                if timeline_lock is None:
+                    snapshot = list(timeline)
+                else:
+                    with timeline_lock:
+                        snapshot = list(timeline)
+                write_prep_flag_timeline(
+                    f"{OUT}/prep_wedge-flag-timeline.json", snapshot, PREP_FLAG_POLL_S
+                )
+            except Exception as exc:
+                print(f"  [prep] flag timeline write failed: {exc}", flush=True)
+        if log_start is not None:
+            try:
+                text = capture_app_log(udid, f"{OUT}/{name}-app.log", log_start)
+                exit_at = parse_prep_watchdog_exit_elapsed(text)
+                if exit_at is not None:
+                    print(
+                        f"  [log] {name} prep watchdog exit elapsed={exit_at:.3f}s",
+                        flush=True,
+                    )
+                else:
+                    print(f"  [log] {name} app log captured ({len(text)} bytes)", flush=True)
+            except Exception as exc:
+                print(f"  [log] app log capture failed: {exc}", flush=True)
+        try:
+            write_sample_window_offsets(
+                f"{OUT}/sample-window-offsets.json", name, res["sample_window_offsets"]
+            )
+        except Exception as exc:
+            print(f"  [sample] offset write failed: {exc}", flush=True)
 
 
 def main():
