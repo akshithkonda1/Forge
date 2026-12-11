@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import ForgeCore
 
@@ -43,6 +44,11 @@ struct ChatView: View {
     @State private var showContextInspector = false
     @State private var proactiveInsight: String?
     @ObservedObject private var weeklyReview = WeeklyAriaReviewStore.shared
+    /// Settle before the weekly review auto-presents (see onAppear).
+    private static let weeklyReviewSettleNanos: UInt64 = 1_500_000_000
+    /// Pending auto-present. Cancelled on disappear: the sheet belongs to
+    /// MainTabView, so it must not open over another tab after Chat is gone.
+    @State private var weeklyReviewTask: Task<Void, Never>? = nil
 
     // Cancellable timers for transient UI so nothing fires after teardown.
     @State private var proactiveInsightTask:  Task<Void, Never>? = nil
@@ -162,7 +168,18 @@ struct ChatView: View {
                 proactiveInsight = insight
             }
             consumePendingHomeHandoff()
-            weeklyReview.considerPresenting()
+            // Weekly review auto-present waits for the shell to settle. Prep's
+            // handoff sets activeTab = .chat, so this onAppear fires in the same
+            // commit as the prep → MainTabView swap; presenting the form sheet
+            // there made UISheetPresentationController lay out the brand-new
+            // shell inside the transition (LS prep_wedge s2 2.91s, #667). Same
+            // sheet, same animation, same due/snooze rules — one beat later.
+            weeklyReviewTask?.cancel()
+            weeklyReviewTask = WeeklyAriaReviewAutoPresent.schedule(
+                afterNanoseconds: Self.weeklyReviewSettleNanos,
+                showSheet: weeklyReview.$showSheet.eraseToAnyPublisher(),
+                present: { [weeklyReview] in weeklyReview.considerPresenting() }
+            )
             store.startAriaFirstBondIfNeeded()
             if store.session.isInAriaFirstBond {
                 showQuickActions = true
@@ -193,6 +210,7 @@ struct ChatView: View {
             speech.cancel()
             AriaVoiceSession.shared.stop()
             proactiveInsightTask?.cancel()
+            weeklyReviewTask?.cancel()
             sendTask?.cancel()
             isTyping = false
             showVoiceOrb = false
