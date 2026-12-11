@@ -22,6 +22,7 @@ final class WeeklyAriaReviewOpenPathsTests: XCTestCase {
             UserDefaults.standard.removeObject(forKey: key)
         }
         WeeklyAriaReviewStore.shared.showSheet = false
+        WeeklyAriaReviewShownRecord.chatTab.wasShown = false
     }
 
     override func tearDown() {
@@ -44,6 +45,7 @@ final class WeeklyAriaReviewOpenPathsTests: XCTestCase {
         let presenter = WeeklyAriaReviewAutoPresenter(
             delayNanoseconds: 1_500_000_000,
             showSheet: store.$showSheet.eraseToAnyPublisher(),
+            record: WeeklyAriaReviewShownRecord(), // not the shared one: tests must not leak into each other
             sleep: instant,
             isEligible: { true },
             present: { store.considerPresenting() }
@@ -80,6 +82,7 @@ final class WeeklyAriaReviewOpenPathsTests: XCTestCase {
         let presenter = WeeklyAriaReviewAutoPresenter(
             delayNanoseconds: 1_500_000_000,
             showSheet: store.$showSheet.eraseToAnyPublisher(),
+            record: WeeklyAriaReviewShownRecord(), // not the shared one: tests must not leak into each other
             sleep: instant,
             isEligible: { true },
             present: { store.considerPresenting() }
@@ -118,6 +121,7 @@ final class WeeklyAriaReviewOpenPathsTests: XCTestCase {
         let presenter = WeeklyAriaReviewAutoPresenter(
             delayNanoseconds: 1_500_000_000,
             showSheet: store.$showSheet.eraseToAnyPublisher(),
+            record: WeeklyAriaReviewShownRecord(), // not the shared one: tests must not leak into each other
             sleep: instant,
             isEligible: { true },
             present: { store.considerPresenting() }
