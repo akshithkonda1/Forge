@@ -346,6 +346,7 @@ extension AppStore {
             merged[record.id] = record
         }
         health.workoutHistory = merged.values.sorted { $0.date > $1.date }
+        refreshBaselinePicture()
     }
 
     /// SimRunner-shaped 30-day pack from ForgeCore. In-memory fallback when
@@ -490,6 +491,7 @@ extension AppStore {
             HealthKitManager.shared.installTestReadyHydration(milliliters: today.hydrationMl)
         }
         invalidatePredictiveCoachPicture()
+        refreshBaselinePicture()
     }
 
     /// Sleep, HRV, or any Health write that means today's number is theirs — not a blank launch.
@@ -818,6 +820,7 @@ extension AppStore {
                         intensity: WorkoutIntensity(rawValue: item.intensity ?? "") ?? .moderate
                     )
                 }
+                refreshBaselinePicture()
             }
         }
 
@@ -921,7 +924,12 @@ extension AppStore {
     /// HR are read against this person's own normal, not population brackets
     /// (a 25 ms person is not "poorly recovered" every day of their life),
     /// and a missing reading lowers confidence instead of scoring as a bad one.
+    ///
+    /// The baseline stance is a second, response-only pass. It does not use
+    /// yesterday's training. The ring number above still comes from
+    /// `ReadinessCalculator` until that blend drops effort too.
     private func recalculateReadiness() {
+        refreshBaselinePicture()
         var context = readinessHealthContext
         // A context read before today describes a night that is over. Keep
         // its baselines (they move slowly) and let today's metrics stand in.
@@ -938,7 +946,10 @@ extension AppStore {
         if (context.restingHR ?? 0) <= 0, health.dailyMetrics.restingHR > 0 {
             context.restingHR = Double(health.dailyMetrics.restingHR)
         }
-        var inputs = context.inputs(yesterdayStrain: yesterdayStrain0to1())
+        // Effort stays out of the number. Yesterday's training is tracked on
+        // the baseline picture, not folded into this score. The Watch already
+        // calls `inputs()` without strain; this matches it.
+        var inputs = context.inputs()
         if inputs.sleepMinutes == nil, health.dailyMetrics.totalSleep > 0 {
             inputs.sleepMinutes = Double(health.dailyMetrics.totalSleep)
             if health.dailyMetrics.deepSleep > 0 { inputs.deepSleepMinutes = Double(health.dailyMetrics.deepSleep) }
@@ -955,23 +966,66 @@ extension AppStore {
         health.readiness.energyBank = score.overall
     }
 
-    /// Yesterday's training strain on the calculator's 0–1 scale (21 = 1).
-    private func yesterdayStrain0to1() -> Double? {
-        guard !health.workoutHistory.isEmpty else { return nil }
-        let sessions = health.workoutHistory.compactMap { entry -> TrainingLoadModel.Session? in
-            guard let date = WorkoutHistoryWindow.parseDate(entry.date) else { return nil }
-            return TrainingLoadModel.Session(
-                date: date,
-                durationMinutes: entry.duration,
-                intensityLevel: Self.strainIntensityLevel(entry.intensity)
+    /// Copies the series already on this phone, then scores off the main
+    /// thread. The launch gate's main-thread budget stays with the copy,
+    /// not the math. Nothing here is uploaded.
+    func refreshBaselinePicture() {
+        baselineRefreshGeneration += 1
+        let generation = baselineRefreshGeneration
+        let calendar = Calendar.current
+        let now = Date()
+        let nights: [BaselineReadiness.NightInput] = health.sleepData.compactMap { night in
+            guard let day = WorkoutHistoryWindow.parseDate(night.date, calendar: calendar) else { return nil }
+            let minutes = night.totalHours * 60
+            guard minutes > 0 else { return nil }
+            return BaselineReadiness.NightInput(day: day, sleepMinutes: minutes, onset: night.onset)
+        }
+        let trends: [BaselineReadiness.TrendInput] = HealthKitManager.shared.weeklyTrends.map { trend in
+            BaselineReadiness.TrendInput(day: trend.date, hrvMs: trend.avgHRV, restingHR: 0)
+        }
+        let efforts: [BaselineReadiness.EffortInput] = health.workoutHistory.compactMap { workout in
+            guard let at = WorkoutHistoryWindow.parseDate(workout.date, calendar: calendar) else { return nil }
+            return BaselineReadiness.EffortInput(
+                at: at,
+                minutes: Double(max(0, workout.duration)),
+                hasClockTime: workout.date.contains("T")
             )
         }
-        guard !sessions.isEmpty else { return nil }
-        let days = TrainingLoadModel.picture(sessions: sessions).days
-        guard days.count >= 2 else { return nil }
-        return min(1, max(0, days[days.count - 2].strain / 21.0))
+        let prior = BaselineSeriesStore.load()
+        let activeDays = Set(efforts.map { calendar.startOfDay(for: $0.at) })
+        let earliest = efforts.map(\.at).min()
+        let stamps = efforts.filter(\.hasClockTime).map(\.at)
+        Task.detached(priority: .utility) { [weak self] in
+            let assembled = BaselineReadiness.assemble(
+                nights: nights,
+                trends: trends,
+                efforts: efforts,
+                calendar: calendar
+            )
+            let merged = BaselineSeriesLedger.merge(
+                existing: prior,
+                incoming: assembled.days,
+                now: now,
+                calendar: calendar
+            )
+            let readiness = BaselineReadiness.evaluate(days: merged, today: now, calendar: calendar)
+            let habit = BaselineHabitGoal.suggest(
+                activeDays: activeDays,
+                earliestRecord: earliest,
+                today: now,
+                calendar: calendar
+            )
+            let slot = HabitTimeSlotter.suggest(timestamps: stamps, calendar: calendar)
+            let picture = BaselinePicture(readiness: readiness, habit: habit, timeSlot: slot)
+            await MainActor.run {
+                guard let self, self.baselineRefreshGeneration == generation else { return }
+                BaselineSeriesStore.save(merged)
+                self.objectWillChange.send()
+                self.health.baselinePicture = picture
+            }
+        }
     }
-    
+
     // MARK: - Profile Management
 
     func connectHealthDevice(_ id: String) {
@@ -1004,6 +1058,8 @@ extension AppStore {
             health.dailyMetrics.totalSleep = Int(latest.totalHours * 60)
             health.dailyMetrics.deepSleep = latest.deepMinutes
             recalculateReadiness()
+        } else {
+            refreshBaselinePicture()
         }
     }
 
@@ -1100,5 +1156,24 @@ struct PredictiveCoachPictureKey: Equatable {
         hobbies = (persona.hobbies ?? []).map(\.rawValue)
         peopleCount = PeopleDirectoryStore.load().coachingPeople.count
         weeklyMood = Int((AriaKnowledgeLedgerStore.load().latestWeeklyMood() ?? -1) * 10)
+    }
+}
+
+/// Last 30 response days, on this phone only. The baseline pass reads it
+/// back so a week of HealthKit trends can accumulate instead of resetting.
+enum BaselineSeriesStore {
+    static let key = "forge.baselineResponseSeries.v1"
+
+    static func load() -> [BaselineReadiness.Day] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let days = try? JSONDecoder().decode([BaselineReadiness.Day].self, from: data) else {
+            return []
+        }
+        return days
+    }
+
+    static func save(_ days: [BaselineReadiness.Day]) {
+        guard let data = try? JSONEncoder().encode(days) else { return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 }
