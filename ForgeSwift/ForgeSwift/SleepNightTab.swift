@@ -65,13 +65,39 @@ struct SleepNightTab: View {
     @Binding var showPersonalization: Bool
     @State private var showSounds = false
 
+    private var morningFeeling: SleepFeeling? {
+        guard let key = SleepData.lastNight(in: store.health.sleepData)?.date else { return nil }
+        return SleepFeelingStore.feeling(on: key)
+    }
+
+    private var stretchHours: Double {
+        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        guard !asleep.isEmpty else { return 0 }
+        let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+        let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+        return SleepDebtMeter.make(
+            nightsByDate: byDate,
+            needHours: need,
+            asleepHoursOldestFirst: asleep
+        ).stretchHours
+    }
+
+    private var tonightDecision: SleepTonightDecision {
+        SleepTonightDecision.current(
+            feeling: morningFeeling,
+            shortStretchHours: stretchHours,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
+    }
+
     private var coach: SleepBedtimeCoach {
-        SleepBedtimeCoach.make(from: store.health.sleepData, lowEnergyDay: store.health.readiness.overall < 60)
+        let softDay = store.health.readiness.overall < 60 || tonightDecision.softerWake
+        return SleepBedtimeCoach.make(from: store.health.sleepData, lowEnergyDay: softDay)
     }
 
     private var askAriaButton: some View {
         Button {
-            store.openChat(with: coach.ariaPrompt, voice: false)
+            store.openChat(with: tonightDecision.ariaLine, voice: false)
         } label: {
             HStack(spacing: ForgeLayout.rowGap) {
                 ARIAIdentityMark(state: .idle, mood: .energized, size: 22, amplitude: 0.24)
@@ -81,9 +107,7 @@ struct SleepNightTab: View {
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
                         .lineLimit(2)
-                    Text(coach.phase == .dayplan
-                         ? "A short landing plan for tonight"
-                         : "No score. Just the next step.")
+                    Text(tonightDecision.receiptLine)
                         .font(HomeType.body)
                         .foregroundStyle(Color.textTertiary)
                         .forgeWrapping()
@@ -106,9 +130,10 @@ struct SleepNightTab: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                 SleepSourceStrip(presence: store.sleepSurface)
-                SleepTonightHero(coach: coach)
+                SleepTonightHero(coach: coach, decision: tonightDecision)
+                SleepTonightPrimaryNudge(decision: tonightDecision, onSounds: { showSounds = true })
                 SleepInBedCard()
-                SleepEveningStoryCard(store: store, coach: coach)
+                SleepEveningStoryCard(store: store, coach: coach, decision: tonightDecision)
                 SleepWindDownRitual(coach: coach, onSounds: { showSounds = true })
                 SleepTonightSoundDock(onMore: { showSounds = true })
                 askAriaButton
@@ -294,6 +319,7 @@ struct SleepInBedCard: View {
 
 struct SleepTonightHero: View {
     let coach: SleepBedtimeCoach
+    var decision: SleepTonightDecision
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -317,6 +343,10 @@ struct SleepTonightHero: View {
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
                 }
+                Text(decision.receiptLine)
+                    .font(HomeType.status)
+                    .foregroundStyle(Color.ember)
+                    .forgeWrapping()
                 Text(live.cue)
                     .font(HomeType.body)
                     .foregroundStyle(Color.textSecondary)
@@ -326,12 +356,49 @@ struct SleepTonightHero: View {
             .forgeContentCard()
         }
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("Tonight. \(decision.receiptLine)")
+    }
+}
+
+/// Ranked primary evening nudge — caffeine or wind-down — then sound dock payoff.
+struct SleepTonightPrimaryNudge: View {
+    let decision: SleepTonightDecision
+    var onSounds: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader(
+                title: decision.quietWeek ? "TONIGHT · QUIET WEEK" : "TONIGHT'S MOVE",
+                tint: .ember
+            )
+            Text(decision.actionTitle)
+                .font(HomeType.sessionTitle)
+                .foregroundStyle(Color.textPrimary)
+                .forgeWrapping()
+            Text(decision.because)
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .forgeWrapping()
+            Text(decision.dockPayoffHint)
+                .font(HomeType.body)
+                .foregroundStyle(Color.textTertiary)
+                .forgeWrapping()
+            if decision.primary != .caffeineCutoff {
+                ForgeSecondaryButton(title: "Open sound dock", icon: "speaker.wave.2.fill", accent: .steel) {
+                    onSounds()
+                }
+            }
+        }
+        .forgeContentCard(tint: .ember)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(decision.receiptLine). \(decision.dockPayoffHint)")
     }
 }
 
 struct SleepEveningStoryCard: View {
     let store: AppStore
     let coach: SleepBedtimeCoach
+    var decision: SleepTonightDecision
 
     private var lastNight: SleepNight? {
         guard let night = SleepData.lastNight(in: store.health.sleepData) else { return nil }
@@ -351,13 +418,19 @@ struct SleepEveningStoryCard: View {
         return segments.isEmpty ? nil : SleepNight(segments: segments)
     }
 
+    private var morningFeeling: SleepFeeling? {
+        guard let key = SleepData.lastNight(in: store.health.sleepData)?.date else { return nil }
+        return SleepFeelingStore.feeling(on: key)
+    }
+
     private var windDown: WindDownPlan? {
         let onsets = store.health.sleepData.compactMap(\.onset)
         let minutes = store.health.sleepData.map { $0.totalHours * 60 }
-        return WindDownPredictor.plan(
+        guard let base = WindDownPredictor.plan(
             recentOnsets: onsets,
             recentSleepMinutes: minutes
-        )
+        ) else { return nil }
+        return WindDownPredictor.applyingDecision(base, decision: decision)
     }
 
     var body: some View {
@@ -370,13 +443,22 @@ struct SleepEveningStoryCard: View {
                 confidence: store.health.healthKitLive ? 0.8 : 0.4
             )
         )
-        let plan = SleepStoryEngine.tonightPlan(plan: windDown, night: lastNight)
+        let plan = SleepStoryEngine.tonightPlan(
+            plan: windDown,
+            night: lastNight,
+            highCognitiveLoadDay: SleepCognitiveLoad.isHighDay(),
+            feeling: morningFeeling
+        )
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader("EVENING NARRATIVE")
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                 Text(story)
                     .font(HomeType.body)
                     .foregroundStyle(Color.textPrimary)
+                    .forgeWrapping()
+                Text(decision.receiptLine)
+                    .font(HomeType.status)
+                    .foregroundStyle(Color.ember)
                     .forgeWrapping()
                 Text(plan)
                     .font(HomeType.body)
@@ -718,7 +800,7 @@ struct SleepLastNightDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Last night")
+            ForgeCardHeader("Night detail · est.")
             if let night {
                 detailContent(for: night)
             } else {
@@ -748,6 +830,9 @@ struct SleepLastNightDetail: View {
                         Text("score")
                             .font(HomeType.micro)
                             .foregroundStyle(Color.textTertiary)
+                        Text("50/30/20")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
                     } else {
                         Text(SleepCalibrationState.from(scoredNights: store.health.sleepData.count).caption)
                             .font(HomeType.body)
@@ -761,12 +846,12 @@ struct SleepLastNightDetail: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(
                     store.health.sleepData.count >= SleepCalibrationState.readyNights
-                        ? "Sleep score \(night.score) out of 100"
+                        ? "Sleep score \(night.score) out of 100. Fifty percent time asleep versus need, thirty percent bedtime consistency, twenty percent interruptions."
                         : "No sleep score yet. \(SleepCalibrationState.from(scoredNights: store.health.sleepData.count).caption)"
                 )
             }
             if night.hasStages {
-                Text("\(night.clock(night.onset))  →  \(night.clock(night.wake))   ·   \(night.efficiencyPercent)% of time in bed was sleep")
+                Text("\(night.clock(night.onset))  →  \(night.clock(night.wake))   ·   \(night.efficiencyPercent)% of time in bed was sleep · stages est.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textSecondary)
                     .forgeWrapping()

@@ -9,8 +9,8 @@ public enum SleepNudgePolicy: Sendable {
     /// Watch `WindDownScheduler` identifier. Third in priority: the fallback.
     public static let watchWindDownIdentifier = "forge.watch.winddown"
 
-    /// wind-down > caffeine > watch. `allowed` ranks requested ids this way
-    /// before applying `maxPerDay`.
+    /// Default rank when no tonight decision is supplied: wind-down > caffeine > watch.
+    /// `allowed` reorders when `primaryFirst` / a decision's preferred ids are set.
     public static let rankedIdentifiers: [String] = [
         SleepWindDownNotice.phoneIdentifier,
         SleepWindDownNotice.caffeineIdentifier,
@@ -18,13 +18,33 @@ public enum SleepNudgePolicy: Sendable {
     ]
 
     /// Empty during a quiet week; otherwise the first `maxPerDay` requested
-    /// identifiers in priority order.
-    public static func allowed(_ requested: [String], quietWeek: Bool) -> [String] {
+    /// identifiers in priority order. Pass `primaryFirst` (or a decision's
+    /// preferred list via `allowed(decision:)`) so caffeine can lead when it
+    /// is tonight's ranked primary.
+    public static func allowed(
+        _ requested: [String],
+        quietWeek: Bool,
+        primaryFirst: String? = nil
+    ) -> [String] {
         if quietWeek { return [] }
         var seen = Set<String>()
-        let ranked = rankedIdentifiers.filter { requested.contains($0) && seen.insert($0).inserted }
-        let rest = requested.filter { !rankedIdentifiers.contains($0) && seen.insert($0).inserted }
+        var rank = rankedIdentifiers
+        if let primaryFirst, rank.contains(primaryFirst) {
+            rank.removeAll { $0 == primaryFirst }
+            rank.insert(primaryFirst, at: 0)
+        }
+        let ranked = rank.filter { requested.contains($0) && seen.insert($0).inserted }
+        let rest = requested.filter { !rank.contains($0) && seen.insert($0).inserted }
         return Array((ranked + rest).prefix(maxPerDay))
+    }
+
+    /// Prefer the decision engine's ordered nudge ids (still capped / quiet-week muted).
+    public static func allowed(decision: SleepTonightDecision) -> [String] {
+        allowed(
+            decision.preferredNudgeIds,
+            quietWeek: decision.quietWeek,
+            primaryFirst: decision.preferredNudgeIds.first
+        )
     }
 
     /// Watch fallback. Fail-open when the phone flag is missing or stale —

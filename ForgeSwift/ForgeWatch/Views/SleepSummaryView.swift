@@ -37,13 +37,20 @@ struct SleepSummaryView: View {
 
                 ContextCard(
                     systemImage: "moon.stars.fill",
-                    title: "Tonight's plan",
-                    body_: tonightPlan,
+                    title: "Tonight's move",
+                    body_: tonightDecision.receiptLine,
                     accent: ForgePalette.violet
                 )
 
+                ContextCard(
+                    systemImage: "text.bubble",
+                    title: "Tonight's plan",
+                    body_: tonightPlan,
+                    accent: ForgePalette.indigo
+                )
+
                 if let plan = health.windDownPlan {
-                    reminderButton(plan: plan)
+                    reminderButton(plan: WindDownPredictor.applyingDecision(plan, decision: tonightDecision))
                 }
 
                 factorChips
@@ -63,11 +70,43 @@ struct SleepSummaryView: View {
         )
     }
 
+    private var morningFeeling: SleepFeeling? {
+        // Phone check-in keys nights as yyyy-MM-dd (HealthKit night date). Prefer
+        // the Watch night's start with the same noon-ish shift used in SleepNight
+        // grouping; fall back to yesterday's local calendar day.
+        let calendar = Calendar.current
+        let anchor: Date
+        if let start = health.sleepSummary?.start {
+            anchor = start.addingTimeInterval(-12 * 3600)
+        } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: Date())) {
+            anchor = yesterday
+        } else {
+            return nil
+        }
+        let day = calendar.startOfDay(for: anchor)
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        let key = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        return SleepFeelingStore.feeling(on: key)
+    }
+
+    private var tonightDecision: SleepTonightDecision {
+        SleepTonightDecision.make(
+            feeling: morningFeeling,
+            factors: contextEngine.todaySleepFactors,
+            highCognitiveLoad: contextEngine.isHighCognitiveLoadDay,
+            quietWeek: SleepNudgePolicy.isQuietWeek()
+        )
+    }
+
     private var tonightPlan: String {
-        SleepStoryEngine.tonightPlan(
-            plan: health.windDownPlan,
+        let plan = health.windDownPlan.map {
+            WindDownPredictor.applyingDecision($0, decision: tonightDecision)
+        }
+        return SleepStoryEngine.tonightPlan(
+            plan: plan,
             night: health.sleepSummary,
-            highCognitiveLoadDay: contextEngine.isHighCognitiveLoadDay
+            highCognitiveLoadDay: contextEngine.isHighCognitiveLoadDay,
+            feeling: morningFeeling
         )
     }
 

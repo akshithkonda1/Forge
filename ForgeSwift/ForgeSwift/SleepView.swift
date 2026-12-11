@@ -17,8 +17,31 @@ struct SleepView: View {
     /// Nil when the newest stored night is older than yesterday.
     private var lastNight: SleepData? { SleepData.lastNight(in: store.health.sleepData) }
 
+    private var tonightDecision: SleepTonightDecision {
+        let feeling = lastNight.flatMap { SleepFeelingStore.feeling(on: $0.date) }
+        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        let stretch: Double = {
+            guard !asleep.isEmpty else { return 0 }
+            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+            return SleepDebtMeter.make(
+                nightsByDate: byDate,
+                needHours: need,
+                asleepHoursOldestFirst: asleep
+            ).stretchHours
+        }()
+        return SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretch,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
+    }
+
     private var tonightCoach: SleepBedtimeCoach {
-        SleepBedtimeCoach.make(from: store.health.sleepData, lowEnergyDay: store.health.readiness.overall < 60)
+        SleepBedtimeCoach.make(
+            from: store.health.sleepData,
+            lowEnergyDay: store.health.readiness.overall < 60 || tonightDecision.softerWake
+        )
     }
 
     private var wakeCoach: SleepWakeCoach {
@@ -67,10 +90,15 @@ struct SleepView: View {
                     subtitle: headerSubtitle,
                     presence: presence,
                     onAskAria: {
-                        store.openChat(
-                            with: selectedTab == .alarms ? wakeCoach.ariaPrompt : tonightCoach.ariaPrompt,
-                            voice: false
-                        )
+                        let prompt: String
+                        if selectedTab == .alarms {
+                            prompt = tonightDecision.softerWake
+                                ? "\(tonightDecision.receiptLine). \(wakeCoach.ariaPrompt)"
+                                : wakeCoach.ariaPrompt
+                        } else {
+                            prompt = tonightDecision.ariaLine
+                        }
+                        store.openChat(with: prompt, voice: false)
                     },
                     onPersonalize: { showSleepPersonalization = true },
                     onTabSelect: { selectedTab = $0 }

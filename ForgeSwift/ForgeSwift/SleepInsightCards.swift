@@ -69,12 +69,18 @@ struct SleepMorningSummaryCard: View {
                     .foregroundStyle(Color.textSecondary)
                 Spacer(minLength: 0)
                 if let score = card.visibleScore {
-                    Text("\(score)")
-                        .font(HomeType.metric)
-                        .foregroundStyle(Color.steel)
-                        .monospacedDigit()
-                        .forgeSingleLine()
-                        .accessibilityLabel("Sleep score \(score) of 100")
+                    VStack(alignment: .trailing, spacing: ForgeLayout.labelValueGap) {
+                        Text("\(score)")
+                            .font(HomeType.metric)
+                            .foregroundStyle(Color.steel)
+                            .monospacedDigit()
+                            .forgeSingleLine()
+                        Text("score")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Sleep score \(score) of 100. Fifty percent time asleep versus need, thirty percent bedtime consistency, twenty percent interruptions.")
                 }
             }
             Text(card.contextLine)
@@ -118,6 +124,26 @@ struct SleepFeelingCheckIn: View {
 
     private var dateKey: String? { SleepData.lastNight(in: store.health.sleepData)?.date }
 
+    private var stretchHours: Double {
+        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        guard !asleep.isEmpty else { return 0 }
+        let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+        let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+        return SleepDebtMeter.make(
+            nightsByDate: byDate,
+            needHours: need,
+            asleepHoursOldestFirst: asleep
+        ).stretchHours
+    }
+
+    private func decision(for feeling: SleepFeeling) -> SleepTonightDecision {
+        SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretchHours,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
+    }
+
     var body: some View {
         if let dateKey {
             VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
@@ -128,6 +154,7 @@ struct SleepFeelingCheckIn: View {
                             ForgeHaptics.play(.selection)
                             SleepFeelingStore.save(feeling, on: dateKey)
                             picked = feeling
+                            store.publishHomeWidgets()
                         } label: {
                             Text(feeling.label)
                                 .font(HomeType.body)
@@ -140,6 +167,20 @@ struct SleepFeelingCheckIn: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel(feeling.label)
                         .accessibilityAddTraits(picked == feeling ? .isSelected : [])
+                    }
+                }
+                if let picked {
+                    let receipt = decision(for: picked)
+                    Text(receipt.receiptLine)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.ember)
+                        .forgeWrapping()
+                        .accessibilityLabel(receipt.receiptLine)
+                    if receipt.softerWake {
+                        Text("Wake softens tonight · \(receipt.dockPayoffHint)")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                            .forgeWrapping()
                     }
                 }
             }
