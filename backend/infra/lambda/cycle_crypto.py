@@ -186,6 +186,7 @@ def upload_contract(body: dict) -> dict:
         raise CycleCryptoError("byteLength must match the sealed box.") from exc
     if claimed != len(blob):
         raise CycleCryptoError("byteLength must match the sealed box.")
+    # S3 Content-MD5, not a security digest. AWS still requires MD5 for that header.
     digest = content_md5(blob)
     return {
         "cipher": CIPHER,
