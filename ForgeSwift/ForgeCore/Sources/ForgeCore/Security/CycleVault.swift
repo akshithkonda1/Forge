@@ -239,12 +239,20 @@ public enum CycleVaultTransfer {
         return out
     }
 
+    /// A chart file. Empty plaintext is refused so a missing vault is not sealed and shared as if it were the chart.
+    public static func wrapChart(_ plaintext: Data?, passphrase: String) throws -> Data {
+        guard let plaintext, !plaintext.isEmpty else { throw CycleVaultError.ioFailed }
+        return try wrap(plaintext, passphrase: passphrase)
+    }
+
     public static func unwrap(_ boxed: Data, passphrase: String) throws -> Data {
         let trimmed = try requirePassphrase(passphrase)
+        // Cost parameters are pinned. A file can ask for a huge scrypt buffer, and this refuses that.
         guard boxed.count > 4 + saltLength,
               boxed[0] == transferVersion,
-              boxed[1] >= 4, boxed[1] <= 20,
-              boxed[2] >= 1, boxed[3] >= 1 else {
+              boxed[1] == UInt8(logN),
+              boxed[2] == UInt8(blockSizeFactor),
+              boxed[3] == UInt8(parallelization) else {
             throw CycleVaultError.invalidBox
         }
         let salt = boxed.subdata(in: 4..<(4 + saltLength))
@@ -252,9 +260,9 @@ public enum CycleVaultTransfer {
         let key = derivedKey(
             passphrase: trimmed,
             salt: salt,
-            logN: Int(boxed[1]),
-            r: Int(boxed[2]),
-            p: Int(boxed[3])
+            logN: logN,
+            r: blockSizeFactor,
+            p: parallelization
         )
         do {
             let box = try AES.GCM.SealedBox(combined: combined)

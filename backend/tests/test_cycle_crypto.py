@@ -13,7 +13,6 @@ from cycle_crypto import (  # noqa: E402
     KEY_BITS,
     CycleCryptoError,
     generate_key,
-    key_from_env,
     open_box,
     seal,
     upload_contract,
@@ -57,13 +56,21 @@ class CycleCryptoTests(unittest.TestCase):
         with self.assertRaises(CycleCryptoError):
             open_box(boxed, second)
 
-    def test_env_key_must_be_256_bits(self):
-        raw = base64.b64encode(b"k" * 32).decode()
-        self.assertEqual(key_from_env({"FORGE_CYCLE_VAULT_KEY": raw}), b"k" * 32)
+    def test_seal_matches_the_phone_box_and_there_is_no_server_key(self):
+        key = bytes(range(32))
+        boxed = seal(b"forge-cycle-box", key, nonce=b"0123456789ab")
+        self.assertEqual(
+            boxed.hex(),
+            "01303132333435363738396162517e2014330aea7ef4533696ca04f2d3fc5880db5979a5fc14c2090fc9e02c",
+        )
+        self.assertEqual(open_box(boxed, key), b"forge-cycle-box")
+        source = Path(__file__).resolve().parents[1].joinpath("infra/lambda/cycle_crypto.py").read_text()
+        route = Path(__file__).resolve().parents[1].joinpath("infra/lambda/routes/cycle.py").read_text()
+        for name in ("FORGE_CYCLE_VAULT_KEY", "key_from_env", "assert_box_structure"):
+            self.assertNotIn(name, source)
+            self.assertNotIn(name, route)
         with self.assertRaises(CycleCryptoError):
-            key_from_env({"FORGE_CYCLE_VAULT_KEY": base64.b64encode(b"short").decode()})
-        with self.assertRaises(CycleCryptoError):
-            key_from_env({})
+            seal(b"forge-cycle-box", b"short")
 
     def test_upload_contract_rejects_plaintext_and_weaker_ciphers(self):
         with self.assertRaises(CycleCryptoError) as leaked:
@@ -81,6 +88,9 @@ class CycleCryptoTests(unittest.TestCase):
         with self.assertRaises(CycleCryptoError) as chart:
             upload_contract({"ciphertext": base64.b64encode(b"period started").decode(), "cipher": CIPHER})
         self.assertNotIn("period started", str(chart.exception))
+        with self.assertRaises(CycleCryptoError) as window:
+            upload_contract({**_metadata_body()[0], "windowMonths": 12})
+        self.assertNotIn("12", str(window.exception))
         body, blob = _metadata_body()
         contract = upload_contract(body)
         self.assertEqual(contract["cipher"], CIPHER)
@@ -116,6 +126,8 @@ class CycleCryptoTests(unittest.TestCase):
             fake.calls[0][1]["ContentMD5"],
             base64.b64encode(hashlib.md5(blob).digest()).decode(),
         )
+        self.assertEqual(fake.calls[0][1]["ContentLength"], len(blob))
+        self.assertNotIn("windowMonths", fake.calls[0][1]["Metadata"])
         os.environ["UPLOADS_BUCKET_NAME"] = "forge-uploads-test"
         with self.assertRaises(RouteError) as refused:
             cycle_routes.handle_post_cycle_report_upload(
@@ -135,10 +147,10 @@ class CycleCryptoTests(unittest.TestCase):
         route = Path(__file__).resolve().parents[1].joinpath("infra/lambda/routes/cycle.py").read_text()
         crypto = Path(__file__).resolve().parents[1].joinpath("infra/lambda/cycle_crypto.py").read_text()
         self.assertNotIn("open_box", route)
-        self.assertNotIn("FORGE_CYCLE_VAULT_KEY", route)
+        self.assertNotIn("seal(", route)
         contract = crypto.split("def upload_contract", 1)[1].split("\ndef ", 1)[0]
         self.assertNotIn("open_box", contract)
-        self.assertNotIn("FORGE_CYCLE_VAULT_KEY", contract)
+        self.assertNotIn("seal(", contract)
         body, blob = _metadata_body()
         os.environ.pop("FORGE_CYCLE_VAULT_KEY", None)
         contract_body = upload_contract(body)

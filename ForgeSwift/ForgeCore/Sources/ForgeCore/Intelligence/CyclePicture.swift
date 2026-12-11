@@ -240,6 +240,74 @@ public enum CycleSurfacePolicy {
         return lifeStage
     }
 
+    /// What the shared watch snapshot may keep. Kind, Stealth, and tracking-off carry none of it.
+    public struct WatchCyclePublish: Equatable, Sendable {
+        public var lifeStage: String?
+        public var physiologySignal: String?
+        public var streamThick: Bool?
+        public var clearPendingBleed: Bool
+
+        public init(
+            lifeStage: String?,
+            physiologySignal: String?,
+            streamThick: Bool?,
+            clearPendingBleed: Bool
+        ) {
+            self.lifeStage = lifeStage
+            self.physiologySignal = physiologySignal
+            self.streamThick = streamThick
+            self.clearPendingBleed = clearPendingBleed
+        }
+    }
+
+    public static func watchPublish(
+        trackingEnabled: Bool,
+        discretion raw: String?,
+        lifeStage: String?,
+        physiologySignal: String?,
+        streamThick: Bool?
+    ) -> WatchCyclePublish {
+        guard trackingEnabled, discretion(raw: raw) == "clinical" else {
+            return WatchCyclePublish(
+                lifeStage: nil,
+                physiologySignal: nil,
+                streamThick: nil,
+                clearPendingBleed: !trackingEnabled
+            )
+        }
+        return WatchCyclePublish(
+            lifeStage: lifeStage,
+            physiologySignal: physiologySignal,
+            streamThick: streamThick,
+            clearPendingBleed: false
+        )
+    }
+
+    /// VoiceOver for a glance. Kind and Stealth do not say "cycle".
+    public static let concealedAccessibilityLabel = "Hidden"
+
+    public static func glanceAccessibility(
+        discretion raw: String?,
+        title: String,
+        showsDayCount: Bool,
+        day: Int?,
+        detail: String?
+    ) -> String {
+        var parts: [String] = []
+        if discretion(raw: raw) == "clinical" {
+            parts.append("Cycle phase \(title)")
+        } else if !title.isEmpty {
+            parts.append(title)
+        }
+        if showsDayCount, discretion(raw: raw) == "clinical", let day {
+            parts.append("day \(day)")
+        }
+        if let detail, !detail.isEmpty, discretion(raw: raw) == "clinical" {
+            parts.append(detail)
+        }
+        return parts.joined(separator: ", ")
+    }
+
     /// Naming a bleed is a clinical choice. Kind says “take it easy” and does not ask.
     public static func allowsBleedMark(discretion raw: String?) -> Bool {
         discretion(raw: raw) == "clinical"
