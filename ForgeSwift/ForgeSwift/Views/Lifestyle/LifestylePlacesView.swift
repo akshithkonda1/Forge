@@ -144,6 +144,8 @@ struct LifestylePlacesView: View {
             }
         }
         .mapStyle(.standard(elevation: .realistic))
+        // Map tiles are imagery; Smart Invert would turn them into a negative.
+        .accessibilityIgnoresInvertColors()
         .mapControls {
             MapUserLocationButton()
             MapCompass()
