@@ -119,7 +119,7 @@ def render(findings: list[dict], summary: str) -> str:
             f"  Fix: {f.get('fix', '')}"
         )
     lines += ["", "_Advisory review by Claude; deterministic scanners "
-              "(CodeQL, Semgrep, tfsec, bandit, gitleaks) remain the hard gate._"]
+              + "(CodeQL, Semgrep, tfsec, bandit, gitleaks) remain the hard gate._"]
     return "\n".join(lines)
 
 

@@ -509,9 +509,7 @@ def main(argv: list[str]) -> int:
         return 1
 
     if args.check:
-        env = values["FORGEEnvironment"] or "(unset)"
-        api = values["FORGEAPIBaseURL"] or "(unset)"
-        print(f"generate_client_config: {PLIST.name} consistent (environment={env}, api={api})")
+        print(f"generate_client_config: {PLIST.name} consistent")
         return 0
 
     updated = write_plist_values(text, values)

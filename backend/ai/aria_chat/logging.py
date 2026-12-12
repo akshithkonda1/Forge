@@ -638,8 +638,10 @@ def session_path(session_id: str, log_dir: Path | None = None) -> Path:
     directory = (Path(log_dir) if log_dir is not None else default_log_dir()).resolve()
     directory.mkdir(parents=True, exist_ok=True)
     safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", Path(str(session_id or "session")).name).strip(".") or "session"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", safe_id):
+        raise ValueError("Invalid session_id")
     candidate = (directory / f"{safe_id}.jsonl").resolve()
-    if candidate.parent != directory:
+    if os.path.commonpath([str(directory), str(candidate)]) != str(directory):
         raise ValueError("Invalid session_id path")
     return candidate
 
