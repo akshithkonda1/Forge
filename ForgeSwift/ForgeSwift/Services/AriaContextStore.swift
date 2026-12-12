@@ -119,6 +119,29 @@ final class AriaContextStore: ObservableObject {
 
         let workouts30d = WorkoutHistoryWindow.completedCount(in: store.health.workoutHistory)
 
+        let feeling = lastSleep.flatMap { SleepFeelingStore.feeling(on: $0.date) }
+        let asleepOldestFirst = Array(store.health.sleepData.map(\.totalHours).reversed())
+        let stretchHours: Double = {
+            guard !asleepOldestFirst.isEmpty else { return 0 }
+            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleepOldestFirst)
+            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+            return SleepDebtMeter.make(
+                nightsByDate: byDate,
+                needHours: need,
+                asleepHoursOldestFirst: asleepOldestFirst
+            ).stretchHours
+        }()
+        let tonight = SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretchHours,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
+        context.lifestyleTags.removeAll { $0.hasPrefix("sleep_tonight:") }
+        context.lifestyleTags.append(tonight.lifestyleTag)
+        if tonight.softerWake, !context.lifestyleTags.contains("sleep_tonight:softer_wake") {
+            context.lifestyleTags.append("sleep_tonight:softer_wake")
+        }
+
         let sleepDomain = ARIAContextPayload.SleepDomain(
             durationMinutes: lastSleep.map { $0.totalHours * 60 },
             efficiency: lastSleep.map { min(1.0, Double($0.score) / 100.0) },
@@ -126,7 +149,12 @@ final class AriaContextStore: ObservableObject {
             deepMinutes: lastSleep.map { Double($0.deepMinutes) },
             hrv: store.health.dailyMetrics.hrv > 0 ? Double(store.health.dailyMetrics.hrv) : nil,
             restingHR: store.health.dailyMetrics.restingHR > 0 ? Double(store.health.dailyMetrics.restingHR) : nil,
-            nightsAvailable: nights > 0 ? nights : nil
+            nightsAvailable: nights > 0 ? nights : nil,
+            tonightPrimary: tonight.primary.rawValue,
+            tonightAction: tonight.actionTitle,
+            tonightBecause: tonight.because,
+            tonightReceipt: tonight.receiptLine,
+            softerWake: tonight.softerWake
         )
         let readinessDomain = ARIAContextPayload.ReadinessDomain(
             hrv7DayTrend: hrvTrend,

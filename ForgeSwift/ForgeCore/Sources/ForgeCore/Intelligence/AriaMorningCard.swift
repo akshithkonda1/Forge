@@ -66,6 +66,8 @@ public enum AriaMorningCardBuilder: Sendable {
         public var talkativeness: Talkativeness
         public var quietMode: Bool
         public var hasLifeSignal: Bool
+        /// Decisive tonight sleep move ARIA already picked (Action title).
+        public var tonightSleepAction: String
 
         public init(
             numbers: Numbers,
@@ -77,7 +79,8 @@ public enum AriaMorningCardBuilder: Sendable {
             safetyFlags: [ForgeConditionSafety.Flag] = [],
             talkativeness: Talkativeness = .balanced,
             quietMode: Bool = false,
-            hasLifeSignal: Bool = true
+            hasLifeSignal: Bool = true,
+            tonightSleepAction: String = ""
         ) {
             self.numbers = numbers
             self.previous = previous
@@ -89,6 +92,7 @@ public enum AriaMorningCardBuilder: Sendable {
             self.talkativeness = talkativeness
             self.quietMode = quietMode
             self.hasLifeSignal = hasLifeSignal
+            self.tonightSleepAction = tonightSleepAction
         }
     }
 
@@ -210,6 +214,9 @@ public enum AriaMorningCardBuilder: Sendable {
 
     private static func dayActions(_ input: Input) -> [String] {
         var actions: [String] = []
+        if !input.tonightSleepAction.isEmpty {
+            actions.append(input.tonightSleepAction)
+        }
         if let change = input.patternChanges.first, !change.isEmpty {
             actions.append(change)
         }

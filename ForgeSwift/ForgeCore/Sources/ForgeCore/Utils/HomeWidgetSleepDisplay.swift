@@ -102,4 +102,11 @@ public enum HomeWidgetSleepDisplay: Sendable {
               !title.isEmpty else { return nil }
         return title
     }
+
+    /// Same primary action as Day / Tonight / Wake when evening state is active.
+    public static func tonightActionLine(_ snapshot: HomeWidgetSnapshot) -> String? {
+        guard let line = snapshot.tonightNextAction?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !line.isEmpty else { return nil }
+        return line
+    }
 }
