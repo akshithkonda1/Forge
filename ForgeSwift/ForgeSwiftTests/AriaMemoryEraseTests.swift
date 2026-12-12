@@ -8,7 +8,7 @@ import ForgeCore
 @MainActor
 final class AriaMemoryEraseTests: XCTestCase {
 
-    private let contextKey = "forge.aria.userContext"
+    private let contextKey = "forge.aria.userContext" // gitleaks:allow — UserDefaults key name, not a credential
     private let userIdKey = "forge.aria.userId"
     private let continuityKey = "forge.health.continuity.v1"
 

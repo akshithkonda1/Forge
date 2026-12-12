@@ -15,7 +15,7 @@ final class AriaContextStore: ObservableObject {
     @Published private(set) var memory: AriaContextMemory.Snapshot
 
     private let defaults = UserDefaults.standard
-    private let storageKey = "forge.aria.userContext"
+    private let storageKey = "forge.aria.userContext" // gitleaks:allow — UserDefaults key name, not a credential
     private let userIdKey = "forge.aria.userId"
     private let continuityKey = "forge.health.continuity.v1"
     /// Serial, so memory-file writes land in the order they were queued and
