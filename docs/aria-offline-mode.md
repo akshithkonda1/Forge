@@ -48,6 +48,19 @@ In chat: *"Run locally January 7th to the 10th, I'm camping at Yosemite."*
    the rule id picked each day and the number of chats on the phone. That
    becomes a memory note, so the cloud brain knows what happened.
 
+**Mentioning a trip is enough.** "I'm going out of town for 4 days" (no word
+about signal) gets a question back: "Will you be off the grid or without
+signal at any point from Dec 12 to Dec 15?" *Yes / the whole trip* proposes
+those days; *some days* asks which; dates in the answer become the window;
+*no* leaves ARIA online (and it still switches to the phone on its own if
+signal drops). It only asks about a trip still to come ("I went hiking
+yesterday" is left alone), and a message that already says offline skips the
+question and goes straight to the proposal. Day counts work too: "for 4
+days", "a week", "this weekend", starting today or tomorrow.
+
+Unplanned loss needs none of this: with no window set, the phone switches
+the moment signal drops.
+
 Windows: at most 14 days, starting within 60 days. The phone checks the same
 limits before proposing.
 

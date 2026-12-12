@@ -379,11 +379,42 @@ final class AriaService: ObservableObject {
             return Self.offlineReply(AriaOfflineCopy.endedEarly)
         }
 
-        guard let window = AriaOfflineIntent.parse(text, today: today) else { return nil }
+        // ARIA asked "will you be off the grid?" last turn.
+        if let trip = state.pendingTrip {
+            switch AriaTripAnswer.classify(text, trip: trip, today: today) {
+            case .days(let window), .wholeTrip(let window):
+                offline.update { $0.pendingTrip = nil }
+                return propose(window, today: today)
+            case .askWhichDays:
+                // Keep the trip open; the next message should carry the days.
+                return Self.offlineReply(AriaOfflineCopy.whichDays)
+            case .noSignalNeeded:
+                offline.update { $0.pendingTrip = nil }
+                return Self.offlineReply(AriaOfflineCopy.tripStaysOnline)
+            case .unrelated:
+                offline.update { $0.pendingTrip = nil }
+            }
+        }
+
+        // Says offline outright ("run locally Jan 7 to 10"): propose now.
+        if let window = AriaOfflineIntent.parse(text, today: today) {
+            return propose(window, today: today)
+        }
+
+        // Mentions a trip without saying whether there'll be signal: ask.
+        if let trip = AriaOfflineIntent.trip(text, today: today) {
+            offline.update { $0.pendingTrip = trip }
+            let actions = trip.window == nil ? ["No, I'll have signal"] : ["Yes, the whole trip", "Some days", "No"]
+            return Self.offlineReply(AriaOfflineCopy.tripQuestion(trip), actions: actions)
+        }
+        return nil
+    }
+
+    private func propose(_ window: AriaOfflineWindow, today: String) -> AriaResponse {
         if let problem = window.validationError(today: today) {
             return Self.offlineReply(problem)
         }
-        offline.update { $0.pendingProposal = window }
+        AriaOfflineStore.shared.update { $0.pendingProposal = window }
         return Self.offlineReply(AriaOfflineCopy.proposal(window), actions: ["Yes", "No"])
     }
 

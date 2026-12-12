@@ -325,8 +325,79 @@ public enum AriaOfflineIntent {
     /// A proposed window, or nil when the message isn't asking for one or the
     /// dates can't be read. `today` is `yyyy-MM-dd`.
     public static func parse(_ text: String, today: String) -> AriaOfflineWindow? {
-        guard mentionsOffline(text), let span = dateSpan(in: text, today: today) else { return nil }
+        guard mentionsOffline(text), let span = span(in: text, today: today) else { return nil }
         return AriaOfflineWindow(start: span.0, end: span.1, reason: reason(in: text))
+    }
+
+    private static let tripPhrases = [
+        "out of town", "going away", "go away", "trip", "traveling", "travelling", "travel to",
+        "vacation", "holiday", "camping", "backpacking", "hiking", "road trip", "heading to",
+        "flying to", "fly to", "visiting", "cruise", "out of the country",
+    ]
+
+    /// "I'm going out of town for 4 days": a trip, said without saying
+    /// whether there'll be signal. ARIA asks rather than assumes.
+    public static func mentionsTrip(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return tripPhrases.contains { lower.contains($0) }
+    }
+
+    /// A trip that didn't say whether it's offline: the span when one can be
+    /// read ("for 4 days", "Jan 7 to 10"), else a trip with no dates yet.
+    /// Nil for anything else, including a message that already says offline
+    /// (`parse` handles that one straight away).
+    public static func trip(_ text: String, today: String) -> AriaPendingTrip? {
+        guard mentionsTrip(text), !mentionsOffline(text), soundsAhead(text) else { return nil }
+        let window = span(in: text, today: today).map {
+            AriaOfflineWindow(start: $0.0, end: $0.1, reason: reason(in: text))
+        }
+        return AriaPendingTrip(window: window, reason: reason(in: text))
+    }
+
+    private static let aheadCues = [
+        "going", "gonna", "i'll be", "i will be", "heading", "leaving", "next ", "tomorrow",
+        "this weekend", "planning", "plan to", "will be", "about to", "upcoming", "soon",
+    ]
+
+    /// A trip still to come, not one being told about ("I went hiking").
+    static func soundsAhead(_ text: String) -> Bool {
+        let lower = text.lowercased().replacingOccurrences(of: "’", with: "'")
+        return aheadCues.contains { lower.contains($0) }
+    }
+
+    /// Dates first, then a length ("for 4 days", "for a week") counted from
+    /// today, or tomorrow when the message says so.
+    static func span(in text: String, today: String) -> (String, String)? {
+        if let dates = dateSpan(in: text, today: today) { return dates }
+        guard let days = dayCount(in: text) else { return nil }
+        let lower = text.lowercased()
+        let start = lower.contains("tomorrow") ? (AriaOfflineDay.adding(1, to: today) ?? today) : today
+        guard let end = AriaOfflineDay.adding(days - 1, to: start) else { return nil }
+        return (start, end)
+    }
+
+    private static let numberWords: [String: Int] = [
+        "a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+        "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+        "couple": 2, "few": 3,
+    ]
+
+    /// "4 days", "four days", "a week", "two weeks", "the weekend".
+    static func dayCount(in text: String) -> Int? {
+        let tokens = tokenize(text.lowercased())
+        if tokens.contains("weekend") { return 2 }
+        for (index, token) in tokens.enumerated() where index > 0 {
+            let unit: Int
+            switch token {
+            case "day", "days", "night", "nights": unit = 1
+            case "week", "weeks": unit = 7
+            default: continue
+            }
+            var prior = tokens[index - 1]
+            if prior == "of", index > 1 { prior = tokens[index - 2] }  // "a couple of days"
+            if let n = Int(prior) ?? numberWords[prior], n > 0 { return n * unit }
+        }
+        return nil
     }
 
     /// Finds "January 7th to the 10th", "Jan 7 - Jan 10", "1/7 to 1/10",
@@ -414,7 +485,7 @@ public enum AriaOfflineIntent {
         // Drop from the first date word on: "camping at Yosemite from Jan 7".
         let cut = words.firstIndex { w in
             let l = w.lowercased().trimmingCharacters(in: .punctuationCharacters)
-            return ["from", "on", "between", "starting"].contains(l) || month(l) != nil || isoDate(l) != nil || slashDate(l) != nil
+            return ["from", "on", "between", "starting", "for", "this", "next", "tomorrow"].contains(l) || month(l) != nil || isoDate(l) != nil || slashDate(l) != nil
         }
         if let cut { words = Array(words[..<cut]) }
         return words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,;:-"))
@@ -477,7 +548,7 @@ public enum AriaOfflineIntent {
     public static func isDecline(_ text: String) -> Bool {
         let t = normalized(text)
         return ["no", "nope", "nah", "cancel", "never mind", "nevermind", "don't", "dont", "stop"].contains(t)
-            || t.hasPrefix("no ")
+            || t.hasPrefix("no ") || t.hasPrefix("no,") || t.hasPrefix("nope") || t.hasPrefix("nah")
     }
 
     /// "I'm back", "end offline", "back online": end a window early.
@@ -492,6 +563,47 @@ public enum AriaOfflineIntent {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: ".!?,"))
             .replacingOccurrences(of: "’", with: "'")
+    }
+}
+
+/// A trip mentioned without saying whether there'll be signal.
+public struct AriaPendingTrip: Codable, Equatable, Sendable {
+    public var window: AriaOfflineWindow?
+    public var reason: String?
+
+    public init(window: AriaOfflineWindow?, reason: String?) {
+        self.window = window
+        self.reason = reason
+    }
+}
+
+/// What the person said back to "will you be off the grid?".
+public enum AriaTripAnswer: Equatable, Sendable {
+    /// These days. Propose them.
+    case days(AriaOfflineWindow)
+    /// Yes, the whole trip (only when the trip had dates).
+    case wholeTrip(AriaOfflineWindow)
+    /// Yes, but which days isn't known yet.
+    case askWhichDays
+    case noSignalNeeded
+    /// Not an answer: they moved on.
+    case unrelated
+
+    public static func classify(_ text: String, trip: AriaPendingTrip, today: String) -> AriaTripAnswer {
+        if let dates = AriaOfflineIntent.span(in: text, today: today) {
+            let reason = AriaOfflineIntent.reason(in: text) ?? trip.reason
+            return .days(AriaOfflineWindow(start: dates.0, end: dates.1, reason: reason))
+        }
+        let lower = text.lowercased()
+        let partial = ["some days", "part of", "a few days", "some of", "partly", "for part"].contains { lower.contains($0) }
+        let whole = ["whole", "entire", "all of it", "the trip", "every day", "all days", "the whole time"].contains { lower.contains($0) }
+        if AriaOfflineIntent.isDecline(text) { return .noSignalNeeded }
+        if AriaOfflineIntent.isConfirmation(text) || whole || partial || AriaOfflineIntent.mentionsOffline(text) {
+            if partial { return .askWhichDays }
+            if let window = trip.window { return .wholeTrip(window) }
+            return .askWhichDays
+        }
+        return .unrelated
     }
 }
 
@@ -513,6 +625,21 @@ public enum AriaOfflineCopy {
     }
 
     public static let declined = "No problem, I'll stay as I am."
+
+    /// The follow-up when someone mentions a trip without saying whether
+    /// they'll have signal.
+    public static func tripQuestion(_ trip: AriaPendingTrip) -> String {
+        if let window = trip.window {
+            let span = window.start == window.end ? "on \(window.spokenSpan)" : "from \(window.spokenSpan)"
+            return "Sounds good. Will you be off the grid or without signal at any point \(span)? "
+                + "If so, I'll plan those days now so I can keep coaching you offline."
+        }
+        return "Sounds good. Will you be off the grid or without signal at any point? "
+            + "Tell me the days and I'll plan them now so I can keep coaching you offline."
+    }
+
+    public static let whichDays = "Which days will you be without signal?"
+    public static let tripStaysOnline = "Got it, I'll stay connected as usual. If you lose signal anyway, I'll switch to this phone on my own."
     public static let endedEarly = "Welcome back. I'm off the offline plan, and I'll catch up on what happened."
 
     /// Leads an answer from this phone, so the person always knows why.
@@ -538,6 +665,8 @@ public enum AriaOfflineCopy {
 public struct AriaOfflineState: Codable, Equatable, Sendable {
     public var preference: AriaRunPreference = .auto
     public var pendingProposal: AriaOfflineWindow?
+    /// A trip ARIA just asked about ("will you be off the grid?").
+    public var pendingTrip: AriaPendingTrip?
     public var window: AriaOfflineWindow?
     public var pack: AriaOfflinePack?
     /// Rule id the phone followed, by day. Recapped as ids only.

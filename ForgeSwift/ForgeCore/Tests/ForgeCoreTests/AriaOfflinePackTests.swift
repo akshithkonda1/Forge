@@ -159,6 +159,66 @@ final class AriaOfflinePackTests: XCTestCase {
         XCTAssertTrue(AriaOfflineIntent.isEndingEarly("end offline mode"))
     }
 
+    // MARK: Trips: "will you be off the grid?"
+
+    func testATripWithoutSignalWordsGetsAQuestion() throws {
+        let today = "2026-12-12"
+        let trip = try XCTUnwrap(AriaOfflineIntent.trip("I'm going out of town for 4 days", today: today))
+        XCTAssertEqual(trip.window?.start, "2026-12-12")
+        XCTAssertEqual(trip.window?.end, "2026-12-15")
+        XCTAssertTrue(AriaOfflineCopy.tripQuestion(trip).contains("off the grid"))
+
+        let dated = try XCTUnwrap(AriaOfflineIntent.trip("Heading to Yosemite January 7th to the 10th", today: today))
+        XCTAssertEqual(dated.window?.start, "2027-01-07")
+        XCTAssertEqual(dated.window?.end, "2027-01-10")
+
+        let undated = try XCTUnwrap(AriaOfflineIntent.trip("I'm going on vacation soon", today: today))
+        XCTAssertNil(undated.window)
+
+        let tomorrow = try XCTUnwrap(AriaOfflineIntent.trip("leaving on a road trip tomorrow for a week", today: today))
+        XCTAssertEqual(tomorrow.window?.start, "2026-12-13")
+        XCTAssertEqual(tomorrow.window?.end, "2026-12-19")
+    }
+
+    func testTripQuestionStaysOutOfTheWay() {
+        let today = "2026-12-12"
+        XCTAssertNil(AriaOfflineIntent.trip("I went hiking yesterday, legs are dead", today: today), "past trip")
+        XCTAssertNil(AriaOfflineIntent.trip("How did my sleep look last night?", today: today))
+        XCTAssertNil(AriaOfflineIntent.trip("going off grid for 4 days", today: today), "said offline: propose, don't ask")
+        XCTAssertEqual(AriaOfflineIntent.parse("going off grid for 4 days", today: today)?.end, "2026-12-15")
+    }
+
+    func testDayCounts() {
+        XCTAssertEqual(AriaOfflineIntent.dayCount(in: "for 4 days"), 4)
+        XCTAssertEqual(AriaOfflineIntent.dayCount(in: "for four days"), 4)
+        XCTAssertEqual(AriaOfflineIntent.dayCount(in: "for a week"), 7)
+        XCTAssertEqual(AriaOfflineIntent.dayCount(in: "two weeks"), 14)
+        XCTAssertEqual(AriaOfflineIntent.dayCount(in: "a couple of days"), 2)
+        XCTAssertEqual(AriaOfflineIntent.dayCount(in: "this weekend"), 2)
+        XCTAssertNil(AriaOfflineIntent.dayCount(in: "how was my day"))
+    }
+
+    func testAnswersToTheTripQuestion() {
+        let today = "2026-12-12"
+        let window = AriaOfflineWindow(start: "2027-01-07", end: "2027-01-10", reason: "Yosemite")
+        let trip = AriaPendingTrip(window: window, reason: "Yosemite")
+        let undated = AriaPendingTrip(window: nil, reason: nil)
+        XCTAssertEqual(AriaTripAnswer.classify("yes, the whole time", trip: trip, today: today), .wholeTrip(window))
+        XCTAssertEqual(AriaTripAnswer.classify("Yeah", trip: trip, today: today), .wholeTrip(window))
+        XCTAssertEqual(AriaTripAnswer.classify("some days", trip: trip, today: today), .askWhichDays)
+        XCTAssertEqual(AriaTripAnswer.classify("yes", trip: undated, today: today), .askWhichDays)
+        XCTAssertEqual(AriaTripAnswer.classify("no, I'll have signal the whole time", trip: trip, today: today), .noSignalNeeded)
+        XCTAssertEqual(AriaTripAnswer.classify("Nope", trip: trip, today: today), .noSignalNeeded)
+        if case .days(let days) = AriaTripAnswer.classify("Jan 8 and 9", trip: trip, today: today) {
+            XCTAssertEqual(days.start, "2027-01-08")
+            XCTAssertEqual(days.end, "2027-01-09")
+            XCTAssertEqual(days.reason, "Yosemite")
+        } else {
+            XCTFail("dates in the answer should become the window")
+        }
+        XCTAssertEqual(AriaTripAnswer.classify("what should I eat tonight?", trip: trip, today: today), .unrelated)
+    }
+
     // MARK: What the phone keeps
 
     func testClosingAWindowQueuesItsRecap() {
