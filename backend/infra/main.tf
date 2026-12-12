@@ -609,6 +609,27 @@ resource "aws_s3_bucket_lifecycle_configuration" "uploads" {
       days_after_initiation = 1
     }
   }
+
+  rule {
+    id     = "expire-account-exports"
+    status = "Enabled"
+
+    filter {
+      prefix = "account-exports/"
+    }
+
+    expiration {
+      days = 30
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
 }
 
 resource "aws_cloudwatch_log_group" "backend_lambda" {

@@ -69,7 +69,7 @@ final class OnboardingCoordinator {
     var progressStepCount: Int { OnboardingGraph.displayCount }
     var hasAgreedToTerms: Bool = false
     /// Birthday unknown is not an age block — details is no longer a beat.
-    var isUnderage: Bool { profile.hasBirthday && profile.ageYears < 13 }
+    var isUnderage: Bool { profile.hasBirthday && !ForgeAgePolicy.isAllowed(ageYears: profile.ageYears) }
     var canFinish: Bool {
         profile.isPreferredNameValid
             && !isUnderage
@@ -1256,8 +1256,8 @@ final class OnboardingCoordinator {
         withForgeMotion(ForgeMotion.gentle) { showAgeBlocked = false }
     }
 
-    /// Confirm from the birthday review. Still under 13 re-shows the block;
-    /// 13+ returns to the current beat (`isUnderage` is derived, so it clears).
+    /// Confirm from the birthday review. Still under the store minimum re-shows
+    /// the block; an allowed age returns to the current beat (`isUnderage` is derived).
     func confirmBirthdayReview() {
         guard isReviewingBirthday else { return }
         if isUnderage {

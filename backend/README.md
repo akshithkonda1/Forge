@@ -1,6 +1,6 @@
 # FORGE Backend
 
-One AWS backend for every Forge client — iPhone, Android, web. Same Cognito, same API, same ARIA, same Dynamo. The clients differ; the resources do not.
+One AWS backend for every Forge client — iPhone now, Android next. Same Cognito, same API, same ARIA, same Dynamo. The clients differ; the resources do not.
 
 ```
 backend/
