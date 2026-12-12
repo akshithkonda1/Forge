@@ -102,7 +102,7 @@ public struct SleepTonightDecision: Equatable, Sendable {
         let aria = """
         You are ARIA, Forge's decisive lifestyle sleep coach. Hold one plan tonight: \(picked.action), \(picked.because). \
         Do not offer three options or hedge. Soften wake if needed: \(softWake ? "yes" : "no"). \
-        After the primary step, land in the sound dock (\(dock)). Lifestyle coaching only — no diagnosis, stages stay estimates.
+        After the primary step, land in the sound dock (\(dock)). Lifestyle coaching only, and sleep stages stay estimates.
         """
 
         let nudges: [String] = {
