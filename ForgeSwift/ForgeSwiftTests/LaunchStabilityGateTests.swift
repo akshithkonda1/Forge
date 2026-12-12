@@ -575,19 +575,29 @@ final class LaunchStabilityGateTests: XCTestCase {
                 AriaForgePrep.lastWatchdogExitElapsedForTests,
                 AriaForgePrep.lastWatchdogFireElapsedForTests
             )
+            // Ordering, not wall-clock. The exit was recorded and `flushed`
+            // signaled while this test held the main thread, so the
+            // MainActor hop cannot have started yet. A wall-clock bound here
+            // measured the plist flush's disk time (0.24s and 0.59s on loaded
+            // CI runners), not MainActor.
+            XCTAssertEqual(
+                AriaForgePrep.lastWatchdogMainHopElapsedForTests,
+                -1,
+                "watchdog exit must not wait on MainActor: the hop ran before the exit"
+            )
             let delta = AriaForgePrep.lastWatchdogExitElapsedForTests
                 - AriaForgePrep.lastWatchdogFireElapsedForTests
-            XCTAssertLessThan(
-                delta,
-                0.2,
-                "watchdog exit must not wait on MainActor"
-            )
             print("watchdog-off-main iteration \(iteration) delta=\(String(format: "%.3f", delta))")
             guard await awaitWithinHangGuard(
                 finished,
                 test: "testWatchdogExitsPrepWhileKokoroSheetIsShowing",
                 iteration: iteration
             ) else { return }
+            XCTAssertGreaterThanOrEqual(
+                AriaForgePrep.lastWatchdogMainHopElapsedForTests,
+                AriaForgePrep.lastWatchdogExitElapsedForTests,
+                "the MainActor hop runs after the off-main exit, never before it"
+            )
         }
     }
 
