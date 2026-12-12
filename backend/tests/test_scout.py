@@ -27,7 +27,15 @@ from backend.scout.gate import (
 from backend.scout.privacy import scrub_query
 from backend.scout.reader import Page, read_pages, strip_injection
 from backend.scout.search import SearchHit, SearxngClient, rank_hits, trust_for_host
-from backend.scout.server import RateLimiter, _log_safe, authorized, make_handler
+from backend.scout.server import (
+    AuthThrottle,
+    RateLimiter,
+    _log_safe,
+    authorize,
+    authorized,
+    make_handler,
+    parse_keys,
+)
 
 
 def _searx_payload(rows):
@@ -483,6 +491,80 @@ class LogSafeTests(unittest.TestCase):
     def test_control_and_ansi_escapes_are_stripped(self):
         self.assertEqual(_log_safe("/x\x1b[31mred\x1b[0m"), "/x[31mred[0m")
         self.assertEqual(_log_safe("/x\x00\x07"), "/x")
+
+
+class AuthHardeningTests(unittest.TestCase):
+    def test_parse_keys_labels_and_bare(self):
+        self.assertEqual(
+            parse_keys("gateway:aaa,previous:bbb"),
+            [("gateway", "aaa"), ("previous", "bbb")],
+        )
+        self.assertEqual(parse_keys("aaa"), [("key", "aaa")])
+        self.assertEqual(parse_keys(""), [])
+        self.assertEqual(parse_keys(None), [])
+        self.assertEqual(parse_keys(" , ,"), [])
+        # Labels are log-bound: anything exotic is stripped.
+        self.assertEqual(parse_keys("ga te/way:aaa"), [("gateway", "aaa")])
+
+    def test_authorize_matches_any_key_and_names_it(self):
+        keys = parse_keys("gateway:aaa,previous:bbb")
+        self.assertEqual(authorize("aaa", keys), "gateway")
+        self.assertEqual(authorize("bbb", keys), "previous")
+        self.assertIsNone(authorize("ccc", keys))
+        self.assertIsNone(authorize(None, keys))
+        self.assertIsNone(authorize("aaa", []))
+
+    def test_throttle_blocks_after_limit_and_success_clears(self):
+        now = [1000.0]
+        throttle = AuthThrottle(limit=3, window_seconds=600, block_seconds=600, clock=lambda: now[0])
+        for expected in (1, 2):
+            count, blocked = throttle.record_failure("1.2.3.4")
+            self.assertEqual((count, blocked), (expected, False))
+        count, blocked = throttle.record_failure("1.2.3.4")
+        self.assertEqual((count, blocked), (3, True))
+        self.assertTrue(throttle.blocked("1.2.3.4"))
+        self.assertFalse(throttle.blocked("5.6.7.8"))
+        now[0] += 601
+        self.assertFalse(throttle.blocked("1.2.3.4"))
+        throttle.record_failure("9.9.9.9")
+        throttle.record_success("9.9.9.9")
+        count, _ = throttle.record_failure("9.9.9.9")
+        self.assertEqual(count, 1)
+
+    def test_handler_throttles_key_guessing_and_logs_it(self):
+        scout = scout_agent.Scout(brain=RulesBrain(), searcher=FakeSearcher(HITS), fetch=fake_fetch)
+        handler = make_handler(
+            scout, RateLimiter(), "gateway:s3cret,previous:oldsecret", "rules",
+            throttle=AuthThrottle(limit=3, window_seconds=600, block_seconds=600),
+        )
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            def post(key, ip=None):
+                conn = HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=10)
+                headers = {"Content-Type": "application/json"}
+                if key:
+                    headers["x-scout-key"] = key
+                if ip:
+                    headers["x-forwarded-for"] = ip
+                conn.request("POST", "/research", body=json.dumps({"query": "sleep"}), headers=headers)
+                resp = conn.getresponse()
+                resp.read()
+                return resp.status
+
+            with self.assertLogs("forge.scout", level="WARNING") as logs:
+                for _ in range(3):
+                    self.assertEqual(post("wrong", ip="1.2.3.4"), 401)
+            self.assertTrue(any("auth failure" in line and "1.2.3.4" in line for line in logs.output))
+            # Blocked IP is refused even with the right key...
+            self.assertEqual(post("s3cret", ip="1.2.3.4"), 429)
+            # ...but rotation overlap works from a clean IP, both keys.
+            self.assertEqual(post("s3cret", ip="5.6.7.8"), 200)
+            self.assertEqual(post("oldsecret", ip="5.6.7.9"), 200)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
 
 
 if __name__ == "__main__":
