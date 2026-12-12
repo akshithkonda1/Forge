@@ -9,7 +9,7 @@ import _bootstrap  # noqa: F401
 
 from cycle_crypto import content_md5, generate_key, seal  # noqa: E402
 from handler import handler  # noqa: E402
-from responses import RouteError  # noqa: E402
+from http_responses import RouteError  # noqa: E402
 from routes import cycle as cycle_routes  # noqa: E402
 from storage import dynamodb as dynamodb_store  # noqa: E402
 from test_backend_handler import body, event  # noqa: E402

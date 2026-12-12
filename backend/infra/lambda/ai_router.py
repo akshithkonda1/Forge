@@ -387,14 +387,9 @@ class BedrockGateway:
         if is_aria_paused():
             raise RoutingError(503, "ARIA is paused", details={"error": "aria_paused"})
         capped_tokens = min(HARD_MAX_TOKENS, max(1, int(max_tokens)))
-        from responses import RouteError
-        from token_budget import reserve
 
-        try:
-            reserve(tokens=capped_tokens)
-        except RouteError as exc:
-            raise RoutingError(exc.status_code, exc.message, details={"code": exc.code}) from exc
-
+        # Cache before budget: an identical prompt answered from memory costs
+        # nothing at Bedrock, so it must not spend the user's daily allowance.
         cache_key = None
         if image_bytes is None:
             cache_key = _cache_key(
@@ -408,50 +403,73 @@ class BedrockGateway:
             if cached is not None:
                 return cached
 
-        client = self._get_bedrock_client(request_timeout_seconds=request_timeout_seconds)
-        # Image block first, per Bedrock's own Converse examples — the model
-        # reads the attachment before the instruction that references it.
-        content: list[dict[str, Any]] = []
-        if image_bytes is not None:
-            content.append({"image": {"format": image_format, "source": {"bytes": image_bytes}}})
-        content.append({"text": user_prompt})
-        inference, additional = converse_request_shape(model_id, max_tokens=capped_tokens, temperature=temperature)
-        system_blocks: list[dict[str, Any]] = [{"text": system_prompt}]
-        used_prompt_cache = len(system_prompt) >= PROMPT_CACHE_MIN_CHARS
-        if used_prompt_cache:
-            system_blocks.append({"cachePoint": {"type": "default"}})
-        request: dict[str, Any] = {
-            "modelId": model_id,
-            "system": system_blocks,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": content,
-                }
-            ],
-            "inferenceConfig": inference,
-        }
-        if additional:
-            request["additionalModelRequestFields"] = additional
+        from http_responses import RouteError
+        from token_budget import is_unbilled_error, reserve, settle
+
         try:
-            response = client.converse(**request)
+            reservation = reserve(tokens=capped_tokens)
+        except RouteError as exc:
+            raise RoutingError(exc.status_code, exc.message, details={"code": exc.code}) from exc
+
+        try:
+            client = self._get_bedrock_client(request_timeout_seconds=request_timeout_seconds)
+            # Image block first, per Bedrock's own Converse examples — the model
+            # reads the attachment before the instruction that references it.
+            content: list[dict[str, Any]] = []
+            if image_bytes is not None:
+                content.append({"image": {"format": image_format, "source": {"bytes": image_bytes}}})
+            content.append({"text": user_prompt})
+            inference, additional = converse_request_shape(model_id, max_tokens=capped_tokens, temperature=temperature)
+            system_blocks: list[dict[str, Any]] = [{"text": system_prompt}]
+            used_prompt_cache = len(system_prompt) >= PROMPT_CACHE_MIN_CHARS
+            if used_prompt_cache:
+                system_blocks.append({"cachePoint": {"type": "default"}})
+            request: dict[str, Any] = {
+                "modelId": model_id,
+                "system": system_blocks,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": content,
+                    }
+                ],
+                "inferenceConfig": inference,
+            }
+            if additional:
+                request["additionalModelRequestFields"] = additional
+            try:
+                response = client.converse(**request)
+            except Exception as exc:
+                # Drop optional fields (effort, prompt cache) on ValidationException
+                # so a new model shape still returns an answer instead of falling back.
+                retryable = additional or used_prompt_cache
+                if not retryable or not _is_validation_error(exc):
+                    raise
+                _log.warning("bedrock rejected optional converse fields for %s; retrying without", model_id)
+                request.pop("additionalModelRequestFields", None)
+                request["system"] = [{"text": system_prompt}]
+                response = client.converse(**request)
         except Exception as exc:
-            # Drop optional fields (effort, prompt cache) on ValidationException
-            # so a new model shape still returns an answer instead of falling back.
-            retryable = additional or used_prompt_cache
-            if not retryable or not _is_validation_error(exc):
-                raise
-            _log.warning("bedrock rejected optional converse fields for %s; retrying without", model_id)
-            request.pop("additionalModelRequestFields", None)
-            request["system"] = [{"text": system_prompt}]
-            response = client.converse(**request)
+            # Give the reservation back only when Bedrock refused the call
+            # outright. A timeout may still have generated (and billed) tokens.
+            settle(reservation, succeeded=False, billed=not is_unbilled_error(exc))
+            raise
+
         answer = self._extract_text(response)
         stop_reason = response.get("stopReason")
+        usage = response.get("usage", {}) or {}
+        # Reserved max_tokens, spent outputTokens: the difference goes back.
+        settle(
+            reservation,
+            succeeded=True,
+            output_tokens=usage.get("outputTokens") if isinstance(usage, dict) else None,
+            input_tokens=usage.get("inputTokens") if isinstance(usage, dict) else None,
+        )
         if not answer and stop_reason == "max_tokens":
             _log.warning("bedrock %s hit maxTokens before any reply text", model_id)
         payload = {
             "answer": answer,
-            "usage": response.get("usage", {}),
+            "usage": usage,
             "stopReason": stop_reason,
         }
         if cache_key is not None:
