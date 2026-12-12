@@ -18,7 +18,7 @@ final class AriaMemoryEraseTests: XCTestCase {
     func testEraseMemoryClearsContextNotesAndTheQueuedMemoryFile() {
         let aria = AriaContextStore.shared
         let defaults = UserDefaults.standard
-        let keys = [contextKey, userIdKey, continuityKey, AriaKnowledgeLedgerStore.defaultsKey]
+        let keys = [contextKey, userIdKey, continuityKey, AriaKnowledgeLedgerStore.defaultsKey, AriaDreamJournal.storageKey]
         let savedDefaults = Dictionary(uniqueKeysWithValues: keys.compactMap { k in
             defaults.object(forKey: k).map { (k, $0) }
         })
@@ -49,7 +49,7 @@ final class AriaMemoryEraseTests: XCTestCase {
         ]))
         defaults.set(Data("{}".utf8), forKey: continuityKey)
 
-        aria.eraseMemory()
+        aria.eraseForAccountDeletion()
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: memoryFile.path),
                        "The queued save ran before the delete, not after it")

@@ -123,7 +123,7 @@ export default function ProfileSetup({ onNext, onBack }: ProfileSetupProps) {
 
   return (
     <div className="relative flex min-h-[100dvh] flex-col overflow-y-auto px-6 pb-8 pt-16">
-      <PremiumAtmosphere accent="#FF6B2B" secondary="#A9D8FF" intensity={0.55} />
+      <PremiumAtmosphere accent="#FF4D00" secondary="#A9D8FF" intensity={0.55} />
       <div className="relative z-10 flex flex-1 flex-col">
         <div className="mb-2 flex items-center justify-center gap-2">
           {[0, 1, 2, 3].map((i) => (

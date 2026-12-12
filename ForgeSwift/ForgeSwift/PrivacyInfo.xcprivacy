@@ -14,9 +14,21 @@
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
-				<!-- CA92.1: read and write only this app's own defaults and the
-				     shared App Group container it owns, for the app's own use. -->
+				<!-- CA92.1: read and write only this app's own defaults. -->
 				<string>CA92.1</string>
+				<!-- 1C8F.1: read and write the App Group container shared with
+				     the Forge app and its extensions. -->
+				<string>1C8F.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<!-- 35F9.1: ProcessInfo.systemUptime measures elapsed time
+				     inside the app (launch / prep watchdog). Never sent off device. -->
+				<string>35F9.1</string>
 			</array>
 		</dict>
 	</array>

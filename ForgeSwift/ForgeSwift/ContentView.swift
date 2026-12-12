@@ -107,6 +107,9 @@ struct ContentView: View {
                 AriaForgePrep.armLeftoverTimeout(store: store)
                 AriaForgePrep.armWatchdogTimer(store: store)
                 await LaunchFirstFrame.afterPaint()
+                // AlarmKit silent sync waits for firstFrameSettle — never
+                // during the prep first-frame window.
+                Task { await SleepAlarmScheduler.releaseLaunchGateAndSync() }
                 return
             }
             await LaunchFirstFrame.afterPaint()
@@ -128,6 +131,7 @@ struct ContentView: View {
                 if store.session.isAuthenticated {
                     attachVoiceGates(presentKokoroPrompt: false)
                 }
+                Task { await SleepAlarmScheduler.releaseLaunchGateAndSync() }
                 return
             }
             let total = ForgeSplashTiming.hold(
@@ -152,6 +156,9 @@ struct ContentView: View {
                 try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
             }
             dismissSplash()
+            // AlarmKit / Live Activity after the splash lift — still deferred
+            // until firstFrameSettle inside releaseLaunchGateAndSync.
+            Task { await SleepAlarmScheduler.releaseLaunchGateAndSync() }
             // Unsigned welcome is a static nest. Kokoro / neural catalog XPC
             // on this hop pinned kill_relaunch sample 0 at 3.00s after SIGKILL.
             if store.session.isAuthenticated {

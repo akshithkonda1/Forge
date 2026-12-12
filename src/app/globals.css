@@ -36,9 +36,9 @@
   --color-warning: #FBBF24;
   --color-danger: #F87171;
 
-  --font-display: var(--font-forge-sans), "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-body: var(--font-forge-sans), "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-mono: var(--font-forge-mono), "JetBrains Mono", ui-monospace, monospace;
+  --font-display: var(--font-forge-serif), "Instrument Serif", Georgia, serif;
+  --font-body: var(--font-forge-sans), Geist, system-ui, sans-serif;
+  --font-mono: var(--font-forge-sans), Geist, ui-sans-serif, system-ui, sans-serif;
 
   --text-display: 1.375rem;
   --text-title: 1.25rem;
@@ -157,7 +157,7 @@
 
 @layer utilities {
   .text-gradient-ember {
-    background: linear-gradient(135deg, #FF4D00, #FF6B2B);
+    background: linear-gradient(135deg, #FF4D00, #FF7A3D);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;

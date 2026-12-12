@@ -4,7 +4,7 @@ import ForgeCore
 
 // MARK: - HomeView (watch)
 //
-// The glanceable overview: readiness orb + ring, a warm ARIA greeting,
+// The glanceable overview: readiness ring, a warm ARIA greeting,
 // today's highest-leverage action (usually the recommended reset), and
 // quick paths to context + sleep. Everything above the fold in one crown
 // scroll or less — launch → meaning in under 1.5s.
@@ -105,29 +105,11 @@ struct HomeView: View {
             HapticButton(haptic: .click) {
                 path.append(.mindfulness)
             } label: {
-                ZStack {
-                    // The ring and number are the whole story; no ember orb behind.
-                    ReadinessRing(
-                        score: health.readiness?.overall,
-                        confidence: health.readiness?.confidence ?? 0
-                    ) {
-                        VStack(spacing: 0) {
-                            if let readiness = health.readiness, readiness.confidence > 0 {
-                                Text("\(readiness.overall)")
-                                    .font(ForgeType.metric(26))
-                                    .foregroundStyle(ForgePalette.textPrimary)
-                                Text(readiness.band.label)
-                                    .font(ForgeFont.sans(9.5, weight: .medium))
-                                    .foregroundStyle(readiness.band.color)
-                            } else {
-                                Image(systemName: "circle.dashed")
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(ForgePalette.textTertiary)
-                            }
-                        }
-                    }
-                    .frame(width: 108, height: 108)
-                }
+                // Ring and number only. The nest stays on onboarding.
+                WatchReadinessHero(
+                    score: health.readiness?.overall,
+                    confidence: health.readiness?.confidence ?? 0
+                )
                 .frame(maxWidth: .infinity)
                 .padding(.top, ForgeDS.Spacing.xs)
             }

@@ -103,6 +103,8 @@ jobs:
     steps:
       # Actions must be pinned to a full-length commit SHA (repo policy).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Offline: no AWS. Proves the updater and the tests that pin the
       # defaults still agree, so a missing-secrets skip is not a no-op green.
@@ -120,8 +122,12 @@ jobs:
             echo "::notice::No AWS credentials (AWS_MODEL_IDS_ROLE_ARN or access keys). Skipping the live Bedrock lookup. Offline tests already ran. Set AWS_MODEL_IDS_ROLE_ARN to forge-github-model-ids. Do not point this job at AWS_ROLE_ARN."
           fi
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The one checkout that keeps its token: "Open or refresh the draft PR"
+      # below runs `git push`. Nothing in this job uploads an artifact.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 zizmor: ignore[artipacked]
         if: steps.creds.outputs.configured == 'true'
+        with:
+          persist-credentials: true
 
       - name: Configure AWS credentials
         if: steps.creds.outputs.configured == 'true'

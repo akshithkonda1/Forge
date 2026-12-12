@@ -827,6 +827,11 @@ public enum AriaContextMemoryStore: Sendable {
             .appendingPathComponent(directoryName, isDirectory: true)
     }
 
+    public static func erase(from directory: URL? = nil) {
+        let root = directory ?? defaultDirectory()
+        try? FileManager.default.removeItem(at: root)
+    }
+
     public static func load(from directory: URL? = nil) -> AriaContextMemory.Snapshot {
         let root = directory ?? defaultDirectory()
         let url = root.appendingPathComponent(fileName)
@@ -862,16 +867,6 @@ public enum AriaContextMemoryStore: Sendable {
             ReliabilityLog.noteFailure(.persistence, .ariaMemorySave, error: error)
         }
         return url
-    }
-
-    /// Deletes the saved snapshot. Returns true when no file is left, which
-    /// includes the case where there was nothing to delete.
-    @discardableResult
-    public static func remove(from directory: URL? = nil) -> Bool {
-        let root = directory ?? defaultDirectory()
-        let url = root.appendingPathComponent(fileName)
-        try? FileManager.default.removeItem(at: url)
-        return !FileManager.default.fileExists(atPath: url.path)
     }
 
     public static func fitToFileBudget(

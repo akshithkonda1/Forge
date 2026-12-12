@@ -9,8 +9,8 @@ import { PageHeader } from "@/components/ui/card";
 import { AiSleepInsight } from "@/components/sleep/ai-sleep-insight";
 import { PremiumAtmosphere, PremiumEntrance } from "@/components/brand/premium-atmosphere";
 
-const RecoveryTrends = dynamic(
-  () => import("@/components/sleep/recovery-trends").then((m) => m.RecoveryTrends),
+const SleepScoreTrends = dynamic(
+  () => import("@/components/sleep/sleep-score-trends").then((m) => m.SleepScoreTrends),
   {
     ssr: false,
     loading: () => (
@@ -47,7 +47,7 @@ export function SleepPage() {
                 <SleepBreakdown />
               </PremiumEntrance>
               <PremiumEntrance index={4}>
-                <RecoveryTrends />
+                <SleepScoreTrends />
               </PremiumEntrance>
             </>
           ) : (

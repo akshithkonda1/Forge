@@ -40,10 +40,11 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
   );
 }
 
-export function RecoveryTrends() {
+/** Sleep score trend chart — public sleep UI never uses "recovery" language. */
+export function SleepScoreTrends() {
   const sleepData = useAppStore((s) => s.sleepData);
 
-  const recoveryChartData = useMemo(() => {
+  const scoreChartData = useMemo(() => {
     // Show last 7 days, sleepData is newest first so slice then reverse
     return sleepData.slice(0, 7).reverse().map((d) => ({
       day: getDayAbbr(d.date),
@@ -53,7 +54,6 @@ export function RecoveryTrends() {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Sleep score trend */}
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
@@ -62,9 +62,9 @@ export function RecoveryTrends() {
         <h3 className="type-headline mb-3 text-text-primary">Sleep trend</h3>
         <div className="rounded-2xl bg-surface p-5">
           <ResponsiveContainer width="100%" height={160}>
-            <AreaChart data={recoveryChartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+            <AreaChart data={scoreChartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
               <defs>
-                <linearGradient id="recoveryFill" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id="sleepScoreFill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#3B82F6" stopOpacity={0.3} />
                   <stop offset="100%" stopColor="#3B82F6" stopOpacity={0} />
                 </linearGradient>
@@ -89,7 +89,7 @@ export function RecoveryTrends() {
                 name="Score"
                 stroke="#3B82F6"
                 strokeWidth={2}
-                fill="url(#recoveryFill)"
+                fill="url(#sleepScoreFill)"
                 dot={{ fill: "#3B82F6", strokeWidth: 0, r: 3 }}
                 activeDot={{ fill: "#60A5FA", strokeWidth: 0, r: 5 }}
               />

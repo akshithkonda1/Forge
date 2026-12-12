@@ -285,10 +285,11 @@ final class AriaContextMemoryTests: XCTestCase {
         let url = try XCTUnwrap(AriaContextMemoryStore.save(snap, to: root))
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
 
-        XCTAssertTrue(AriaContextMemoryStore.remove(from: root))
+        AriaContextMemoryStore.erase(from: root)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertEqual(AriaContextMemoryStore.load(from: root), AriaContextMemory.Snapshot())
-        XCTAssertTrue(AriaContextMemoryStore.remove(from: root), "Nothing left to delete still counts as erased")
+        AriaContextMemoryStore.erase(from: root)  // Nothing left to delete: still no file, no crash.
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 }

@@ -5,6 +5,7 @@ import ForgeCore
 struct ProactiveCardView: View {
     let insight: String
     let relationshipLevel: Int
+    var actionTitle: String = "Tap to open chat"
     let onTap: () -> Void
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -35,7 +36,7 @@ struct ProactiveCardView: View {
                         .multilineTextAlignment(.leading)
                         .lineSpacing(3)
                         .forgeWrapping()
-                    Text("Tap to open chat")
+                    Text(actionTitle)
                         .font(FDS.TypeScale.Dynamic.micro)
                         .foregroundColor(.steel)
                 }

@@ -13,7 +13,8 @@ from unittest.mock import patch
 
 import _bootstrap  # noqa: F401
 
-from responses import RouteError, error_response
+import security
+from http_responses import RouteError, error_response
 from security import (
     _rate_window,
     enforce_user_rate_limit,
@@ -86,27 +87,32 @@ class AriaRateLimitTests(unittest.TestCase):
                     response = error_response(RouteError(429, str(exc) or "Too many requests."))
                     return int(response["statusCode"])
 
-            with patch.object(dynamodb, "get_item", side_effect=delayed_get):
-                with ThreadPoolExecutor(max_workers=64) as pool:
-                    codes = list(pool.map(lambda _: attempt(), range(200)))
+            window = _rate_window(hours=1)
+            with _pinned_rate_window(window):
+                with patch.object(dynamodb, "get_item", side_effect=delayed_get):
+                    with ThreadPoolExecutor(max_workers=64) as pool:
+                        codes = list(pool.map(lambda _: attempt(), range(200)))
 
             self.assertEqual(codes.count(200), 60, f"round {round_id}")
             self.assertEqual(codes.count(429), 140, f"round {round_id}")
-            key = rate_limit_key(uid, f"aria-chat:{_rate_window(hours=1)[0]}")
+            key = rate_limit_key(uid, f"aria-chat:{window[0]}")
             stored = dynamodb.get_item(key["pk"], key["sk"])
             self.assertEqual(int(stored["count"]), 60, f"round {round_id}")
 
 
-def _moto_or_skip() -> object:
-    """Import moto without letting Lambda ``responses.py`` shadow PyPI ``responses``."""
-    import sys
+def _pinned_rate_window(window: tuple[str, int]):
+    """Hold the limiter on one hourly bucket for a concurrent round.
 
-    local_responses = sys.modules.get("responses")
-    if local_responses is not None and hasattr(local_responses, "RouteError"):
-        sys.modules.pop("responses", None)
-    lambda_dirs = [p for p in list(sys.path) if p.rstrip("/").endswith("infra/lambda")]
-    for path in lambda_dirs:
-        sys.path.remove(path)
+    A round of 200 admissions takes from a fraction of a second to a few
+    seconds. If it straddles the top of the hour, the calls split across two
+    buckets: more than ``limit`` are admitted, and the read-back key misses
+    the counter. Pin the bucket the round started in.
+    """
+    return patch.object(security, "_rate_window", return_value=window)
+
+
+def _moto_or_skip() -> object:
+    """``moto.mock_aws`` if moto is installed, else ``None`` (the tests skip)."""
     try:
         try:
             from moto import mock_aws  # type: ignore[import]
@@ -116,12 +122,6 @@ def _moto_or_skip() -> object:
             return mock_aws
     except Exception:
         return None
-    finally:
-        for path in reversed(lambda_dirs):
-            if path not in sys.path:
-                sys.path.insert(0, path)
-        if local_responses is not None:
-            sys.modules["responses"] = local_responses
 
 
 def _create_app_data_table(table_name: str) -> None:
@@ -165,6 +165,10 @@ class MotoRateLimitRaceTests(unittest.TestCase):
         real_get = dynamodb.get_item
         real_get_table = dynamodb._get_table
         moto_update_lock = threading.Lock()
+        # Start and end with no cached Table, so the wrapped one below is
+        # neither inherited from nor left behind for another test.
+        dynamodb.reset_table_cache()
+        self.addCleanup(dynamodb.reset_table_cache)
 
         def delayed_get(pk: str, sk: str):
             # Widens the race for a get-then-put limiter. Atomic reservation
@@ -178,6 +182,11 @@ class MotoRateLimitRaceTests(unittest.TestCase):
             # real Dynamo UpdateItem is. Serialize only UpdateItem so a
             # get-then-put regression still over-admits (put_item unlocked).
             table = real_get_table()
+            # _get_table caches the Table, so this runs on the same object many
+            # times. Wrap it once: wrapping the wrapper would take the
+            # non-reentrant lock twice on one call and never return.
+            if getattr(table, "_forge_update_serialized", False):
+                return table
             original_update = table.update_item
 
             def locked_update(**kwargs):
@@ -185,6 +194,7 @@ class MotoRateLimitRaceTests(unittest.TestCase):
                     return original_update(**kwargs)
 
             table.update_item = locked_update
+            table._forge_update_serialized = True
             return table
 
         def attempt(uid: str) -> int:
@@ -202,11 +212,13 @@ class MotoRateLimitRaceTests(unittest.TestCase):
                 with patch.object(dynamodb, "_TABLE_NAME", self.TABLE):
                     for round_id in range(5):
                         uid = f"rate-limit-moto-user-{round_id}"
-                        with patch.object(dynamodb, "_get_table", side_effect=locking_table):
-                            with patch.object(dynamodb, "get_item", side_effect=delayed_get):
-                                with ThreadPoolExecutor(max_workers=64) as pool:
-                                    codes = list(pool.map(lambda _: attempt(uid), range(200)))
-                        key = rate_limit_key(uid, f"aria-chat:{_rate_window(hours=1)[0]}")
+                        window = _rate_window(hours=1)
+                        with _pinned_rate_window(window):
+                            with patch.object(dynamodb, "_get_table", side_effect=locking_table):
+                                with patch.object(dynamodb, "get_item", side_effect=delayed_get):
+                                    with ThreadPoolExecutor(max_workers=64) as pool:
+                                        codes = list(pool.map(lambda _: attempt(uid), range(200)))
+                        key = rate_limit_key(uid, f"aria-chat:{window[0]}")
                         stored = dynamodb.get_item(key["pk"], key["sk"])
                         self.assertEqual(codes.count(200), 60, f"round {round_id}")
                         self.assertEqual(codes.count(429), 140, f"round {round_id}")

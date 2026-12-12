@@ -1,0 +1,218 @@
+# Security checks, run as part of CI: on every pull request, on main, and in
+# the merge queue, next to the test workflows. A weekly run catches a new
+# advisory against dependencies that haven't changed.
+#
+#   codeql             CodeQL (security-extended) for Python, JavaScript /
+#                      TypeScript and the workflows themselves. Findings
+#                      show up in the Security tab and as PR annotations.
+#   dependency-review  Fails a PR that adds or upgrades a dependency with a
+#                      known high or critical advisory.
+#   python-deps        pip-audit over backend/requirements-dev.txt, which
+#                      includes requirements.txt.
+#   node-deps          pnpm audit for high and critical advisories.
+#   python-sast        bandit over backend/, high severity. CodeQL covers
+#                      the rest.
+#   secrets            gitleaks over the commits a push or PR adds. GitHub
+#                      secret scanning with push protection already covers
+#                      provider tokens; gitleaks adds the generic patterns.
+#                      Run it by hand (workflow_dispatch) to scan all history.
+#   workflows          actionlint (config: .github/actionlint.yaml) and
+#                      zizmor over .github/workflows.
+#
+# Swift is not scanned. CodeQL for Swift needs a macOS build of the app, and
+# the only macOS runner is the self-hosted xcode-27 machine.
+#
+# Unlike the test workflows, this one does not call health-leak-gate.yml.
+# Nothing here deploys, reads user data, or writes anywhere except
+# code-scanning results.
+#
+# Tool versions are pinned. Downloaded binaries are checked against the
+# SHA-256 their release publishes.
+
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  schedule:
+    - cron: "23 8 * * 1" # Mondays 08:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  python-deps:
+    name: Python dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: pip-audit
+        run: |
+          python3 -m pip install --user 'pip-audit==2.10.1'
+          python3 -m pip_audit -r backend/requirements-dev.txt --progress-spinner off
+
+  node-deps:
+    name: Node dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          # Same reason as frontend-ci.yml: the cache looks for pnpm before
+          # Corepack has enabled it.
+          package-manager-cache: false
+
+      - name: Enable pnpm (Corepack)
+        run: corepack enable
+
+      # Reads pnpm-lock.yaml; no install needed.
+      - name: pnpm audit (high and critical)
+        run: pnpm audit --audit-level=high
+
+  python-sast:
+    name: Python static analysis (bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # High severity at medium or high confidence. The medium-severity
+      # findings (urlopen on fixed https URLs, stdlib XML parsing in the
+      # research scouts) were reviewed when this job was added. CodeQL's
+      # security-extended suite covers that ground with fewer false positives.
+      - name: bandit
+        run: |
+          python3 -m pip install --user 'bandit==1.9.4'
+          python3 -m bandit -q -r backend -lll -ii
+
+  secrets:
+    name: Secret scan (gitleaks)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install gitleaks
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+
+      # Only the commits this event adds, so an old finding elsewhere in
+      # history can't fail an unrelated PR. --redact keeps any match out of
+      # the log.
+      - name: Scan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) range="${PR_BASE}..${PR_HEAD}" ;;
+            merge_group)  range="${MQ_BASE}..${MQ_HEAD}" ;;
+            push)
+              if [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
+                range="${GITHUB_SHA}~1..${GITHUB_SHA}"
+              else
+                range="${PUSH_BEFORE}..${GITHUB_SHA}"
+              fi ;;
+            *) range="" ;;  # workflow_dispatch: all history
+          esac
+          echo "Scanning ${range:-all history}"
+          if [ -n "$range" ]; then
+            "$RUNNER_TEMP/gitleaks" git --no-banner --redact --log-opts="$range" .
+          else
+            "$RUNNER_TEMP/gitleaks" git --no-banner --redact .
+          fi
+
+  workflows:
+    name: Workflow lint (actionlint, zizmor)
+    runs-on: ubuntu-latest
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Uses the runner's shellcheck for run: blocks.
+      - name: actionlint
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+      # Medium severity and up fails. With a token, zizmor also runs its
+      # online audits (impostor commits, actions with known advisories).
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m pip install --user 'zizmor==1.33.1'
+          "$(python3 -m site --user-base)/bin/zizmor" --min-severity medium .github/workflows

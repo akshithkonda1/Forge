@@ -1,11 +1,11 @@
 import CoreGraphics
 import Foundation
 
-/// Kinetic orange ring-field numbers + ellipse pose — Home / data language.
+/// Kinetic orange ring-field numbers + ellipse pose — Home readiness data language.
 /// Not the brand mark (`AriaNestGeometry` / `AriaNestMarkWatch`).
-/// Copied from Lex `#270` / `shared/aria-mark.json`. Watch Home draws this;
-/// phone `AriaSigilGeometry` is a leftover `#274` nest, not a wrapper.
-/// No `AROrbState`, no phone UI, no PNG.
+/// Phone Home paints this (`AriaRingFieldHero`) at a size ≥ `heroMinimumSize`,
+/// so all five ellipses show. Watch Home stays on `ReadinessRing`.
+/// No `AROrbState`, no PNG.
 public enum AriaRingFieldGeometry: Sendable {
 
     public static let kind = "ring-field"

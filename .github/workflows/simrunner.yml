@@ -5,11 +5,14 @@
 
 name: SimRunner
 
-# pull_request is unfiltered so required checks always report. Push keeps a
-# path filter. backend/infra/lambda/** is included because SimRunner imports
-# the production engine from there.
+# pull_request is unfiltered so required checks always report. Push runs only
+# on main, with a path filter: a push to a PR branch is already tested by the
+# pull_request run, and a second push run only doubled every check.
+# backend/infra/lambda/** is included because SimRunner imports the
+# production engine from there.
 on:
   push:
+    branches: [main]
     paths:
       - "backend/ai/**"
       - "backend/simrunner/**"
@@ -34,6 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -59,6 +63,8 @@ jobs:
 
       # Actions must be pinned to a full-length commit SHA (repo policy).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
         if: needs.changes.outputs.relevant == 'true'
 
       # No setup-python: the harness is stdlib-only and Python 3.10+, so the
@@ -82,6 +88,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Test-Ready product eval (dummy orchestra, fail on tier-1 HOLD)
         env:

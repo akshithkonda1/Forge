@@ -70,4 +70,27 @@ final class HomeWidgetSleepDisplayTests: XCTestCase {
             HomeWidgetSleepDisplay.circularEmptyCopy
         )
     }
+
+    func testDebtNeedAndEnergyGlanceCopy() {
+        var snap = HomeWidgetSnapshot.preview
+        XCTAssertEqual(HomeWidgetSleepDisplay.needText(8), "8.0h need")
+        XCTAssertEqual(HomeWidgetSleepDisplay.shortStretchText(1.2), "1.2h short stretch")
+        XCTAssertEqual(HomeWidgetSleepDisplay.debtNeedLine(snap), "1.2h short stretch · 8.0h need")
+        XCTAssertEqual(HomeWidgetSleepDisplay.energyGlanceLine(snap), "Morning peak")
+        snap.shortStretchHours = 0
+        XCTAssertEqual(HomeWidgetSleepDisplay.debtNeedLine(snap), "8.0h need")
+        snap.sleepNeedHours = nil
+        snap.shortStretchHours = nil
+        XCTAssertNil(HomeWidgetSleepDisplay.debtNeedLine(snap))
+        var withAction = HomeWidgetSnapshot()
+        withAction.tonightNextAction = "Earlier wind-down · because you felt groggy"
+        XCTAssertEqual(
+            HomeWidgetSleepDisplay.tonightActionLine(withAction),
+            "Earlier wind-down · because you felt groggy"
+        )
+        XCTAssertNil(HomeWidgetSleepDisplay.tonightActionLine(HomeWidgetSnapshot()))
+        let lower = (HomeWidgetSleepDisplay.debtNeedLine(.preview) ?? "").lowercased()
+        XCTAssertFalse(lower.contains("recovery"))
+        XCTAssertFalse(lower.contains("deficit"))
+    }
 }

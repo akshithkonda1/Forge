@@ -291,7 +291,7 @@ export default function SettingsPage() {
         <div
           className="flex h-20 w-20 items-center justify-center rounded-full"
           style={{
-            background: "linear-gradient(135deg, #FF4D00, #FF6B2B)",
+            background: "linear-gradient(135deg, #FF4D00, #FF7A3D)",
           }}
         >
           <span className="type-page-title text-text-primary">{initials}</span>

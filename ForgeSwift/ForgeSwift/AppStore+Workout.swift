@@ -210,7 +210,8 @@ extension AppStore {
         }
     }
 
-    private static func consecutiveWorkoutStreak(_ history: [WorkoutHistory], now: Date = Date()) -> Int {
+    /// Pure. `nonisolated` so the daily-refresh compute can run it off the main actor.
+    nonisolated static func consecutiveWorkoutStreak(_ history: [WorkoutHistory], now: Date = Date()) -> Int {
         let cal = Calendar.current
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate, .withInternetDateTime, .withFractionalSeconds]

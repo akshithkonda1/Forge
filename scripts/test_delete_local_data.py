@@ -7,7 +7,7 @@ storage to a fresh local id. It must clear the chat first, while the key
 still names the account, and must not save the transcript on the way out:
 that save is what let signing back in restore the whole conversation.
 
-It then erases ARIA's memory (`AriaContextStore.eraseMemory()`). That comes
+It then erases ARIA's memory (`AriaContextStore.eraseForAccountDeletion()`). That comes
 after the chat clear, because erasing resets the ARIA user id the chat key
 is built from. Memory-file saves run on a serial queue so the erase can
 delete the file after every save already queued.
@@ -64,19 +64,19 @@ class DeleteLocalDataErasesChat(unittest.TestCase):
     def test_delete_clears_chat_before_signing_out_without_saving(self):
         body = _function_body(self.src, "func deleteLocalAccount()")
         self.assertIn("clearChatHistory()", body)
-        self.assertIn("signOut(keepingChat: false)", body)
+        self.assertIn("signOut(persistChat: false)", body)
         self.assertLess(
             body.index("clearChatHistory()"),
-            body.index("signOut(keepingChat: false)"),
+            body.index("signOut(persistChat: false)"),
             "Clear while the storage key still names this account",
         )
         self.assertNotIn("persistChatSession()", body)
 
     def test_sign_out_saves_the_chat_only_when_keeping_it(self):
-        body = _function_body(self.src, "func signOut(keepingChat: Bool = true)")
+        body = _function_body(self.src, "func signOut(persistChat: Bool = true)")
         save = body.index("persistChatSession()")
-        guard = re.search(r"if\s+keepingChat\s*\{", body)
-        self.assertIsNotNone(guard, "persistChatSession() must sit behind `if keepingChat`")
+        guard = re.search(r"if\s+persistChat\s*\{", body)
+        self.assertIsNotNone(guard, "persistChatSession() must sit behind `if persistChat`")
         self.assertLess(guard.start(), save)
         self.assertEqual(body.count("persistChatSession()"), 1)
 
@@ -88,20 +88,21 @@ class DeleteLocalDataErasesAriaMemory(unittest.TestCase):
 
     def test_delete_erases_aria_memory_between_chat_clear_and_sign_out(self):
         body = _function_body(self.profile, "func deleteLocalAccount()")
-        erase = body.index("AriaContextStore.shared.eraseMemory()")
+        erase = body.index("AriaContextStore.shared.eraseForAccountDeletion()")
         self.assertLess(
             body.index("clearChatHistory()"),
             erase,
             "Erasing resets the ARIA user id the chat storage key is built from",
         )
-        self.assertLess(erase, body.index("signOut(keepingChat: false)"))
+        self.assertLess(erase, body.index("signOut(persistChat: false)"))
 
     def test_erase_covers_every_saved_piece_of_aria_memory(self):
-        body = _function_body(self.aria, "func eraseMemory()")
+        body = _function_body(self.aria, "func eraseForAccountDeletion()")
         for piece in (
             "defaults.removeObject(forKey: storageKey)",
             "defaults.removeObject(forKey: userIdKey)",
             "defaults.removeObject(forKey: continuityKey)",
+            "defaults.removeObject(forKey: AriaDreamJournal.storageKey)",
             "AriaKnowledgeLedgerStore.erase()",
             "memory = AriaContextMemory.Snapshot()",
             "lastProactiveInsight = nil",
@@ -111,7 +112,7 @@ class DeleteLocalDataErasesAriaMemory(unittest.TestCase):
         ):
             self.assertIn(piece, body)
         remove = re.search(
-            r"memoryWriteQueue\.sync\s*\{[^}]*AriaContextMemoryStore\.remove\(\)",
+            r"memoryWriteQueue\.sync\s*\{[^}]*AriaContextMemoryStore\.erase\(\)",
             body,
         )
         self.assertIsNotNone(remove, "Delete the file on the write queue, after queued saves")
@@ -131,7 +132,7 @@ class DeleteLocalDataErasesLivingProfile(unittest.TestCase):
     def test_delete_erases_the_living_profile_before_signing_out(self):
         body = _function_body(PROFILE.read_text(encoding="utf-8"), "func deleteLocalAccount()")
         erase = body.index("QualityOfLifeLivingStore.eraseLivingProfile()")
-        self.assertLess(erase, body.index("signOut(keepingChat: false)"))
+        self.assertLess(erase, body.index("signOut(persistChat: false)"))
 
     def test_erase_covers_forget_who_i_am_and_the_qol_snapshot(self):
         body = _function_body(
@@ -146,7 +147,7 @@ class DeleteLocalDataResetsCompanionSettings(unittest.TestCase):
     def test_delete_resets_companion_settings_before_signing_out(self):
         body = _function_body(PROFILE.read_text(encoding="utf-8"), "func deleteLocalAccount()")
         erase = body.index("AriaCompanionPreferencesStore.erase()")
-        self.assertLess(erase, body.index("signOut(keepingChat: false)"))
+        self.assertLess(erase, body.index("signOut(persistChat: false)"))
 
     def test_erase_removes_the_saved_settings(self):
         body = _function_body(

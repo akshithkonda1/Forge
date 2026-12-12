@@ -137,3 +137,34 @@ output "scout_host" {
   description = "Scout EC2 TLS hostname (Caddy). Empty when enable_scout is false."
   value       = local.scout_domain
 }
+
+output "backend_lambda_live_alias" {
+  description = "Alias API Gateway invokes. Roll back with: aws lambda update-alias --function-name <backend_lambda_name> --name live --function-version <previous>."
+  value       = local.backend_live_alias.name
+}
+
+output "backend_lambda_published_version" {
+  description = "Version published by the last apply. With enable_staged_deploys, this is the version a rollout moves traffic to."
+  value       = aws_lambda_function.backend.version
+}
+
+output "aria_lambda_name" {
+  description = "ARIA Lambda function name. Empty when split_aria_lambda is false."
+  value       = var.split_aria_lambda ? aws_lambda_function.aria[0].function_name : ""
+}
+
+output "codedeploy_app_name" {
+  description = "CodeDeploy application for staged rollouts. Empty when enable_staged_deploys is false."
+  value       = var.enable_staged_deploys ? aws_codedeploy_app.backend[0].name : ""
+}
+
+output "codedeploy_deployment_group_name" {
+  description = "CodeDeploy deployment group for staged rollouts. Empty when enable_staged_deploys is false."
+  value       = var.enable_staged_deploys ? aws_codedeploy_deployment_group.backend[0].deployment_group_name : ""
+}
+
+output "chat_stream_url" {
+  description = "Streaming chat endpoint (POST, Cognito token, text/event-stream). Empty when enable_chat_streaming is false."
+  value       = var.enable_chat_streaming ? "${aws_api_gateway_stage.chat_stream[0].invoke_url}/ai/chat/stream" : ""
+}
+
