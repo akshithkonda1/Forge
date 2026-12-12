@@ -27,7 +27,7 @@ from backend.scout.gate import (
 from backend.scout.privacy import scrub_query
 from backend.scout.reader import Page, read_pages, strip_injection
 from backend.scout.search import SearchHit, SearxngClient, rank_hits, trust_for_host
-from backend.scout.server import RateLimiter, authorized, make_handler
+from backend.scout.server import RateLimiter, _log_safe, authorized, make_handler
 
 
 def _searx_payload(rows):
@@ -470,6 +470,19 @@ class ModeTests(unittest.TestCase):
 
     def test_off_topic_offline_question_returns_none(self):
         self.assertIsNone(scout_modes.research("quantum chromodynamics lattice", mode="offline"))
+
+
+class LogSafeTests(unittest.TestCase):
+    def test_normal_method_and_path_pass_through(self):
+        self.assertEqual(_log_safe("POST"), "POST")
+        self.assertEqual(_log_safe("/research"), "/research")
+
+    def test_crlf_cannot_forge_a_log_line(self):
+        self.assertEqual(_log_safe("/x\r\nFAKE LOG"), "/xFAKE LOG")
+
+    def test_control_and_ansi_escapes_are_stripped(self):
+        self.assertEqual(_log_safe("/x\x1b[31mred\x1b[0m"), "/x[31mred[0m")
+        self.assertEqual(_log_safe("/x\x00\x07"), "/x")
 
 
 if __name__ == "__main__":

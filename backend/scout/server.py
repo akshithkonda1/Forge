@@ -68,12 +68,27 @@ def authorized(header_value: str | None, expected: str | None) -> bool:
     return hmac.compare_digest(header_value.encode(), expected.encode())
 
 
+def _log_safe(value: str) -> str:
+    """Strip control characters so a request line cannot forge log entries.
+
+    Command and path are client-controlled; without this, embedded CR/LF or
+    ANSI escapes could fake log lines or hijack a terminal viewing the logs
+    (CWE-117). Normal methods and paths pass through unchanged.
+    """
+    cleaned = "".join(ch for ch in value if ch.isprintable())
+    return cleaned.replace("\r", "").replace("\n", "")
+
+
 def make_handler(scout: Scout, limiter: RateLimiter, shared_key: str | None, brain_name: str):
     class Handler(BaseHTTPRequestHandler):
         server_version = "ForgeScout/1.1"
 
         def log_message(self, fmt: str, *args) -> None:
-            _log.info("%s %s", self.command, self.path.split("?", 1)[0])
+            _log.info(
+                "%s %s",
+                _log_safe(self.command),
+                _log_safe(self.path.split("?", 1)[0]),
+            )
 
         def _send(self, status: int, payload: dict) -> None:
             body = json.dumps(payload).encode()
