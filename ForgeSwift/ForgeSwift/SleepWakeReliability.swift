@@ -42,7 +42,6 @@ enum SleepAlarmDelivery: Equatable, Sendable {
     var isFailClosed: Bool {
         switch self {
         case .armed(_, _, true): return false
-        case .unknown: return false
         default: return true
         }
     }
@@ -267,6 +266,32 @@ enum SleepAlarmScheduleMath: Sendable {
             pending: pending,
             timeSensitive: timeSensitive != .disabled,
             systemAlarm: systemArmed
+        )
+    }
+
+    /// Banner state `SleepAlarmScheduler.arm` stores after `syncHardAlarms`.
+    /// A failed live read is not armed: the schedule counts are not trusted.
+    static func delivery(
+        kit: SleepAlarmKitBridge.SyncResult,
+        enabledAlarmCount: Int,
+        authorization: UNAuthorizationStatus,
+        timeSensitive: UNNotificationSetting,
+        expected: Int,
+        pending: Int,
+        addFailures: Int
+    ) -> SleepAlarmDelivery {
+        let readFailed = !kit.liveCountReliable && enabledAlarmCount > 0
+        return delivery(
+            authorization: authorization,
+            timeSensitive: timeSensitive,
+            expected: expected,
+            pending: pending,
+            addFailures: addFailures,
+            authError: nil,
+            systemAlarm: kit.auth,
+            systemScheduled: readFailed ? 0 : kit.scheduled,
+            systemFailures: readFailed ? max(kit.failures, 1) : kit.failures,
+            enabledAlarmCount: enabledAlarmCount
         )
     }
 
