@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import Foundation
 import Observation
+import os
 import ForgeCore
 
 enum AROrbState: Equatable, Sendable {
@@ -61,10 +62,40 @@ enum ForgePlaybackSession: Equatable, Sendable {
         try await Self.setSessionActive(true)
     }
 
+    private static let sessionLog = Logger(subsystem: "com.forge.aria", category: "audio.session")
+
     static func deactivate() {
         Task {
-            try? await setSessionActive(false, notifyOthers: true)
+            do {
+                try await setSessionActive(false, notifyOthers: true)
+            } catch {
+                sessionLog.error("AVAudioSession deactivate failed: \(String(describing: error), privacy: .public)")
+            }
         }
+    }
+
+    /// Blocks until the session is deactivated. Call only off the main thread,
+    /// and only after `AVAudioEngine.stop()`, so a still-running `.record`
+    /// graph cannot make deactivate fail and leave `.duckOthers` in place.
+    static func deactivateAfterEngineStop() throws {
+        let failure = OSAllocatedUnfairLock<String?>(initialState: nil)
+        let done = DispatchSemaphore(value: 0)
+        Task.detached(priority: .userInitiated) {
+            do {
+                try await setSessionActive(false, notifyOthers: true)
+            } catch {
+                failure.withLock { $0 = String(describing: error) }
+            }
+            done.signal()
+        }
+        done.wait()
+        if let message = failure.withLock({ $0 }) {
+            throw SessionDeactivateFailure(message: message)
+        }
+    }
+
+    struct SessionDeactivateFailure: Error, Sendable {
+        let message: String
     }
 
     /// iOS 26/27: `setActive` on the main thread hangs the UI. Use the async

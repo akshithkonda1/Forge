@@ -56,6 +56,17 @@ final class SleepNudgePolicyTests: XCTestCase {
             SleepNudgePolicy.allowed(requested, quietWeek: false).count,
             SleepNudgePolicy.maxPerDay
         )
+        XCTAssertEqual(
+            SleepNudgePolicy.allowed(
+                requested,
+                quietWeek: false,
+                primaryFirst: SleepWindDownNotice.caffeineIdentifier
+            ),
+            [
+                SleepWindDownNotice.caffeineIdentifier,
+                SleepWindDownNotice.phoneIdentifier,
+            ]
+        )
     }
 
     func testQuietWeekRoundTripsThroughInjectedAndAppGroupDefaults() {

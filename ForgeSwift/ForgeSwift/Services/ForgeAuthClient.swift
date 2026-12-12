@@ -268,6 +268,12 @@ final class ForgeAuthClient: ObservableObject {
         }
     }
 
+    /// Forget the device-only profile id so the next start is a new account.
+    func eraseLocalIdentity() {
+        UserDefaults.standard.removeObject(forKey: Self.localUserIdKey)
+        signOut()
+    }
+
     func signOut() {
         session = nil
         try? store.remove(Self.sessionKey)

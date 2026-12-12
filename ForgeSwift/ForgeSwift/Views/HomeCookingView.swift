@@ -6,11 +6,14 @@ import ForgeCore
 /// Browsable library of home-cooked meals with ingredient-derived macros, filters that
 /// actually narrow the set, and one-tap logging into the day's nutrition.
 ///
-/// A search tool, not a dashboard: no hero. The search field and the sort / filter row are
+/// A search tool, not a dashboard. ARIA's one pick for what's left today sits on top
+/// (hidden while searching), then the options, then the search field and the sort / filter row are
 /// the segment header, then one neutral card of agenda rows.
 struct HomeCookingView: View {
     @ObservedObject var vm: LifestyleViewModel
+    @EnvironmentObject var store: AppStore
 
+    @State private var option: CookingOption = .all
     @State private var searchText = ""
     @State private var course: MealCourse?
     @State private var cuisine: MealCuisine?
@@ -46,6 +49,7 @@ struct HomeCookingView: View {
         let terms = query.split(separator: " ").map(String.init)
 
         var meals = HomeCookedMeals.all.filter { meal in
+            if !option.matches(meal) { return false }
             if let course, meal.course != course { return false }
             if let cuisine, meal.cuisine != cuisine { return false }
             if Double(meal.minutes) > maxMinutes { return false }
@@ -74,6 +78,13 @@ struct HomeCookingView: View {
     var body: some View {
         let results = filtered
         return VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            if searchText.isEmpty, let pick {
+                AriaFoodPickCard(pick: pick, note: vm.ariaFoodNotes[pick.meal.id]) { selected = $0 }
+                    .task(id: pick.meal.id) {
+                        await vm.refreshAriaFoodNote(for: pick, occasion: pickOccasion, store: store)
+                    }
+            }
+            FoodOptionChips(selection: $option)
             CookingSearchField(text: $searchText, prompt: "Search recipes or ingredients")
             controlsRow
 
@@ -92,12 +103,44 @@ struct HomeCookingView: View {
         // Any change to the result set restarts paging, otherwise a narrowed search
         // would keep showing a stale "show more" offset.
         .onChange(of: searchText) { _, _ in visibleCount = Self.pageSize }
+        .onChange(of: option) { _, _ in visibleCount = Self.pageSize }
         .onChange(of: course) { _, _ in visibleCount = Self.pageSize }
         .onChange(of: cuisine) { _, _ in visibleCount = Self.pageSize }
         .onChange(of: dietTags) { _, _ in visibleCount = Self.pageSize }
         .onChange(of: sort) { _, _ in visibleCount = Self.pageSize }
         .sheet(item: $selected) { meal in
             MealDetailSheet(meal: meal, vm: vm)
+        }
+    }
+
+    // MARK: ARIA's pick
+
+    /// The course for this hour, or any dinner for Date night and any course for Meal prep.
+    private var pick: FoodPick? {
+        let hourCourse = AriaFoodPicker.course(forHour: Calendar.current.component(.hour, from: Date()))
+        let candidates = HomeCookedMeals.all.filter { meal in
+            guard option.matches(meal) else { return false }
+            switch option {
+            case .mealPrep, .dateNight: return true
+            case .all, .quick: return meal.course == hourCourse
+            }
+        }
+        let budget = FoodBudget.today(vm: vm, store: store)
+        return AriaFoodPicker.pick(
+            from: candidates,
+            kcalLeft: budget.kcalLeft,
+            proteinGap: budget.proteinGap,
+            ranking: .protein,
+            dayIndex: AriaFoodPicker.dayIndex()
+        )
+    }
+
+    private var pickOccasion: String {
+        switch option {
+        case .dateNight: return "date-night dinner"
+        case .mealPrep: return "meal to prep"
+        case .all, .quick:
+            return AriaFoodPicker.course(forHour: Calendar.current.component(.hour, from: Date())).label.lowercased()
         }
     }
 
@@ -163,7 +206,8 @@ struct HomeCookingView: View {
         var options: [ForgeSegmentOption<MealCourse?>] = [
             ForgeSegmentOption<MealCourse?>(value: nil, title: "Any")
         ]
-        for option in MealCourse.allCases {
+        // Desserts live in Treats; Cooking's course filter offers the mains.
+        for option in MealCourse.mains {
             options.append(ForgeSegmentOption<MealCourse?>(value: option, title: option.label, icon: option.icon))
         }
         return options
@@ -361,7 +405,7 @@ private struct CookingSearchField: View {
 
 /// Agenda row: cuisine emoji, name, one meta line, macros, calories and a chevron. No
 /// chrome of its own; the results card is the surface.
-private struct MealRowCard: View {
+struct MealRowCard: View {
     let meal: HomeMeal
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -450,7 +494,7 @@ private struct MealRowCard: View {
 
 // MARK: - Detail
 
-private struct MealDetailSheet: View {
+struct MealDetailSheet: View {
     let meal: HomeMeal
     @ObservedObject var vm: LifestyleViewModel
     @Environment(\.dismiss) private var dismiss

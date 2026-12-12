@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from security import assert_body_user_matches_auth, sanitize_user_text
 from aria_core import aria_engine
 

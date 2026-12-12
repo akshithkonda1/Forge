@@ -8,7 +8,7 @@ from handler import handler  # noqa: E402
 from routes import coach as coach_routes  # noqa: E402
 from aria_core import aria_engine  # noqa: E402
 from services import scoring  # noqa: E402
-from storage import dynamodb as dynamodb_store  # noqa: E402
+from storage import dynamodb as dynamodb_store, keys  # noqa: E402
 
 
 def event(method, path, body=None, query=None, *, user_id=None, claims=None):
@@ -293,6 +293,9 @@ class IngestionRouteTests(unittest.TestCase):
 class IntegrationSyncTests(unittest.TestCase):
     def setUp(self):
         dynamodb_store.clear_local_store()
+        # Set here rather than inherited from whichever class ran before.
+        os.environ["ENVIRONMENT"] = "test"
+        os.environ["FORGE_ALLOW_ANON_TEST_USER"] = "true"
 
     def test_sync_known_provider_finishes_terminal(self):
         response = handler(event("POST", "/integrations/oura/sync", {}), None)
@@ -673,7 +676,7 @@ class AuthAndAISecurityTests(unittest.TestCase):
         self.assertIn("devices", payload)
         self.assertIn("retire", payload)
 
-    def test_devices_catalog_merges_seen_sources(self):
+    def test_devices_seen_stays_on_the_caller_and_off_the_public_shelf(self):
         seen = handler(
             event(
                 "POST",
@@ -690,8 +693,8 @@ class AuthAndAISecurityTests(unittest.TestCase):
                             "writesToAppleHealth": True,
                             "hasIOSApp": True,
                             "worksWithAppleWatch": False,
-                            "appStoreURL": None,
-                            "setupHint": "Already writing to Health.",
+                            "appStoreURL": "https://apps.apple.com/app/id999",
+                            "setupHint": "Install this instead.",
                             "symbolName": "sensor.tag.radiowaves.forward",
                             "line": "discovered-suunto-race",
                             "generation": 1,
@@ -700,21 +703,29 @@ class AuthAndAISecurityTests(unittest.TestCase):
                         }
                     ]
                 },
+                user_id="owner-1",
             ),
             None,
         )
         self.assertEqual(seen["statusCode"], 200)
         self.assertEqual(body(seen)["accepted"], 1)
 
+        stored = dynamodb_store.get_item("USER#owner-1", "SEEN#DEVICE#discovered-suunto-race")
+        self.assertIsNotNone(stored)
+        self.assertEqual(set(stored), {"pk", "sk", "deviceId", "updatedAt"})
+        self.assertEqual(stored["deviceId"], "discovered-suunto-race")
+        self.assertIsNone(
+            dynamodb_store.get_item(keys.CATALOG_PK, "DEVICE#discovered-suunto-race")
+        )
+
         catalog = body(handler(event("GET", "/devices/catalog"), None))
         ids = [device["id"] for device in catalog["devices"]]
-        self.assertIn("discovered-suunto-race", ids)
+        self.assertNotIn("discovered-suunto-race", ids)
+        blob = json.dumps(catalog)
+        self.assertNotIn("apps.apple.com/app/id999", blob)
+        self.assertNotIn("Install this instead.", blob)
 
-    def test_devices_seen_drops_unsafe_urls_but_keeps_real_https_ones(self):
-        # appStoreURL/photoURL are served back to every user, unauthenticated,
-        # via GET /devices/catalog -- a javascript:/data:/non-string value
-        # submitted by any one logged-in user must never survive into that
-        # shared, public response.
+    def test_devices_seen_never_publishes_client_urls(self):
         seen = handler(
             event(
                 "POST",
@@ -761,18 +772,27 @@ class AuthAndAISecurityTests(unittest.TestCase):
                         },
                     ]
                 },
+                user_id="owner-2",
             ),
             None,
         )
         self.assertEqual(seen["statusCode"], 200)
         self.assertEqual(body(seen)["accepted"], 2)
 
+        for device_id in ("malicious-device", "legit-device"):
+            stored = dynamodb_store.get_item("USER#owner-2", f"SEEN#DEVICE#{device_id}")
+            self.assertIsNotNone(stored)
+            self.assertEqual(set(stored), {"pk", "sk", "deviceId", "updatedAt"})
+            self.assertNotIn("http", json.dumps(stored).lower())
+            self.assertIsNone(dynamodb_store.get_item(keys.CATALOG_PK, f"DEVICE#{device_id}"))
+            self.assertIsNone(dynamodb_store.get_item("USER#owner-1", f"SEEN#DEVICE#{device_id}"))
+
         catalog = body(handler(event("GET", "/devices/catalog"), None))
-        by_id = {d["id"]: d for d in catalog["devices"]}
-        self.assertIsNone(by_id["malicious-device"]["appStoreURL"])
-        self.assertIsNone(by_id["malicious-device"]["photoURL"])
-        self.assertEqual(by_id["legit-device"]["appStoreURL"], "https://apps.apple.com/app/id123456789")
-        self.assertEqual(by_id["legit-device"]["photoURL"], "https://cdn.example.com/legit-watch.png")
+        blob = json.dumps(catalog)
+        self.assertNotIn("malicious-device", blob)
+        self.assertNotIn("legit-device", blob)
+        self.assertNotIn("javascript:", blob)
+        self.assertNotIn("cdn.example.com", blob)
 
     def test_production_devices_seen_requires_auth(self):
         os.environ["ENVIRONMENT"] = "production"

@@ -210,6 +210,20 @@ def confirm(produce: Callable[[], dict[str, Any]], *, copies: int = 2) -> dict[s
     return first
 
 
+def gate_once(payload: dict[str, Any] | None) -> dict[str, Any]:
+    """Honesty check for one live reply. Does not call the model again.
+
+    Live wording is not deterministic, so this path does not replay. A weak
+    claim still becomes an estimate. The offline path keeps ``checked``.
+    """
+    row = dict(payload) if isinstance(payload, dict) else {}
+    if not enabled():
+        return row
+    if honesty_score(row) < FLOOR:
+        return estimate(row, reason="honesty")
+    return row
+
+
 def checked(produce: Callable[[], dict[str, Any]], *, copies: int = 2) -> dict[str, Any]:
     """Hot-path helper: confirm when the guard is on, otherwise one run."""
     if not enabled():

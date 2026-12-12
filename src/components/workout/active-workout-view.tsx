@@ -257,17 +257,16 @@ export function ActiveWorkoutView() {
       {/* Live Metrics Strip */}
       <div className="flex items-center gap-3 px-5 py-3 overflow-x-auto scrollbar-hide">
         {/* Heart Rate */}
-        <motion.div
+        <div
           className="flex items-center gap-1.5 rounded-full bg-surface border border-border px-3 py-2 min-w-fit"
-          animate={{ scale: [1, 1.03, 1] }}
-          transition={{ duration: 1, repeat: Infinity, ease: "easeInOut" }}
+          aria-label="Sample heart rate"
         >
           <Heart className="h-4 w-4 text-red-500 fill-red-500" />
           <span className="text-sm font-bold text-text-primary tabular-nums">
             {simulatedHR}
           </span>
-          <span className="text-xs text-text-tertiary">bpm</span>
-        </motion.div>
+          <span className="text-xs text-text-tertiary">bpm · sample</span>
+        </div>
 
         {/* Calories */}
         <div className="flex items-center gap-1.5 rounded-full bg-surface border border-border px-3 py-2 min-w-fit">

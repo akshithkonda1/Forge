@@ -16,6 +16,8 @@ Checks (thresholds in thresholds.env only):
                 <= MEMORY_GROWTH_MAX_MB
   prep_watchdog (prep_wedge only) handoff flag no longer pending by
                 PREP_WATCHDOG_S (stuck in AriaForgePrep / relaunch wedge)
+  interview_held (cold only) with no input, still not onboarded at
+                FRESH_INSTALL_HOLD_S (left the interview on its own)
 
 Any failed check, or any measurement that cannot be taken, fails the gate.
 """
@@ -498,6 +500,18 @@ def defaults_read(udid, key):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
+def wait_fresh_install_held(udid, pid, el):
+    """Fresh install, no input: wait past the app's 60s prep watchdog, then
+    read the onboarded flag the app flushes to its container plist. True
+    means the app left the interview on its own (run 46490507866)."""
+    while el() < T["FRESH_INSTALL_HOLD_S"] and pid_alive(pid):
+        time.sleep(1)
+    alive = pid_alive(pid)
+    onboarded = defaults_read(udid, "forge.onboarding.completed")
+    ok = alive and not pref_is_true(onboarded)
+    return ok, f"forge.onboarding.completed={onboarded} at {el():.0f}s, alive={alive}"
+
+
 def write_prep_wedge_flags(udid):
     # Write the handoff into the same plist UserDefaults.standard reads.
     plist_write_bool(udid, "forge.onboarding.interviewComplete", True)
@@ -620,6 +634,10 @@ def run_scenario(name, udid, app):
         check("prep_watchdog", not pending and pid_alive(pid),
               f"{'still in AriaForgePrep' if pending else 'left prep'} at {el():.0f}s, alive={pid_alive(pid)}",
               f"left prep by {T['PREP_WATCHDOG_S']:.0f}s")
+    if name == "cold":
+        held, measured = wait_fresh_install_held(udid, pid, el)
+        check("interview_held", held, measured,
+              f"not onboarded at {T['FRESH_INSTALL_HOLD_S']:.0f}s with no input")
     simctl("io", udid, "screenshot", f"{OUT}/{name}-end.png", check=False)
     simctl("terminate", udid, BUNDLE, check=False)
     return res

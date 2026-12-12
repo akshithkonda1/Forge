@@ -5,11 +5,13 @@ import UIKit
 import ForgeCore
 
 private enum FoodSearchKind: String, CaseIterable, Identifiable {
-    case restaurants, cafes, fastFood, grocery
+    case restaurants, takeout, dateNight, cafes, fastFood, grocery
     var id: String { rawValue }
     var title: String {
         switch self {
         case .restaurants: return "Restaurants"
+        case .takeout: return "Takeout"
+        case .dateNight: return "Date night"
         case .cafes: return "Cafes"
         case .fastFood: return "Fast food"
         case .grocery: return "Markets"
@@ -18,9 +20,28 @@ private enum FoodSearchKind: String, CaseIterable, Identifiable {
     var query: String {
         switch self {
         case .restaurants: return "restaurants"
+        case .takeout: return "takeout"
+        case .dateNight: return "fine dining"
         case .cafes: return "cafes"
         case .fastFood: return "fast food"
         case .grocery: return "grocery"
+        }
+    }
+
+    /// ARIA's one line for this kind of meal out, from what's left today. nil
+    /// for kinds where the menu card below already coaches.
+    func ariaTip(kcalLeft: Int?, proteinGap: Int?) -> String? {
+        let room = kcalLeft.map { "You have about \(max($0, 0)) kcal left today. " } ?? ""
+        let protein = (proteinGap ?? 0) >= AriaFoodPicker.bigProteinGap
+            ? "Build it around protein, since you still need \(proteinGap ?? 0) g. "
+            : ""
+        switch self {
+        case .takeout:
+            return room + protein + "Pick a grilled main over fried, ask for sauce on the side, and add a side of greens."
+        case .dateNight:
+            return room + protein + "Share a starter and dessert, and choose the main you'll enjoy most. One evening won't undo a week."
+        case .restaurants, .cafes, .fastFood, .grocery:
+            return nil
         }
     }
 }
@@ -48,6 +69,9 @@ struct LifestylePlacesView: View {
                 Task { await runSearch() }
             }
             foodFilters
+            if let tip = foodKind.ariaTip(kcalLeft: budget.kcalLeft, proteinGap: budget.proteinGap) {
+                ariaTipCard(tip)
+            }
             mapCard
             nearbyCard
             catalogCard
@@ -83,7 +107,7 @@ struct LifestylePlacesView: View {
             Button("Open Settings") { openSystemSettings() }
             Button("Not now", role: .cancel) {}
         } message: {
-            Text("Turn it on so Places can default to you. It stays on this iPhone — Forge never uploads it. Settings → Privacy & Security → Location Services → Forge.")
+            Text("Turn it on so Eating out can start near you. It stays on this iPhone — Forge never uploads it. Settings → Privacy & Security → Location Services → Forge.")
         }
         .sheet(item: $selectedPlace) { place in
             NearbyPlaceSheet(
@@ -407,8 +431,26 @@ struct LifestylePlacesView: View {
         }
     }
 
+    private var budget: FoodBudget { FoodBudget.today(vm: vm, store: store) }
+
     private var foodFilters: some View {
         ForgeSegmentedControl(foodKindOptions, selection: $foodKind, accent: .amber)
+    }
+
+    /// ARIA's line for Takeout and Date night: how to order for what's left today.
+    private func ariaTipCard(_ tip: String) -> some View {
+        HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+            ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.2)
+                .accessibilityHidden(true)
+            Text(tip)
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .forgeWrapping()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .forgeContentCard(tint: .amber, padding: ForgeLayout.compactCardPadding)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("ARIA: \(tip)")
     }
 
     private func runSearch() async {
