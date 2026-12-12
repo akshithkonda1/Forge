@@ -30,6 +30,8 @@ private func lifestyleImpactColor(_ impact: ImpactLevel) -> Color {
 
 struct AILifeAnalysisCard: View {
     let metrics: LifestyleMetrics
+    /// Today's targets and logs, the same read "Your life today" uses.
+    let today: LifeBreakdownInput
     var analysis: String? = nil
     var isLive: Bool = false
     @EnvironmentObject private var store: AppStore
@@ -42,14 +44,15 @@ struct AILifeAnalysisCard: View {
         Self.rows(
             metrics: metrics,
             stepTarget: store.lifestyleTargets.stepTarget,
-            hrv: store.health.dailyMetrics.hrv
+            hrv: store.health.dailyMetrics.hrv,
+            today: today
         )
     }
 
     /// One row per pillar, judged against the user's own targets. A pillar with
     /// no data says so instead of showing a default ("Medium" stress without
     /// any HRV, "0% whole foods" with nothing logged).
-    static func rows(metrics: LifestyleMetrics, stepTarget: Int, hrv: Int) -> [Row] {
+    static func rows(metrics: LifestyleMetrics, stepTarget: Int, hrv: Int, today: LifeBreakdownInput) -> [Row] {
         let steps = max(stepTarget, 1)
         let nutrition = Int((metrics.nutritionQuality * 100).rounded())
         let sleep: Row = metrics.sleepAverage > 0
@@ -75,7 +78,52 @@ struct AILifeAnalysisCard: View {
         } else {
             stress = ("brain.fill", "Stress", "No HRV yet", "Low", .good)
         }
-        return [sleep, food, movement, stress]
+        return [sleep, food, protein(today), hydration(today), movement, training(today), recovery(today), stress]
+    }
+
+    /// Intake rows are judged against how much of the day has passed, the same
+    /// pace "Your life today" uses: 40 g by 10 AM is on pace, not behind.
+    private static func intakeStatus(_ value: Double, target: Int, hour: Int) -> InsightStatus {
+        let target = Double(max(target, 1))
+        if value >= target { return .excellent }
+        return value >= target * LifeBreakdown.expectedShare(hour: hour) ? .good : .warning
+    }
+
+    static func protein(_ today: LifeBreakdownInput) -> Row {
+        let target = max(today.proteinTarget, 1)
+        guard let grams = today.proteinToday, grams > 0 else {
+            return ("bolt.fill", "Protein", "No protein logged", "\(target)g target", .good)
+        }
+        return ("bolt.fill", "Protein", "\(Int(grams.rounded()))g today", "\(target)g target",
+                intakeStatus(grams, target: target, hour: today.hour))
+    }
+
+    static func hydration(_ today: LifeBreakdownInput) -> Row {
+        let target = max(today.waterTarget, 1)
+        guard let glasses = today.waterGlassesToday, glasses > 0 else {
+            return ("drop.fill", "Hydration", "No water logged", "\(target) glasses", .good)
+        }
+        let count = Int(glasses.rounded())
+        return ("drop.fill", "Hydration", "\(count) \(count == 1 ? "glass" : "glasses")", "\(target) glasses",
+                intakeStatus(glasses, target: target, hour: today.hour))
+    }
+
+    /// Days trained in the last 7 against the weekly plan.
+    static func training(_ today: LifeBreakdownInput) -> Row {
+        let planned = max(today.plannedSessionsPerWeek, 1)
+        let done = max(today.sessionsLast7Days, 0)
+        let status: InsightStatus = done >= planned ? .excellent : done >= planned - 1 ? .good : .warning
+        return ("figure.strengthtraining.traditional", "Training", "\(done) of \(planned) in 7 days",
+                "\(planned) per week", status)
+    }
+
+    /// Today's readiness. 0 means "not measured", so it says so instead of "Low".
+    static func recovery(_ today: LifeBreakdownInput) -> Row {
+        guard let score = today.readiness, score > 0 else {
+            return ("heart.fill", "Recovery", "No readiness yet", "75+", .good)
+        }
+        return ("heart.fill", "Recovery", "Readiness \(score)", "75+",
+                score >= 75 ? .excellent : score >= 50 ? .good : .warning)
     }
 
     var body: some View {
@@ -145,7 +193,7 @@ struct AILifeAnalysisCard: View {
                     .foregroundStyle(Color.textSecondary)
                     .forgeWrapping()
             } else {
-                Text("Connect ARIA to unlock a personalized breakdown of how your sleep, nutrition, movement, and stress are interacting today.")
+                Text("Connect ARIA to unlock a personalized breakdown of how your sleep, food, hydration, training, recovery and stress are interacting today.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textTertiary)
                     .forgeWrapping()
