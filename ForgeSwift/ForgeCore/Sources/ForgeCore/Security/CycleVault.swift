@@ -19,6 +19,10 @@ public final class CycleVault {
     public static let liveFileName = "live.box"
     public static let monthsDirectoryName = "months"
     public static let retainedMonths = 12
+    /// AES-256-GCM. The wrapping key stays in the Keychain (`ThisDeviceOnly`).
+    public static let algorithm = "AES-256-GCM"
+    public static let keyBits = 256
+    /// Box layout: this byte, then CryptoKit combined (12-byte nonce || ciphertext || 16-byte tag).
     public static let boxVersion: UInt8 = 1
 
     public let rootDirectory: URL
@@ -186,6 +190,16 @@ public final class CycleVault {
     private func ensureDirectories() throws {
         try fileManager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: monthsDirectory, withIntermediateDirectories: true)
+        // Cycle ciphertext is health information. Keep it out of iCloud backup.
+        excludeFromBackup(rootDirectory)
+        excludeFromBackup(monthsDirectory)
+    }
+
+    private func excludeFromBackup(_ url: URL) {
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var copy = url
+        try? copy.setResourceValues(values)
     }
 
     private func writeProtected(_ data: Data, to url: URL) throws {

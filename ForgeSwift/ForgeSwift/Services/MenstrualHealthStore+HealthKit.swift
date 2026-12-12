@@ -21,7 +21,7 @@ extension MenstrualHealthStore {
         mergeHealthKit(bundle)
         lastSyncAt = Date()
         defaults.set(Date().timeIntervalSince1970, forKey: quietSyncKey)
-        recompute()
+        await refreshPhysiologyFromHealth()
         pushAriaTags()
     }
 

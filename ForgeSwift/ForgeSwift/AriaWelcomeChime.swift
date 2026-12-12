@@ -72,11 +72,7 @@ private final class ChimePlayer {
         do {
             try await ForgePlaybackSession.chime.activate()
             engine.attach(source)
-            #if compiler(>=6.4)
-            try engine.connectNode(source, to: engine.mainMixerNode, format: format)
-            #else
-            engine.connect(source, to: engine.mainMixerNode, format: format)
-            #endif
+            try engine.forgeConnect(source, to: engine.mainMixerNode, format: format)
             try engine.start()
             engine.mainMixerNode.outputVolume = 0.28
         } catch {

@@ -299,15 +299,15 @@ final class TrainingHabitsTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: habitsKey)
         UserDefaults.standard.removeObject(forKey: memoryKey)
         let store = AppStore()
-        store.durableMemoryAnchors = []
-        store.trainingHabits = TrainingHabits()
+        store.chat.durableMemoryAnchors = []
+        store.profile.trainingHabits = TrainingHabits()
         let reply = await AriaDummyOrchestrator.reply(
             text: "what should I train today",
             store: store,
             agent: .aria,
             agents: nil
         )
-        XCTAssertNil(store.todayWorkout, "the box asks — it doesn't build yet")
+        XCTAssertNil(store.workout.todayWorkout, "the box asks — it doesn't build yet")
         let chips = reply.suggestedActions ?? []
         XCTAssertTrue(chips.contains("Chest"), "box chips: \(chips)")
         XCTAssertTrue(chips.contains("Sports"), "box chips: \(chips)")
@@ -323,7 +323,7 @@ final class TrainingHabitsTests: XCTestCase {
             agent: .aria,
             agents: nil
         )
-        let workout = try XCTUnwrap(store.todayWorkout, "tapping Chest must build the plan")
+        let workout = try XCTUnwrap(store.workout.todayWorkout, "tapping Chest must build the plan")
         XCTAssertFalse(workout.exercises.isEmpty)
         XCTAssertTrue(
             workout.exercises.contains {
@@ -343,7 +343,7 @@ final class TrainingHabitsTests: XCTestCase {
             agent: .aria,
             agents: nil
         )
-        XCTAssertEqual(store.trainingHabits.mode, .ariaLeads)
+        XCTAssertEqual(store.profile.trainingHabits.mode, .ariaLeads)
         // Delegated: the next vague request builds straight away, no box.
         _ = await AriaDummyOrchestrator.reply(
             text: "what should I train today",
@@ -351,7 +351,7 @@ final class TrainingHabitsTests: XCTestCase {
             agent: .aria,
             agents: nil
         )
-        XCTAssertNotNil(store.todayWorkout, "delegated mode builds without asking")
+        XCTAssertNotNil(store.workout.todayWorkout, "delegated mode builds without asking")
     }
     #endif
 }

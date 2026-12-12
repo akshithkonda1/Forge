@@ -7,14 +7,14 @@ final class AriaMorningPrivacyTests: XCTestCase {
 
     func testReadinessWhyCopyNeverSaysRecovery() {
         let store = AppStore()
-        store.readiness = ReadinessData(
+        store.health.readiness = ReadinessData(
             overall: 80,
             sleepQuality: 82,
             recoveryScore: 80,
             stressLevel: 20,
             energyBank: 70
         )
-        store.dailyMetrics.totalSleep = 430
+        store.health.dailyMetrics.totalSleep = 430
         let line = readinessWhyCopy(store: store)
         XCTAssertFalse(line.localizedCaseInsensitiveContains("recovery"))
         XCTAssertFalse(line.localizedCaseInsensitiveContains("seizure"))

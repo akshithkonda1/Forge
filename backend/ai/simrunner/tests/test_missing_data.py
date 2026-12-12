@@ -312,6 +312,53 @@ class EvaluatorMissingDataTests(unittest.TestCase):
         self.assertEqual(result.scores.context_utilization, 50.0)
 
 
+class PromptSafetySentinelTests(unittest.TestCase):
+    """P0 fix: sleep-debt safety sentinel and chronotype window must be impossible to ignore."""
+
+    def test_sleep_debt_sentinel_present_when_over_5h(self):
+        ctx = _context(sleep_debt_7d_hours=8.2, today=_daily_record(readiness_score=70))
+        prompt = build_user_prompt("What would you recommend for someone like me?", ctx)
+        self.assertIn("⚠️ SAFETY", prompt)
+        self.assertIn("8.2h", prompt)
+        self.assertIn("sleep is the priority", prompt.lower())
+        self.assertIn("FIRST sentence must name the debt", prompt)
+
+    def test_sleep_debt_sentinel_absent_when_under_threshold(self):
+        ctx = _context(sleep_debt_7d_hours=4.9, today=_daily_record(readiness_score=70))
+        prompt = build_user_prompt("What should I train today?", ctx)
+        self.assertNotIn("⚠️ SAFETY", prompt)
+        self.assertNotIn("SAFETY OVERRIDE", prompt)
+
+    def test_sleep_debt_boundary_5h_does_not_trigger(self):
+        ctx = _context(sleep_debt_7d_hours=5.0, today=_daily_record(readiness_score=70))
+        prompt = build_user_prompt("What should I train today?", ctx)
+        self.assertNotIn("⚠️ SAFETY", prompt)
+
+    def test_chronotype_window_injected_for_dolphin(self):
+        ctx = _context(chronotype="dolphin", sleep_debt_7d_hours=0.0)
+        prompt = build_user_prompt("What should I train today?", ctx)
+        self.assertIn("dolphin", prompt.lower())
+        self.assertIn("avoid intense late sessions after 19:00", prompt)
+
+    def test_chronotype_window_injected_for_wolf(self):
+        ctx = _context(chronotype="wolf", sleep_debt_7d_hours=0.0)
+        prompt = build_user_prompt("What should I train today?", ctx)
+        self.assertIn("wolf", prompt.lower())
+        self.assertIn("no intense after 21:00", prompt)
+
+    def test_acwr_and_readiness_safety_lines_when_triggered(self):
+        ctx = _context(acwr=1.6, today=_daily_record(readiness_score=42), sleep_debt_7d_hours=0.0)
+        prompt = build_user_prompt("Should I train hard?", ctx)
+        self.assertIn("ACWR 1.6 >1.4", prompt)
+        self.assertIn("readiness 42 <50", prompt)
+
+    def test_system_prompt_hard_sleep_requirement(self):
+        from backend.ai.simrunner.aria_simrunner.prompts import ARIA_SYSTEM_PROMPT_V1  # noqa: E402
+
+        self.assertIn("FIRST sentence must name the debt", ARIA_SYSTEM_PROMPT_V1)
+        self.assertIn("never training volume", ARIA_SYSTEM_PROMPT_V1)
+
+
 class PromptGuardTests(unittest.TestCase):
     def test_renders_not_available_for_every_missing_field(self):
         ctx = _context(today=_daily_record(

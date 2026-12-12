@@ -278,11 +278,21 @@ struct PeriodEpisode: Identifiable, Codable, Equatable {
 }
 
 enum CycleDayKey {
+    /// Gregorian in the current time zone, whatever calendar the phone shows.
+    /// Keys are stored and shared (CloudKit digest), so "2026-12-01" must mean
+    /// the same day on a phone set to the Buddhist or Japanese calendar.
+    /// Built per call so a time zone change mid-session (travel) is honoured.
+    static var calendar: Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        return cal
+    }
+
     /// Day keys are pure `yyyy-MM-dd` calendar labels. They are built from calendar
     /// components rather than a cached `DateFormatter` so a timezone change mid-session
     /// (travel, DST) can never emit a key for the wrong local day.
     static func key(for date: Date = Date()) -> String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
         guard let y = c.year, let m = c.month, let d = c.day else { return "" }
         return String(format: "%04d-%02d-%02d", y, m, d)
     }
@@ -299,9 +309,9 @@ enum CycleDayKey {
         comps.month = m
         comps.day = d
         comps.hour = 12
-        guard let date = Calendar.current.date(from: comps) else { return nil }
+        guard let date = calendar.date(from: comps) else { return nil }
         // Reject non-existent dates that the calendar rolled over (e.g. 2026-02-31).
-        let round = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let round = calendar.dateComponents([.year, .month, .day], from: date)
         guard round.year == y, round.month == m, round.day == d else { return nil }
         return date
     }
@@ -309,18 +319,18 @@ enum CycleDayKey {
     /// Midnight of the given day — for anything that needs a day *boundary* rather than
     /// a stable anchor (HealthKit sample windows, calendar comparisons).
     static func startOfDay(from key: String) -> Date? {
-        date(from: key).map { Calendar.current.startOfDay(for: $0) }
+        date(from: key).map { calendar.startOfDay(for: $0) }
     }
 
     static func addDays(_ key: String, _ days: Int) -> String? {
         guard let d = date(from: key),
-              let next = Calendar.current.date(byAdding: .day, value: days, to: d) else { return nil }
+              let next = calendar.date(byAdding: .day, value: days, to: d) else { return nil }
         return self.key(for: next)
     }
 
     static func daysBetween(_ a: String, _ b: String) -> Int? {
         guard let da = date(from: a), let db = date(from: b) else { return nil }
-        return Calendar.current.dateComponents([.day], from: da, to: db).day
+        return calendar.dateComponents([.day], from: da, to: db).day
     }
 
     /// Whole days from today to `key` (negative = in the past).

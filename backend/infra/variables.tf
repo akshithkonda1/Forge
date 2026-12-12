@@ -645,7 +645,8 @@ variable "enable_open_wearables" {
   description = <<-EOT
     Create Open Wearables on AWS: one small ARM EC2 running the official
     compose stack (FastAPI, Celery, Postgres 18, Redis 8) plus SSM secrets
-    and POST /integrations/open-wearables/webhook. Off by default — nothing
+    and POST /integrations/open-wearables/webhook (Svix-signed; stores sleep
+    summaries, workouts and connection status, drops raw samples). Off by default — nothing
     is created or billed while false. This is AWS-hosted open source, not a
     third-party SaaS and not on-prem. HealthKit / on-device health data
     still never leaves the phone.
@@ -711,3 +712,162 @@ variable "open_wearables_throttling_rate_limit" {
   type        = number
   default     = 5
 }
+
+# --- Deploys, ARIA split, streaming, retention -------------------------------
+
+variable "enable_staged_deploys" {
+  description = <<-EOT
+    Shift traffic to a new Lambda version in steps through CodeDeploy, and
+    roll back automatically if the Lambda-errors or API-5xx alarm fires.
+    Default false: `terraform apply` moves the "live" alias to the new
+    version at once (a published version to roll back to exists either way).
+    When true, Terraform publishes the version and leaves the alias alone;
+    start the rollout with backend/tools/deploy_lambda.py. CodeDeploy has no
+    charge for Lambda deployments.
+  EOT
+  type        = bool
+  default     = false
+}
+
+variable "staged_deploy_config_name" {
+  description = "CodeDeploy traffic-shifting configuration used when enable_staged_deploys is true."
+  type        = string
+  default     = "CodeDeployDefault.LambdaCanary10Percent5Minutes"
+
+  validation {
+    condition     = startswith(var.staged_deploy_config_name, "CodeDeployDefault.Lambda")
+    error_message = "staged_deploy_config_name must be one of the CodeDeployDefault.Lambda* configurations."
+  }
+}
+
+variable "split_aria_lambda" {
+  description = <<-EOT
+    Serve the ARIA routes (/ai/*, /coach/*, /intelligence/*, /watch/*, URL
+    ingest, form check, sleep environment check, chat messages) from a
+    second Lambda built from the same package. Default false: one function
+    serves everything. When true, Bedrock permission moves to the ARIA
+    function's role alone. Free: no provisioned concurrency either way.
+  EOT
+  type        = bool
+  default     = false
+}
+
+variable "aria_lambda_reserved_concurrency" {
+  description = "Reserved concurrent executions for the ARIA Lambda when split_aria_lambda is true. Null is unreserved; a small integer caps how much of the account pool ARIA can take. A free cap, not provisioned concurrency."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.aria_lambda_reserved_concurrency == null || var.aria_lambda_reserved_concurrency >= 1
+    error_message = "aria_lambda_reserved_concurrency must be null or >= 1. Pause ARIA with the ARIA_PAUSED parameter, not with 0."
+  }
+}
+
+variable "enable_chat_streaming" {
+  description = <<-EOT
+    Create the streaming front for POST /ai/chat/stream: a REST API with
+    response streaming, and a Lambda running stream_server.py behind the AWS
+    Lambda Web Adapter layer. Default false — nothing is created or billed.
+    Requires lambda_web_adapter_layer_arn. REST API requests cost more per
+    call than the HTTP API; only chat streaming uses it.
+  EOT
+  type        = bool
+  default     = false
+}
+
+variable "lambda_web_adapter_layer_arn" {
+  description = "ARN, with version, of the AWS Lambda Web Adapter layer for this region and architecture. Required when enable_chat_streaming is true. Deliberately no default: pin a version you have checked."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.lambda_web_adapter_layer_arn == "" || can(regex("^arn:aws[a-z-]*:lambda:[a-z0-9-]+:[0-9]{12}:layer:[A-Za-z0-9_-]+:[0-9]+$", var.lambda_web_adapter_layer_arn))
+    error_message = "lambda_web_adapter_layer_arn must be a full layer version ARN (arn:aws:lambda:<region>:<account>:layer:<name>:<version>)."
+  }
+}
+
+variable "chat_stream_timeout" {
+  description = "Timeout, in seconds, for the streaming chat Lambda and its integration. Longer than the 15 s API Lambda because a stream is held open while ARIA reasons."
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.chat_stream_timeout >= 15 && var.chat_stream_timeout <= 300
+    error_message = "chat_stream_timeout must be 15–300 seconds."
+  }
+}
+
+variable "chat_stream_reserved_concurrency" {
+  description = "Reserved concurrent executions for the streaming chat Lambda. Null is unreserved. A stream holds an execution environment for its whole length, so a small cap here bounds how many replies can be in flight."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.chat_stream_reserved_concurrency == null || var.chat_stream_reserved_concurrency >= 1
+    error_message = "chat_stream_reserved_concurrency must be null or >= 1."
+  }
+}
+
+variable "chat_stream_authorization_scopes" {
+  description = "OAuth scopes the streaming route requires. Empty (default) makes the Cognito authorizer expect an ID token; a non-empty list makes it expect an access token carrying one of the scopes. Set it to match the token the clients send."
+  type        = list(string)
+  default     = []
+}
+
+variable "chat_stream_throttling_rate_limit" {
+  description = "Steady-state requests per second for the streaming chat stage."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.chat_stream_throttling_rate_limit > 0
+    error_message = "chat_stream_throttling_rate_limit must be > 0."
+  }
+}
+
+variable "chat_stream_throttling_burst_limit" {
+  description = "Burst request limit for the streaming chat stage."
+  type        = number
+  default     = 10
+
+  validation {
+    condition     = var.chat_stream_throttling_burst_limit > 0
+    error_message = "chat_stream_throttling_burst_limit must be > 0."
+  }
+}
+
+variable "chat_retention_days" {
+  description = "Days a chat message is kept before DynamoDB's TTL removes it. 0 (default) keeps messages indefinitely. Applies to messages written after the change."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.chat_retention_days >= 0 && floor(var.chat_retention_days) == var.chat_retention_days
+    error_message = "chat_retention_days must be a whole number >= 0 (0 keeps messages indefinitely)."
+  }
+}
+
+variable "enable_log_queries" {
+  description = "Create the saved CloudWatch Logs Insights queries over the request log (per-route latency, errors, lookup by request id, cold starts, model tokens). Free to define; a query bills only for the bytes it scans when run."
+  type        = bool
+  default     = true
+}
+
+variable "lambda_package_dir" {
+  description = <<-EOT
+    Directory, relative to backend/infra, to zip as the Lambda package. Null
+    (default) zips backend/infra/lambda as source only. Point it at a
+    directory built by backend/tools/build_lambda_package.py (for example
+    "build/package") to ship precompiled bytecode, which removes most of the
+    import time from a cold start. The build must use the Lambda runtime's
+    Python version.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.lambda_package_dir == null || can(regex("^[A-Za-z0-9._/-]+$", var.lambda_package_dir))
+    error_message = "lambda_package_dir must be a plain relative path under backend/infra."
+  }
+}
+

@@ -38,3 +38,4 @@ if [ -f "$pbx_checker" ] && git diff --cached --name-only | grep -q 'project\.pb
         exit 1
     fi
 fi
+

@@ -442,13 +442,13 @@ enum AriaCoachAgentRouter {
         var rng = AriaSeededRNG(seed: briefSeed(for: worker))
         switch worker.kind {
         case .workout:
-            guard let session = store.todayWorkout else { return nil }
+            guard let session = store.workout.todayWorkout else { return nil }
             if said.contains(session.name.lowercased()) { return nil }
             return "You've got \(session.name) waiting — about \(session.duration) minutes if you want it."
         case .recovery:
-            let hrv = store.dailyMetrics.hrv
+            let hrv = store.health.dailyMetrics.hrv
             guard hrv > 0 else { return nil }
-            let r = store.readiness.overall
+            let r = store.health.readiness.overall
             let read: String
             switch r {
             case ..<40:   read = "your nervous system needs the day off"
@@ -458,7 +458,7 @@ enum AriaCoachAgentRouter {
             }
             return "Recovery · \(read.prefix(1).uppercased() + read.dropFirst())."
         case .sleep:
-            guard let schedule = EnergySchedule.make(from: store.sleepData) else { return nil }
+            guard let schedule = EnergySchedule.make(from: store.health.sleepData) else { return nil }
             let line = schedule.debtLevel == .clear
                 ? "you've been catching up this week"
                 : "the week's been running a bit thin — protect tomorrow"
@@ -479,10 +479,10 @@ enum AriaCoachAgentRouter {
             ])
         case .progress:
             var bits: [String] = []
-            if store.currentStreak >= 3 {
-                bits.append("a \(store.currentStreak)-day streak")
+            if store.health.currentStreak >= 3 {
+                bits.append("a \(store.health.currentStreak)-day streak")
             }
-            if let recentPR = store.personalRecords.sorted(by: { $0.date > $1.date }).first {
+            if let recentPR = store.health.personalRecords.sorted(by: { $0.date > $1.date }).first {
                 bits.append("a PR on \(recentPR.exercise)")
             }
             guard !bits.isEmpty else { return nil }

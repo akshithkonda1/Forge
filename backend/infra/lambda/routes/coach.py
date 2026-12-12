@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from ai_router import AIRouter, RouteRequest, RoutingError
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from security import MAX_CHAT_MESSAGE_CHARS, enforce_user_rate_limit, sanitize_user_text
 from seed_data import today_iso
 from services import coach_context, scoring
@@ -179,7 +179,7 @@ def handle_post_coach_workout_plan(user_id: str, _body: dict) -> dict:
         }
         try:
             dynamodb.put_item(
-                {**keys.workout_plan_key(user_id, day), **generated_plan},
+                keys.owned_item(keys.workout_plan_key(user_id, day), generated_plan),
                 condition_expression="attribute_not_exists(sk)",
             )
             today_plan = generated_plan

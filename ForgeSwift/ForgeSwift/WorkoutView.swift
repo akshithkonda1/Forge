@@ -28,7 +28,7 @@ struct WorkoutView: View {
                 })
                 .transition(swapTransition(insertion: 0.94, removal: 1.04))
                 .zIndex(10)
-            } else if store.isWorkoutActive {
+            } else if store.workout.isWorkoutActive {
                 ActiveWorkoutView { data in
                     summaryData = data
                     withAnimation(swapAnimation) { showSummary = true }
@@ -41,13 +41,15 @@ struct WorkoutView: View {
                     .zIndex(1)
             }
         }
-        .animation(swapAnimation, value: store.isWorkoutActive)
+        .animation(swapAnimation, value: store.workout.isWorkoutActive)
         .animation(swapAnimation, value: showSummary)
     }
 }
 
 struct WorkoutIdleView: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so today's Health stats redraw when Health refreshes.
+    @ObservedObject private var healthKit = HealthKitManager.shared
     @StateObject private var music = MusicControllerFactory.make(for: .appleMusic)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -57,26 +59,26 @@ struct WorkoutIdleView: View {
     @State private var showWeekPicker = false
     @State private var agingStamp = 0
 
-    private var scaling: PlanScaling { AdaptiveEngine.scaling(readiness: store.readiness, experience: store.userProfile.experienceLevel) }
+    private var scaling: PlanScaling { AdaptiveEngine.scaling(readiness: store.health.readiness, experience: store.profile.userProfile.experienceLevel) }
 
     private var todaySlot: WeeklySplitSlot {
-        WeeklySplit.slot(for: WeeklySplit.sun0(from: Date()), in: store.userProfile.weeklySplit)
+        WeeklySplit.slot(for: WeeklySplit.sun0(from: Date()), in: store.profile.userProfile.weeklySplit)
     }
 
     private var dayCall: TrainDayCall {
         TrainDayCall.resolve(
-            readiness: store.readiness.overall,
+            readiness: store.health.readiness.overall,
             isRestDay: todaySlot.isRest,
-            intensity: store.todayWorkout?.intensity
+            intensity: store.workout.todayWorkout?.intensity
         )
     }
 
     private var aging: AgingSnapshot {
         AgingBridge.snapshot(
-            age: store.userProfile.age,
-            sexFemale: store.userProfile.biologicalSex == .female ? true
-                : store.userProfile.biologicalSex == .male ? false : nil,
-            stats: HealthKitManager.shared.todayStats
+            age: store.profile.userProfile.age,
+            sexFemale: store.profile.userProfile.biologicalSex == .female ? true
+                : store.profile.userProfile.biologicalSex == .male ? false : nil,
+            stats: healthKit.todayStats
         )
     }
 
@@ -88,7 +90,7 @@ struct WorkoutIdleView: View {
     var body: some View {
         VStack(spacing: 0) {
             todayRow
-            if let workout = store.todayWorkout {
+            if let workout = store.workout.todayWorkout {
                 scrollContent(workout: workout)
                 dock(workout: workout)
             } else {
@@ -103,21 +105,21 @@ struct WorkoutIdleView: View {
                 showWeekPicker = false
             }
         }
-        .sheet(item: $store.pendingShowHow) { def in
+        .sheet(item: Bindable(store.workout).pendingShowHow) { def in
             ExerciseDetailSheet(def: def)
         }
         .sheet(isPresented: $showDashboard) {
-            if let workout = store.todayWorkout {
-                ARIADashboardView(snapshot: Self.plannedSnapshot(workout, readiness: store.readiness),
+            if let workout = store.workout.todayWorkout {
+                ARIADashboardView(snapshot: Self.plannedSnapshot(workout, readiness: store.health.readiness),
                                   isPreWorkout: true)
             }
         }
         .onAppear {
-            if let current = store.todayWorkout, !current.autoScaled, scaling.isModified {
-                store.todayWorkout = AdaptiveEngine.apply(
+            if let current = store.workout.todayWorkout, !current.autoScaled, scaling.isModified {
+                store.workout.todayWorkout = AdaptiveEngine.apply(
                     to: current,
-                    readiness: store.readiness,
-                    experience: store.userProfile.experienceLevel
+                    readiness: store.health.readiness,
+                    experience: store.profile.userProfile.experienceLevel
                 )
             }
             Task {
@@ -254,7 +256,7 @@ struct WorkoutIdleView: View {
     }
 
     private var heroEyebrowRow: some View {
-        let score = store.readiness.overall
+        let score = store.health.readiness.overall
         return ForgeAdaptiveStack(spacing: FDS.Spacing.sm, alignment: .firstTextBaseline) {
             Text(dayCall.title)
                 .forgeSectionLabel(tint: dayTone)
@@ -262,21 +264,21 @@ struct WorkoutIdleView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             // Unmeasured readiness reads "—", never a 0 score.
             ForgeVibeChip(
-                label: store.readiness.hasScore ? "\(score) · \(HomeReadiness.label(score))" : "Readiness —",
-                energy: store.readiness.hasScore ? HomeReadiness.color(score) : ForgeProgressChrome.miss
+                label: store.health.readiness.hasScore ? "\(score) · \(HomeReadiness.label(score))" : "Readiness —",
+                energy: store.health.readiness.hasScore ? HomeReadiness.color(score) : ForgeProgressChrome.miss
             )
                 .lineLimit(1)
                 .layoutPriority(1)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(store.readiness.hasScore ? HomeReadiness.voiceOverLabel(score) : "Readiness not measured yet")
+                .accessibilityLabel(store.health.readiness.hasScore ? HomeReadiness.voiceOverLabel(score) : "Readiness not measured yet")
         }
     }
 
     private func factStrip(workout: WorkoutPlan) -> some View {
         ForgeStatGrid(columns: 3) {
             ForgeStatTile(label: "Duration", value: "\(workout.duration)", unit: "min", energy: .ember, icon: "clock.fill")
-            ForgeStatTile(label: "Moves", value: "\(workout.exercises.count)", energy: .ember, icon: "list.bullet")
-            ForgeStatTile(label: "Intensity", value: workout.intensity.label, energy: workout.intensity.color, icon: "flame.fill")
+            ForgeStatTile(label: "Exercises", value: "\(workout.exercises.count)", energy: .ember, icon: "list.bullet")
+            ForgeStatTile(label: "Intensity", value: workout.intensity.label, energy: TrainIntensityChrome.tone(workout.intensity), icon: "flame.fill")
         }
     }
 
@@ -320,7 +322,7 @@ struct WorkoutIdleView: View {
 
     private func exerciseList(workout: WorkoutPlan) -> some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Exercises", meta: "\(workout.exercises.count) total", metaColor: .textTertiary)
+            ForgeCardHeader("Exercises")
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                 ForEach(Array(workout.exercises.enumerated()), id: \.element.id) { idx, ex in
                     WorkoutExerciseRow(
@@ -368,7 +370,7 @@ private struct AdaptiveScalingCard: View {
 
     private var appliedLine: String {
         applied
-            ? "ARIA already scaled this session. Add a set in Train if you feel it."
+            ? "ARIA already scaled this session. Add a set if you feel good."
             : "ARIA scaled this from readiness — it's already on the board."
     }
 
@@ -517,6 +519,17 @@ struct AgeCompareChip: View {
     }
 }
 
+/// Train intensity color. The word carries the level. Max is not an alert.
+enum TrainIntensityChrome {
+    static func tone(_ intensity: WorkoutIntensity) -> Color {
+        switch intensity {
+        case .low: return .steel
+        case .moderate: return .amber
+        case .high, .max: return .ember
+        }
+    }
+}
+
 struct WorkoutExerciseRow: View {
     let exercise: Exercise; let index: Int
     let isExpanded: Bool; let onTap: () -> Void
@@ -573,6 +586,7 @@ struct WorkoutExerciseRow: View {
                     .foregroundStyle(Color.textTertiary)
                     .monospacedDigit()
                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                plannedSetMarks
             }
             .layoutPriority(1)
             Spacer(minLength: FDS.Spacing.xs)
@@ -598,6 +612,26 @@ struct WorkoutExerciseRow: View {
                 .forgeGlanceText()
         }
         .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    /// Planned sets, not logged ones. Idle Train has not started the session.
+    private var plannedSetMarks: some View {
+        let shown = min(max(exercise.sets, 0), 8)
+        let extra = max(0, exercise.sets - shown)
+        return HStack(spacing: 3) {
+            ForEach(0..<shown, id: \.self) { _ in
+                Capsule()
+                    .fill(accent.opacity(0.5))
+                    .frame(width: 12, height: 4)
+            }
+            if extra > 0 {
+                Text("+\(extra)")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                    .monospacedDigit()
+            }
+        }
         .accessibilityHidden(true)
     }
 
@@ -668,7 +702,7 @@ struct WeekSessionPicker: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(WeeklySplit.normalized(store.userProfile.weeklySplit)) { slot in
+                ForEach(WeeklySplit.normalized(store.profile.userProfile.weeklySplit)) { slot in
                     weekRow(slot)
                         .listRowBackground(Color.white.opacity(0.045))
                 }
@@ -707,15 +741,17 @@ struct WeekSessionPicker: View {
 
 struct WorkoutEmptyState: View {
     @EnvironmentObject var store: AppStore
+    /// Observed so today's Health stats redraw when Health refreshes.
+    @ObservedObject private var healthKit = HealthKitManager.shared
     @State private var showLibrary = false
     @State private var agingStamp = 0
 
     private var aging: AgingSnapshot {
         AgingBridge.snapshot(
-            age: store.userProfile.age,
-            sexFemale: store.userProfile.biologicalSex == .female ? true
-                : store.userProfile.biologicalSex == .male ? false : nil,
-            stats: HealthKitManager.shared.todayStats
+            age: store.profile.userProfile.age,
+            sexFemale: store.profile.userProfile.biologicalSex == .female ? true
+                : store.profile.userProfile.biologicalSex == .male ? false : nil,
+            stats: healthKit.todayStats
         )
     }
 
@@ -787,27 +823,25 @@ struct TrainDiscoveryCard: View {
     var body: some View {
         Group {
             if let top = ranked.first {
-                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                    Text(ForgeExerciseDiscovery.suggestLine)
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .forgeWrapping()
-                    Text(top.name)
-                        .font(ForgeType.title)
-                        .foregroundStyle(Color.textPrimary)
-                        .forgeWrapping()
-                    Text(top.reasons.joined(separator: " · "))
-                        .font(HomeType.micro)
-                        .foregroundStyle(Color.textTertiary)
-                        .forgeWrapping()
-                        .accessibilityLabel(top.scoreLabel)
-                    if !memory.saved.isEmpty {
-                        Text("Saved for later: \(memory.saved.count)")
+                VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                    ForgeCardHeader("New exercise", meta: savedMeta)
+                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                        Text(ForgeExerciseDiscovery.suggestLine)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textSecondary)
+                            .forgeWrapping()
+                        Text(top.name)
+                            .font(ForgeType.title)
+                            .foregroundStyle(Color.textPrimary)
+                            .forgeWrapping()
+                        Text(top.reasons.joined(separator: " · "))
                             .font(HomeType.micro)
                             .foregroundStyle(Color.textTertiary)
+                            .forgeWrapping()
+                            .accessibilityValue(top.scoreLabel)
                     }
                     ForgeAdaptiveStack(spacing: ForgeLayout.tileGap) {
-                        ForgeSecondaryButton(title: "Tried", accent: .ember) {
+                        ForgeSecondaryButton(title: "Tried it", accent: .ember) {
                             apply(.tried, id: top.id)
                         }
                         ForgeSecondaryButton(title: "Not interested", accent: .steel) {
@@ -825,6 +859,10 @@ struct TrainDiscoveryCard: View {
         .onAppear(perform: reload)
     }
 
+    private var savedMeta: String {
+        memory.saved.isEmpty ? "" : "\(memory.saved.count) saved"
+    }
+
     private func reload() {
         if ForgeRuntimeGuard.shouldShed(
             thermal: thermalLabel,
@@ -837,19 +875,19 @@ struct TrainDiscoveryCard: View {
            let decoded = try? JSONDecoder().decode(ForgeExerciseDiscovery.Memory.self, from: data) {
             memory = decoded
         }
-        memory.gymType = store.userProfile.trainingEquipment.rawValue
-        memory.equipmentNotes = store.userProfile.equipmentNotes
+        memory.gymType = store.profile.userProfile.trainingEquipment.rawValue
+        memory.equipmentNotes = store.profile.userProfile.equipmentNotes
         let catalog = catalogFromLibrary()
         ranked = Array(ForgeExerciseDiscovery.rank(
             catalog: catalog,
             memory: memory,
-            trainingModel: store.userProfile.coachingPersonality.adaptiveTrainingModel,
-            goals: store.userProfile.fitnessGoals.map(\.rawValue) + store.userProfile.fitnessGoals.map(\.label),
-            readiness: store.readiness.overall,
-            load: min(100, store.workoutHistory.count * 8),
+            trainingModel: store.profile.userProfile.coachingPersonality.adaptiveTrainingModel,
+            goals: store.profile.userProfile.fitnessGoals.map(\.rawValue) + store.profile.userProfile.fitnessGoals.map(\.label),
+            readiness: store.health.readiness.overall,
+            load: min(100, store.health.workoutHistory.count * 8),
             engagement: min(1, Double(memory.tried.count) / 10.0),
-            conditions: store.userProfile.lifestyleProfile.healthConstraints,
-            freeform: store.userProfile.lifestyleProfile.healthNote
+            conditions: store.profile.userProfile.lifestyleProfile.healthConstraints,
+            freeform: store.profile.userProfile.lifestyleProfile.healthNote
         ).prefix(8))
     }
 

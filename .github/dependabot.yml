@@ -1,5 +1,8 @@
 # Keeps dependencies and GitHub Actions current. The github-actions ecosystem
 # also surfaces/updates floating action versions toward pinned SHAs.
+#
+# Actions bumps are grouped: one PR, one review. (The npm ecosystem went with
+# the Next.js web client.)
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -7,12 +10,9 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
-
-  - package-ecosystem: npm
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 10
+    groups:
+      github-actions:
+        patterns: ["*"]
 
   - package-ecosystem: terraform
     directory: "/backend/infra"

@@ -1,19 +1,25 @@
 import SwiftUI
 
-/// Brand beat on the launch splash. The splash curtains an already-rendered
-/// first frame — Home is right behind it — so every second of hold is a
-/// second of waiting. One strike, then the curtain lifts. Lockstep comment
-/// with `src/lib/forge-splash.ts`.
+/// Brand beat on the launch splash: the still nest, the wordmark and a
+/// progress hairline. Web (`src/lib/forge-splash.ts`) keeps its own timing.
 enum ForgeSplashTiming: Sendable {
-    /// Cinematic cold launch. Hold + fade stay under 2.5s.
-    static let hold: TimeInterval = 2.10
+    /// Brand beat: hold + fade = 3.5s, then the app is interactive. The splash
+    /// no longer curtains an empty screen — Home is built underneath it
+    /// (`mountDelay` after the first frame), so nothing is left to build when
+    /// the curtain lifts.
+    static let hold: TimeInterval = 3.15
     static let reduceMotionHold: TimeInterval = 0.40
-    /// Signed-in users already know the brand. Static hearth, no swing.
-    static let signedInHold: TimeInterval = 0.40
+    /// Returning users already know the brand. A short beat: enough for Home
+    /// to mount (`mountDelay`) and paint underneath, then the curtain lifts.
+    /// The full beat is for the first meeting, not every launch.
+    static let signedInHold: TimeInterval = 0.90
     static let fadeOut: TimeInterval = 0.35
+    /// Home mounts under the splash this long after the first splash frame,
+    /// so the nest and progress line get a clean opening before the build.
+    static let mountDelay: TimeInterval = 0.35
 
     /// Hard ceiling so a future bump cannot become a frozen launch.
-    static let freezeCeiling: TimeInterval = 2.50
+    static let freezeCeiling: TimeInterval = 3.60
     /// Floor so the beat is long enough to land the wordmark.
     static let brandFloor: TimeInterval = 0.40
 
@@ -25,6 +31,15 @@ enum ForgeSplashTiming: Sendable {
 
     static func pauseNanoseconds(reduceMotion: Bool, signedIn: Bool = false) -> UInt64 {
         UInt64(hold(reduceMotion: reduceMotion, signedIn: signedIn) * 1_000_000_000)
+    }
+
+    /// The splash lifts on Home's first appear, but only Home sets that
+    /// signal. Waiting for it under sign-in or onboarding ran every first
+    /// launch to `freezeCeiling` (3.6s), overriding the hold, including
+    /// Reduce Motion's 0.4s.
+    @MainActor
+    static func waitsForHomeAppear(root: AppStore.LaunchRootDestination) -> Bool {
+        root == .home
     }
 }
 
@@ -244,6 +259,8 @@ enum ForgeStrikeBudget: Sendable {
 }
 
 /// Hammer, anvil, and flame. Plays once, then holds the last pose.
+/// Not mounted on `ForgeSplashScreen`: a 60 Hz Canvas compiles a Metal
+/// pipeline on the main thread and pinned cold sample 0 at 2.03s.
 struct ForgeStrikeMark: View {
     var duration: TimeInterval = ForgeStrikeGeometry.splashDuration
     var playback: ForgeStrikePlayback = .full

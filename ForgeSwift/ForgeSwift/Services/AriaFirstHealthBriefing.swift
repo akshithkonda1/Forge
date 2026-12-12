@@ -29,18 +29,18 @@ enum AriaFirstHealthBriefing {
 
     @MainActor
     static func snapshot(from store: AppStore) -> Snapshot {
-        let night = SleepData.lastNight(in: store.sleepData)
+        let night = SleepData.lastNight(in: store.health.sleepData)
         let sleepHours = night?.totalHours
-            ?? (store.dailyMetrics.totalSleep > 0 ? Double(store.dailyMetrics.totalSleep) / 60 : nil)
+            ?? (store.health.dailyMetrics.totalSleep > 0 ? Double(store.health.dailyMetrics.totalSleep) / 60 : nil)
         return Snapshot(
             sleepHours: sleepHours,
             sleepScore: night?.score,
-            hrvMs: store.dailyMetrics.hrv > 0 ? store.dailyMetrics.hrv : nil,
-            restingHR: store.dailyMetrics.restingHR > 0 ? store.dailyMetrics.restingHR : nil,
-            readiness: store.readiness.overall > 0 ? store.readiness.overall : nil,
-            steps: store.dailyMetrics.steps > 0 ? store.dailyMetrics.steps : nil,
-            lastWorkoutName: store.workoutHistory.first?.name,
-            fromHealthKit: store.healthKitLive || store.usingTestReadyHealthPack
+            hrvMs: store.health.dailyMetrics.hrv > 0 ? store.health.dailyMetrics.hrv : nil,
+            restingHR: store.health.dailyMetrics.restingHR > 0 ? store.health.dailyMetrics.restingHR : nil,
+            readiness: store.health.readiness.overall > 0 ? store.health.readiness.overall : nil,
+            steps: store.health.dailyMetrics.steps > 0 ? store.health.dailyMetrics.steps : nil,
+            lastWorkoutName: store.health.workoutHistory.first?.name,
+            fromHealthKit: store.health.healthKitLive || store.health.usingTestReadyHealthPack
         )
     }
 

@@ -17,6 +17,9 @@
 				<!-- CA92.1: reads the App Group container the containing app owns.
 				     This extension transmits nothing. -->
 				<string>CA92.1</string>
+				<!-- 1C8F.1: the App Group container is shared with the Forge app;
+				     CA92.1 alone covers only this extension's own defaults. -->
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>

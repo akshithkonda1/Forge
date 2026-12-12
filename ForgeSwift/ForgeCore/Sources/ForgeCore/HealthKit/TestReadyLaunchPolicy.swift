@@ -62,6 +62,20 @@ public enum TestReadyLaunchPolicy: Sendable {
     /// first refreshDailyData; Home must not start another pass.
     public static let launchRefreshCoalesceSeconds: Double = 8.0
 
+    /// `Task.detached` can still schedule on the main pthread (cooperative
+    /// pool). Launch-stability `sample` then counts `FakeCalendarPack` /
+    /// `FakeHealthPack` year builds as main_thread busy. Use a real global
+    /// queue for these sync packs.
+    public static func generateOffMainActor<T: Sendable>(
+        _ work: @Sendable @escaping () -> T
+    ) async -> T {
+        await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .utility).async {
+                cont.resume(returning: work())
+            }
+        }
+    }
+
     public static func dayStamp(_ date: Date, calendar: Calendar = .current) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(

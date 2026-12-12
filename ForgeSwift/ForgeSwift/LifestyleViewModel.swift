@@ -14,6 +14,9 @@ final class LifestyleViewModel: ObservableObject {
     @Published var weeklyTrends: [WeeklyHealthTrend] = []
     @Published var mindfulTrend: [MindfulDay] = []
     @Published var qolHistory: [QOLDay] = []
+    /// Lifetime's six-month trends (sleep, training, protein). nil until read.
+    @Published var longTermHabits: [LongTermTrend]?
+    private var longTermReadAt: Date?
     /// 0...1 — share of life's pillars that had data behind the latest QoL score.
     /// The UI presents the number as an estimate when this is low.
     @Published private(set) var qolConfidence: Double = 0
@@ -26,6 +29,10 @@ final class LifestyleViewModel: ObservableObject {
     @Published var mindfulMinutesToday: Int = 0
     @Published var mindfulMinutesWeek: Int = 0
     @Published var deepHabits: [DeepHabit] = []
+    /// ARIA's line on where to start in Optimize's life breakdown, and the area
+    /// it was asked about (a new start area asks again).
+    @Published var ariaBreakdownNote: String?
+    private var ariaBreakdownNoteArea: LifeArea?
 
     // Live ARIA insights — overlay real Claude/Bedrock reasoning onto the cards.
     // When nil, the cards render their existing local heuristic content (fallback).
@@ -33,6 +40,9 @@ final class LifestyleViewModel: ObservableObject {
     @Published var aiNutritionInsight: String?
     @Published var aiBestPicksNote: String?
     @Published var aiMealNote: String?
+    /// ARIA's one line on a food pick, by recipe id. Missing → the pick's own
+    /// reason is all the card shows.
+    @Published var ariaFoodNotes: [String: String] = [:]
     @Published var aiInsightsLive = false      // true when the last refresh came from the remote engine
     @Published var aiInsightsLoading = false
 
@@ -207,6 +217,24 @@ final class LifestyleViewModel: ObservableObject {
     func loadWorkoutsIfNeeded() async {
         guard aiWorkouts.isEmpty else { return }
         aiWorkouts = await generateAIWorkouts(from: healthStats)
+    }
+
+    /// Six months of sleep, workouts and protein from Apple Health, read at most
+    /// hourly. Without Health access every trend says it has no data yet.
+    func loadLongTermHabitsIfNeeded(now: Date = Date()) async {
+        if let at = longTermReadAt, now.timeIntervalSince(at) < 3600, longTermHabits != nil { return }
+        longTermReadAt = now
+        let calendar = Calendar.current
+        let days = LongTermHabits.lookbackDays(now: now, calendar: calendar)
+        async let nights = healthManager.fetchLongTermNightlySleep(days: days)
+        async let workouts = healthManager.fetchLongTermWorkoutDays(days: days)
+        async let protein = healthManager.fetchLongTermDailyProtein(days: days)
+        let (nightly, workoutDays, dailyProtein) = await (nights, workouts, protein)
+        longTermHabits = [
+            LongTermHabits.sleep(nightly: nightly, now: now, calendar: calendar),
+            LongTermHabits.training(workoutDays: workoutDays, now: now, calendar: calendar),
+            LongTermHabits.food(dailyProtein: dailyProtein, now: now, calendar: calendar),
+        ]
     }
 
     func loadGlucoseIfNeeded(force: Bool = false) async {
@@ -385,6 +413,23 @@ final class LifestyleViewModel: ObservableObject {
         aiBestPicksNote = resp.map { $0.proseSummary ?? $0.message }
     }
 
+    /// Lazy ARIA line for a Cooking or Treats pick: why this recipe, today. Asked
+    /// once per recipe; a failed or empty answer leaves the card on its own reason.
+    func refreshAriaFoodNote(for pick: FoodPick, occasion: String, store: AppStore) async {
+        guard ariaFoodNotes[pick.meal.id] == nil else { return }
+        let t = store.lifestyleTargets
+        let gap = max(0, t.proteinGrams - Int(healthStats?.protein ?? 0))
+        let kcalLeft = max(0, t.calorieTarget - (healthStats?.totalCalories ?? 0))
+        let prompt = """
+        In one sentence, tell me why \(pick.meal.name) (\(pick.meal.calories) kcal, \(pick.meal.protein) g protein) \
+        is a good \(occasion) for me today. I have about \(kcalLeft) kcal and \(gap) g protein left.
+        """
+        let resp = await store.ariaInsight(prompt: prompt)
+        if let line = resp.map({ $0.proseSummary ?? $0.message }), !line.isEmpty {
+            ariaFoodNotes[pick.meal.id] = line
+        }
+    }
+
     /// Lazy ARIA dish suggestion for the Nutrition tab's meal-suggestions card.
     /// Distinct from the macro coach tip; nil → heuristic rows only.
     func refreshMealNote(store: AppStore) async {
@@ -410,21 +455,57 @@ final class LifestyleViewModel: ObservableObject {
         aiNutritionInsight = resp.map { $0.proseSummary ?? $0.message }
     }
 
+    /// Lazy ARIA line for the breakdown's "Start here": ARIA sees every area's
+    /// read and answers in one sentence. A failed or empty answer leaves the
+    /// card on its own change line.
+    func refreshBreakdownNote(start: LifeAreaRead, reads: [LifeAreaRead], store: AppStore) async {
+        guard ariaBreakdownNoteArea != start.area else { return }
+        ariaBreakdownNoteArea = start.area
+        ariaBreakdownNote = nil
+        let picture = reads.map { "\($0.area.title): \($0.now) (\($0.level.label))" }.joined(separator: "; ")
+        let prompt = """
+        Here is my day by area: \(picture). I'm starting with \(start.area.title.lowercased()). \
+        In one sentence, tell me the single change to make there today and why it matters most right now.
+        """
+        let resp = await store.ariaInsight(prompt: prompt)
+        guard ariaBreakdownNoteArea == start.area else { return }
+        if let line = resp.map({ $0.proseSummary ?? $0.message }), !line.isEmpty {
+            ariaBreakdownNote = line
+        }
+    }
+
     func logMeal(name: String, calories: Double, protein: Double, carbs: Double, fat: Double) async {
         let meal = MealLog(name: name, calories: calories, protein: protein, carbs: carbs, fat: fat)
-        try? await healthManager.logMeal(meal)
+        do {
+            try await healthManager.logMeal(meal)
+            ForgeHaptics.play(.success)
+        } catch {
+            // The write did not land in Apple Health — say so in the hand.
+            ForgeHaptics.play(.warning)
+        }
         await refresh()
     }
     
     func logWater(glasses: Int) async {
-        try? await healthManager.logWater(
-            milliliters: HydrationEngine.milliliters(fromGlasses: Double(glasses))
-        )
+        do {
+            try await healthManager.logWater(
+                milliliters: HydrationEngine.milliliters(fromGlasses: Double(glasses))
+            )
+            ForgeHaptics.play(.success)
+        } catch {
+            ForgeHaptics.play(.warning)
+        }
         await refresh()
     }
     
     func logMindfulSession(minutes: Int) async {
-        try? await healthManager.logMindfulSession(minutes: Double(minutes))
+        do {
+            try await healthManager.logMindfulSession(minutes: Double(minutes))
+            ForgeHaptics.play(.success)
+        } catch {
+            ForgeHaptics.play(.warning)
+            ReliabilityLog.noteFailure(.healthKit, .healthWrite, error: error)
+        }
         await refresh()
     }
 

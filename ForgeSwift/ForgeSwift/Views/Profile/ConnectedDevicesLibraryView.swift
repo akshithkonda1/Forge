@@ -28,7 +28,7 @@ struct ConnectedDevicesLibraryView: View {
     @State private var healthSources: [String] = []
 
     private var connectedIDs: [String] {
-        HealthDeviceCatalog.migrateStoredIDs(store.userProfile.connectedDevices)
+        HealthDeviceCatalog.migrateStoredIDs(store.profile.userProfile.connectedDevices)
     }
 
     private var connected: [HealthDevice] {
@@ -299,8 +299,8 @@ struct ConnectedDevicesLibraryView: View {
     }
 
     private func migrateIfNeeded() {
-        let migrated = HealthDeviceCatalog.migrateStoredIDs(store.userProfile.connectedDevices)
-        if migrated != store.userProfile.connectedDevices {
+        let migrated = HealthDeviceCatalog.migrateStoredIDs(store.profile.userProfile.connectedDevices)
+        if migrated != store.profile.userProfile.connectedDevices {
             store.updateProfile(connectedDevices: migrated)
         }
     }
@@ -341,7 +341,7 @@ private struct CompanyProductsView: View {
     }
 
     private var connectedIDs: [String] {
-        HealthDeviceCatalog.migrateStoredIDs(store.userProfile.connectedDevices)
+        HealthDeviceCatalog.migrateStoredIDs(store.profile.userProfile.connectedDevices)
     }
 
     var body: some View {

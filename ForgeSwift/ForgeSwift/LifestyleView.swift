@@ -56,9 +56,9 @@ struct LifestyleView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: showInsights)
         .task {
             vm.applyPersonalization(
-                store.userProfile,
-                dailyDeepSleepMinutes: store.dailyMetrics.deepSleep,
-                readinessStressLevel: store.readiness.stressLevel
+                store.profile.userProfile,
+                dailyDeepSleepMinutes: store.health.dailyMetrics.deepSleep,
+                readinessStressLevel: store.health.readiness.stressLevel
             )
             await vm.load()
             await vm.refreshAIInsights(store: store, allowNetwork: false)
@@ -69,7 +69,7 @@ struct LifestyleView: View {
                 showLifestyleInterview = true
             }
         }
-        .onChange(of: store.pendingLifestyleSegment) { _, _ in
+        .onChange(of: store.navigation.pendingLifestyleSegment) { _, _ in
             consumePendingLifestyleSegment()
         }
         .onChange(of: selectedSegment) { _, segment in
@@ -99,15 +99,15 @@ struct LifestyleView: View {
         } message: { err in
             let raw = err.localizedDescription
             let copy = raw.lowercased().contains("kclerror")
-                ? "Still finding your location. Try Places again in a moment."
+                ? "Still finding your location. Try Eating out again in a moment."
                 : raw
             Text(copy)
         }
     }
 
     private func consumePendingLifestyleSegment() {
-        guard let raw = store.pendingLifestyleSegment?.lowercased() else { return }
-        store.pendingLifestyleSegment = nil
+        guard let raw = store.navigation.pendingLifestyleSegment?.lowercased() else { return }
+        store.navigation.pendingLifestyleSegment = nil
         let mapped = LifestyleDeepLink.segment(from: raw)
         if let mapped {
             if reduceMotion {
@@ -192,7 +192,7 @@ struct LifestyleView: View {
     private var headerBlock: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
             LifestyleHeaderView(showInsights: $showInsights, metrics: vm.metrics)
-            if !store.healthKitLive {
+            if !store.health.healthKitLive {
                 offlineBanner
             }
         }
@@ -209,7 +209,7 @@ struct LifestyleView: View {
     }
 
     private var offlineBannerDetail: String {
-        store.isHealthKitPulling
+        store.health.isHealthKitPulling
             ? "Pulling…"
             : (reconnectingHK ? "Reconnecting…" : "Tap to reconnect for live nutrition and readiness")
     }
@@ -221,7 +221,7 @@ struct LifestyleView: View {
             Task {
                 await store.reconnectHealthKit()
                 reconnectingHK = false
-                ForgeHaptics.play(store.healthKitLive ? .success : .warning)
+                ForgeHaptics.play(store.health.healthKitLive ? .success : .warning)
             }
         } label: {
             HStack(spacing: ForgeLayout.rowGap) {
@@ -252,14 +252,15 @@ struct LifestyleView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Tap to reconnect for live nutrition and readiness")
+        // VoiceOver announces the gesture itself; the hint says what happens.
+        .accessibilityHint("Reconnects Apple Health for live nutrition and readiness")
     }
 
     /// The one pinned element: the segment rail. Bar chrome only once pinned,
     /// so at rest it sits on the segment wash like Home's mini header.
     private var segmentRail: some View {
         ForgeSegmentedControl(
-            LifestyleSegment.allCases.map { segment in
+            LifestyleSegment.railOrder.map { segment in
                 ForgeSegmentOption(value: segment, title: segment.title, icon: segment.icon)
             },
             selection: $selectedSegment,
@@ -289,12 +290,12 @@ struct LifestyleView: View {
 
     @ViewBuilder
     private var segmentContent: some View {
-        if store.dataLoadState == .loading && !store.hasMeaningfulLifeSignal {
+        if store.health.dataLoadState == .loading && !store.hasMeaningfulLifeSignal {
             // Page-level loading: skeleton blocks at the card radius (spec §9).
             ForgeSkeletonBlock(height: 88, cornerRadius: FDS.Radius.xl)
             ForgeSkeletonBlock(height: 180, cornerRadius: FDS.Radius.xl)
             ForgeSkeletonBlock(height: 140, cornerRadius: FDS.Radius.xl)
-        } else if !store.healthKitLive && !store.hasMeaningfulLifeSignal {
+        } else if !store.health.healthKitLive && !store.hasMeaningfulLifeSignal {
             ForgeEmptyStateCard(
                 icon: "heart.text.square.fill",
                 title: "Connect Apple Health to unlock lifestyle",
@@ -308,6 +309,7 @@ struct LifestyleView: View {
             case .aiOptimization: AIOptimizationContent(vm: vm, locationLogger: locationLogger)
             case .homeCooking:    HomeCookingView(vm: vm)
             case .restaurants:    LifestylePlacesView(vm: vm, locationLogger: locationLogger)
+            case .treats:         LifestyleTreatsView(vm: vm)
             case .nutrition:      DailyNutritionView(vm: vm)
             case .lifetime:       LifestyleLifetimeView(vm: vm)
             case .wellbeing:      WellbeingView(vm: vm)
@@ -328,6 +330,7 @@ struct LifestyleBackground: View {
         case .aiOptimization: return Color.aurora
         case .homeCooking:    return Color.ember
         case .restaurants:    return Color.indigo
+        case .treats:         return Color.emberLight
         case .nutrition:      return Color.amber
         case .lifetime:       return Color.steel
         case .wellbeing:      return Color.vitality

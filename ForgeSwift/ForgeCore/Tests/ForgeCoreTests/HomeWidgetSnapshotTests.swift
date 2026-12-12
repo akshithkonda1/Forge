@@ -37,6 +37,17 @@ final class HomeWidgetSnapshotTests: XCTestCase {
         )
     }
 
+    func testSleepNeedAndShortStretchRoundTrip() {
+        var snap = HomeWidgetSnapshot.preview
+        snap.sleepNeedHours = 8.0
+        snap.shortStretchHours = 0.9
+        HomeWidgetSnapshotStore.save(snap, reloadWidgets: false)
+        let loaded = HomeWidgetSnapshotStore.load()
+        XCTAssertEqual(loaded?.sleepNeedHours, 8.0)
+        XCTAssertEqual(loaded?.shortStretchHours, 0.9)
+        XCTAssertEqual(HomeWidgetSleepDisplay.debtNeedLine(loaded!), "0.9h short stretch · 8.0h need")
+    }
+
     func testWatchSnapshotSaveSkipsWhenContentIsEqual() {
         var first = WatchSnapshot()
         first.sleepMinutes = 420

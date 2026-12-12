@@ -239,9 +239,12 @@ final class CalendarManager: ObservableObject {
             return false
         }
         if yearWriteTask != nil { return true }
-        let pack = await Task.detached(priority: .utility) {
+        // Real global queue — not Task.detached. Detached work still landed on
+        // the main pthread in launch-stability prep_wedge sample 3 (2.22s busy
+        // with UISheet layout) after AlarmKit was already off the critical path.
+        let pack = await TestReadyLaunchPolicy.generateOffMainActor {
             FakeCalendarPack.generate(seed: seed)
-        }.value
+        }
         memoryWeekContext = FakeCalendarPack.weekContext(from: pack)
         horizonTags = FakeCalendarPack.horizonTags(events: pack.events)
         lifestyleAssets = LifestyleAssetIndex.workingSet(from: pack)

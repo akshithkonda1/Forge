@@ -117,6 +117,22 @@ private struct SleepQualityComplicationView: View {
     }
 
     private var subtitle: String {
+        if let snap = entry.snapshot {
+            let glance = HomeWidgetSnapshot(
+                sleepWindowTitle: snap.sleepWindowTitle,
+                sleepNeedHours: snap.sleepNeedHours,
+                shortStretchHours: snap.shortStretchHours
+            )
+            if let debtNeed = HomeWidgetSleepDisplay.debtNeedLine(glance) {
+                if let energy = HomeWidgetSleepDisplay.energyGlanceLine(glance) {
+                    return "\(debtNeed) · \(energy)"
+                }
+                return debtNeed
+            }
+            if let energy = HomeWidgetSleepDisplay.energyGlanceLine(glance) {
+                return energy
+            }
+        }
         // Evening: pivot to tonight's plan once a wind-down is predicted.
         if let windDown = entry.snapshot?.tonightWindDown, windDown > entry.date {
             let formatter = DateFormatter()

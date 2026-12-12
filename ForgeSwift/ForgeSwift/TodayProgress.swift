@@ -3,9 +3,8 @@ import ForgeCore
 
 /// Today's Progress — how the day is filling in, not a medical score.
 ///
-/// Outer ring + score are Home chrome (`ForgeProgressRing`). Nest stays
-/// the brand mark (`AriaNestGeometry`). This snapshot is the day itself:
-/// sleep, train, water, movement, habits. Readiness is vibe tint + label.
+/// Home's glance is the readiness ring-field. This snapshot is the day
+/// itself: sleep, train, water, movement, habits. Nest stays the brand mark.
 /// Motivation: almost-there is visible, misses stay forward-looking.
 enum TodayProgress {
     struct Track: Identifiable, Equatable {
@@ -217,16 +216,16 @@ enum TodayProgress {
 @MainActor
 extension TodayProgress.Input {
     static func from(store: AppStore, waterGlasses: Double, habits: [DailyHabit]) -> TodayProgress.Input {
-        let hours = SleepData.lastNight(in: store.sleepData)?.totalHours
-            ?? (store.dailyMetrics.totalSleep > 0 ? Double(store.dailyMetrics.totalSleep) / 60.0 : nil)
+        let hours = SleepData.lastNight(in: store.health.sleepData)?.totalHours
+            ?? (store.health.dailyMetrics.totalSleep > 0 ? Double(store.health.dailyMetrics.totalSleep) / 60.0 : nil)
         return TodayProgress.Input(
-            readiness: store.readiness.overall,
+            readiness: store.health.readiness.overall,
             sleepHours: hours,
             didTrain: store.didTrainToday,
-            isWorkoutActive: store.isWorkoutActive,
-            hasSession: store.todayWorkout != nil,
+            isWorkoutActive: store.workout.isWorkoutActive,
+            hasSession: store.workout.todayWorkout != nil,
             waterGlasses: waterGlasses,
-            steps: store.dailyMetrics.steps,
+            steps: store.health.dailyMetrics.steps,
             habitDone: habits.filter(\.done).count,
             habitTotal: habits.count,
             hasLifeSignal: store.hasMeaningfulLifeSignal

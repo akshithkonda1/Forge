@@ -117,6 +117,14 @@ final class AriaService: ObservableObject {
             return Self.safetyResponse(decision)
         }
 
+        // "Run locally Jan 7 to 10, I'm camping": propose, confirm, plan.
+        // After safety, so a 911 turn is never mistaken for a trip.
+        if !isInsight, let offline = await offlineIntentResponse(for: text) {
+            lastRemoteError = nil
+            trace.route = .onDeviceRules
+            return offline
+        }
+
         let reply = try await routeMessage(
             text,
             store: store,
@@ -228,12 +236,13 @@ final class AriaService: ObservableObject {
             isTestReady = false
             isLocalFallback = true
             lastRemoteError = nil
-            return try await LocalTestingOrchestrator.shared.reply(
+            let local = try await LocalTestingOrchestrator.shared.reply(
                 to: text,
                 store: store,
                 agent: agent,
                 agents: agents
             )
+            return isInsight ? local : withOfflinePlan(local, store: store, reason: nil)
         }
         isTestReady = false
         trace.route = .cloud
@@ -248,7 +257,7 @@ final class AriaService: ObservableObject {
             context: remoteContext,
             recentMetrics: nil,
             permissions: DataPermissionsStore.shared.payloadIfRestricted(),
-            voiceMode: voiceMode || store.ariaVoiceMode,
+            voiceMode: voiceMode || store.chat.ariaVoiceMode,
             mode: mode,
             agent: agent.backendId,
             agents: agents
@@ -271,6 +280,8 @@ final class AriaService: ObservableObject {
         if let remote = remoteResponse {
             isLocalFallback = false
             lastRemoteError = nil
+            AriaConnectivity.shared.markReachable()
+            Task { await self.sendOfflineRecapIfDue() }
             if let updates = remote.contextUpdates {
                 contextStore.applyUpdates(updates)
             }
@@ -284,7 +295,7 @@ final class AriaService: ObservableObject {
                 if plan.shouldPersistTheme {
                     store.setTrainingTheme(plan.theme, source: "chat")
                 }
-                store.todayWorkout = plan.workoutPlan
+                store.workout.todayWorkout = plan.workoutPlan
                 response.richCard = Self.payload(from: plan.richCard)
                 if response.suggestedActions == nil {
                     response.suggestedActions = plan.suggestedActions
@@ -313,12 +324,193 @@ final class AriaService: ObservableObject {
         trace.fallback = remoteFailure.map { AriaReliabilityClassifier.classify($0) }
             ?? ReliabilityError(kind: .unknown)
         isLocalFallback = true
-        return try await generateLocally(
+        // Transport failure or a sign-in that couldn't reach the network —
+        // the same cases that already earn the offline fallback — minus a
+        // pause, which is Forge choosing to stop, not lost signal.
+        let lostSignal = remoteFailure?.deservesOfflineFallback == true && remoteFailure?.isAriaPaused != true
+        if lostSignal {
+            // Signal dropped mid-turn. Say so, and send the next turns
+            // straight to this phone instead of waiting on the network again.
+            AriaConnectivity.shared.markUnreachable()
+            AriaOperatingMode.refresh()
+        }
+        let local = try await generateLocally(
             text: text,
             store: store,
             generator: localGenerator,
             rich: contextStore.buildRichContext(from: store),
             agent: agent
+        )
+        return (lostSignal && !isInsight) ? withOfflinePlan(local, store: store, reason: .noSignal) : local
+    }
+
+    // MARK: - Offline mode
+
+    /// Proposal → confirm → plan, ending a stretch early, or nil for an
+    /// ordinary turn. Never runs before the safety check.
+    private func offlineIntentResponse(for text: String) async -> AriaResponse? {
+        let today = AriaOfflineDay.string(Date())
+        let offline = AriaOfflineStore.shared
+        let state = offline.update { $0.closeWindowIfOver(today: today) }
+
+        if let proposal = state.pendingProposal {
+            if AriaOfflineIntent.isConfirmation(text) {
+                offline.update {
+                    $0.pendingProposal = nil
+                    $0.window = proposal
+                    $0.pack = nil
+                }
+                let planned = await fetchOfflinePack(for: proposal)
+                AriaOperatingMode.refresh()
+                return Self.offlineReply(AriaOfflineCopy.confirmed(proposal, planned: planned))
+            }
+            if AriaOfflineIntent.isDecline(text) {
+                offline.update { $0.pendingProposal = nil }
+                return Self.offlineReply(AriaOfflineCopy.declined)
+            }
+            // They moved on without answering: drop the proposal, answer normally.
+            offline.update { $0.pendingProposal = nil }
+        }
+
+        if state.window != nil, AriaOfflineIntent.isEndingEarly(text) {
+            offline.update { $0.closeWindow() }
+            AriaOperatingMode.refresh()
+            Task { await self.sendOfflineRecapIfDue() }
+            return Self.offlineReply(AriaOfflineCopy.endedEarly)
+        }
+
+        // ARIA asked "will you be off the grid?" last turn.
+        if let trip = state.pendingTrip {
+            switch AriaTripAnswer.classify(text, trip: trip, today: today) {
+            case .days(let window), .wholeTrip(let window):
+                offline.update { $0.pendingTrip = nil }
+                return propose(window, today: today)
+            case .askWhichDays:
+                // Keep the trip open; the next message should carry the days.
+                return Self.offlineReply(AriaOfflineCopy.whichDays)
+            case .noSignalNeeded:
+                offline.update { $0.pendingTrip = nil }
+                return Self.offlineReply(AriaOfflineCopy.tripStaysOnline)
+            case .unrelated:
+                offline.update { $0.pendingTrip = nil }
+            }
+        }
+
+        // Says offline outright ("run locally Jan 7 to 10"): propose now.
+        if let window = AriaOfflineIntent.parse(text, today: today) {
+            return propose(window, today: today)
+        }
+
+        // Mentions a trip without saying whether there'll be signal: ask.
+        if let trip = AriaOfflineIntent.trip(text, today: today) {
+            offline.update { $0.pendingTrip = trip }
+            let actions = trip.window == nil ? ["No, I'll have signal"] : ["Yes, the whole trip", "Some days", "No"]
+            return Self.offlineReply(AriaOfflineCopy.tripQuestion(trip), actions: actions)
+        }
+        return nil
+    }
+
+    private func propose(_ window: AriaOfflineWindow, today: String) -> AriaResponse {
+        if let problem = window.validationError(today: today) {
+            return Self.offlineReply(problem)
+        }
+        AriaOfflineStore.shared.update { $0.pendingProposal = window }
+        return Self.offlineReply(AriaOfflineCopy.proposal(window), actions: ["Yes", "No"])
+    }
+
+    /// The days Python planned for the window. False when the cloud can't be
+    /// reached; the window still holds and ARIA says so.
+    @discardableResult
+    func fetchOfflinePack(for window: AriaOfflineWindow) async -> Bool {
+        let config = ForgeAuthClient.shared.config
+        guard config.awsLiveEnabled, !config.apiIsLoopback, AriaConnectivity.shared.isOnline else { return false }
+        var request = URLRequest(url: baseURL.appendingPathComponent("ai/offline-pack"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            request.httpBody = try JSONEncoder().encode(AriaOfflinePackRequest(window))
+            let (data, _) = try await ForgeAPI.send(request)
+            let pack = try AriaOfflinePack.decode(data)
+            guard pack.covers(window) else { return false }
+            AriaOfflineStore.shared.update { state in
+                if state.window == window { state.pack = pack }
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// After a stretch offline, tell the cloud which rule ran each day (rule
+    /// ids only) so Claude and Grok pick up where the phone left off.
+    func sendOfflineRecapIfDue() async {
+        let state = AriaOfflineStore.shared.state
+        guard let window = state.recapDue else { return }
+        let config = ForgeAuthClient.shared.config
+        guard config.awsLiveEnabled, !config.apiIsLoopback, AriaConnectivity.shared.isOnline else { return }
+        var request = URLRequest(url: baseURL.appendingPathComponent("ai/offline-recap"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            request.httpBody = try JSONEncoder().encode(AriaOfflineRecapRequest(
+                window: window,
+                followed: state.followedInOrder(for: window),
+                localTurns: state.localTurns
+            ))
+            _ = try await ForgeAPI.send(request)
+            AriaOfflineStore.shared.update { $0.recapSent() }
+        } catch {
+            // Kept for the next cloud turn.
+        }
+    }
+
+    /// Leads an on-device reply with why it's on-device, and on a planned
+    /// day, with the step Python chose for this morning's readings. The
+    /// readings stay on this phone.
+    private func withOfflinePlan(_ reply: AriaResponse, store: AppStore, reason: AriaOnDeviceReason?) -> AriaResponse {
+        let today = AriaOfflineDay.string(Date())
+        let decision = AriaOperatingMode.runDecision(config: ForgeAuthClient.shared.config)
+        let why: AriaOnDeviceReason? = reason ?? {
+            if case .onDevice(let r) = decision { return r }
+            return nil
+        }()
+        var lines: [String] = []
+        if let why, let notice = AriaOfflineCopy.notice(why) { lines.append(notice) }
+
+        let state = AriaOfflineStore.shared.update { $0.closeWindowIfOver(today: today) }
+        if let window = state.window, window.contains(today) {
+            if let day = state.pack?.day(today) {
+                let readings = AriaOfflineReadings(
+                    sleepHours: SleepData.lastNight(in: store.health.sleepData)?.totalHours,
+                    readinessScore: store.health.readiness.hasScore ? Double(store.health.readiness.overall) : nil
+                )
+                if let rule = AriaOfflinePackEvaluator.pickRule(day, readings: readings) {
+                    lines.append(AriaOfflineCopy.todayLine(rule))
+                    AriaOfflineStore.shared.update { $0.followed[today] = rule.id }
+                }
+            }
+            AriaOfflineStore.shared.update { $0.localTurns += 1 }
+        }
+        guard !lines.isEmpty else { return reply }
+        var response = reply
+        let lead = lines.joined(separator: " ")
+        response.message = reply.message.isEmpty ? lead : lead + "\n\n" + reply.message
+        if let prose = reply.proseSummary, !prose.isEmpty {
+            response.proseSummary = lead + " " + prose
+        }
+        return response
+    }
+
+    private static func offlineReply(_ text: String, actions: [String]? = nil) -> AriaResponse {
+        AriaResponse(
+            responseType: "clarification",
+            confidenceReason: "Offline mode — decided on this iPhone.",
+            proseSummary: text,
+            message: text,
+            suggestedActions: actions,
+            confidence: 1.0
         )
     }
 
@@ -366,6 +558,9 @@ final class AriaService: ObservableObject {
         let url = baseURL.appendingPathComponent("ai/chat")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        // The Lambda gives up at 15 s. Past 20 s with no answer the signal is
+        // the problem, so the phone answers instead of the default 60 s wait.
+        request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(payload)
 
@@ -402,7 +597,7 @@ final class AriaService: ObservableObject {
             if plan.shouldPersistTheme {
                 store.setTrainingTheme(plan.theme, source: "plan_engine")
             }
-            store.todayWorkout = plan.workoutPlan
+            store.workout.todayWorkout = plan.workoutPlan
             local = TrainerResponse(
                 content: plan.narrative,
                 richCard: plan.richCard,
@@ -559,20 +754,20 @@ final class DataPermissionsStore: ObservableObject {
 extension AriaService {
     func observationSamples(from store: AppStore) -> [HealthSample] {
         let now = ISO8601DateFormatter().string(from: Date())
-        let metrics = store.dailyMetrics
+        let metrics = store.health.dailyMetrics
         var samples: [HealthSample] = [
             HealthSample(type: "hrv", value: Double(metrics.hrv), unit: "ms", timestamp: now, source: "apple-health"),
             HealthSample(type: "resting-heart-rate", value: Double(metrics.restingHR), unit: "bpm", timestamp: now, source: "apple-health"),
             HealthSample(type: "steps", value: Double(metrics.steps), unit: "count", timestamp: now, source: "apple-health"),
             HealthSample(type: "active-calories", value: Double(metrics.activeCalories), unit: "kcal", timestamp: now, source: "apple-health"),
         ]
-        if let sleep = store.sleepData.first {
+        if let sleep = store.health.sleepData.first {
             samples.append(HealthSample(type: "sleep-stage", value: Double(sleep.deepMinutes), unit: "min", timestamp: sleep.date, source: "apple-health", stage: "deep"))
             samples.append(HealthSample(type: "sleep-stage", value: Double(sleep.remMinutes), unit: "min", timestamp: sleep.date, source: "apple-health", stage: "rem"))
             samples.append(HealthSample(type: "sleep-stage", value: Double(sleep.lightMinutes), unit: "min", timestamp: sleep.date, source: "apple-health", stage: "light"))
             samples.append(HealthSample(type: "sleep", value: sleep.totalHours * 60, unit: "min", timestamp: sleep.date, source: "apple-health"))
         }
-        if let age = store.userProfile.age {
+        if let age = store.profile.userProfile.age {
             samples.append(HealthSample(type: "chronological-age", value: Double(age), unit: "years", timestamp: now, source: "apple-health"))
         }
         if let vo2 = HealthKitManager.shared.todayStats?.vo2Max, vo2 > 0 {
@@ -604,23 +799,23 @@ extension AriaService {
             )
         }
         let aging = AgingBridge.snapshot(
-            age: store.userProfile.age,
-            sexFemale: store.userProfile.biologicalSex == .female ? true
-                : store.userProfile.biologicalSex == .male ? false : nil,
+            age: store.profile.userProfile.age,
+            sexFemale: store.profile.userProfile.biologicalSex == .female ? true
+                : store.profile.userProfile.biologicalSex == .male ? false : nil,
             stats: HealthKitManager.shared.todayStats
         )
         var derived: [String: BiometricEstimate] = [
             "hrv": BiometricEstimate(
                 name: "hrv",
-                value: Double(store.dailyMetrics.hrv),
-                state: store.dailyMetrics.hrv >= 50 ? "ok" : "low",
+                value: Double(store.health.dailyMetrics.hrv),
+                state: store.health.dailyMetrics.hrv >= 50 ? "ok" : "low",
                 confidence: 0.8,
                 method: "local-day",
                 detail: "Today's HRV on this phone"
             ),
             "steps": BiometricEstimate(
                 name: "steps",
-                value: Double(store.dailyMetrics.steps),
+                value: Double(store.health.dailyMetrics.steps),
                 state: "ok",
                 confidence: 0.8,
                 method: "local-day",
@@ -650,14 +845,14 @@ extension AriaService {
         return ObserveResponse(
             classification: ClassificationSummary(accepted: samples.count, rejected: 0),
             snapshot: BodySnapshot(
-                confidence: max(store.readiness.overall > 0 ? 0.82 : 0.4, aging.confidence),
+                confidence: max(store.health.readiness.overall > 0 ? 0.82 : 0.4, aging.confidence),
                 observationCount: samples.count,
                 sources: Array(Set(["apple-health"] + aging.sources.map { $0.split(separator: ":").first.map(String.init) ?? $0 })),
                 systems: [
                     "recovery": SystemStateDTO(
                         system: "recovery",
-                        status: store.readiness.overall >= 70 ? "ready" : "protect",
-                        summary: "Readiness \(store.readiness.overall)",
+                        status: store.health.readiness.overall >= 70 ? "ready" : "protect",
+                        summary: "Readiness \(store.health.readiness.overall)",
                         confidence: 0.8
                     )
                 ],

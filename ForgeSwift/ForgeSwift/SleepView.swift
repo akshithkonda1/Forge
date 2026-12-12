@@ -15,10 +15,33 @@ struct SleepView: View {
     private var presence: SleepSurfacePresence { store.sleepSurface }
 
     /// Nil when the newest stored night is older than yesterday.
-    private var lastNight: SleepData? { SleepData.lastNight(in: store.sleepData) }
+    private var lastNight: SleepData? { SleepData.lastNight(in: store.health.sleepData) }
+
+    private var tonightDecision: SleepTonightDecision {
+        let feeling = lastNight.flatMap { SleepFeelingStore.feeling(on: $0.date) }
+        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        let stretch: Double = {
+            guard !asleep.isEmpty else { return 0 }
+            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+            return SleepDebtMeter.make(
+                nightsByDate: byDate,
+                needHours: need,
+                asleepHoursOldestFirst: asleep
+            ).stretchHours
+        }()
+        return SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretch,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
+    }
 
     private var tonightCoach: SleepBedtimeCoach {
-        SleepBedtimeCoach.make(from: store.sleepData, lowEnergyDay: store.readiness.overall < 60)
+        SleepBedtimeCoach.make(
+            from: store.health.sleepData,
+            lowEnergyDay: store.health.readiness.overall < 60 || tonightDecision.softerWake
+        )
     }
 
     private var wakeCoach: SleepWakeCoach {
@@ -45,7 +68,7 @@ struct SleepView: View {
     }
 
     private func consumePendingSleepTab() {
-        guard let leaf = store.pendingSleepTab else { return }
+        guard let leaf = store.navigation.pendingSleepTab else { return }
         switch leaf {
         case "alarms", "wake":
             selectedTab = .alarms
@@ -54,7 +77,7 @@ struct SleepView: View {
         default:
             break
         }
-        store.pendingSleepTab = nil
+        store.navigation.pendingSleepTab = nil
     }
 
     var body: some View {
@@ -67,10 +90,15 @@ struct SleepView: View {
                     subtitle: headerSubtitle,
                     presence: presence,
                     onAskAria: {
-                        store.openChat(
-                            with: selectedTab == .alarms ? wakeCoach.ariaPrompt : tonightCoach.ariaPrompt,
-                            voice: false
-                        )
+                        let prompt: String
+                        if selectedTab == .alarms {
+                            prompt = tonightDecision.softerWake
+                                ? "\(tonightDecision.receiptLine). \(wakeCoach.ariaPrompt)"
+                                : wakeCoach.ariaPrompt
+                        } else {
+                            prompt = tonightDecision.ariaLine
+                        }
+                        store.openChat(with: prompt, voice: false)
                     },
                     onPersonalize: { showSleepPersonalization = true },
                     onTabSelect: { selectedTab = $0 }
@@ -102,10 +130,10 @@ struct SleepView: View {
                 .environmentObject(store)
         }
         .onAppear { consumePendingSleepTab() }
-        .onChange(of: store.pendingSleepTab) { _, _ in consumePendingSleepTab() }
+        .onChange(of: store.navigation.pendingSleepTab) { _, _ in consumePendingSleepTab() }
         .task {
             await hkService.refreshFromAppleHealth(into: store)
-            let debt = hkService.computeSleepDebt(from: store.sleepData)
+            let debt = hkService.computeSleepDebt(from: store.health.sleepData)
             let recentScore = lastNight?.score
             _ = hkService.computeAdaptiveSunrise(
                 debt: debt,
@@ -164,7 +192,14 @@ struct SleepHeaderView: View {
                     action: onPersonalize
                 )
             }
-            if !dynamicTypeSize.isAccessibilitySize {
+            // At accessibility sizes the status wraps instead of disappearing,
+            // so large-text readers keep it.
+            if dynamicTypeSize.isAccessibilitySize {
+                Text(presence.statusCaption)
+                    .font(FDS.TypeScale.Dynamic.caption)
+                    .foregroundColor(.textTertiary)
+                    .forgeWrapping()
+            } else {
                 Text(presence.statusCaption)
                     .font(FDS.TypeScale.Dynamic.caption)
                     .foregroundColor(.textTertiary)

@@ -152,16 +152,57 @@ final class SleepSurfacePresenceTests: XCTestCase {
     @MainActor
     func testAppStoreSurfaceUsesHealthAndSources() {
         let store = AppStore()
-        store.healthKitLive = true
-        store.isHealthKitPulling = false
-        store.dataLoadState = .loaded
-        store.sleepData = []
-        store.metricSources = ["whoop", "oura"]
+        store.health.healthKitLive = true
+        store.health.isHealthKitPulling = false
+        store.health.dataLoadState = .loaded
+        store.health.sleepData = []
+        store.health.metricSources = ["whoop", "oura"]
         let presence = store.sleepSurface
         XCTAssertEqual(presence.kind, .connectedEmpty)
         XCTAssertEqual(presence.sourceIDs.first, "apple-health")
         XCTAssertTrue(presence.sourceIDs.contains("whoop"))
         XCTAssertTrue(presence.sourceIDs.contains("oura"))
+    }
+
+    func testStageRibbonIsShareOfTheNight() {
+        let bands = SleepStageRibbon.bands(deep: 80, rem: 90, light: 200, awake: 20)
+        XCTAssertEqual(bands.map(\.id), ["deep", "rem", "light", "awake"])
+        let widths = SleepStageRibbon.widths(minutes: bands.map(\.minutes), innerWidth: 300)
+        XCTAssertEqual(widths.reduce(0, +), 300, accuracy: 0.02)
+        XCTAssertLessThan(widths[0], widths[2])
+        XCTAssertGreaterThanOrEqual(widths[3], SleepStageRibbon.minBand)
+
+        let dropped = SleepStageRibbon.bands(deep: 0, rem: 10, light: 0, awake: 5)
+        XCTAssertEqual(dropped.map(\.id), ["rem", "awake"])
+        let thin = SleepStageRibbon.widths(minutes: [400, 1], innerWidth: 200)
+        XCTAssertGreaterThanOrEqual(thin[1], SleepStageRibbon.minBand)
+        XCTAssertGreaterThan(thin[0], thin[1])
+        XCTAssertEqual(thin.reduce(0, +), 200, accuracy: 0.02)
+
+        let spoken = SleepStageRibbon.voiceOver(deep: 1, rem: 2, light: 3, awake: 4)
+        XCTAssertTrue(spoken.localizedCaseInsensitiveContains("not the order"))
+        XCTAssertNil(SleepCoachCopy.containsBannedPhrase(spoken))
+        XCTAssertFalse(spoken.localizedCaseInsensitiveContains("recovery week"))
+    }
+
+    func testDayTabLeadsWithLastNight() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift/SleepNightTab.swift")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let day = text.range(of: "struct SleepDayTab")!
+        let night = text.range(of: "struct SleepNightTab")!
+        let dayBody = text[day.lowerBound..<night.lowerBound]
+        let last = dayBody.range(of: "SleepLastNightStrip()")
+        let morning = dayBody.range(of: "SleepMorningSummaryCard()")
+        XCTAssertNotNil(last)
+        XCTAssertNotNil(morning)
+        if let last, let morning {
+            XCTAssertLessThan(last.lowerBound, morning.lowerBound)
+        }
+        XCTAssertTrue(text.contains("Share of the night, not the order"))
+        XCTAssertFalse(text.localizedCaseInsensitiveContains("recovery week"))
     }
 
     func testFourteenDaySleepCacheGuard() {

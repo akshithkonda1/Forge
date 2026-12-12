@@ -29,14 +29,14 @@ struct ProfileEditorView: View {
     private static let lbsPerKg = 2.20462
     private static let cmPerInch = 2.54
 
-    private var units: MeasurementSystem { store.userProfile.measurementSystem }
+    private var units: MeasurementSystem { store.profile.userProfile.measurementSystem }
 
     private var currentAvatarFileName: String? {
-        removePhoto ? nil : store.userProfile.avatarFileName
+        removePhoto ? nil : store.profile.userProfile.avatarFileName
     }
 
     private var hasPhoto: Bool {
-        pendingPhoto != nil || (!removePhoto && store.userProfile.avatarFileName != nil)
+        pendingPhoto != nil || (!removePhoto && store.profile.userProfile.avatarFileName != nil)
     }
 
     // MARK: Save
@@ -111,13 +111,13 @@ struct ProfileEditorView: View {
         }
 
         store.updateProfile(
-            name: trimmedName == store.userProfile.name ? nil : trimmedName,
-            experienceLevel: experience == store.userProfile.experienceLevel ? nil : experience,
+            name: trimmedName == store.profile.userProfile.name ? nil : trimmedName,
+            experienceLevel: experience == store.profile.userProfile.experienceLevel ? nil : experience,
             age: newAge,
             weightKg: newWeightKg,
             heightCm: newHeightCm,
-            gender: gender == store.userProfile.gender ? nil : gender,
-            biologicalSex: biologicalSex == store.userProfile.biologicalSex ? nil : biologicalSex
+            gender: gender == store.profile.userProfile.gender ? nil : gender,
+            biologicalSex: biologicalSex == store.profile.userProfile.biologicalSex ? nil : biologicalSex
         )
         ForgeHaptics.play(.success)
         dismiss()
@@ -195,7 +195,7 @@ struct ProfileEditorView: View {
     /// True once any field, picker or photo differs from the saved profile.
     private var isDirty: Bool {
         if pendingPhoto != nil || removePhoto { return true }
-        let profile = store.userProfile
+        let profile = store.profile.userProfile
         if name != profile.name { return true }
         if age != (profile.age.map(String.init) ?? "") { return true }
         if weight != savedWeightText(profile) { return true }
@@ -224,7 +224,7 @@ struct ProfileEditorView: View {
     }
 
     private func loadCurrentValues() {
-        let profile = store.userProfile
+        let profile = store.profile.userProfile
         name = profile.name
         age = profile.age.map(String.init) ?? ""
         weight = savedWeightText(profile)
@@ -317,7 +317,7 @@ struct ProfileEditorView: View {
         } else {
             ProfileAvatarView(
                 fileName: currentAvatarFileName,
-                initials: store.userProfile.initials,
+                initials: store.profile.userProfile.initials,
                 size: size,
                 showsRing: false
             )

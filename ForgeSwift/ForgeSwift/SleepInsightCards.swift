@@ -31,8 +31,8 @@ struct SleepMorningSummaryCard: View {
     @EnvironmentObject var hkService: HealthKitSleepService
 
     private var summary: SleepMorningSummary {
-        let last = SleepData.lastNight(in: store.sleepData)
-        let durations = Array(store.sleepData.map(\.totalHours).reversed())
+        let last = SleepData.lastNight(in: store.health.sleepData)
+        let durations = Array(store.health.sleepData.map(\.totalHours).reversed())
         let estimated = CircadianRhythm.sleepNeedHours(fromAsleepHours: durations)
         let stretch = CircadianRhythm.sleepDebtHours(asleepHours: durations, need: estimated)
         let need = SleepNeedParts.make(
@@ -41,13 +41,13 @@ struct SleepMorningSummaryCard: View {
             debtHours: stretch
         )
         let coach = SleepBedtimeCoach.make(
-            from: store.sleepData,
-            lowEnergyDay: store.readiness.overall < 60
+            from: store.health.sleepData,
+            lowEnergyDay: store.health.readiness.overall < 60
         )
         return SleepMorningSummary.make(
             lastNightHours: last?.totalHours,
             lastNightAwakeMinutes: Double(last?.awakeMinutes ?? 0),
-            scoredNightCount: store.sleepData.count,
+            scoredNightCount: store.health.sleepData.count,
             bedtimeLabel: last == nil ? nil : coach.bedtimeLabel,
             need: need
         )
@@ -69,12 +69,18 @@ struct SleepMorningSummaryCard: View {
                     .foregroundStyle(Color.textSecondary)
                 Spacer(minLength: 0)
                 if let score = card.visibleScore {
-                    Text("\(score)")
-                        .font(HomeType.metric)
-                        .foregroundStyle(Color.steel)
-                        .monospacedDigit()
-                        .forgeSingleLine()
-                        .accessibilityLabel("Sleep score \(score) of 100")
+                    VStack(alignment: .trailing, spacing: ForgeLayout.labelValueGap) {
+                        Text("\(score)")
+                            .font(HomeType.metric)
+                            .foregroundStyle(Color.steel)
+                            .monospacedDigit()
+                            .forgeSingleLine()
+                        Text("score")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Sleep score \(score) of 100. Fifty percent time asleep versus need, thirty percent bedtime consistency, twenty percent interruptions.")
                 }
             }
             Text(card.contextLine)
@@ -116,7 +122,27 @@ struct SleepFeelingCheckIn: View {
     @EnvironmentObject var store: AppStore
     @State private var picked: SleepFeeling?
 
-    private var dateKey: String? { SleepData.lastNight(in: store.sleepData)?.date }
+    private var dateKey: String? { SleepData.lastNight(in: store.health.sleepData)?.date }
+
+    private var stretchHours: Double {
+        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        guard !asleep.isEmpty else { return 0 }
+        let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+        let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+        return SleepDebtMeter.make(
+            nightsByDate: byDate,
+            needHours: need,
+            asleepHoursOldestFirst: asleep
+        ).stretchHours
+    }
+
+    private func decision(for feeling: SleepFeeling) -> SleepTonightDecision {
+        SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretchHours,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
+    }
 
     var body: some View {
         if let dateKey {
@@ -128,6 +154,7 @@ struct SleepFeelingCheckIn: View {
                             ForgeHaptics.play(.selection)
                             SleepFeelingStore.save(feeling, on: dateKey)
                             picked = feeling
+                            store.publishHomeWidgets()
                         } label: {
                             Text(feeling.label)
                                 .font(HomeType.body)
@@ -142,6 +169,44 @@ struct SleepFeelingCheckIn: View {
                         .accessibilityAddTraits(picked == feeling ? .isSelected : [])
                     }
                 }
+                if let picked {
+                    let receipt = decision(for: picked)
+                    Text(receipt.receiptLine)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.ember)
+                        .forgeWrapping()
+                        .accessibilityLabel(receipt.receiptLine)
+                    Text("ARIA holds this plan tonight — one move, not a tip list.")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .forgeWrapping()
+                    if receipt.softerWake {
+                        Text("Wake softens tonight · \(receipt.dockPayoffHint)")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                            .forgeWrapping()
+                    }
+                    Button {
+                        store.openChat(with: receipt.ariaLine, voice: false)
+                    } label: {
+                        HStack(spacing: ForgeLayout.rowGap) {
+                            ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.22)
+                                .accessibilityHidden(true)
+                            Text("Ask ARIA to lock tonight")
+                                .font(HomeType.status)
+                                .foregroundStyle(Color.textPrimary)
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                                .foregroundStyle(Color.textTertiary)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: ForgeUX.minTap)
+                        .forgeWell()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens chat with ARIA holding tonight's plan")
+                }
             }
             .forgeContentCard(tint: .steel)
             .onAppear { picked = SleepFeelingStore.feeling(on: dateKey) }
@@ -155,7 +220,7 @@ struct SleepStreakCard: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var hkService: HealthKitSleepService
 
-    private var streak: Int { hkService.computeGoodSleepStreak(from: store.sleepData) }
+    private var streak: Int { hkService.computeGoodSleepStreak(from: store.health.sleepData) }
 
     var body: some View {
         if streak > 0 {
@@ -177,7 +242,7 @@ struct AISleepPredictionCard: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var hkService: HealthKitSleepService
 
-    private var schedule: EnergySchedule? { EnergySchedule.make(from: store.sleepData) }
+    private var schedule: EnergySchedule? { EnergySchedule.make(from: store.health.sleepData) }
 
     var body: some View {
         if let schedule {
@@ -189,7 +254,7 @@ struct AISleepPredictionCard: View {
             .forgeContentCard(tint: .steel)
             .task {
                 await hkService.refreshBedtimeNote(store: store, schedule: schedule)
-                if store.remoteSleepInsight == nil {
+                if store.health.remoteSleepInsight == nil {
                     await store.refreshCoachInsightsIfNeeded()
                 }
             }
@@ -214,7 +279,7 @@ struct AISleepPredictionCard: View {
 
     @ViewBuilder
     private func noteText(_ schedule: EnergySchedule) -> some View {
-        if let note = store.remoteSleepInsight {
+        if let note = store.health.remoteSleepInsight {
             noteSentence(note, color: .textSecondary)
         } else if let note = hkService.aiBedtimeNote {
             noteSentence(note, color: .textSecondary)
@@ -231,12 +296,9 @@ struct AISleepPredictionCard: View {
     }
 }
 
-/// Room-photo environment check — a real photo goes to `/sleep/environment-check`
-/// (`HealthKitSleepService.analyzeSleepEnvironment`), which only ever reports what
-/// the model actually saw. No local "evaluation" heuristic here on purpose: there
-/// is no sensor data to derive a light/noise/clutter read from, and inventing one
-/// would be exactly the fabricated reading `analyzeSleepEnvironment`'s own doc
-/// comment rules out.
+/// Room-photo environment check. The photo stays on this iPhone.
+/// `HealthKitSleepService.analyzeSleepEnvironment` reads it locally and does
+/// not upload it. The server route refuses a photo with 451.
 struct AISleepEnvironmentView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var hkService: HealthKitSleepService
@@ -332,7 +394,7 @@ struct AIPersonalizedGoalsView: View {
     @EnvironmentObject var hkService: HealthKitSleepService
 
     var goals: [AdaptiveSleepGoal] {
-        hkService.computeAdaptiveGoals(from: store.sleepData)
+        hkService.computeAdaptiveGoals(from: store.health.sleepData)
     }
 
     var body: some View {
@@ -372,7 +434,7 @@ struct AISmartRecommendationsView: View {
     @EnvironmentObject var hkService: HealthKitSleepService
 
     var recs: [SleepRecommendation] {
-        hkService.chronotypeRecommendations(debt: hkService.computeSleepDebt(from: store.sleepData))
+        hkService.chronotypeRecommendations(debt: hkService.computeSleepDebt(from: store.health.sleepData))
     }
 
     var body: some View {
@@ -389,7 +451,7 @@ struct AISmartRecommendationsView: View {
         }
         .forgeContentCard(tint: .steel)
         .task {
-            let debt = hkService.computeSleepDebt(from: store.sleepData)
+            let debt = hkService.computeSleepDebt(from: store.health.sleepData)
             await hkService.refreshRecommendationsNote(store: store, debt: debt)
         }
     }

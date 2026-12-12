@@ -54,6 +54,12 @@ public struct StandByNestFaceView: View {
     }
 
     private var sleepText: String {
+        if let debtNeed = HomeWidgetSleepDisplay.debtNeedLine(snapshot) {
+            if let energy = HomeWidgetSleepDisplay.energyGlanceLine(snapshot) {
+                return "\(debtNeed) · \(energy)"
+            }
+            return debtNeed
+        }
         guard HomeWidgetSleepDisplay.hasSleepToShow(snapshot) else {
             return HomeWidgetSleepDisplay.emptyCopy
         }
