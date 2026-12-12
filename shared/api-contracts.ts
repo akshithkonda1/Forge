@@ -884,6 +884,8 @@ export const API_ROUTES: readonly ApiRoute[] = [
   { method: "POST", path: "/integrations/open-wearables/webhook", auth: "public" },
   { method: "POST", path: "/integrations/{provider}/sync", auth: "jwt" },
   { method: "POST", path: "/cycle/report-upload", auth: "jwt" },
+  { method: "POST", path: "/account/export", auth: "jwt" },
+  { method: "POST", path: "/account/export/consume", auth: "jwt" },
   { method: "POST", path: "/chat/threads/current/messages", auth: "jwt" },
   { method: "POST", path: "/ai/router", auth: "jwt" },
   { method: "POST", path: "/ai/archetype", auth: "jwt" },

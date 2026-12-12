@@ -48,6 +48,20 @@ final class AriaContextStore: ObservableObject {
         return String(format: "%02d:%02d", h, m)
     }
 
+    func eraseForAccountDeletion() {
+        defaults.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: userIdKey)
+        defaults.removeObject(forKey: "forge.health.continuity.v1")
+        defaults.removeObject(forKey: AriaDreamJournal.storageKey)
+        AriaContextMemoryStore.erase()
+        context = AriaContext(userId: UUID().uuidString)
+        memory = AriaContextMemory.Snapshot()
+        lastProactiveInsight = nil
+        lastObservedContext = nil
+        lastDailyStory = nil
+        lastHealthScout = nil
+    }
+
     func configure(userId: String? = nil) {
         let trimmed = userId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolved = trimmed.isEmpty ? Self.stableUserId() : trimmed
@@ -1291,15 +1305,9 @@ final class AriaContextStore: ObservableObject {
     }
 }
 
-/// CloudKit private database only. Never Forge's API.
+/// On-device only. Health continuity is not written to CloudKit or any server.
 enum HealthContinuityCloud {
     static func save(_ envelope: HealthContinuityEnvelope) {
-        #if canImport(CloudKit)
-        // XCTest / missing entitlement: skip. A new phone reads this after iCloud login.
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         _ = envelope
-        #else
-        _ = envelope
-        #endif
     }
 }
