@@ -8,7 +8,7 @@ from handler import handler  # noqa: E402
 from routes import coach as coach_routes  # noqa: E402
 from aria_core import aria_engine  # noqa: E402
 from services import scoring  # noqa: E402
-from storage import dynamodb as dynamodb_store  # noqa: E402
+from storage import dynamodb as dynamodb_store, keys  # noqa: E402
 
 
 def event(method, path, body=None, query=None, *, user_id=None, claims=None):
@@ -710,6 +710,14 @@ class AuthAndAISecurityTests(unittest.TestCase):
         self.assertEqual(seen["statusCode"], 200)
         self.assertEqual(body(seen)["accepted"], 1)
 
+        stored = dynamodb_store.get_item("USER#owner-1", "SEEN#DEVICE#discovered-suunto-race")
+        self.assertIsNotNone(stored)
+        self.assertEqual(set(stored), {"pk", "sk", "deviceId", "updatedAt"})
+        self.assertEqual(stored["deviceId"], "discovered-suunto-race")
+        self.assertIsNone(
+            dynamodb_store.get_item(keys.CATALOG_PK, "DEVICE#discovered-suunto-race")
+        )
+
         catalog = body(handler(event("GET", "/devices/catalog"), None))
         ids = [device["id"] for device in catalog["devices"]]
         self.assertNotIn("discovered-suunto-race", ids)
@@ -770,6 +778,14 @@ class AuthAndAISecurityTests(unittest.TestCase):
         )
         self.assertEqual(seen["statusCode"], 200)
         self.assertEqual(body(seen)["accepted"], 2)
+
+        for device_id in ("malicious-device", "legit-device"):
+            stored = dynamodb_store.get_item("USER#owner-2", f"SEEN#DEVICE#{device_id}")
+            self.assertIsNotNone(stored)
+            self.assertEqual(set(stored), {"pk", "sk", "deviceId", "updatedAt"})
+            self.assertNotIn("http", json.dumps(stored).lower())
+            self.assertIsNone(dynamodb_store.get_item(keys.CATALOG_PK, f"DEVICE#{device_id}"))
+            self.assertIsNone(dynamodb_store.get_item("USER#owner-1", f"SEEN#DEVICE#{device_id}"))
 
         catalog = body(handler(event("GET", "/devices/catalog"), None))
         blob = json.dumps(catalog)

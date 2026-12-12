@@ -153,21 +153,24 @@ final class VoiceCoachManager {
         // Cancel any existing task
         recognitionTask?.cancel()
         recognitionTask = nil
-        
-        await setupAudioSession()
-        
-        recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
-        guard let recognitionRequest else { return }
+
+        // Check before opening the session. stopListening() reads inputNode,
+        // which builds the microphone I/O unit, so a refusal must not call it.
         guard let recognizer = speechRecognizer, recognizer.supportsOnDeviceRecognition else {
             error = "On-device speech isn't available"
             return
         }
-        recognitionRequest.shouldReportPartialResults = true
-        recognitionRequest.requiresOnDeviceRecognition = true
+
+        await setupAudioSession()
+
+        recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
+        guard let request = recognitionRequest else { return }
+        request.shouldReportPartialResults = true
+        request.requiresOnDeviceRecognition = true
         
         let inputNode = audioEngine.inputNode
         
-        recognitionTask = recognizer.recognitionTask(with: recognitionRequest) { [weak self] result, error in
+        recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
             
             if let result {
@@ -193,6 +196,10 @@ final class VoiceCoachManager {
         let format = inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
             self.error = "No microphone input"
+            request.endAudio()
+            recognitionTask?.cancel()
+            self.recognitionRequest = nil
+            recognitionTask = nil
             return
         }
         inputNode.removeTap(onBus: 0)
@@ -200,12 +207,12 @@ final class VoiceCoachManager {
             let tapFrames = AVAudioFrameCount(max(4096, (format.sampleRate * 0.15).rounded()))
             if #available(iOS 27, *) {
                 try inputNode.installAudioTap(onBus: 0, bufferSize: tapFrames, format: format) { buffer, _ in
-                    recognitionRequest.append(AVAudioPCMBuffer(copying: buffer))
+                    request.append(AVAudioPCMBuffer(copying: buffer))
                 }
             } else {
                 // iOS 26: classic tap; SFSpeech copies the buffer on append.
                 inputNode.installTap(onBus: 0, bufferSize: tapFrames, format: format) { buffer, _ in
-                    recognitionRequest.append(buffer)
+                    request.append(buffer)
                 }
             }
             try audioEngine.start()
