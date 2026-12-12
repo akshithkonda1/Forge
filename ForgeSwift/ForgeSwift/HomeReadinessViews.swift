@@ -136,6 +136,41 @@ struct ReadinessRingView: View {
     }
 }
 
+/// Data for Home's "THIS WEEK" strip: the last seven days, oldest first.
+///
+/// Home re-evaluates this on every render. Each workout date (an ISO 8601
+/// instant or `yyyy-MM-dd`) is parsed once with a shared parser; the old scan
+/// built 7 `DateFormatter`s plus an `ISO8601DateFormatter` per workout per day.
+enum HomeWeekStrip {
+    typealias Day = (label: String, hasWorkout: Bool, isToday: Bool)
+
+    private static let isoParser = ISO8601DateFormatter()
+
+    static func days(
+        workoutDates: [String],
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        locale: Locale = .autoupdatingCurrent
+    ) -> [Day] {
+        let trainedDays = Set(workoutDates.compactMap { raw -> Date? in
+            guard let date = isoParser.date(from: raw) ?? DateFormatter.cachedYMD.date(from: raw) else {
+                return nil
+            }
+            return calendar.startOfDay(for: date)
+        })
+        let weekday = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            .weekday(.abbreviated)
+        return (0..<7).reversed().map { offset in
+            let date = calendar.date(byAdding: .day, value: -offset, to: now) ?? now
+            return (
+                label: date.formatted(weekday),
+                hasWorkout: trainedDays.contains(calendar.startOfDay(for: date)),
+                isToday: offset == 0
+            )
+        }
+    }
+}
+
 struct StreakCalendarSection: View {
     @EnvironmentObject var store: AppStore
     /// Drives only the per-cell stagger; the card's own entrance is handled by
@@ -143,32 +178,8 @@ struct StreakCalendarSection: View {
     @State private var cellsAppeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let weekdayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = .autoupdatingCurrent
-        f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "EEE"
-        return f
-    }()
-    private static let isoFormatter = ISO8601DateFormatter()
-
-    private var weekDays: [(label: String, hasWorkout: Bool, isToday: Bool)] {
-        let cal = Calendar.current
-        let today = Date()
-        // Parse each workout date once. This used to build a new
-        // ISO8601DateFormatter per workout per day (7 × history) on every
-        // body pass. ISO first, then yyyy-MM-dd, exactly as before.
-        let workoutDays = Set(store.health.workoutHistory.compactMap { history -> Date? in
-            let parsed = Self.isoFormatter.date(from: history.date)
-                ?? DateFormatter.cachedYMD.date(from: history.date)
-            return parsed.map { cal.startOfDay(for: $0) }
-        })
-        return (0..<7).reversed().map { offset in
-            let date = cal.date(byAdding: .day, value: -offset, to: today) ?? today
-            let label = Self.weekdayFormatter.string(from: date)
-            let hasWorkout = workoutDays.contains(cal.startOfDay(for: date))
-            return (label, hasWorkout, offset == 0)
-        }
+    private var weekDays: [HomeWeekStrip.Day] {
+        HomeWeekStrip.days(workoutDates: store.health.workoutHistory.map(\.date))
     }
 
     var body: some View {
