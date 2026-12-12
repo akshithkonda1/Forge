@@ -238,7 +238,8 @@ def look_up(kind: str) -> str | None:
 # ---------------------------------------------------------------------------
 
 import json  # noqa: E402
-import xml.etree.ElementTree as ET  # noqa: E402
+import defusedxml.ElementTree as ET  # noqa: E402
+from defusedxml.common import DefusedXmlException  # noqa: E402
 from dataclasses import dataclass, field  # noqa: E402
 from urllib.parse import quote, urlencode, urlparse  # noqa: E402
 
@@ -319,7 +320,7 @@ def parse_medlineplus(body: bytes) -> list[dict]:
     """MedlinePlus health-topic search XML → [{title, url, summary}]."""
     try:
         root = ET.fromstring(body)
-    except ET.ParseError:
+    except (ET.ParseError, DefusedXmlException):
         return []
     rows: list[dict] = []
     for doc in root.iter("document"):

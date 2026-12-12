@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import json
 import re
-import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as ET
+from defusedxml.common import DefusedXmlException
 from concurrent.futures import ThreadPoolExecutor, wait
 from html import unescape
 from typing import Callable
@@ -81,7 +82,7 @@ def parse_duckduckgo(body: bytes, query: str = "") -> list[SearchHit]:
 def parse_medlineplus(body: bytes, query: str = "") -> list[SearchHit]:
     try:
         root = ET.fromstring(body)
-    except ET.ParseError:
+    except (ET.ParseError, DefusedXmlException):
         return []
     hits = []
     for doc in root.iter("document"):
