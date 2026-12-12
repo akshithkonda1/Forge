@@ -700,6 +700,7 @@ struct SettingsPageView: View {
                     label: "Quiet week",
                     isOn: notificationBinding(\.sleepQuietWeek)
                 )
+                rowFootnote("Mutes sleep nudge urgency. Still shows one tonight move — never more than two nudges a day.")
 
                 SettingsHairline()
                 unitsBlock

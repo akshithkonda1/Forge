@@ -78,6 +78,26 @@ public enum WindDownPredictor {
         )
     }
 
+    /// Pull wind-down earlier from a morning feeling without inventing a new bedtime math path.
+    public static func applyingFeeling(_ plan: WindDownPlan, feeling: SleepFeeling?) -> WindDownPlan {
+        applyingEarlierMinutes(plan, minutes: feeling?.windDownEarlierMinutes ?? 0)
+    }
+
+    /// Same shift path as feeling — driven by the shared tonight decision.
+    public static func applyingDecision(_ plan: WindDownPlan, decision: SleepTonightDecision) -> WindDownPlan {
+        applyingEarlierMinutes(plan, minutes: decision.windDownEarlierMinutes)
+    }
+
+    public static func applyingEarlierMinutes(_ plan: WindDownPlan, minutes: Double) -> WindDownPlan {
+        guard minutes > 0 else { return plan }
+        let shift = min(minutes, maxEarlierShiftMinutes) * 60
+        return WindDownPlan(
+            windDownStart: plan.windDownStart.addingTimeInterval(-shift),
+            bedtimeWindowStart: plan.bedtimeWindowStart.addingTimeInterval(-shift),
+            bedtimeWindowEnd: plan.bedtimeWindowEnd.addingTimeInterval(-shift)
+        )
+    }
+
     static func minutesSinceNoon(of date: Date, calendar: Calendar = .current) -> Double {
         let hour = Double(calendar.component(.hour, from: date))
         let minute = Double(calendar.component(.minute, from: date))

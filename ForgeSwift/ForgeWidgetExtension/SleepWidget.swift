@@ -59,6 +59,12 @@ struct SleepWidgetView: View {
                         .foregroundStyle(ForgePalette.textSecondary)
                         .lineLimit(1)
                 }
+                if let action = HomeWidgetSleepDisplay.tonightActionLine(snap), family != .systemSmall {
+                    Text(action)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ForgePalette.violet)
+                        .lineLimit(2)
+                }
                 if let energy = HomeWidgetSleepDisplay.energyGlanceLine(snap), family != .systemSmall {
                     Text(energy)
                         .font(.caption.weight(.medium))
@@ -83,6 +89,9 @@ struct SleepWidgetView: View {
     }
 
     private var lockScreenLine: String {
+        if let action = HomeWidgetSleepDisplay.tonightActionLine(snap) {
+            return action
+        }
         if let debtNeed = HomeWidgetSleepDisplay.debtNeedLine(snap) {
             return debtNeed
         }

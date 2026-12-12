@@ -157,7 +157,7 @@ backend/infra/lambda/
   handler.py
   ai_router.py
   auth.py
-  responses.py
+  http_responses.py
   routes/
     dashboard.py
     profile.py

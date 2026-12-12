@@ -12,7 +12,7 @@ import SwiftUI
 //    applies on the wrist too: when we only have partial data we say so
 //    instead of pretending precision.
 
-public enum ReadinessBand: String, Codable, CaseIterable, Sendable {
+public enum ReadinessBand: String, Codable, CaseIterable, Equatable, Sendable {
     case peak
     case good
     case fair

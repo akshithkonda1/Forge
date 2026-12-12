@@ -69,12 +69,18 @@ struct SleepMorningSummaryCard: View {
                     .foregroundStyle(Color.textSecondary)
                 Spacer(minLength: 0)
                 if let score = card.visibleScore {
-                    Text("\(score)")
-                        .font(HomeType.metric)
-                        .foregroundStyle(Color.steel)
-                        .monospacedDigit()
-                        .forgeSingleLine()
-                        .accessibilityLabel("Sleep score \(score) of 100")
+                    VStack(alignment: .trailing, spacing: ForgeLayout.labelValueGap) {
+                        Text("\(score)")
+                            .font(HomeType.metric)
+                            .foregroundStyle(Color.steel)
+                            .monospacedDigit()
+                            .forgeSingleLine()
+                        Text("score")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Sleep score \(score) of 100. Fifty percent time asleep versus need, thirty percent bedtime consistency, twenty percent interruptions.")
                 }
             }
             Text(card.contextLine)
@@ -118,6 +124,26 @@ struct SleepFeelingCheckIn: View {
 
     private var dateKey: String? { SleepData.lastNight(in: store.health.sleepData)?.date }
 
+    private var stretchHours: Double {
+        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        guard !asleep.isEmpty else { return 0 }
+        let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+        let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+        return SleepDebtMeter.make(
+            nightsByDate: byDate,
+            needHours: need,
+            asleepHoursOldestFirst: asleep
+        ).stretchHours
+    }
+
+    private func decision(for feeling: SleepFeeling) -> SleepTonightDecision {
+        SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretchHours,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
+    }
+
     var body: some View {
         if let dateKey {
             VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
@@ -128,6 +154,7 @@ struct SleepFeelingCheckIn: View {
                             ForgeHaptics.play(.selection)
                             SleepFeelingStore.save(feeling, on: dateKey)
                             picked = feeling
+                            store.publishHomeWidgets()
                         } label: {
                             Text(feeling.label)
                                 .font(HomeType.body)
@@ -141,6 +168,44 @@ struct SleepFeelingCheckIn: View {
                         .accessibilityLabel(feeling.label)
                         .accessibilityAddTraits(picked == feeling ? .isSelected : [])
                     }
+                }
+                if let picked {
+                    let receipt = decision(for: picked)
+                    Text(receipt.receiptLine)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.ember)
+                        .forgeWrapping()
+                        .accessibilityLabel(receipt.receiptLine)
+                    Text("ARIA holds this plan tonight — one move, not a tip list.")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .forgeWrapping()
+                    if receipt.softerWake {
+                        Text("Wake softens tonight · \(receipt.dockPayoffHint)")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                            .forgeWrapping()
+                    }
+                    Button {
+                        store.openChat(with: receipt.ariaLine, voice: false)
+                    } label: {
+                        HStack(spacing: ForgeLayout.rowGap) {
+                            ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.22)
+                                .accessibilityHidden(true)
+                            Text("Ask ARIA to lock tonight")
+                                .font(HomeType.status)
+                                .foregroundStyle(Color.textPrimary)
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color.textTertiary)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: ForgeUX.minTap)
+                        .forgeWell()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens chat with ARIA holding tonight's plan")
                 }
             }
             .forgeContentCard(tint: .steel)
