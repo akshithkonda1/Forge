@@ -38,6 +38,8 @@ struct SettingsPageView: View {
     @State private var showLocalPrivacy = false
     @State private var confirmSignOut = false
     @State private var confirmDeleteAccount = false
+    @State private var showContextSave = false
+    @State private var showContextFile = false
     @State private var backendURLDraft = AriaService.shared.baseURL.absoluteString
     @State private var briefSettings: BriefNotificationSettings
     @ObservedObject private var weeklyReview = WeeklyAriaReviewStore.shared
@@ -180,13 +182,24 @@ struct SettingsPageView: View {
             Text(ForgePrivacyCopy.healthStaysOnDevice)
         }
         .confirmationDialog("Delete data on this iPhone?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
-            Button("Delete local data", role: .destructive) {
+            Button("Save context file, then delete") {
+                showContextSave = true
+            }
+            Button("Delete without saving", role: .destructive) {
                 ForgeHaptics.play(.warning)
                 store.deleteLocalAccount()
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("This erases profile, medicine, people, your ARIA chat, memory, living profile and settings, and session data on this iPhone and signs you out. Forge has no remote account chart to erase.")
+            Text("This erases everything Forge keeps on this iPhone: profile, health, cycle and training logs, medicines, people, your ARIA chat, memory, living profile and settings. It also signs you out. You can save a context file first and import it later. Forge has no remote account chart to erase.")
+        }
+        .sheet(isPresented: $showContextSave) {
+            ContextFileSaveSheet()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showContextFile) {
+            ContextFileImportSheet()
+                .environmentObject(store)
         }
         .onChange(of: briefSettings) { _, updated in
             ForgePersistence.saveBriefNotificationSettings(updated)
@@ -1022,6 +1035,14 @@ struct SettingsPageView: View {
                     label: "What left your phone today",
                     footnote: "Computed facts only. Health stays here."
                 ) { showPrivacyLog = true }
+
+                SettingsHairline()
+                settingsLink(
+                    icon: "doc.badge.arrow.up",
+                    iconColor: .ember,
+                    label: "Context file",
+                    footnote: "Import a saved context file, or delete the copy kept here."
+                ) { showContextFile = true }
 
                 SettingsHairline()
                 ShareLink(item: store.exportUserDataJSON()) {

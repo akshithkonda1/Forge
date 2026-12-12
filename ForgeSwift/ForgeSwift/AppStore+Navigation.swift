@@ -187,6 +187,12 @@ extension AppStore {
         let segments = ([url.host] + url.pathComponents.filter { $0 != "/" })
             .compactMap { $0?.lowercased() }
         switch segments.first {
+        case "context":
+            // forge://context/import?link=…#k=…&n=… from the 30-day link's
+            // page. The sheet parses and checks the link before using it.
+            guard segments.dropFirst().first == "import", session.restartNotice == nil else { return false }
+            session.pendingContextImportURL = url
+            return true
         case "cycle":
             let leaf = segments.dropFirst().first
             if leaf == "period-finished" || leaf == "finished" {

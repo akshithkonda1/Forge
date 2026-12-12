@@ -58,6 +58,18 @@ struct ContentView: View {
                     .allowsHitTesting(splashBlocksHits)
             }
         }
+        .overlay {
+            // After an erase or a staged import, nothing else may show: the
+            // next launch finishes the job before any store loads.
+            if let notice = store.session.restartNotice {
+                ForgeRestartNoticeView(notice: notice)
+                    .transition(.opacity)
+            }
+        }
+        .sheet(isPresented: contextImportBinding) {
+            ContextFileImportSheet(initialLink: store.session.pendingContextImportURL)
+                .environmentObject(store)
+        }
         .sheet(isPresented: neuralPromptBinding) {
             if let neuralVoiceGate {
                 AriaNeuralVoiceSheet(gate: neuralVoiceGate)
@@ -245,6 +257,13 @@ struct ContentView: View {
         let kokoro = AriaKokoroVoiceGate.shared
         kokoroVoiceGate = kokoro
         Task { await kokoro.refresh(presentPrompt: presentKokoroPrompt) }
+    }
+
+    private var contextImportBinding: Binding<Bool> {
+        Binding(
+            get: { store.session.pendingContextImportURL != nil && store.session.restartNotice == nil },
+            set: { if !$0 { store.session.pendingContextImportURL = nil } }
+        )
     }
 
     private var neuralPromptBinding: Binding<Bool> {

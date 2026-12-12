@@ -110,7 +110,8 @@ struct HomeCycleModule: View {
                         Text(subtitle)
                             .font(FDS.TypeScale.Dynamic.caption)
                             .foregroundColor(.textTertiary)
-                            .lineLimit(2)
+                            // Discreet mode shows the full privacy line, link exception included.
+                            .lineLimit(4)
                     }
 
                     Spacer(minLength: 4)
@@ -156,7 +157,8 @@ struct HomeCycleModule: View {
                     Text(CyclePrivacy.shortPromise)
                         .font(FDS.TypeScale.Dynamic.caption)
                         .foregroundColor(.textTertiary)
-                        .lineLimit(2)
+                        // The privacy line now carries the link exception; don't cut it off.
+                        .lineLimit(4)
                 }
             }
             .forgeContentCard()

@@ -37,6 +37,9 @@ COMPANION_STORE = (
     ROOT / "ForgeSwift" / "ForgeCore" / "Sources" / "ForgeCore" / "Intelligence"
     / "AriaMemoryControls.swift"
 )
+APP = ROOT / "ForgeSwift" / "ForgeSwift" / "ForgeSwiftApp.swift"
+SETTINGS = ROOT / "ForgeSwift" / "ForgeSwift" / "SettingsPageView.swift"
+LOCAL_DATA = ROOT / "ForgeSwift" / "ForgeSwift" / "Services" / "ForgeLocalData.swift"
 LIVING_STORE = (
     ROOT / "ForgeSwift" / "ForgeCore" / "Sources" / "ForgeCore" / "Intelligence"
     / "QualityOfLifeCalculator.swift"
@@ -154,6 +157,42 @@ class DeleteLocalDataResetsCompanionSettings(unittest.TestCase):
             "public static func erase(defaults: UserDefaults = .standard)",
         )
         self.assertIn("defaults.removeObject(forKey: defaultsKey)", body)
+
+
+class DeleteLocalDataErasesEverything(unittest.TestCase):
+    """The full erase: every setting, Keychain item and file, finished again
+    by the next launch before any store loads."""
+
+    def test_delete_erases_everything_after_sign_out_then_waits_for_restart(self):
+        body = _function_body(PROFILE.read_text(encoding="utf-8"), "func deleteLocalAccount()")
+        sign_out = body.index("signOut(keepingChat: false)")
+        erase = body.index("ForgeLocalData.eraseEverything()")
+        notice = body.index("self.session.restartNotice = .erased")
+        self.assertLess(sign_out, erase, "Sign-out writes a little state; the sweep comes after it")
+        self.assertLess(erase, notice)
+
+    def test_launch_finishes_pending_work_before_anything_else(self):
+        body = _function_body(APP.read_text(encoding="utf-8"), "init() {")
+        finish = body.index("ForgeLocalData.finishPendingAtLaunch()")
+        self.assertLess(finish, body.index("SecureStoreMigration.run"))
+        self.assertLess(finish, body.index("AriaForgePrep.markProcessStart()"))
+
+    def test_delete_dialog_offers_to_save_a_context_file_first(self):
+        settings = SETTINGS.read_text(encoding="utf-8")
+        self.assertIn('Button("Save context file, then delete")', settings)
+        self.assertIn('Button("Delete without saving", role: .destructive)', settings)
+
+    def test_erase_reaches_what_lives_outside_the_container(self):
+        body = _function_body(LOCAL_DATA.read_text(encoding="utf-8"), "static func eraseEverything()")
+        for piece in (
+            "ForgeLocalDataStore.erase(locations)",
+            "kept.markPendingErase()",
+            "removeAllPendingNotificationRequests()",
+            "removeAllDeliveredNotifications()",
+            "URLCache.shared.removeAllCachedResponses()",
+            "WidgetCenter.shared.reloadAllTimelines()",
+        ):
+            self.assertIn(piece, body)
 
 
 if __name__ == "__main__":

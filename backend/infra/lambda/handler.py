@@ -171,6 +171,21 @@ def _route(event, _context):
 
         return devices.handle_get_devices_catalog()
 
+    # 30-day context links open without sign-in: the person deleted their
+    # data and may be on a new phone. The decryption key is in the link's
+    # fragment and never reaches this server; these routes only check the
+    # link's age and hand out ciphertext.
+    if method == "GET" and path.startswith("/context/link/"):
+        from routes import context_link
+
+        file_id = context_link.link_id_from_path(path, file=True)
+        if file_id is not None:
+            return context_link.handle_get_context_link_file(file_id)
+        page_id = context_link.link_id_from_path(path, file=False)
+        if page_id is not None:
+            return context_link.handle_get_context_link_page(page_id)
+        return not_found(method, path)
+
     # --- AI router (authenticated; no cross-user data in request) ---
     if method == "POST" and path == "/ai/router":
         try:
@@ -388,6 +403,15 @@ def _route(event, _context):
             from routes import cycle
 
             return cycle.handle_post_cycle_report_upload(user_id, body)
+
+        # 30-day context-file link: presigned PUT for ciphertext only. The key
+        # stays in the link's fragment on the phone. No Dynamo.
+        if method == "POST" and path == "/context/link-upload":
+            from routes import context_link
+
+            return context_link.handle_post_context_link_upload(
+                user_id, body, base_url=context_link.public_base_url(event)
+            )
 
     except RouteError as exc:
         return error_response(exc)

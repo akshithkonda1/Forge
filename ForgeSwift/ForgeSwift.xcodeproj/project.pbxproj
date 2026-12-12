@@ -190,6 +190,8 @@
 		C7C1E1100000000000000001 /* DifficultyConceivingGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E10F0000000000000001 /* DifficultyConceivingGuideView.swift */; };
 		C7C1E1120000000000000001 /* CycleReportPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1110000000000000001 /* CycleReportPDF.swift */; };
 		C7C1E1140000000000000001 /* CycleReportUploadClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1130000000000000001 /* CycleReportUploadClient.swift */; };
+		CD3AC6EC23F028A7734461FD /* ForgeContextLinkClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4266991CBA0B228CFB41CB46 /* ForgeContextLinkClient.swift */; };
+		360F19AC28ADAB2674DCB893 /* ForgeLocalData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */; };
 		C7C1E1160000000000000001 /* IntimacyFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1150000000000000001 /* IntimacyFlowTests.swift */; };
 		C7C1E1180000000000000001 /* AriaHealthRiskBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1170000000000000001 /* AriaHealthRiskBridge.swift */; };
 		1ARIA0422F9FF867004091AA /* Menstrual/MenstrualHealthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ARIA0432F9FF867004091AA /* Menstrual/MenstrualHealthView.swift */; };
@@ -316,6 +318,7 @@
 		95AE5FF2D55FC04CECA87263 /* ProgressPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 125597C26056DBE7682E5451 /* ProgressPageView.swift */; };
 		1933FBEC0A8E8D9D78CE7609 /* WorkoutHistoryListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */; };
 		F75B54F9794C1DECC9240724 /* SettingsPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */; };
+		B0922696BF35D49CAF5E69FD /* ContextFileViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D3525AB58F7C7756537F44 /* ContextFileViews.swift */; };
 		1KNOW02000000000000000A /* WhatIKnowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1KNOW01000000000000000A /* WhatIKnowView.swift */; };
 		1MEM02000000000000000A /* AriaMemoryControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1MEM01000000000000000A /* AriaMemoryControlsView.swift */; };
 		247771E5C45930A5906B99A8 /* AriaPersonalPatternsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BCAB45F8145667404038A44 /* AriaPersonalPatternsView.swift */; };
@@ -430,6 +433,7 @@
 		AFEE7A5F3B441188F798F24A /* AppDomainStoresTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */; };
 		F88CDD8963FD2D4DFDA34F03 /* ChatHistoryEraseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AC920E12C275CC060E0867D /* ChatHistoryEraseTests.swift */; };
 		8D04F4EBCD097F999B32C023 /* AriaMemoryEraseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D42A2D8A38117B2FB4894296 /* AriaMemoryEraseTests.swift */; };
+		2F84D63727F23220E705D185 /* ContextFileAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 966128058D16E45C8EED1805 /* ContextFileAppTests.swift */; };
 		1TEST02C00000000000000A /* CurrentPracticeAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02B00000000000000A /* CurrentPracticeAPITests.swift */; };
 		1TEST02E00000000000000A /* HealthKitAuthorizationPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02D00000000000000A /* HealthKitAuthorizationPlanTests.swift */; };
 		1TEST08200000000000000A /* HealthKitObserverCompletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST08100000000000000A /* HealthKitObserverCompletionTests.swift */; };
@@ -691,6 +695,7 @@
 		68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDomainStoresTests.swift; sourceTree = "<group>"; };
 		7AC920E12C275CC060E0867D /* ChatHistoryEraseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatHistoryEraseTests.swift; sourceTree = "<group>"; };
 		D42A2D8A38117B2FB4894296 /* AriaMemoryEraseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaMemoryEraseTests.swift; sourceTree = "<group>"; };
+		966128058D16E45C8EED1805 /* ContextFileAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextFileAppTests.swift; sourceTree = "<group>"; };
 		1TEST02B00000000000000A /* CurrentPracticeAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrentPracticeAPITests.swift; sourceTree = "<group>"; };
 		1TEST02D00000000000000A /* HealthKitAuthorizationPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitAuthorizationPlanTests.swift; sourceTree = "<group>"; };
 		1TEST08100000000000000A /* HealthKitObserverCompletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitObserverCompletionTests.swift; sourceTree = "<group>"; };
@@ -754,6 +759,8 @@
 		C7C1E10F0000000000000001 /* DifficultyConceivingGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Menstrual/DifficultyConceivingGuideView.swift"; sourceTree = "<group>"; };
 		C7C1E1110000000000000001 /* CycleReportPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleReportPDF.swift; sourceTree = "<group>"; };
 		C7C1E1130000000000000001 /* CycleReportUploadClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleReportUploadClient.swift; sourceTree = "<group>"; };
+		4266991CBA0B228CFB41CB46 /* ForgeContextLinkClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeContextLinkClient.swift; sourceTree = "<group>"; };
+		C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeLocalData.swift; sourceTree = "<group>"; };
 		C7C1E1150000000000000001 /* IntimacyFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntimacyFlowTests.swift; sourceTree = "<group>"; };
 		C7C1E1170000000000000001 /* AriaHealthRiskBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaHealthRiskBridge.swift; sourceTree = "<group>"; };
 		1ARIA0432F9FF867004091AA /* Menstrual/MenstrualHealthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Menstrual/MenstrualHealthView.swift; sourceTree = "<group>"; };
@@ -870,6 +877,7 @@
 		125597C26056DBE7682E5451 /* ProgressPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressPageView.swift; sourceTree = "<group>"; };
 		23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutHistoryListView.swift; sourceTree = "<group>"; };
 		3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPageView.swift; sourceTree = "<group>"; };
+		F3D3525AB58F7C7756537F44 /* ContextFileViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextFileViews.swift; sourceTree = "<group>"; };
 		1KNOW01000000000000000A /* WhatIKnowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatIKnowView.swift; sourceTree = "<group>"; };
 		1MEM01000000000000000A /* AriaMemoryControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaMemoryControlsView.swift; sourceTree = "<group>"; };
 		9BCAB45F8145667404038A44 /* AriaPersonalPatternsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaPersonalPatternsView.swift; sourceTree = "<group>"; };
@@ -1172,6 +1180,8 @@
 				C7C1E10D0000000000000001 /* IntimacyFlow.swift */,
 				C7C1E1110000000000000001 /* CycleReportPDF.swift */,
 				C7C1E1130000000000000001 /* CycleReportUploadClient.swift */,
+				4266991CBA0B228CFB41CB46 /* ForgeContextLinkClient.swift */,
+				C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */,
 				C7C1E1170000000000000001 /* AriaHealthRiskBridge.swift */,
 				1CYC0022F9FF867004091AA /* CycleDataEvaluator.swift */,
 				1CYC0042F9FF867004091AA /* CycleAriaAnalyst.swift */,
@@ -1292,6 +1302,7 @@
 				125597C26056DBE7682E5451 /* ProgressPageView.swift */,
 				23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */,
 				3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */,
+				F3D3525AB58F7C7756537F44 /* ContextFileViews.swift */,
 				1KNOW01000000000000000A /* WhatIKnowView.swift */,
 				1MEM01000000000000000A /* AriaMemoryControlsView.swift */,
 				9BCAB45F8145667404038A44 /* AriaPersonalPatternsView.swift */,
@@ -1575,6 +1586,7 @@
 				68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */,
 				7AC920E12C275CC060E0867D /* ChatHistoryEraseTests.swift */,
 				D42A2D8A38117B2FB4894296 /* AriaMemoryEraseTests.swift */,
+				966128058D16E45C8EED1805 /* ContextFileAppTests.swift */,
 				1TEST02700000000000000A /* AriaSpokenVoiceTests.swift */,
 				1TEST03300000000000000A /* AriaVoiceSessionTests.swift */,
 				E8BECAFF6BCE93D1139FC041 /* AriaKokoroEngineTests.swift */,
@@ -2051,6 +2063,8 @@
 				C7C1E1100000000000000001 /* DifficultyConceivingGuideView.swift in Sources */,
 				C7C1E1120000000000000001 /* CycleReportPDF.swift in Sources */,
 				C7C1E1140000000000000001 /* CycleReportUploadClient.swift in Sources */,
+				CD3AC6EC23F028A7734461FD /* ForgeContextLinkClient.swift in Sources */,
+				360F19AC28ADAB2674DCB893 /* ForgeLocalData.swift in Sources */,
 				C7C1E1180000000000000001 /* AriaHealthRiskBridge.swift in Sources */,
 				1CYC0012F9FF867004091AA /* CycleDataEvaluator.swift in Sources */,
 				1CYC0032F9FF867004091AA /* CycleAriaAnalyst.swift in Sources */,
@@ -2197,6 +2211,7 @@
 				95AE5FF2D55FC04CECA87263 /* ProgressPageView.swift in Sources */,
 				1933FBEC0A8E8D9D78CE7609 /* WorkoutHistoryListView.swift in Sources */,
 				F75B54F9794C1DECC9240724 /* SettingsPageView.swift in Sources */,
+				B0922696BF35D49CAF5E69FD /* ContextFileViews.swift in Sources */,
 				1KNOW02000000000000000A /* WhatIKnowView.swift in Sources */,
 				1MEM02000000000000000A /* AriaMemoryControlsView.swift in Sources */,
 				247771E5C45930A5906B99A8 /* AriaPersonalPatternsView.swift in Sources */,
@@ -2336,6 +2351,7 @@
 				AFEE7A5F3B441188F798F24A /* AppDomainStoresTests.swift in Sources */,
 				F88CDD8963FD2D4DFDA34F03 /* ChatHistoryEraseTests.swift in Sources */,
 				8D04F4EBCD097F999B32C023 /* AriaMemoryEraseTests.swift in Sources */,
+				2F84D63727F23220E705D185 /* ContextFileAppTests.swift in Sources */,
 				1TEST02800000000000000A /* AriaSpokenVoiceTests.swift in Sources */,
 				1TEST03400000000000000A /* AriaVoiceSessionTests.swift in Sources */,
 				902719E075A698237774DFD6 /* AriaKokoroEngineTests.swift in Sources */,

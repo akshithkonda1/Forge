@@ -17,6 +17,7 @@ struct AuthWelcomeView: View {
     @State private var revealWelcomeChrome = false
     @State private var showSignIn = false
     @State private var showSignUp = false
+    @State private var showContextImport = false
     @State private var autoAdvanceTask: Task<Void, Never>?
 
     private let pages = AuthHookPage.all
@@ -68,6 +69,10 @@ struct AuthWelcomeView: View {
             AuthSignUpFlowView()
                 .environmentObject(store)
                 .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $showContextImport) {
+            ContextFileImportSheet()
+                .environmentObject(store)
         }
         .task {
             await Task.yield()
@@ -162,6 +167,18 @@ struct AuthWelcomeView: View {
                 }
                 .buttonStyle(.plain)
             }
+
+            Button {
+                showContextImport = true
+            } label: {
+                Text("Restore from a context file")
+                    .font(HomeType.body)
+                    .foregroundColor(.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: ForgeUX.minTap)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
             if !dynamicTypeSize.isAccessibilitySize {
                 Text("Lifestyle fitness coaching · Live your best life")

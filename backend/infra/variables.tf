@@ -261,6 +261,18 @@ variable "health_throttling_rate_limit" {
   default     = 1
 }
 
+variable "context_link_throttling_rate_limit" {
+  description = "Steady-state requests per second for each public GET /context/link route. A person opens their own link a few times; this is a guessing ceiling."
+  type        = number
+  default     = 2
+}
+
+variable "context_link_throttling_burst_limit" {
+  description = "Burst request limit for each public GET /context/link route."
+  type        = number
+  default     = 10
+}
+
 variable "health_throttling_burst_limit" {
   description = "Burst request limit for the public GET /health route."
   type        = number
