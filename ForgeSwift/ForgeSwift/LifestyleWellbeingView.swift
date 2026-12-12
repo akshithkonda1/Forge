@@ -1,6 +1,5 @@
 import SwiftUI
 import Combine
-import Charts
 import UIKit
 import Contacts
 import ContactsUI
@@ -39,6 +38,8 @@ struct WellbeingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            MultiArcQOLCard(metrics: vm.metrics)
+            QOLTrendCard(history: vm.qolHistory)
             DailyHabitsCard()
             YourPeopleCard()
             HobbyPathCard()
@@ -63,6 +64,9 @@ struct WellbeingView: View {
 
 struct MindfulTrendCard: View {
     let trend: [MindfulDay]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// One-shot bar grow. Reduce Motion ignores this and draws the week still.
+    @State private var reveal: CGFloat = 0
 
     /// Plot height grows with Dynamic Type so the micro axis labels keep room.
     @ScaledMetric(relativeTo: .caption) private var trendPlotSize: CGFloat = 96
@@ -100,50 +104,142 @@ struct MindfulTrendCard: View {
     }
 
     private var trendChart: some View {
-        Chart(trend) { day in
-            BarMark(
-                x: .value("Day", day.date, unit: .day),
-                y: .value("Minutes", day.minutes)
-            )
-            .foregroundStyle(Color.vitality.gradient)
-            .cornerRadius(FDS.Radius.xs) // Charts mark API (continuous), not View.cornerRadius
-        }
-        .chartXAxis {
-            AxisMarks(values: .stride(by: .day)) { _ in
-                AxisValueLabel(format: .dateTime.weekday(.narrow))
-                    .font(HomeType.micro)
-                    .foregroundStyle(Color.textTertiary)
+        let drawn = reduceMotion ? CGFloat(1) : reveal
+        return VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
+            Canvas(rendersAsynchronously: true) { context, size in
+                let count = trend.count
+                guard count > 0 else { return }
+                let column = size.width / CGFloat(count)
+                let gap = min(6, column * 0.28)
+                let maxMinutes = max(trend.map(\.minutes).max() ?? 1.0, 1.0)
+                for (index, day) in trend.enumerated() {
+                    let height = size.height * CGFloat(day.minutes / maxMinutes) * drawn
+                    guard height > 0.5 else { continue }
+                    let rect = CGRect(
+                        x: CGFloat(index) * column + gap / 2,
+                        y: size.height - height,
+                        width: max(1, column - gap),
+                        height: height
+                    )
+                    let bar = Path(roundedRect: rect, cornerRadius: min(4, rect.width / 2))
+                    context.fill(bar, with: .color(Color.vitality))
+                }
+            }
+            .frame(height: ForgeLayout.scaledCap(trendPlotSize, base: 96))
+            HStack(spacing: 0) {
+                ForEach(trend) { day in
+                    Text(day.date.formatted(.dateTime.weekday(.narrow)))
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .frame(maxWidth: .infinity)
+                }
             }
         }
-        .chartYAxis {
-            AxisMarks(position: .leading) { _ in
-                AxisGridLine()
-                    .foregroundStyle(Color.white.opacity(0.06))
-                AxisValueLabel()
-                    .font(HomeType.micro)
-                    .foregroundStyle(Color.textTertiary)
-            }
-        }
-        .frame(height: ForgeLayout.scaledCap(trendPlotSize, base: 96))
-        .accessibilityElement(children: .contain)
+        .onAppear(perform: revealOnce)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(chartSummary)
+    }
+
+    private func revealOnce() {
+        if reduceMotion {
+            reveal = 1
+            return
+        }
+        guard reveal == 0 else { return }
+        withAnimation(.easeOut(duration: 0.35)) { reveal = 1 }
+    }
+}
+
+/// Average and monotone curve for the quality-of-life line.
+enum LifestyleQoLChart {
+    /// Integer average, rounded. Nil when there is nothing to average.
+    static func average(_ scores: [Int]) -> Int? {
+        guard !scores.isEmpty else { return nil }
+        let sum = scores.reduce(0, +)
+        return Int((Double(sum) / Double(scores.count)).rounded())
+    }
+
+    /// Samples of a monotone cubic through `scores`. Each sample stays
+    /// between its two neighboring scores, so the curve never leaves the
+    /// recorded range. Endpoints are the first and last scores.
+    static func monotoneSamples(_ scores: [Int], stepsPerSegment: Int = 4) -> [Double] {
+        let values = scores.map(Double.init)
+        let count = values.count
+        guard count > 1 else { return values }
+        let steps = max(1, stepsPerSegment)
+        var delta = [Double](repeating: 0, count: count - 1)
+        for index in 0..<(count - 1) {
+            delta[index] = values[index + 1] - values[index]
+        }
+        var slope = [Double](repeating: 0, count: count)
+        slope[0] = delta[0]
+        slope[count - 1] = delta[count - 2]
+        if count > 2 {
+            for index in 1..<(count - 1) {
+                if delta[index - 1] * delta[index] <= 0 {
+                    slope[index] = 0
+                } else {
+                    slope[index] = (delta[index - 1] + delta[index]) / 2
+                }
+            }
+        }
+        for index in 0..<(count - 1) {
+            if delta[index] == 0 {
+                slope[index] = 0
+                slope[index + 1] = 0
+                continue
+            }
+            var alpha = slope[index] / delta[index]
+            var beta = slope[index + 1] / delta[index]
+            if alpha < 0 {
+                slope[index] = 0
+                alpha = 0
+            }
+            if beta < 0 {
+                slope[index + 1] = 0
+                beta = 0
+            }
+            let magnitude = alpha * alpha + beta * beta
+            if magnitude > 9 {
+                let tau = 3 / magnitude.squareRoot()
+                slope[index] = tau * alpha * delta[index]
+                slope[index + 1] = tau * beta * delta[index]
+            }
+        }
+        var samples: [Double] = []
+        samples.reserveCapacity((count - 1) * steps + 1)
+        for index in 0..<(count - 1) {
+            let start = values[index]
+            let end = values[index + 1]
+            let startSlope = slope[index]
+            let endSlope = slope[index + 1]
+            let pointCount = index == count - 2 ? steps + 1 : steps
+            for step in 0..<pointCount {
+                let t = Double(step) / Double(steps)
+                let t2 = t * t
+                let t3 = t2 * t
+                samples.append(
+                    (2 * t3 - 3 * t2 + 1) * start
+                        + (t3 - 2 * t2 + t) * startSlope
+                        + (-2 * t3 + 3 * t2) * end
+                        + (t3 - t2) * endSlope
+                )
+            }
+        }
+        return samples
     }
 }
 
 struct QOLTrendCard: View {
     let history: [QOLDay]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// One-shot line draw. Reduce Motion ignores this and draws the line still.
+    @State private var reveal: CGFloat = 0
 
     /// Plot height grows with Dynamic Type so the micro axis labels keep room.
-    @ScaledMetric(relativeTo: .caption) private var qolPlotSize: CGFloat = 140
+    @ScaledMetric(relativeTo: .caption) private var qolPlotSize: CGFloat = 112
 
     private var recent: [QOLDay] { Array(history.suffix(30)) }
-
-    /// Area wash under the line: the card's own domain color, fading out.
-    private static let areaFill = LinearGradient(
-        colors: [Color.vitality.opacity(0.22), Color.vitality.opacity(0.02)],
-        startPoint: .top,
-        endPoint: .bottom
-    )
 
     /// VoiceOver summary built from the plotted values.
     private var chartSummary: String {
@@ -151,7 +247,8 @@ struct QOLTrendCard: View {
         guard let last = scores.last, let low = scores.min(), let high = scores.max() else {
             return "Quality of Life Trend"
         }
-        return "Quality of Life Trend, last \(recent.count) days: now \(last) of 100, range \(low) to \(high)"
+        let average = LifestyleQoLChart.average(scores).map { ", average \($0)" } ?? ""
+        return "Quality of Life Trend, last \(recent.count) days: now \(last) of 100, range \(low) to \(high)\(average)"
     }
 
     var body: some View {
@@ -176,42 +273,122 @@ struct QOLTrendCard: View {
     }
 
     private var qolChart: some View {
-        Chart(recent) { day in
-            AreaMark(
-                x: .value("Day", day.date, unit: .day),
-                y: .value("QOL", day.score)
-            )
-            .foregroundStyle(Self.areaFill)
-            .interpolationMethod(.catmullRom)
-
-            LineMark(
-                x: .value("Day", day.date, unit: .day),
-                y: .value("QOL", day.score)
-            )
-            .foregroundStyle(Color.vitality)
-            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-            .interpolationMethod(.catmullRom)
-        }
-        .chartYScale(domain: 0...100)
-        .chartYAxis {
-            AxisMarks(position: .leading, values: [0, 50, 100]) { _ in
-                AxisGridLine()
-                    .foregroundStyle(Color.white.opacity(0.06))
-                AxisValueLabel()
+        let days = recent
+        let scores = days.map(\.score)
+        let samples = LifestyleQoLChart.monotoneSamples(scores)
+        let average = LifestyleQoLChart.average(scores)
+        let drawn = reduceMotion ? CGFloat(1) : reveal
+        let plotHeight = ForgeLayout.scaledCap(qolPlotSize, base: 112)
+        return VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
+            HStack(alignment: .top, spacing: FDS.Spacing.sm) {
+                qolScale
+                    .frame(height: plotHeight)
+                VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
+                    Canvas(rendersAsynchronously: true) { context, size in
+                        Self.strokeLine(
+                            context: &context,
+                            size: size,
+                            samples: samples,
+                            average: average,
+                            drawn: drawn
+                        )
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: plotHeight)
+                    HStack {
+                        Text(Self.dayLabel(days[0].date))
+                        Spacer(minLength: FDS.Spacing.xs)
+                        if days.count >= 8 {
+                            Text(Self.dayLabel(days[days.count / 2].date))
+                            Spacer(minLength: FDS.Spacing.xs)
+                        }
+                        Text(Self.dayLabel(days[days.count - 1].date))
+                    }
                     .font(HomeType.micro)
                     .foregroundStyle(Color.textTertiary)
+                }
             }
         }
-        .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                    .font(HomeType.micro)
-                    .foregroundStyle(Color.textTertiary)
-            }
-        }
-        .frame(height: ForgeLayout.scaledCap(qolPlotSize, base: 140))
-        .accessibilityElement(children: .contain)
+        .onAppear(perform: revealOnce)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(chartSummary)
+    }
+
+    private var qolScale: some View {
+        VStack(alignment: .trailing) {
+            Text("100")
+            Spacer(minLength: 0)
+            Text("50")
+            Spacer(minLength: 0)
+            Text("0")
+        }
+        .font(HomeType.micro)
+        .foregroundStyle(Color.textTertiary)
+        .padding(.vertical, 2)
+    }
+
+    private static func dayLabel(_ date: Date) -> String {
+        date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    /// Fixed 0–100 domain, no area fill and no grid. The dashed line is the average.
+    private static func strokeLine(
+        context: inout GraphicsContext,
+        size: CGSize,
+        samples: [Double],
+        average: Int?,
+        drawn: CGFloat
+    ) {
+        guard samples.count > 1 else { return }
+        let inset: CGFloat = 2
+        let plot = CGRect(
+            x: inset,
+            y: inset,
+            width: max(0, size.width - inset * 2),
+            height: max(0, size.height - inset * 2)
+        )
+        func yPosition(_ score: Double) -> CGFloat {
+            let clamped = min(100, max(0, score))
+            return plot.maxY - plot.height * CGFloat(clamped / 100)
+        }
+        if let average {
+            var rule = Path()
+            let y = yPosition(Double(average))
+            rule.move(to: CGPoint(x: plot.minX, y: y))
+            rule.addLine(to: CGPoint(x: plot.maxX, y: y))
+            context.stroke(
+                rule,
+                with: .color(Color.textTertiary.opacity(0.55)),
+                style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+            )
+        }
+        let clampedDraw = min(max(drawn, 0), 1)
+        let end = Int((CGFloat(samples.count - 1) * clampedDraw).rounded(.down))
+        guard end > 0 else { return }
+        var line = Path()
+        for index in 0...end {
+            let x = plot.minX + plot.width * CGFloat(index) / CGFloat(samples.count - 1)
+            let point = CGPoint(x: x, y: yPosition(samples[index]))
+            if index == 0 {
+                line.move(to: point)
+            } else {
+                line.addLine(to: point)
+            }
+        }
+        context.stroke(
+            line,
+            with: .color(Color.vitality),
+            style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+        )
+    }
+
+    private func revealOnce() {
+        if reduceMotion {
+            reveal = 1
+            return
+        }
+        guard reveal == 0 else { return }
+        withAnimation(.easeOut(duration: 0.35)) { reveal = 1 }
     }
 }
 

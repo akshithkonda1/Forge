@@ -56,7 +56,7 @@ Ranked by user-visible impact on a TestFlight first session.
 | Q6 | “Recovery-first” Home copy | **This PR** | Home | `HomePrimaryAction` said “Recovery-first day…”. Banned by lock. Now friend-coach “Easy session” / “Keep today light.” Enum case `recoveryDay` is internal only. |
 | Q7 | Sleep tab polish | **Landed (night hero)** | Sleep | Day leads with last night: score when calibrated, duration, and a stage ribbon (share of time, not a fake bout order). Empty and loading stay on the day tab. Hold-to-dismiss fill snaps under Reduce Motion. Bout-level timeline still waits on `SleepResearchHook.timeline`. |
 | Q8 | Train tab polish | **Landed (chrome)** | Train | Idle intensity uses `TrainIntensityChrome` (ember / amber / steel, not alert red). Exercise rows show planned set marks. Live Train leads with the clock. Summary leads with duration, volume, and sets. Suggestion-engine contracts are unchanged. |
-| Q9 | Lifestyle tab polish | **QUALITY** | Lifestyle | Nutrition / wellbeing / lifetime / places. Has Charts and empty cards. Spacing and type drift from Home tokens. |
+| Q9 | Lifestyle tab polish | **Landed (wellbeing hero)** | Lifestyle | Wellbeing opens on the quality-of-life arcs and a 30-day line. Both draw in one canvas and hold still under Reduce Motion. The readiness card no longer says “Active Recovery.” |
 | Q10 | Chat polish | **Landed (transcript)** | Chat | ARIA's replies sit on the page. Your messages stay in one quiet well. Thinking uses a paused clock (≤12 Hz), not a looping label. Chart cards say when there is nothing to draw. The header names the readiness band instead of painting a second ring. Dummy ARIA stays default. |
 | Q11 | Onboarding / auth | **QUALITY** | Onboarding | Interview + Forge prep + age-gate (13+). DEBUG skip only. Age-blocked is clinical-legal, not coach. Reduce Motion on interview voice delay exists; ambient motion should be audited on-device. |
 | Q12 | Settings / You | **QUALITY** | Settings | Hero + destinations grid is dense. Privacy row is honest about the missing URL. Export my data opens the on-device file surface (preparing, quiet, ready, and write-failed). Backend URL editor is a tester foot-gun — keep Dummy as default; do not expose a live Bedrock toggle in TestFlight. |
@@ -246,8 +246,8 @@ This PR: `docs/testflight-readiness.md` + Home Swift + existing `TrainSleepUsabl
 See the Home PR body for the same list. Short form:
 
 1. **Sleep** — landed: last-night hero and stage ribbon (share of time). Bout timeline still waits on `SleepResearchHook.timeline`.
-2. **Train** — landed: idle / live / summary chrome. Suggestion-engine contracts unchanged. |
-3. **Lifestyle** — wellbeing charts + QoL hero; same tokens as Home.
+2. **Train** — landed: idle / live / summary chrome. Suggestion-engine contracts unchanged.
+3. **Lifestyle** — landed: wellbeing opens on the QoL hero and trend.
 4. **Chat** — landed: the transcript reads as a page. Dummy stays.
 5. **Onboarding** — Health why-screen + motion freeze; no graph changes.
 6. **Settings + legal** — wire Akshith’s URL; tidy Privacy row; no Bedrock toggle.

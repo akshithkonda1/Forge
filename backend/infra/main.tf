@@ -1,11 +1,24 @@
+locals {
+  # Source only by default. Set lambda_package_dir to a directory built by
+  # backend/tools/build_lambda_package.py to ship bytecode with it.
+  lambda_package_dir = var.lambda_package_dir == null ? "${path.module}/lambda" : "${path.module}/${var.lambda_package_dir}"
+
+  # Keep the zip hash stable across developer machines / CI. Bytecode and OS
+  # junk in the source dir would otherwise rewrite source_code_hash and upload
+  # the function on every apply (TERRAFORM_PLAN.md §3.7). A built package's
+  # bytecode is deterministic (no timestamps), so there it is kept.
+  lambda_package_excludes = (
+    var.lambda_package_dir == null
+    ? ["**/__pycache__", "**/*.pyc", "**/*.pyo", "**/.DS_Store"]
+    : ["**/.DS_Store"]
+  )
+}
+
 data "archive_file" "backend_lambda" {
   type        = "zip"
-  source_dir  = "${path.module}/lambda"
+  source_dir  = local.lambda_package_dir
   output_path = "${path.module}/build/forge-backend.zip"
-  # Keep the zip hash stable across developer machines / CI. Bytecode and OS
-  # junk in source_dir would otherwise rewrite source_code_hash and upload the
-  # function on every apply (TERRAFORM_PLAN.md §3.7).
-  excludes = ["**/__pycache__", "**/*.pyc", "**/*.pyo", "**/.DS_Store"]
+  excludes    = local.lambda_package_excludes
 }
 
 data "aws_iam_policy_document" "lambda_assume_role" {
@@ -59,7 +72,10 @@ data "aws_iam_policy_document" "backend_lambda" {
   statement {
     sid = "AppDataTableAccess"
 
+    # BatchWriteItem is DELETE /me: a user's whole partition goes in chunks of
+    # 25 rather than one DeleteItem per row. Still no Scan.
     actions = [
+      "dynamodb:BatchWriteItem",
       "dynamodb:DeleteItem",
       "dynamodb:GetItem",
       "dynamodb:PutItem",
@@ -69,6 +85,21 @@ data "aws_iam_policy_document" "backend_lambda" {
 
     resources = [
       aws_dynamodb_table.app_data.arn,
+    ]
+  }
+
+  statement {
+    sid = "AccountDeletion"
+
+    # DELETE /me removes the caller's own Cognito user after their data is
+    # gone. One action, this pool only; the Lambda cannot create, read or
+    # modify users.
+    actions = [
+      "cognito-idp:AdminDeleteUser",
+    ]
+
+    resources = [
+      aws_cognito_user_pool.forge.arn,
     ]
   }
 
@@ -169,6 +200,11 @@ data "aws_iam_policy_document" "backend_lambda" {
     }
   }
 
+}
+
+# Bedrock is its own policy so it can sit on exactly one role: the API Lambda
+# by default, or only the ARIA Lambda when split_aria_lambda is on (aria.tf).
+data "aws_iam_policy_document" "bedrock_invoke" {
   statement {
     sid = "BedrockInvokeClaudeAndGrok"
 
@@ -628,6 +664,12 @@ resource "aws_iam_role_policy" "backend_lambda" {
   policy = data.aws_iam_policy_document.backend_lambda.json
 }
 
+resource "aws_iam_role_policy" "bedrock_invoke" {
+  name   = "${local.name_prefix}-bedrock-invoke"
+  role   = local.bedrock_role_id
+  policy = data.aws_iam_policy_document.bedrock_invoke.json
+}
+
 resource "aws_iam_role" "authenticated_identity" {
   name               = "${local.name_prefix}-identity-authenticated"
   assume_role_policy = data.aws_iam_policy_document.authenticated_identity_assume_role.json
@@ -663,9 +705,15 @@ resource "aws_lambda_function" "backend" {
   timeout                        = var.lambda_timeout
   reserved_concurrent_executions = var.lambda_reserved_concurrency
 
+  # Every code or config change becomes a numbered, immutable version, and API
+  # Gateway invokes the "live" alias (deploy.tf), never $LATEST. That is the
+  # rollback handle: point the alias back at the previous version.
+  publish = true
+
   environment {
     variables = {
       ARIA_PAUSED_PARAMETER_NAME = aws_ssm_parameter.aria_paused.name
+      CHAT_RETENTION_DAYS        = tostring(var.chat_retention_days)
       ARIA_PAUSE_FAIL_MODE       = var.aria_pause_fail_mode
       ARIA_DAILY_REQUEST_CAP     = tostring(var.aria_daily_request_cap)
       ARIA_DAILY_TOKEN_CAP       = tostring(var.aria_daily_token_cap)
@@ -721,11 +769,20 @@ resource "aws_apigatewayv2_api" "http" {
 
   cors_configuration {
     allow_credentials = false
-    allow_headers     = ["authorization", "content-type", "x-amz-date", "x-api-key", "x-amz-security-token"]
-    allow_methods     = ["DELETE", "GET", "OPTIONS", "PATCH", "POST", "PUT"]
-    allow_origins     = var.allowed_origins
-    expose_headers    = ["content-type"]
-    max_age           = 86400
+    # x-forge-* carry the user's time zone so "today" is their day (request_context.py).
+    allow_headers = [
+      "authorization",
+      "content-type",
+      "x-amz-date",
+      "x-api-key",
+      "x-amz-security-token",
+      "x-forge-timezone",
+      "x-forge-utc-offset-minutes",
+    ]
+    allow_methods  = ["DELETE", "GET", "OPTIONS", "PATCH", "POST", "PUT"]
+    allow_origins  = var.allowed_origins
+    expose_headers = ["content-type", "x-request-id"]
+    max_age        = 86400
   }
 
   tags = local.common_tags
@@ -734,7 +791,7 @@ resource "aws_apigatewayv2_api" "http" {
 resource "aws_apigatewayv2_integration" "backend" {
   api_id                 = aws_apigatewayv2_api.http.id
   integration_type       = "AWS_PROXY"
-  integration_uri        = aws_lambda_function.backend.invoke_arn
+  integration_uri        = local.backend_live_alias.invoke_arn
   integration_method     = "POST"
   payload_format_version = "2.0"
   timeout_milliseconds   = 15000
@@ -845,6 +902,7 @@ resource "aws_lambda_permission" "api_gateway" {
   statement_id  = "AllowAPIGatewayInvoke"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.backend.function_name
+  qualifier     = local.backend_live_alias.name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.http.execution_arn}/*/*"
 }
@@ -942,6 +1000,7 @@ data "aws_iam_policy_document" "budgets_action_exec" {
 
     resources = concat(
       [aws_iam_role.backend_lambda.arn],
+      aws_iam_role.aria_lambda[*].arn,
       aws_iam_role.scout[*].arn,
       aws_iam_role.open_wearables[*].arn,
     )
@@ -995,6 +1054,7 @@ resource "aws_budgets_budget_action" "deny_bedrock" {
       policy_arn = aws_iam_policy.deny_bedrock[0].arn
       roles = compact(concat(
         [aws_iam_role.backend_lambda.name],
+        aws_iam_role.aria_lambda[*].name,
         aws_iam_role.scout[*].name,
         aws_iam_role.open_wearables[*].name,
       ))
