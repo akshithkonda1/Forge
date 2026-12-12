@@ -26,13 +26,30 @@ jobs:
       pull-requests: write
       id-token: write
     steps:
+      # Skip cleanly until the admin adds a secret; activates by itself
+      # the moment one exists. (Secrets cannot be read in job `if:`.)
+      - name: Check activation
+        id: gate
+        env:
+          OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$OAUTH" ] || [ -n "$API_KEY" ]; then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Claude review not activated yet: install https://github.com/apps/claude and add CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret."
+            echo "active=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout repository
+        if: steps.gate.outputs.active == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
 
       - name: Claude security review
+        if: steps.gate.outputs.active == 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
