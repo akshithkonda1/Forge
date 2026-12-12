@@ -117,6 +117,14 @@ final class AriaService: ObservableObject {
             return Self.safetyResponse(decision)
         }
 
+        // "Run locally Jan 7 to 10, I'm camping": propose, confirm, plan.
+        // After safety, so a 911 turn is never mistaken for a trip.
+        if !isInsight, let offline = await offlineIntentResponse(for: text) {
+            lastRemoteError = nil
+            trace.route = .onDeviceRules
+            return offline
+        }
+
         let reply = try await routeMessage(
             text,
             store: store,
@@ -228,12 +236,13 @@ final class AriaService: ObservableObject {
             isTestReady = false
             isLocalFallback = true
             lastRemoteError = nil
-            return try await LocalTestingOrchestrator.shared.reply(
+            let local = try await LocalTestingOrchestrator.shared.reply(
                 to: text,
                 store: store,
                 agent: agent,
                 agents: agents
             )
+            return isInsight ? local : withOfflinePlan(local, store: store, reason: nil)
         }
         isTestReady = false
         trace.route = .cloud
@@ -271,6 +280,8 @@ final class AriaService: ObservableObject {
         if let remote = remoteResponse {
             isLocalFallback = false
             lastRemoteError = nil
+            AriaConnectivity.shared.markReachable()
+            Task { await self.sendOfflineRecapIfDue() }
             if let updates = remote.contextUpdates {
                 contextStore.applyUpdates(updates)
             }
@@ -313,12 +324,162 @@ final class AriaService: ObservableObject {
         trace.fallback = remoteFailure.map { AriaReliabilityClassifier.classify($0) }
             ?? ReliabilityError(kind: .unknown)
         isLocalFallback = true
-        return try await generateLocally(
+        // Transport failure or a sign-in that couldn't reach the network —
+        // the same cases that already earn the offline fallback — minus a
+        // pause, which is Forge choosing to stop, not lost signal.
+        let lostSignal = remoteFailure?.deservesOfflineFallback == true && remoteFailure?.isAriaPaused != true
+        if lostSignal {
+            // Signal dropped mid-turn. Say so, and send the next turns
+            // straight to this phone instead of waiting on the network again.
+            AriaConnectivity.shared.markUnreachable()
+            AriaOperatingMode.refresh()
+        }
+        let local = try await generateLocally(
             text: text,
             store: store,
             generator: localGenerator,
             rich: contextStore.buildRichContext(from: store),
             agent: agent
+        )
+        return (lostSignal && !isInsight) ? withOfflinePlan(local, store: store, reason: .noSignal) : local
+    }
+
+    // MARK: - Offline mode
+
+    /// Proposal → confirm → plan, ending a stretch early, or nil for an
+    /// ordinary turn. Never runs before the safety check.
+    private func offlineIntentResponse(for text: String) async -> AriaResponse? {
+        let today = AriaOfflineDay.string(Date())
+        let offline = AriaOfflineStore.shared
+        let state = offline.update { $0.closeWindowIfOver(today: today) }
+
+        if let proposal = state.pendingProposal {
+            if AriaOfflineIntent.isConfirmation(text) {
+                offline.update {
+                    $0.pendingProposal = nil
+                    $0.window = proposal
+                    $0.pack = nil
+                }
+                let planned = await fetchOfflinePack(for: proposal)
+                AriaOperatingMode.refresh()
+                return Self.offlineReply(AriaOfflineCopy.confirmed(proposal, planned: planned))
+            }
+            if AriaOfflineIntent.isDecline(text) {
+                offline.update { $0.pendingProposal = nil }
+                return Self.offlineReply(AriaOfflineCopy.declined)
+            }
+            // They moved on without answering: drop the proposal, answer normally.
+            offline.update { $0.pendingProposal = nil }
+        }
+
+        if state.window != nil, AriaOfflineIntent.isEndingEarly(text) {
+            offline.update { $0.closeWindow() }
+            AriaOperatingMode.refresh()
+            Task { await self.sendOfflineRecapIfDue() }
+            return Self.offlineReply(AriaOfflineCopy.endedEarly)
+        }
+
+        guard let window = AriaOfflineIntent.parse(text, today: today) else { return nil }
+        if let problem = window.validationError(today: today) {
+            return Self.offlineReply(problem)
+        }
+        offline.update { $0.pendingProposal = window }
+        return Self.offlineReply(AriaOfflineCopy.proposal(window), actions: ["Yes", "No"])
+    }
+
+    /// The days Python planned for the window. False when the cloud can't be
+    /// reached; the window still holds and ARIA says so.
+    @discardableResult
+    func fetchOfflinePack(for window: AriaOfflineWindow) async -> Bool {
+        let config = ForgeAuthClient.shared.config
+        guard config.awsLiveEnabled, !config.apiIsLoopback, AriaConnectivity.shared.isOnline else { return false }
+        var request = URLRequest(url: baseURL.appendingPathComponent("ai/offline-pack"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            request.httpBody = try JSONEncoder().encode(AriaOfflinePackRequest(window))
+            let (data, _) = try await ForgeAPI.send(request)
+            let pack = try AriaOfflinePack.decode(data)
+            guard pack.covers(window) else { return false }
+            AriaOfflineStore.shared.update { state in
+                if state.window == window { state.pack = pack }
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// After a stretch offline, tell the cloud which rule ran each day (rule
+    /// ids only) so Claude and Grok pick up where the phone left off.
+    func sendOfflineRecapIfDue() async {
+        let state = AriaOfflineStore.shared.state
+        guard let window = state.recapDue else { return }
+        let config = ForgeAuthClient.shared.config
+        guard config.awsLiveEnabled, !config.apiIsLoopback, AriaConnectivity.shared.isOnline else { return }
+        var request = URLRequest(url: baseURL.appendingPathComponent("ai/offline-recap"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            request.httpBody = try JSONEncoder().encode(AriaOfflineRecapRequest(
+                window: window,
+                followed: state.followedInOrder(for: window),
+                localTurns: state.localTurns
+            ))
+            _ = try await ForgeAPI.send(request)
+            AriaOfflineStore.shared.update { $0.recapSent() }
+        } catch {
+            // Kept for the next cloud turn.
+        }
+    }
+
+    /// Leads an on-device reply with why it's on-device, and on a planned
+    /// day, with the step Python chose for this morning's readings. The
+    /// readings stay on this phone.
+    private func withOfflinePlan(_ reply: AriaResponse, store: AppStore, reason: AriaOnDeviceReason?) -> AriaResponse {
+        let today = AriaOfflineDay.string(Date())
+        let decision = AriaOperatingMode.runDecision(config: ForgeAuthClient.shared.config)
+        let why: AriaOnDeviceReason? = reason ?? {
+            if case .onDevice(let r) = decision { return r }
+            return nil
+        }()
+        var lines: [String] = []
+        if let why, let notice = AriaOfflineCopy.notice(why) { lines.append(notice) }
+
+        let state = AriaOfflineStore.shared.update { $0.closeWindowIfOver(today: today) }
+        if let window = state.window, window.contains(today) {
+            if let day = state.pack?.day(today) {
+                let readings = AriaOfflineReadings(
+                    sleepHours: SleepData.lastNight(in: store.health.sleepData)?.totalHours,
+                    readinessScore: store.health.readiness.hasScore ? Double(store.health.readiness.overall) : nil
+                )
+                if let rule = AriaOfflinePackEvaluator.pickRule(day, readings: readings) {
+                    lines.append(AriaOfflineCopy.todayLine(rule))
+                    AriaOfflineStore.shared.update { $0.followed[today] = rule.id }
+                }
+            }
+            AriaOfflineStore.shared.update { $0.localTurns += 1 }
+        }
+        guard !lines.isEmpty else { return reply }
+        var response = reply
+        let lead = lines.joined(separator: " ")
+        response.message = reply.message.isEmpty ? lead : lead + "\n\n" + reply.message
+        if let prose = reply.proseSummary, !prose.isEmpty {
+            response.proseSummary = lead + " " + prose
+        }
+        return response
+    }
+
+    private static func offlineReply(_ text: String, actions: [String]? = nil) -> AriaResponse {
+        AriaResponse(
+            responseType: "clarification",
+            confidenceReason: "Offline mode — decided on this iPhone.",
+            proseSummary: text,
+            message: text,
+            suggestedActions: actions,
+            confidence: 1.0
         )
     }
 
@@ -366,6 +527,9 @@ final class AriaService: ObservableObject {
         let url = baseURL.appendingPathComponent("ai/chat")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        // The Lambda gives up at 15 s. Past 20 s with no answer the signal is
+        // the problem, so the phone answers instead of the default 60 s wait.
+        request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(payload)
 
