@@ -103,6 +103,23 @@ jobs:
       - name: Check Life Context privacy boundary
         run: python3 scripts/check-life-context-privacy.py
 
+  app-store-review:
+    name: App Store review blockers stay fixed
+    needs: health-leak
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Privacy URL, 13+ gate, no iCloud health store, real account deletion,
+      # and an App Store Connect export plist. Text checks, so they run here
+      # instead of waiting on an Xcode job.
+      - name: Check App Store review blockers
+        run: python3 scripts/check-app-store-review.py
+
+      - name: Review-check tests
+        run: python3 scripts/test_check_app_store_review.py
+
   pnpm-lockfile:
     name: pnpm lockfile is valid
     needs: health-leak

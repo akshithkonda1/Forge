@@ -217,6 +217,9 @@
 		1AUTH0052F9FF867004091AA /* AuthSignUpFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AUTH0062F9FF867004091AA /* AuthSignUpFlowView.swift */; };
 		1AUTH0072F9FF867004091AA /* ForgeAuthClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AUTH0082F9FF867004091AA /* ForgeAuthClient.swift */; };
 		1API00010000000000000001 /* ForgeAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1API00020000000000000001 /* ForgeAPI.swift */; };
+		AEXGAT010000000000000001 /* AccountExportGather.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEXGAT020000000000000001 /* AccountExportGather.swift */; };
+		AEXLNK010000000000000001 /* AccountExportLinkClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEXLNK020000000000000001 /* AccountExportLinkClient.swift */; };
+		AEXVIW010000000000000001 /* AccountDataView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEXVIW020000000000000001 /* AccountDataView.swift */; };
 		1CLD00010000000000000001 /* ForgeCloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CLD00020000000000000001 /* ForgeCloudSync.swift */; };
 		1CYC0012F9FF867004091AA /* CycleDataEvaluator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CYC0022F9FF867004091AA /* CycleDataEvaluator.swift */; };
 		1CYC0032F9FF867004091AA /* CycleAriaAnalyst.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CYC0042F9FF867004091AA /* CycleAriaAnalyst.swift */; };
@@ -803,6 +806,9 @@
 		1AUTH0062F9FF867004091AA /* AuthSignUpFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthSignUpFlowView.swift; sourceTree = "<group>"; };
 		1AUTH0082F9FF867004091AA /* ForgeAuthClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeAuthClient.swift; sourceTree = "<group>"; };
 		1API00020000000000000001 /* ForgeAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeAPI.swift; sourceTree = "<group>"; };
+		AEXGAT020000000000000001 /* AccountExportGather.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountExportGather.swift; sourceTree = "<group>"; };
+		AEXLNK020000000000000001 /* AccountExportLinkClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountExportLinkClient.swift; sourceTree = "<group>"; };
+		AEXVIW020000000000000001 /* AccountDataView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDataView.swift; sourceTree = "<group>"; };
 		1CLD00020000000000000001 /* ForgeCloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeCloudSync.swift; sourceTree = "<group>"; };
 		1CYC0022F9FF867004091AA /* CycleDataEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleDataEvaluator.swift; sourceTree = "<group>"; };
 		1CYC0042F9FF867004091AA /* CycleAriaAnalyst.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleAriaAnalyst.swift; sourceTree = "<group>"; };
@@ -1184,6 +1190,8 @@
 				1ARIA0902F9FF867004091AA /* AriaUseOnboarding.swift */,
 				1AUTH0082F9FF867004091AA /* ForgeAuthClient.swift */,
 				1API00020000000000000001 /* ForgeAPI.swift */,
+				AEXGAT020000000000000001 /* AccountExportGather.swift */,
+				AEXLNK020000000000000001 /* AccountExportLinkClient.swift */,
 				1CLD00020000000000000001 /* ForgeCloudSync.swift */,
 				AA00020000000000000000F8 /* HealthDeviceCatalogSync.swift */,
 				AA00020000000000000000B2 /* PartnerCycleSharing.swift */,
@@ -1336,6 +1344,7 @@
 				125597C26056DBE7682E5451 /* ProgressPageView.swift */,
 				23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */,
 				3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */,
+				AEXVIW020000000000000001 /* AccountDataView.swift */,
 				1KNOW01000000000000000A /* WhatIKnowView.swift */,
 				1MEM01000000000000000A /* AriaMemoryControlsView.swift */,
 				9BCAB45F8145667404038A44 /* AriaPersonalPatternsView.swift */,
@@ -2164,6 +2173,8 @@
 				1AUTH0052F9FF867004091AA /* AuthSignUpFlowView.swift in Sources */,
 				1AUTH0072F9FF867004091AA /* ForgeAuthClient.swift in Sources */,
 				1API00010000000000000001 /* ForgeAPI.swift in Sources */,
+				AEXGAT010000000000000001 /* AccountExportGather.swift in Sources */,
+				AEXLNK010000000000000001 /* AccountExportLinkClient.swift in Sources */,
 				1CLD00010000000000000001 /* ForgeCloudSync.swift in Sources */,
 				AA0001000000000000000006 /* OnboardingView.swift in Sources */,
 				D1919B244B3A650517464755 /* OnboardingModels.swift in Sources */,
@@ -2266,6 +2277,7 @@
 				95AE5FF2D55FC04CECA87263 /* ProgressPageView.swift in Sources */,
 				1933FBEC0A8E8D9D78CE7609 /* WorkoutHistoryListView.swift in Sources */,
 				F75B54F9794C1DECC9240724 /* SettingsPageView.swift in Sources */,
+				AEXVIW010000000000000001 /* AccountDataView.swift in Sources */,
 				1KNOW02000000000000000A /* WhatIKnowView.swift in Sources */,
 				1MEM02000000000000000A /* AriaMemoryControlsView.swift in Sources */,
 				247771E5C45930A5906B99A8 /* AriaPersonalPatternsView.swift in Sources */,

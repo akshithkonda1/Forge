@@ -165,6 +165,17 @@ ROUTES: tuple[Route, ...] = (
         lambda m, r: m.handle_delete_me(r.user_id, username=_username(r.event)),
         group=GROUP_WRITE, rate_limit=_WRITE("account-delete", 10),
     ),
+    # Encrypted account export: ciphertext only. Departure consume erases the account.
+    _route(
+        "POST", "/account/export", "routes.account_export",
+        lambda m, r: m.handle_post_account_export(r.user_id, r.body),
+        group=GROUP_WRITE, rate_limit=_WRITE("account-export-upload", 10),
+    ),
+    _route(
+        "POST", "/account/export/consume", "routes.account_export",
+        lambda m, r: m.handle_post_account_export_consume(r.user_id, r.body),
+        group=GROUP_WRITE, rate_limit=_WRITE("account-export-consume", 10),
+    ),
 
     # --- Reads --------------------------------------------------------------------
     _route(
