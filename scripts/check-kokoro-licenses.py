@@ -1,4 +1,3 @@
-from urllib.parse import urlparse
 #!/usr/bin/env python3
 """Fail if eSpeak, phonemizer, or other GPL TTS bits land in the iOS mouth.
 
@@ -14,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from urllib.parse import urlparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]

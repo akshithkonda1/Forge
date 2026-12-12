@@ -504,8 +504,12 @@ def main(argv: list[str]) -> int:
     if problems:
         print("generate_client_config: refusing this configuration:", file=sys.stderr)
         for problem in problems:
-            safe_problem = re.sub(r"([=:]\s*)\S+", r"\1[REDACTED]", str(problem))
-            print(f"  - {safe_problem}", file=sys.stderr)
+            # Problem strings can embed config values; print only the
+            # static prefix up to the first colon, never the value part.
+            label = str(problem).split(":", 1)[0]
+            if not re.fullmatch(r"[A-Za-z0-9_./ -]{1,80}", label):
+                label = "configuration problem"
+            print(f"  - {label}: [details redacted]", file=sys.stderr)
         return 1
 
     if args.check:

@@ -640,10 +640,10 @@ def session_path(session_id: str, log_dir: Path | None = None) -> Path:
     safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", Path(str(session_id or "session")).name).strip(".") or "session"
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", safe_id):
         raise ValueError("Invalid session_id")
-    candidate = (directory / f"{safe_id}.jsonl").resolve()
-    if os.path.commonpath([str(directory), str(candidate)]) != str(directory):
+    candidate = os.path.normpath(os.path.join(str(directory), f"{safe_id}.jsonl"))
+    if not candidate.startswith(str(directory) + os.sep):
         raise ValueError("Invalid session_id path")
-    return candidate
+    return Path(candidate)
 
 
 _SENSITIVE_LOG_KEY_RE = re.compile(
