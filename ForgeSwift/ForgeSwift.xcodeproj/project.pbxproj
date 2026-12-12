@@ -446,6 +446,8 @@
 		A69C5E8D6A38B1C55A04BB31 /* AriaSafetyChatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9FA18FE0B4C1581AEFA023B /* AriaSafetyChatTests.swift */; };
 		1TEST02A00000000000000A /* AriaLogoPresenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02900000000000000A /* AriaLogoPresenceTests.swift */; };
 		1TEST04600000000000000A /* ForgeSplashFireTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST04500000000000000A /* ForgeSplashFireTests.swift */; };
+		1TEST0F2000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0F1000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift */; };
+		1TEST0F4000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0F3000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift */; };
 		AFEE7A5F3B441188F798F24A /* AppDomainStoresTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */; };
 		1TEST02C00000000000000A /* CurrentPracticeAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02B00000000000000A /* CurrentPracticeAPITests.swift */; };
 		1TEST0E4000000000000000A /* SpeechManagerCancelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0E3000000000000000A /* SpeechManagerCancelTests.swift */; };
@@ -715,6 +717,8 @@
 		F9FA18FE0B4C1581AEFA023B /* AriaSafetyChatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaSafetyChatTests.swift; sourceTree = "<group>"; };
 		1TEST02900000000000000A /* AriaLogoPresenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaLogoPresenceTests.swift; sourceTree = "<group>"; };
 		1TEST04500000000000000A /* ForgeSplashFireTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeSplashFireTests.swift; sourceTree = "<group>"; };
+		1TEST0F1000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyAriaReviewAutoPresentTests.swift; sourceTree = "<group>"; };
+		1TEST0F3000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyAriaReviewOpenPathsTests.swift; sourceTree = "<group>"; };
 		68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDomainStoresTests.swift; sourceTree = "<group>"; };
 		1TEST02B00000000000000A /* CurrentPracticeAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrentPracticeAPITests.swift; sourceTree = "<group>"; };
 		1TEST0E3000000000000000A /* SpeechManagerCancelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechManagerCancelTests.swift; sourceTree = "<group>"; };
@@ -1627,6 +1631,8 @@
 				1TEST03B00000000000000A /* FriendFirstOnboardingTests.swift */,
 				1TEST02500000000000000A /* AriaSigilTests.swift */,
 				1TEST04500000000000000A /* ForgeSplashFireTests.swift */,
+				1TEST0F1000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift */,
+				1TEST0F3000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift */,
 				68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */,
 				1TEST02700000000000000A /* AriaSpokenVoiceTests.swift */,
 				1TEST03300000000000000A /* AriaVoiceSessionTests.swift */,
@@ -2407,6 +2413,8 @@
 				1TEST03C00000000000000A /* FriendFirstOnboardingTests.swift in Sources */,
 				1TEST02600000000000000A /* AriaSigilTests.swift in Sources */,
 				1TEST04600000000000000A /* ForgeSplashFireTests.swift in Sources */,
+				1TEST0F2000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift in Sources */,
+				1TEST0F4000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift in Sources */,
 				AFEE7A5F3B441188F798F24A /* AppDomainStoresTests.swift in Sources */,
 				1TEST02800000000000000A /* AriaSpokenVoiceTests.swift in Sources */,
 				1TEST03400000000000000A /* AriaVoiceSessionTests.swift in Sources */,
