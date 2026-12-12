@@ -77,7 +77,7 @@ enum HomeCookedMeals {
 
     /// Diet tags are computed from the actual ingredient set, so they cannot drift from
     /// the recipe the way hand-typed labels do.
-    private static func derivedTags(
+    static func derivedTags(
         for meal: HomeMeal,
         components: [MealComponent],
         method: CookMethod,
@@ -173,7 +173,7 @@ enum HomeCookedMeals {
                 "Add the \(v) and the \(c) and cook until just tender.",
                 "Finish with acid and fresh herbs — soup almost always needs more of both than you think.",
             ]
-        case .salad:
+        case .salad, .noBake:  // treats carry their own steps; no blueprint uses .noBake
             return [
                 "Cook and cool the \(c) so it doesn't wilt everything it touches.",
                 "Cook or drain the \(p) and season it while it's still warm — that's when it absorbs the most.",

@@ -3,15 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useAppStore } from "@/stores/useAppStore";
 
-import { RecoveryTrends } from "./recovery-trends";
 import { SleepBreakdown } from "./sleep-breakdown";
 import { SleepPage } from "./sleep-page";
 import { SleepScoreRing } from "./sleep-score-ring";
+import { SleepScoreTrends } from "./sleep-score-trends";
 import { SleepTimeline } from "./sleep-timeline";
 
 vi.mock("next/dynamic", async () => {
-  const { RecoveryTrends } = await import("./recovery-trends");
-  return { default: () => RecoveryTrends };
+  const { SleepScoreTrends } = await import("./sleep-score-trends");
+  return { default: () => SleepScoreTrends };
 });
 
 vi.mock("@/components/brand/premium-atmosphere", () => ({
@@ -36,10 +36,10 @@ describe("sleep empty night", () => {
     expect(screen.getAllByText("No sleep yet").length).toBe(3);
   });
 
-  it("renders one page empty state and does not show RecoveryTrends charts", () => {
+  it("renders one page empty state and does not show SleepScoreTrends charts", () => {
     useAppStore.setState({ sleepData: [] });
 
-    expect(() => render(<RecoveryTrends />)).not.toThrow();
+    expect(() => render(<SleepScoreTrends />)).not.toThrow();
     cleanup();
 
     expect(() => render(<SleepPage />)).not.toThrow();

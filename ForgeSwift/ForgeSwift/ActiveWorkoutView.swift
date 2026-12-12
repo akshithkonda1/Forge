@@ -278,7 +278,7 @@ struct ActiveWorkoutView: View {
                     Text(type)
                         .font(HomeType.micro)
                         .foregroundStyle(Color.textTertiary)
-                        .lineLimit(1)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
                 }
                 if let intensity = store.workout.todayWorkout?.intensity {
                     ForgeVibeChip(

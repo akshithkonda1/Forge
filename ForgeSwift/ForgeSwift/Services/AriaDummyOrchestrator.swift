@@ -46,6 +46,32 @@ enum AriaDummyOrchestrator {
     /// Last outside evidence fed to ARIA this turn (untrusted, never user facts).
     static var lastEvidence: AriaWebEvidence?
 
+    /// Readiness speech for the current stance. Reset when the headline changes.
+    private static var baselineSpeak = BaselineSpeakState()
+    private static var baselineSpeakKey: String?
+
+    /// Local gate: one sentence when a signal has crossed, then two follow-ups.
+    /// A quiet morning returns nil so the usual coach line can answer.
+    static func resetBaselineConversation() {
+        baselineSpeak = BaselineSpeakState()
+        baselineSpeakKey = nil
+    }
+
+    static func baselineStanceLine(for store: AppStore) -> String? {
+        guard let result = store.health.baselinePicture?.readiness,
+              result.speechLine != nil else { return nil }
+        if baselineSpeakKey != result.headline {
+            baselineSpeak = BaselineSpeakState()
+            baselineSpeakKey = result.headline
+        }
+        if baselineSpeak.closed {
+            return result.followUpLines.last
+        }
+        let next = baselineSpeak.next(result: result, solicited: true)
+        baselineSpeak = next.state
+        return next.line
+    }
+
     static func reply(
         text: String,
         store: AppStore,
@@ -446,6 +472,13 @@ enum AriaDummyOrchestrator {
                 return AriaDummyBeat(
                     domain: .sleep,
                     prose: prose,
+                    suggestedActions: ["How did I sleep?", "Keep it light today"]
+                )
+            }
+            if domain == .readiness, let line = baselineStanceLine(for: store) {
+                return AriaDummyBeat(
+                    domain: .readiness,
+                    prose: line,
                     suggestedActions: ["How did I sleep?", "Keep it light today"]
                 )
             }

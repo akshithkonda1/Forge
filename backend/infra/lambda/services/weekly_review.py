@@ -133,7 +133,7 @@ def submit(user_id: str, answers: dict[str, Any]) -> dict[str, Any]:
         "summary": summary,
         "history": history,
     }
-    dynamodb.put_item({**keys.weekly_review_key(user_id), **record})
+    dynamodb.put_item(keys.owned_item(keys.weekly_review_key(user_id), record))
     return {
         "due": False,
         "completed_at": stamp,

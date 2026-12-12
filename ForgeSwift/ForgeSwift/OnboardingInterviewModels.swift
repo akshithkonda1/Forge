@@ -263,7 +263,7 @@ extension OnboardingProfile {
     }
     var hasBirthday: Bool { birthday != nil }
     var hasConfirmedDetails: Bool {
-        hasBirthday && ageYears >= 13 && biologicalSex != nil
+        hasBirthday && ForgeAgePolicy.isAllowed(ageYears: ageYears) && biologicalSex != nil
     }
     var detailsSummaryLine: String {
         var parts: [String] = []

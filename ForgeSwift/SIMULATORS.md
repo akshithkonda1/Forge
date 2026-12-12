@@ -1,8 +1,9 @@
 # Simulators
 
 Forge is developed against **iOS 27** (Xcode 27) and the paired **watchOS 27**
-simulator. iOS 26.5 remains installed locally for regression checks; the
-deployment target is 27.0.
+simulator. The Xcode deployment target is **iOS 26.0 / watchOS 26.0**, so a
+phone on iOS 26 can install the app. iOS 27-only calls stay behind
+availability checks.
 
 CI uses the `xcode-27` GitHub-hosted image and still builds a generic
 iOS / watchOS Simulator destination so it does not need a booted device.

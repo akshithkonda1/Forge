@@ -1,22 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
 import { MotionConfigProvider } from "@/components/shared/motion-config-provider";
 import { ToastHost } from "@/components/shared/toast-host";
 
-const sans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
+const sans = localFont({
+  src: [
+    { path: "../../ForgeSwift/Fonts/Geist-Regular.ttf", weight: "400", style: "normal" },
+    { path: "../../ForgeSwift/Fonts/Geist-Medium.ttf", weight: "500", style: "normal" },
+    { path: "../../ForgeSwift/Fonts/Geist-SemiBold.ttf", weight: "600", style: "normal" },
+    { path: "../../ForgeSwift/Fonts/Geist-Bold.ttf", weight: "700", style: "normal" },
+  ],
   variable: "--font-forge-sans",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
 });
 
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-forge-mono",
+const serif = localFont({
+  src: [{ path: "../../ForgeSwift/Fonts/InstrumentSerif-Regular.ttf", weight: "400", style: "normal" }],
+  variable: "--font-forge-serif",
   display: "swap",
-  weight: ["400", "500"],
 });
 
 export const metadata: Metadata = {
@@ -58,8 +61,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`dark ${sans.variable} ${mono.variable}`}>
-      <body className="min-h-[100dvh] bg-background font-sans antialiased">
+    <html lang="en" className={`dark ${sans.variable} ${serif.variable}`}>
+      <body className="min-h-[100dvh] bg-background antialiased">
         <MotionConfigProvider>
           {children}
           <ToastHost />
