@@ -577,9 +577,13 @@ final class LaunchStabilityGateTests: XCTestCase {
             )
             let delta = AriaForgePrep.lastWatchdogExitElapsedForTests
                 - AriaForgePrep.lastWatchdogFireElapsedForTests
+            // Off-main is proved by the semaphore above: main is blocked until
+            // the flush signals, so an exit that waited on MainActor would
+            // never flush. This bound only catches a stalled exit. 0.2s was
+            // wall-clock tight and failed on a slow simulator at 0.206s.
             XCTAssertLessThan(
                 delta,
-                0.2,
+                1.0,
                 "watchdog exit must not wait on MainActor"
             )
             print("watchdog-off-main iteration \(iteration) delta=\(String(format: "%.3f", delta))")
