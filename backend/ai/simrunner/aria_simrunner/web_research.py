@@ -243,7 +243,7 @@ try:  # noqa: E402
     import defusedxml.ElementTree as ET  # noqa: E402
     from defusedxml.common import DefusedXmlException  # noqa: E402
 except ImportError:  # SimRunner harness is stdlib-only; Scout ships defusedxml
-    import xml.etree.ElementTree as ET  # noqa: E402  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml -- dev-only harness fallback, production Scout requires defusedxml
+    import xml.etree.ElementTree as ET  # noqa: E402  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml -- fallback only where defusedxml is absent; Scout image installs it
 
     class DefusedXmlException(Exception):  # noqa: E402
         pass
