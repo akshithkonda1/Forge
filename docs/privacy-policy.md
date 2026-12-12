@@ -28,7 +28,7 @@ Using Forge on this iPhone does not require an account. Profile, medicine, peopl
 
 If you sign in, Forge keeps the account email and user id to operate that account. That is the email and user id listed in the privacy manifest. They are linked to you and used for app functionality, not for tracking.
 
-Chat, habits, meals, and notes you type stay on this iPhone. If you turn on cloud coaching, the model receives computed facts only: sleep band, readiness band, gym, and whether a safety rule changed the plan. Never raw samples. Never condition names.
+Chat, habits, meals, and notes you type stay on this iPhone. If you turn on cloud coaching, the model receives computed facts only: sleep band, readiness band, gym, and whether a safety rule changed the plan. Never raw samples. Never condition names. Bedroom photos and workout form photos stay on this iPhone.
 
 ## Children
 
@@ -36,4 +36,4 @@ Forge requires you to be 13 or older.
 
 ## Changes
 
-The current text of this policy is this file. Settings opens this page.
+The current text of this policy is this file. Settings opens it on the iPhone. The public page is the same text.

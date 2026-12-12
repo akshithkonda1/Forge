@@ -70,7 +70,7 @@ export default function CoachingStyleScreen({ onComplete }: CoachingStyleProps) 
 
   return (
     <div className="relative flex min-h-[100dvh] flex-col overflow-y-auto px-6 pb-8 pt-16">
-      <PremiumAtmosphere accent="#FF6B2B" secondary="#A9D8FF" intensity={0.5} />
+      <PremiumAtmosphere accent="#FF4D00" secondary="#A9D8FF" intensity={0.5} />
       <div className="relative z-10 flex flex-1 flex-col">
         <PremiumEntrance index={0} className="mb-4">
           <h2

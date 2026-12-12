@@ -106,6 +106,11 @@ def catalog_device_key(device_id: str) -> dict:
     return {"pk": CATALOG_PK, "sk": f"DEVICE#{device_id}"}
 
 
+def user_seen_device_key(user_id: str, device_id: str) -> dict:
+    """A phone reported this id. Not a public catalog row."""
+    return {"pk": f"USER#{user_id}", "sk": f"SEEN#DEVICE#{device_id}"}
+
+
 def catalog_device_sk_prefix() -> str:
     return "DEVICE#"
 

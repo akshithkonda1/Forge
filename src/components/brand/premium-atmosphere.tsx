@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 /** Soft mesh wash — Oura / Whoop–class depth with living drift. */
 export function PremiumAtmosphere({
-  accent = "#FF6B2B",
+  accent = "#FF4D00",
   secondary = "#A9D8FF",
   intensity = 1,
   className,
@@ -77,7 +77,7 @@ function PremiumSpeckles({
 
 export function PremiumPresenceBloom({
   size = 200,
-  accent = "#FF6B2B",
+  accent = "#FF4D00",
   frost = "#A9D8FF",
   className,
 }: {
