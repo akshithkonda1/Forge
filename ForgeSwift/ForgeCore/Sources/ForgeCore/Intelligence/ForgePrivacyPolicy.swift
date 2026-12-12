@@ -1,12 +1,11 @@
 import Foundation
 
-/// Public privacy policy. The same sentences are in `public/privacy.html`.
-///
-/// `publicURL` is the page App Store Connect and Settings open. It is a
-/// rendered HTML file on the public GitHub repo, served over HTTPS.
+/// In-app privacy policy sections. The public policy is docs/privacy.html
+/// (GitHub Pages) and docs/privacy-policy.md; the facts this file states
+/// must also appear there (scripts/check-app-store-review.py).
 public enum ForgePrivacyPolicy: Sendable {
     public static let publicURL = URL(
-        string: "https://cdn.jsdelivr.net/gh/akshithkonda1/Forge@main/public/privacy.html"
+        string: "https://akshithkonda1.github.io/Forge/privacy.html"
     )!
 
     public static let supportEmail = "support@forge.health"

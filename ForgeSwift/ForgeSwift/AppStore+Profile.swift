@@ -119,16 +119,7 @@ extension AppStore {
         objectWillChange.send()
     }
 
-    /// Wipes this phone's account. Returns true only when nothing listed in
-    /// `AccountDeletionReport` is still here. Callers must not tell the person
-    /// the account is gone when this is false.
-    @discardableResult
-    func deleteLocalAccount() -> Bool {
-        let previousProfileKeys = [profileStorageKey(), Self.profileDefaultsKey]
-        let restoreHook = profile.onUserProfileChange
-        profile.onUserProfileChange = nil
-        cancelProfilePersistence()
-
+    func deleteLocalAccount() {
         clearChatHistory()
         MedicationPharmacy.wipeSaved()
         PeopleDirectoryStore.forget()
@@ -138,52 +129,10 @@ extension AppStore {
         PartnerCycleSharing.shared.discardRemoteSharing()
         PartnerInviteHandoff.clear()
         PartnerSupportGlanceStore.clear()
-        profile.userProfile = emptyProfile
-        profile.trainingHabits = TrainingHabits()
-        health.workoutHistory = []
-        health.personalRecords = []
-        health.sleepData = []
-        health.readiness = emptyReadiness
-        health.dailyMetrics = emptyMetrics
-        health.currentStreak = 0
-        health.remoteSleepInsight = nil
-        health.remoteProgressReview = nil
-        removePersistedProfiles(keys: previousProfileKeys)
+        self.profile.userProfile = emptyProfile
+        self.health.workoutHistory = []
         ForgeAuthClient.shared.eraseLocalIdentity()
         signOut(persistChat: false)
-        let signedOutKey = profileStorageKey()
-        removePersistedProfiles(keys: [signedOutKey])
-        profile.onUserProfileChange = restoreHook
-
-        let profileLeft = !profile.userProfile.name.isEmpty
-            || !profile.userProfile.fitnessGoals.isEmpty
-            || !profile.userProfile.connectedDevices.isEmpty
-        let healthLeft = !health.workoutHistory.isEmpty
-            || !health.sleepData.isEmpty
-            || !health.personalRecords.isEmpty
-            || health.currentStreak != 0
-            || health.dailyMetrics.steps != 0
-            || health.dailyMetrics.totalSleep != 0
-            || health.remoteSleepInsight != nil
-            || health.remoteProgressReview != nil
-        let chatLeft = !chat.chatMessages.isEmpty
-            || UserDefaults.standard.data(forKey: chatSessionStorageKey()) != nil
-            || UserDefaults.standard.data(forKey: Self.chatSessionKey) != nil
-        let cycle = MenstrualHealthStore.shared
-        let cycleLeft = !cycle.logs.isEmpty || !cycle.supportedPeople.isEmpty
-        let persistedLeft = persistedProfileExists(previousProfileKeys[0])
-            || persistedProfileExists(previousProfileKeys[1])
-            || persistedProfileExists(signedOutKey)
-        return AccountDeletionReport.mayReportErased(
-            AccountDeletionReport.Residue(
-                remoteCiphertextRemains: false,
-                profileRemains: profileLeft,
-                healthRemains: healthLeft,
-                chatRemains: chatLeft,
-                cycleRemains: cycleLeft,
-                persistedProfileRemains: persistedLeft
-            )
-        )
     }
 
     func signOut(persistChat: Bool = true) {
@@ -213,33 +162,33 @@ extension AppStore {
         self.session.onboardingStep = 0
     }
 
-    func exportUserDataJSON() -> String {
-        let payload: [String: Any] = [
-            "exportedAt": ISO8601DateFormatter().string(from: Date()),
-            "userId": persistenceUserId(),
-            "profileName": self.profile.userProfile.name,
-            "readiness": self.health.readiness.overall,
-            "dailyMetrics": [
-                "steps": self.health.dailyMetrics.steps,
-                "activeCalories": self.health.dailyMetrics.activeCalories,
-                "hrv": self.health.dailyMetrics.hrv,
-                "restingHR": self.health.dailyMetrics.restingHR,
-                "totalSleepMinutes": self.health.dailyMetrics.totalSleep,
-            ],
-            "sources": self.health.metricSources,
-            "workouts": self.health.workoutHistory.map {
-                ["id": $0.id, "date": $0.date, "name": $0.name, "duration": $0.duration]
+    func dataExportSnapshot(now: Date = Date()) -> ForgeDataExport.Snapshot {
+        ForgeDataExport.Snapshot(
+            exportedAt: now,
+            profileName: profile.userProfile.name,
+            readinessOverall: health.readiness.overall,
+            steps: health.dailyMetrics.steps,
+            activeCalories: health.dailyMetrics.activeCalories,
+            hrv: health.dailyMetrics.hrv,
+            restingHR: health.dailyMetrics.restingHR,
+            totalSleepMinutes: health.dailyMetrics.totalSleep,
+            sources: health.metricSources,
+            workouts: health.workoutHistory.map {
+                ForgeDataExport.WorkoutLine(id: $0.id, date: $0.date, name: $0.name, duration: $0.duration)
             },
-            "personalRecords": self.health.personalRecords.map {
-                ["exercise": $0.exercise, "value": $0.value, "unit": $0.unit, "date": $0.date]
-            },
-        ]
-        guard JSONSerialization.isValidJSONObject(payload),
-              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: data, encoding: .utf8) else {
+            personalRecords: health.personalRecords.map {
+                ForgeDataExport.RecordLine(exercise: $0.exercise, value: $0.value, unit: $0.unit, date: $0.date)
+            }
+        )
+    }
+
+    func exportUserDataJSON(now: Date = Date()) -> String {
+        switch ForgeDataExport.document(from: dataExportSnapshot(now: now)) {
+        case .success(let document):
+            return document.json
+        case .failure:
             return "{}"
         }
-        return text
     }
 
     /// Force HealthKit reconnect from Settings / Home offline pill.

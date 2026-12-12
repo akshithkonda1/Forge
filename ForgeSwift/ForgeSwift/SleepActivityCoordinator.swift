@@ -29,7 +29,8 @@ enum SleepActivityCoordinator {
             sleepNeedHours: snapshot.sleepNeedHours,
             shortStretchHours: snapshot.shortStretchHours,
             energyWindowTitle: snapshot.sleepWindowTitle,
-            tonightWindDown: snapshot.tonightWindDown
+            tonightWindDown: snapshot.tonightWindDown,
+            tonightNextAction: snapshot.tonightNextAction
         )
 
         if shouldShow {
@@ -54,6 +55,7 @@ enum SleepActivityCoordinator {
     static func shouldPresent(snapshot: HomeWidgetSnapshot, now: Date = Date()) -> Bool {
         let hasGlance = HomeWidgetSleepDisplay.debtNeedLine(snapshot) != nil
             || HomeWidgetSleepDisplay.energyGlanceLine(snapshot) != nil
+            || HomeWidgetSleepDisplay.tonightActionLine(snapshot) != nil
         guard hasGlance else { return false }
 
         if let wind = snapshot.tonightWindDown {

@@ -12,7 +12,7 @@ from unittest.mock import patch
 import _bootstrap  # noqa: F401
 
 from handler import handler
-from responses import RouteError
+from http_responses import RouteError
 from routes import coach as coach_routes
 from seed_data import today_iso
 from services import web_ingest

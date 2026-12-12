@@ -39,8 +39,15 @@ public enum AriaDayBrief {
         }
 
         let actionBit: String
-        if let rec = recommendation {
+        if let tonight = context.tonightNextAction?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !tonight.isEmpty,
+           context.isEvening {
+            actionBit = "ARIA: \(tonight)"
+        } else if let rec = recommendation {
             actionBit = "Next: \(rec.durationLabel) \(rec.practice.displayName)"
+        } else if let tonight = context.tonightNextAction?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !tonight.isEmpty {
+            actionBit = "ARIA tonight: \(tonight)"
         } else {
             actionBit = "Next: a short reset when you want it"
         }

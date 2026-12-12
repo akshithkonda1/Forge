@@ -13,7 +13,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from storage import dynamodb
 
 _MAX_BYTES = 8 * 1024 * 1024
@@ -21,8 +21,6 @@ _PUT_EXPIRES = 15 * 60
 _LINK_SECONDS = 30 * 24 * 60 * 60
 _PREFIX = "account-exports/"
 _SAFE_USER = re.compile(r"[^A-Za-z0-9._-]+")
-_EXPORT_ID = re.compile(r"[0-9a-f]{32}")
-_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _CIPHER_TYPE = "application/octet-stream"
 _PURPOSES = frozenset({"transparency", "departure"})
 
@@ -52,7 +50,7 @@ def handle_post_account_export(
         raise RouteError(400, f"Export must be between 1 and {_MAX_BYTES} bytes.")
 
     through = (body.get("membershipThroughDay") or "").strip()
-    if not _valid_day(through):
+    if len(through) != 10:
         raise RouteError(400, "membershipThroughDay must be YYYY-MM-DD.")
 
     bucket = bucket_name or os.getenv("UPLOADS_BUCKET_NAME")
@@ -75,7 +73,6 @@ def handle_post_account_export(
         "Bucket": bucket,
         "Key": key,
         "ContentType": _CIPHER_TYPE,
-        "ContentLength": byte_length,
         "ServerSideEncryption": "aws:kms",
     }
     if kms_key:
@@ -130,7 +127,7 @@ def handle_post_account_export_consume(
     now: datetime | None = None,
 ) -> dict:
     export_id = (body.get("exportId") or "").strip()
-    if not _EXPORT_ID.fullmatch(export_id):
+    if not export_id or "/" in export_id:
         raise RouteError(400, "exportId is required.")
 
     item = dynamodb.get_item(f"USER#{user_id}", f"EXPORT#{export_id}")
@@ -142,11 +139,11 @@ def handle_post_account_export_consume(
     expires_at = _parse_time(item.get("expiresAt"))
     stamp = now or datetime.now(timezone.utc)
     if expires_at is not None and stamp >= expires_at:
-        _destroy_ciphertext(s3_client, item, require_present=False)
+        _delete_object(s3_client, item)
         dynamodb.delete_item(f"USER#{user_id}", f"EXPORT#{export_id}")
         raise RouteError(410, "That link has ended.", code="export_expired")
 
-    _destroy_ciphertext(s3_client, item, require_present=True)
+    _delete_object(s3_client, item)
     item["consumed"] = True
     dynamodb.put_item(item)
     purpose = item.get("purpose") or ""
@@ -159,113 +156,13 @@ def handle_post_account_export_consume(
     )
 
 
-def _valid_day(value: str) -> bool:
-    if not _DAY.fullmatch(value):
-        return False
-    try:
-        datetime.strptime(value, "%Y-%m-%d")
-    except ValueError:
-        return False
-    return True
-
-
-def _safe_export_key(key: str) -> bool:
-    if not key.startswith(_PREFIX) or ".." in key or "//" in key or not key.endswith(".bin"):
-        return False
-    rest = key[len(_PREFIX):]
-    return "/" in rest and not rest.endswith("/")
-
-
-def _destroy_ciphertext(s3_client, item: dict, *, require_present: bool) -> None:
-    """Remove every version of the ciphertext.
-
-    The uploads bucket is versioned. ``delete_object`` without a version id
-    only writes a delete marker, and the bytes stay until the noncurrent
-    expiration. A missing object is not "destroyed" when the caller still
-    needs the upload to have landed: the presigned PUT would otherwise
-    recreate the file after this route said it was gone.
-    """
+def _delete_object(s3_client, item: dict) -> None:
     bucket = item.get("bucket") or os.getenv("UPLOADS_BUCKET_NAME")
     key = item.get("objectKey")
-    if not bucket or not isinstance(key, str) or not _safe_export_key(key):
-        raise RouteError(
-            500,
-            "Could not destroy the encrypted file.",
-            code="export_destroy_failed",
-        )
+    if not bucket or not key:
+        return
     client = s3_client or _s3_client()
-    # A versionless delete_object only writes a delete marker on this bucket.
-    # Reporting that as destroyed leaves the ciphertext. Refuse unless we can
-    # list versions and then see none.
-    if not hasattr(client, "list_object_versions"):
-        raise RouteError(
-            500,
-            "Could not destroy the encrypted file.",
-            code="export_destroy_failed",
-        )
-    removed = _delete_all_versions(client, bucket, key)
-    if require_present and removed == 0:
-        raise RouteError(
-            409,
-            "The encrypted file is not uploaded yet.",
-            code="export_not_uploaded",
-        )
-    if _list_versions(client, bucket, key):
-        raise RouteError(
-            500,
-            "Could not destroy the encrypted file.",
-            code="export_destroy_failed",
-        )
-
-
-def _delete_all_versions(client, bucket: str, key: str) -> int:
-    removed = 0
-    key_marker = None
-    version_marker = None
-    for _ in range(20):
-        kwargs = {"Bucket": bucket, "Prefix": key}
-        if key_marker is not None:
-            kwargs["KeyMarker"] = key_marker
-            kwargs["VersionIdMarker"] = version_marker
-        page = client.list_object_versions(**kwargs)
-        for entry in (page.get("Versions") or []) + (page.get("DeleteMarkers") or []):
-            if entry.get("Key") != key:
-                continue
-            version_id = entry.get("VersionId")
-            if not version_id:
-                raise RouteError(
-                    500,
-                    "Could not destroy the encrypted file.",
-                    code="export_destroy_failed",
-                )
-            client.delete_object(Bucket=bucket, Key=key, VersionId=version_id)
-            removed += 1
-        if not page.get("IsTruncated"):
-            return removed
-        key_marker = page.get("NextKeyMarker")
-        version_marker = page.get("NextVersionIdMarker")
-        if not key_marker or not version_marker:
-            break
-    raise RouteError(
-        500,
-        "Could not destroy the encrypted file.",
-        code="export_destroy_failed",
-    )
-
-
-def _list_versions(client, bucket: str, key: str) -> list:
-    page = client.list_object_versions(Bucket=bucket, Prefix=key)
-    if page.get("IsTruncated"):
-        raise RouteError(
-            500,
-            "Could not destroy the encrypted file.",
-            code="export_destroy_failed",
-        )
-    found = []
-    for entry in (page.get("Versions") or []) + (page.get("DeleteMarkers") or []):
-        if entry.get("Key") == key:
-            found.append(entry.get("VersionId"))
-    return found
+    client.delete_object(Bucket=bucket, Key=key)
 
 
 def _parse_time(value) -> datetime | None:

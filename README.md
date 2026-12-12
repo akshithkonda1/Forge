@@ -37,6 +37,8 @@ She is a **lifestyle coach, never a doctor**. She does not diagnose, treat, cure
 
 ## What you can do today
 
+On iPhone:
+
 - **Home** — today’s readiness, what’s next, and a short note from ARIA
 - **Talk with ARIA** — chat or voice; she keeps context across days
 - **Sleep** — last night, stages, and how it lines up with the next day
@@ -66,13 +68,12 @@ This is a solo indie project. I’m still building it. Real software — not a l
 
 # For developers
 
-[![iOS](https://img.shields.io/badge/iOS-27%2B-black?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
-[![watchOS](https://img.shields.io/badge/watchOS-27%2B-black?logo=apple&logoColor=white)](https://developer.apple.com/watchos/)
+[![iOS](https://img.shields.io/badge/iOS-26%2B-black?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
+[![watchOS](https://img.shields.io/badge/watchOS-26%2B-black?logo=apple&logoColor=white)](https://developer.apple.com/watchos/)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://python.org)
-[![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org)
 [![License](https://img.shields.io/badge/License-Proprietary-red)](LICENSE.md)
 
-iOS is canonical. The Xcode project targets **iOS 27** and **watchOS 27**. `ForgeCore`’s package floor is iOS 18 / watchOS 11 so `swift test` can run on CI. There is also a Next.js web client and a shared Python backend. Deeper plans: [`FORGE_ARIA_BUILD_PLAN.md`](FORGE_ARIA_BUILD_PLAN.md), [`backend/ai/simrunner/README.md`](backend/ai/simrunner/README.md).
+iOS is canonical. The Xcode project installs on **iOS 26** and **watchOS 26**. Day-to-day development uses the iOS 27 SDK, and iOS 27-only APIs sit behind availability checks. `ForgeCore`’s package floor is iOS 18 / watchOS 11 so `swift test` can run on CI. There is no web client: the iPhone app talks to a shared Python backend, which a future Android app will share. Deeper plans: [`FORGE_ARIA_BUILD_PLAN.md`](FORGE_ARIA_BUILD_PLAN.md), [`backend/ai/simrunner/README.md`](backend/ai/simrunner/README.md).
 
 ### Architecture
 
@@ -85,7 +86,6 @@ forge/
 │   ├── ForgeWidgetExtension/   # Home / Lock Screen widgets
 │   ├── ForgeMessagesExtension/ # iMessage invite flow
 │   └── LiveActivities/         # Workout + cycle Live Activities
-├── src/                        # Next.js 16 web client
 ├── backend/                    # Shared Python backend (local + AWS)
 │   ├── infra/lambda/           # Live handlers and ARIA services
 │   ├── infra/*.tf              # Terraform
@@ -99,7 +99,7 @@ One backend, native-first on iPhone (Apple Health requires it). AI coaching is d
 
 ### Getting started
 
-**Prerequisites:** Xcode with an iOS 27 / watchOS 27 simulator or device · Node.js 20+ and pnpm (`pnpm@10.29.2` via Corepack) · Python 3.10+ · optional AWS CLI, Terraform, and Bedrock for cloud AI
+**Prerequisites:** Xcode with an iOS 26 or newer simulator or device (the iOS 27 SDK is what local development uses) · Python 3.10+ · optional AWS CLI, Terraform, and Bedrock for cloud AI
 
 ```bash
 git clone https://github.com/akshithkonda1/Forge.git
@@ -116,15 +116,6 @@ Scheme menu → **ForgeSwift** (not `ForgeSwiftTests`, Widgets, or Messages — 
 
 If ⌘R crashes the Simulator itself (DeviceHub, on Xcode 27) instead of launching the app, that's an Apple host-process crash, not a Forge bug — see [`ForgeSwift/SIMULATORS.md`](ForgeSwift/SIMULATORS.md#devicehub-xcode-27) for the two-command recovery.
 
-**Web**
-
-```bash
-pnpm install
-pnpm dev
-```
-
-http://localhost:3000 — same backend ideas as iOS; the phone app is further along.
-
 **Backend & SimRunner**
 
 ```bash
@@ -133,7 +124,8 @@ python backend/dev_server.py
 
 # Offline ARIA evaluation (no API keys)
 python -m backend.ai.simrunner --all
-SIMRUNNER_TODAY=$(date +%Y-%m-%d) python -m backend.ai.simrunner --all --gate
+# The gate compares against baselines recorded on a fixed date; CI pins the same one.
+SIMRUNNER_TODAY=2026-01-15 python -m backend.ai.simrunner --all --gate
 ```
 
 (`python -m backend.simrunner` still works as a compat alias.) Full options: [`backend/ai/simrunner/README.md`](backend/ai/simrunner/README.md).
@@ -146,11 +138,11 @@ terraform init
 terraform plan
 ```
 
-Health data always stays on device, never goes to a server. Don’t commit keys.
+Health samples stay on the phone. Optional cloud coaching, when you turn it on, gets computed facts only — sleep band, readiness band, gym, and whether a safety rule changed the plan. Bedroom photos and form-check photos stay on the phone. Don’t commit keys. The public privacy page is [`docs/privacy.html`](docs/privacy.html).
 
 ### CI
 
-Seven workflows: Swift, backend, frontend, SimRunner (ship/hold), Terraform, IAM policy checks, and repo hygiene. For AI changes, run `python -m backend.ai.simrunner --all --gate` locally.
+Main workflows: Swift, backend, SimRunner (ship/hold), Terraform, IAM policy checks, security, and repo hygiene. For AI changes, run `python -m backend.ai.simrunner --all --gate` locally.
 
 ### Contributing
 

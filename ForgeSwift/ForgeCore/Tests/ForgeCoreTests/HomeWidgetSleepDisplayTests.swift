@@ -82,6 +82,13 @@ final class HomeWidgetSleepDisplayTests: XCTestCase {
         snap.sleepNeedHours = nil
         snap.shortStretchHours = nil
         XCTAssertNil(HomeWidgetSleepDisplay.debtNeedLine(snap))
+        var withAction = HomeWidgetSnapshot()
+        withAction.tonightNextAction = "Earlier wind-down · because you felt groggy"
+        XCTAssertEqual(
+            HomeWidgetSleepDisplay.tonightActionLine(withAction),
+            "Earlier wind-down · because you felt groggy"
+        )
+        XCTAssertNil(HomeWidgetSleepDisplay.tonightActionLine(HomeWidgetSnapshot()))
         let lower = (HomeWidgetSleepDisplay.debtNeedLine(.preview) ?? "").lowercased()
         XCTAssertFalse(lower.contains("recovery"))
         XCTAssertFalse(lower.contains("deficit"))

@@ -5,9 +5,9 @@ import ForgeCore
 /// Keeps the device shelf current without an App Store release.
 ///
 /// 1. Bundled catalog is instant.
-/// 2. `GET /devices/catalog` overlays newer SKUs and retires.
-/// 3. HealthKit sources this phone has already seen become rows automatically
-///    and are reported so the next fetch can include them for everyone.
+/// 2. `GET /devices/catalog` is that bundled shelf, plus retires.
+/// 3. HealthKit sources this phone has already seen become local rows.
+///    A signed-in report stores the ids for this account only.
 @MainActor
 final class HealthDeviceCatalogSync: ObservableObject {
     static let shared = HealthDeviceCatalogSync()
