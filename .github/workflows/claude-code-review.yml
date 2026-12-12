@@ -1,0 +1,67 @@
+# Automatic Claude review on every PR: security first, then correctness.
+# Same one-time setup as claude.yml (GitHub App + one secret). Drafts and
+# fork PRs are skipped (forks cannot read secrets).
+
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: |
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Claude security review
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          track_progress: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request for Forge, a health app (iOS Swift
+            client, Python Lambda backend, Terraform on AWS, and Scout, an
+            internet-facing research service feeding the ARIA coach).
+            Health-data privacy is the crown jewel: raw health samples
+            must never leave the phone, query text is never logged, and
+            anything client-controlled reaching a log, query, shell, or
+            another user is suspect.
+
+            Priority order:
+            1. Security: injection (log/SQL/command/template), broken
+               authn/authz, cross-user data access, secrets in code,
+               SSRF, unsafe deserialization, path traversal, privacy
+               leaks, over-broad IAM/network exposure in Terraform,
+               workflow changes weakening CI security.
+            2. Correctness: logic errors, race conditions, error handling
+               that fails open where it should fail closed.
+            3. Tests: missing coverage for the risky paths above.
+
+            Inline-comment each real issue with severity and a concrete
+            fix. One summary comment for the overall verdict. Do not
+            invent findings; a clean PR gets a short clean verdict.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
