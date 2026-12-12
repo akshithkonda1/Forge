@@ -29,7 +29,14 @@ enum AriaOperatingMode: String, CaseIterable, Identifiable {
 
     /// `@MainActor` because every reader is already main-actor isolated.
     @MainActor
-    static var current: AriaOperatingMode = .resolveFromBundle()
+    static var current: AriaOperatingMode = {
+        // Signal coming or going re-resolves at once, so a turn mid-hike goes
+        // to this phone without waiting on a request to time out.
+        AriaConnectivity.shared.onChange { _ in
+            Task { @MainActor in AriaOperatingMode.refresh() }
+        }
+        return .resolveFromBundle()
+    }()
 
     /// Re-read auth / env / override. Call after tester install or Settings change.
     /// Pass `client` when the caller is that client (or is still constructing
@@ -79,7 +86,23 @@ enum AriaOperatingMode: String, CaseIterable, Identifiable {
             return .dummy
         }
         #endif
-        return .localTesting
+        return runDecision(config: config).isOnDevice ? .localTesting : .liveBackend
+    }
+
+    /// Where ARIA thinks right now: the person's Settings choice, a planned
+    /// offline window, and live signal (`AriaRunResolver`). A build with no
+    /// live backend (`FORGEAWSLive` off, or a loopback API) always stays on
+    /// this phone, which is today's offline TestFlight behavior.
+    static func runDecision(config: ForgeAuthConfig? = nil) -> AriaRunDecision {
+        let config = config ?? ForgeAuthConfig.fromInfoDictionary(Bundle.main.infoDictionary ?? [:])
+        let state = AriaOfflineStore.shared.state
+        return AriaRunResolver.resolve(
+            preference: state.preference,
+            window: state.window,
+            today: AriaOfflineDay.string(Date()),
+            isOnline: AriaConnectivity.shared.isOnline,
+            cloudConfigured: config.awsLiveEnabled && !config.apiIsLoopback
+        )
     }
 
     @MainActor
