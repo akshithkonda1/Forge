@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
+import validation
 from empty_state import empty_profile
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from security import demo_data_enabled
 from seed_data import default_connections, default_profile
 from storage import dynamodb, keys
@@ -13,7 +14,7 @@ def _stored_profile(user_id: str) -> dict[str, Any] | None:
     """What this account actually saved -- no fixture, no shell."""
     item = dynamodb.get_item(**keys.profile_key(user_id))
     if item:
-        return {k: v for k, v in item.items() if k not in ("pk", "sk")}
+        return keys.strip_reserved(item)
     return None
 
 
@@ -27,7 +28,7 @@ def _load_profile(user_id: str) -> dict[str, Any]:
 def _load_connections(user_id: str) -> list[dict[str, Any]]:
     items = dynamodb.query_prefix(keys.user_pk(user_id), "CONNECTION#")
     if items:
-        return [{k: v for k, v in i.items() if k not in ("pk", "sk")} for i in items]
+        return [keys.strip_reserved(i) for i in items]
     return default_connections() if demo_data_enabled() else []
 
 
@@ -46,7 +47,7 @@ def handle_put_profile(user_id: str, body: dict) -> dict:
     # change even though the first request had already returned 200 with it
     # applied. SET-ing only the patched fields makes each field's write
     # independent -- no lost-update window. See storage.dynamodb.update_item.
-    fields = dict(patch)
+    fields = validation.clean_profile_patch(patch)
     if demo_data_enabled() and _stored_profile(user_id) is None:
         # First save on a fresh demo account: seed whatever this patch didn't
         # already set from the fixture, same as before, so the profile isn't
@@ -63,6 +64,6 @@ def handle_put_profile(user_id: str, body: dict) -> dict:
 
     item_key = keys.profile_key(user_id)
     profile = dynamodb.update_item(item_key["pk"], item_key["sk"], fields)
-    profile = {k: v for k, v in profile.items() if k not in ("pk", "sk")}
+    profile = keys.strip_reserved(profile)
 
     return ok({"profile": profile, "connections": _load_connections(user_id)})

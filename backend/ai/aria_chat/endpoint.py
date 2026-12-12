@@ -17,7 +17,7 @@ from backend._paths import ensure_lambda_on_path
 
 ensure_lambda_on_path()
 
-from responses import RouteError  # noqa: E402
+from http_responses import RouteError  # noqa: E402
 from security import is_production_like  # noqa: E402
 
 from .session import run_local_chat_turn

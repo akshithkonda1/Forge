@@ -228,6 +228,10 @@ struct HomeTodayHero: View {
                     .forgeTransition(.opacity.combined(with: .move(edge: .top)))
             }
 
+            if let picture = store.health.baselinePicture {
+                WhyTodayCard(picture: picture)
+            }
+
             HomePrimaryCTA(action: action)
         }
         .forgeContentCard()
@@ -337,6 +341,74 @@ private struct HomeReadinessDetailStrip: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(value.map { unit.isEmpty ? "\(label) \($0)" : "\(label) \($0) \(unit)" } ?? "\(label) not recorded")
+    }
+}
+
+/// Top two response signals versus this person's own baseline.
+/// Training load is named as separate, and it is not one of the rows.
+private struct WhyTodayCard: View {
+    let picture: BaselinePicture
+
+    private var accent: Color {
+        if let score = picture.readiness.score {
+            return HomeReadiness.color(score)
+        }
+        return .textSecondary
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            HStack(spacing: FDS.Spacing.sm) {
+                Text("Why today")
+                    .font(HomeType.label)
+                    .foregroundColor(.textPrimary)
+                if let stance = picture.readiness.stance {
+                    Text(stance.label)
+                        .font(HomeType.micro)
+                        .foregroundColor(accent)
+                }
+            }
+            Text(picture.readiness.headline)
+                .font(HomeType.body)
+                .foregroundColor(.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(picture.readiness.contributors, id: \.signal) { contributor in
+                ReadinessInsightRow(
+                    icon: icon(for: contributor.signal),
+                    title: contributor.signal.displayName,
+                    value: contributor.sizeText,
+                    color: accent
+                )
+            }
+            if !picture.habit.forming {
+                Text(picture.habit.sentence)
+                    .font(HomeType.body)
+                    .foregroundColor(.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !picture.timeSlot.forming {
+                Text(picture.timeSlot.sentence)
+                    .font(HomeType.body)
+                    .foregroundColor(.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if picture.readiness.effort.todayMinutes != nil || picture.readiness.effort.historyDays > 0 {
+                Text("Training load is tracked separately.")
+                    .font(HomeType.micro)
+                    .foregroundColor(.textTertiary)
+            }
+        }
+        .forgeWell()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func icon(for signal: BaselineReadiness.Signal) -> String {
+        switch signal {
+        case .heartRateVariability: return "waveform.path.ecg"
+        case .restingHeartRate: return "heart"
+        case .sleepDuration: return "moon"
+        case .sleepTiming: return "clock"
+        }
     }
 }
 
