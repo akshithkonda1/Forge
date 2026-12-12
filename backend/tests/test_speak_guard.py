@@ -1007,5 +1007,37 @@ class SpokenEngineTokenDenyTests(unittest.TestCase):
         )
 
 
+class RedosRegressionTests(unittest.TestCase):
+    """Tidy/strip patterns must stay linear on adversarial whitespace
+    (CodeQL py/polynomial-redos). Bounds are generous: the old
+    patterns needed minutes at these sizes."""
+
+    def _timed(self, fn, arg):
+        import time
+
+        start = time.perf_counter()
+        result = fn(arg)
+        self.assertLess(time.perf_counter() - start, 2.0)
+        return result
+
+    def test_tidy_behavior(self):
+        self.assertEqual(speak_guard._tidy("hello , world ."), "Hello, world.")
+        self.assertEqual(speak_guard._tidy("a -- b"), "A — b")
+        self.assertEqual(speak_guard._tidy("trailing dash —"), "Trailing dash")
+        self.assertEqual(speak_guard._tidy("x — — y"), "X — y")
+
+    def test_adversarial_whitespace_is_fast(self):
+        self._timed(speak_guard._tidy, " " * 40000 + "x")
+        self._timed(speak_guard._tidy, " " * 20000 + "-" + " " * 20000 + "x")
+        self._timed(lambda t: speak_guard._strip_memory(t, []), " " * 40000 + "know")
+        self._timed(speak_guard._dedupe_clauses, " " * 40000 + "x")
+
+    def test_clause_spacing_preserved(self):
+        self.assertEqual(speak_guard._dedupe_clauses("a    —    b"), "a   —   b")
+        self.assertEqual(
+            speak_guard._dedupe_clauses("run easy — run easy"), "run easy"
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
