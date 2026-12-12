@@ -21,7 +21,9 @@ public struct SleepTonightDecision: Equatable, Sendable {
     public var receiptLine: String
     /// Lock Screen / widget glance (shorter).
     public var glanceLine: String
-    /// ARIA chat opener — same primary meaning as receiptLine.
+    /// Chat opener sent as the person's own message (Ask / Walk it with ARIA).
+    /// Written in their voice, quoting the receipt — never an instruction to
+    /// ARIA, because `openChat` auto-sends it into the visible transcript.
     public var ariaLine: String
     /// Home / Watch briefing beat in ARIA's voice (decisive, lifestyle).
     public var briefingBeat: String
@@ -34,6 +36,13 @@ public struct SleepTonightDecision: Equatable, Sendable {
     public var quietWeek: Bool
     /// Notification ids in priority order (≤2 after policy). Empty in quiet week.
     public var preferredNudgeIds: [String]
+
+    /// `because` as a standalone sentence ("Because you felt groggy.") for
+    /// notification bodies, where it opens the text.
+    public var becauseSentence: String {
+        guard let first = because.first else { return "" }
+        return first.uppercased() + because.dropFirst() + "."
+    }
 
     /// Lifestyle tag for ARIA context payloads (never medical).
     public var lifestyleTag: String {
@@ -78,7 +87,7 @@ public struct SleepTonightDecision: Equatable, Sendable {
             }
             switch picked.kind {
             case .caffeineCutoff:
-                return "Last caffeine · \(picked.because)"
+                return "No more caffeine · \(picked.because)"
             case .earlierWindDown, .windDown:
                 return "\(picked.action) · then sound dock"
             case .protectWindow:
@@ -99,11 +108,12 @@ public struct SleepTonightDecision: Equatable, Sendable {
 
         let briefing = "ARIA's pick tonight: \(picked.action) — \(picked.because)."
         let morning = "\(picked.action) tonight"
-        let aria = """
-        You are ARIA, Forge's decisive lifestyle sleep coach. Hold one plan tonight: \(picked.action), \(picked.because). \
-        Do not offer three options or hedge. Soften wake if needed: \(softWake ? "yes" : "no"). \
-        After the primary step, land in the sound dock (\(dock)). Lifestyle coaching only, and sleep stages stay estimates.
-        """
+        let aria = [
+            "Lock in tonight with me. Your pick was \u{201C}\(receipt)\u{201D}.",
+            "Keep it to that one plan and walk me through it.",
+            softWake ? "Soften my wake too." : nil,
+            "Then point me to the sound dock.",
+        ].compactMap { $0 }.joined(separator: " ")
 
         let nudges: [String] = {
             if quietWeek { return [] }
@@ -172,7 +182,7 @@ public struct SleepTonightDecision: Equatable, Sendable {
         if factors.contains(.lateCaffeine) {
             return Picked(
                 kind: .caffeineCutoff,
-                action: "Last caffeine now",
+                action: "No more caffeine today",
                 because: "because late caffeine was logged"
             )
         }
@@ -190,7 +200,7 @@ public struct SleepTonightDecision: Equatable, Sendable {
             return Picked(
                 kind: .earlierWindDown,
                 action: "Earlier wind-down",
-                because: "because short stretch is \(hours)h"
+                because: "because of a \(hours)h short stretch"
             )
         }
 
