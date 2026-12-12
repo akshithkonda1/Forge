@@ -255,13 +255,18 @@ struct StreakCalendarSection: View {
 
 // MARK: - Glanceable vitals
 
-/// Sleep / Readiness / Load at a glance. Compact rows so the Today hero does
-/// not stack the progress ring with three circular dials.
+/// Sleep / Rest / Load under the ring-field. Rows, not a second set of dials.
 struct HomeVitalsRow: View {
-    let sleep: Int
+    /// nil when last night was not recorded. A fallback number is not sleep.
+    let sleep: Int?
     let recovery: Int
     let load: Int
     var onSelect: (() -> Void)? = nil
+
+    private var spoken: String {
+        let sleepBit = sleep.map { "Sleep \($0)" } ?? "Sleep not recorded"
+        return "\(sleepBit), rest \(recovery), load \(load)"
+    }
 
     var body: some View {
         // One control for the three facts — they all open the same strip —
@@ -285,17 +290,17 @@ struct HomeVitalsRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Sleep \(sleep), rest \(recovery), load \(load)")
+        .accessibilityLabel(spoken)
         .accessibilityHint("Shows how last night, rest, and today's load sit under readiness")
     }
 }
 
 struct HomeContributorRow: View {
     let title: String
-    let value: Int
+    let value: Int?
     let color: Color
 
-    private var clamped: Int { min(max(value, 0), 100) }
+    private var clamped: Int? { value.map { min(max($0, 0), 100) } }
 
     var body: some View {
         HStack(spacing: FDS.Spacing.sm) {
@@ -306,12 +311,155 @@ struct HomeContributorRow: View {
                 .font(HomeType.label)
                 .foregroundColor(.textSecondary)
             Spacer(minLength: 8)
-            Text("\(clamped)")
+            Text(clamped.map { "\($0)" } ?? "—")
                 .font(HomeType.metric)
-                .foregroundColor(.textPrimary)
+                .foregroundColor(clamped == nil ? Color.textTertiary : Color.textPrimary)
                 .contentTransition(.numericText())
         }
         .padding(.vertical, FDS.Spacing.xs)
-        .accessibilityLabel("\(title) \(clamped)")
+        .accessibilityLabel(clamped.map { "\(title) \($0)" } ?? "\(title) not recorded")
+    }
+}
+
+// MARK: - Readiness ring-field
+
+/// Clock for the Home readiness field. The orbit is 0.04 Hz, so two paints
+/// a second are enough. That stays well under the 12 Hz nest ceiling.
+enum AriaRingFieldHeroClock {
+    static let tickHz: Double = 2
+    static var tickInterval: Double { 1.0 / tickHz }
+
+    static func isFrozen(reduceMotion: Bool, minimalAnimation: Bool, sceneActive: Bool) -> Bool {
+        reduceMotion || minimalAnimation || !sceneActive
+    }
+
+    static func paintTime(now: Double, frozen: Bool) -> Double {
+        frozen ? AriaRingFieldGeometry.stillPose : now
+    }
+}
+
+/// Five kinetic ellipses and the readiness score. Data language, not the Nest.
+/// `HomeMetrics.heroFieldSize` is at least 90, so every ellipse paints.
+struct AriaRingFieldHero: View {
+    /// nil when nothing has been measured. Zero is not a Low score.
+    let score: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.forgeMinimalAnimation) private var minimalAnimation
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var frozen: Bool {
+        AriaRingFieldHeroClock.isFrozen(
+            reduceMotion: reduceMotion,
+            minimalAnimation: minimalAnimation,
+            sceneActive: scenePhase == .active
+        )
+    }
+
+    private var fieldSize: CGFloat { HomeMetrics.heroFieldSize }
+
+    var body: some View {
+        VStack(spacing: FDS.Spacing.sm) {
+            ZStack {
+                AriaRingFieldCanvas(size: fieldSize, frozen: frozen)
+                scoreText
+            }
+            .frame(width: fieldSize, height: fieldSize)
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
+
+            Text(bandWord)
+                .font(HomeType.label)
+                .foregroundStyle(bandColor)
+                .tracking(1.6)
+                .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(voiceOver)
+        .accessibilityHint(
+            score == nil
+                ? "Connect Apple Health to measure readiness"
+                : "Sleep, rest, and load sit under this score"
+        )
+    }
+
+    private var bandWord: String {
+        guard let score else { return "NOT YET" }
+        return HomeReadiness.label(score).uppercased()
+    }
+
+    private var bandColor: Color {
+        guard let score else { return .textTertiary }
+        return HomeReadiness.color(score)
+    }
+
+    private var voiceOver: String {
+        guard let score else { return "Readiness not measured yet" }
+        return HomeReadiness.voiceOverLabel(score)
+    }
+
+    /// The number sits in the open center. No filled disc.
+    @ViewBuilder
+    private var scoreText: some View {
+        if let score {
+            Text("\(score)")
+                .font(HomeType.metric)
+                .foregroundStyle(HomeReadiness.color(score))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+        } else {
+            Text("—")
+                .font(HomeType.metric)
+                .foregroundStyle(Color.textTertiary)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+        }
+    }
+}
+
+private struct AriaRingFieldCanvas: View {
+    let size: CGFloat
+    let frozen: Bool
+
+    var body: some View {
+        Group {
+            if frozen {
+                paint(time: AriaRingFieldGeometry.stillPose)
+            } else {
+                TimelineView(.periodic(from: .now, by: AriaRingFieldHeroClock.tickInterval)) { timeline in
+                    paint(time: timeline.date.timeIntervalSinceReferenceDate)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+    }
+
+    private func paint(time: Double) -> some View {
+        Canvas { context, canvasSize in
+            let span = min(canvasSize.width, canvasSize.height)
+            guard span >= 2 else { return }
+            let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
+            let orange = Color(hex: AriaRingFieldGeometry.forgeOrangeHex)
+            let indices = AriaRingFieldGeometry.visibleRingIndices(size: span)
+            let line = StrokeStyle(
+                lineWidth: AriaRingFieldGeometry.strokeWidth(size: span),
+                lineCap: .round
+            )
+            for index in indices.reversed() {
+                let pose = AriaRingFieldGeometry.ellipse(
+                    index: index,
+                    time: time,
+                    speaking: false,
+                    reduceMotion: frozen
+                )
+                let width = span * pose.rx
+                let height = span * pose.ry
+                let local = CGRect(x: -width / 2, y: -height / 2, width: width, height: height)
+                let transform = CGAffineTransform(translationX: center.x, y: center.y)
+                    .concatenating(CGAffineTransform(rotationAngle: pose.rotation))
+                let path = Path(ellipseIn: local).applying(transform)
+                context.stroke(path, with: .color(orange.opacity(pose.opacity)), style: line)
+            }
+        }
     }
 }
