@@ -137,7 +137,8 @@ python backend/dev_server.py
 
 # Offline ARIA evaluation (no API keys)
 python -m backend.ai.simrunner --all
-SIMRUNNER_TODAY=$(date +%Y-%m-%d) python -m backend.ai.simrunner --all --gate
+# The gate compares against baselines recorded on a fixed date; CI pins the same one.
+SIMRUNNER_TODAY=2026-01-15 python -m backend.ai.simrunner --all --gate
 ```
 
 (`python -m backend.simrunner` still works as a compat alias.) Full options: [`backend/ai/simrunner/README.md`](backend/ai/simrunner/README.md).

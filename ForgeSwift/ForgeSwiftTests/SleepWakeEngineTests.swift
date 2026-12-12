@@ -470,8 +470,9 @@ final class SleepWakeEngineTests: XCTestCase {
                 auth: .denied, scheduled: 0, failures: 0, liveCount: 1, liveCountReliable: true
             ).hasStandingSystemAlarms
         )
-        // Failed AlarmManager.alarms read must not look like an empty live set.
-        XCTAssertTrue(
+        // An unreliable AlarmManager.alarms read is not standing, so the hard
+        // UserNotifications backup is not skipped.
+        XCTAssertFalse(
             SleepAlarmKitBridge.SyncResult(
                 auth: .denied, scheduled: 0, failures: 0, liveCount: 0, liveCountReliable: false
             ).hasStandingSystemAlarms

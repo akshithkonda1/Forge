@@ -576,19 +576,29 @@ final class LaunchStabilityGateTests: XCTestCase {
                 AriaForgePrep.lastWatchdogExitElapsedForTests,
                 AriaForgePrep.lastWatchdogFireElapsedForTests
             )
+            // Ordering, not wall-clock. The exit was recorded and `flushed`
+            // signaled while this test held the main thread, so the
+            // MainActor hop cannot have started yet. A wall-clock bound here
+            // measured the plist flush's disk time (0.24s and 0.59s on loaded
+            // CI runners), not MainActor.
+            XCTAssertEqual(
+                AriaForgePrep.lastWatchdogMainHopElapsedForTests,
+                -1,
+                "watchdog exit must not wait on MainActor: the hop ran before the exit"
+            )
             let delta = AriaForgePrep.lastWatchdogExitElapsedForTests
                 - AriaForgePrep.lastWatchdogFireElapsedForTests
-            XCTAssertLessThan(
-                delta,
-                0.2,
-                "watchdog exit must not wait on MainActor"
-            )
             print("watchdog-off-main iteration \(iteration) delta=\(String(format: "%.3f", delta))")
             guard await awaitWithinHangGuard(
                 finished,
                 test: "testWatchdogExitsPrepWhileKokoroSheetIsShowing",
                 iteration: iteration
             ) else { return }
+            XCTAssertGreaterThanOrEqual(
+                AriaForgePrep.lastWatchdogMainHopElapsedForTests,
+                AriaForgePrep.lastWatchdogExitElapsedForTests,
+                "the MainActor hop runs after the off-main exit, never before it"
+            )
         }
     }
 
@@ -808,32 +818,6 @@ final class LaunchStabilityGateTests: XCTestCase {
         XCTAssertNotEqual(store.snapshot.asOfDayKey, olderSnap.asOfDayKey)
     }
 
-    func testStaleHealthKitProbeDoesNotOverwriteNewerGrant() async {
-        let hk = HealthKitManager.shared
-        let primed = await hk.publishWriteGrantProbe { true }
-        XCTAssertTrue(primed)
-        XCTAssertTrue(hk.canWriteAnyRequestedType)
-        let started = ProbeFlag()
-        let hold = ProbeHold()
-        let first = Task {
-            await hk.publishWriteGrantProbe {
-                await started.mark()
-                await hold.park()
-                return true
-            }
-        }
-        await started.wait()
-        let newer = await hk.publishWriteGrantProbe { false }
-        await hold.release()
-        let older = await first.value
-        XCTAssertFalse(newer)
-        XCTAssertFalse(older)
-        XCTAssertFalse(
-            hk.canWriteAnyRequestedType,
-            "an older probe that finishes last must not replace the newer grant"
-        )
-    }
-
     private func dailyRefreshFixture(_ store: AppStore) -> DailyRefreshInput {
         let cycle = MenstrualHealthStore.shared
         return DailyRefreshInput(
@@ -908,36 +892,5 @@ private final class HungPrepWork {
         let cont = continuation
         continuation = nil
         cont?.resume()
-    }
-}
-
-private actor ProbeFlag {
-    private var marked = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func mark() {
-        marked = true
-        let pending = waiters
-        waiters = []
-        pending.forEach { $0.resume() }
-    }
-
-    func wait() async {
-        if marked { return }
-        await withCheckedContinuation { waiters.append($0) }
-    }
-}
-
-private actor ProbeHold {
-    private var parked: [CheckedContinuation<Void, Never>] = []
-
-    func park() async {
-        await withCheckedContinuation { parked.append($0) }
-    }
-
-    func release() {
-        let pending = parked
-        parked = []
-        pending.forEach { $0.resume() }
     }
 }

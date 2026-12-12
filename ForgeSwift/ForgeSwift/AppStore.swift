@@ -158,6 +158,9 @@ final class AppStore: ObservableObject {
     /// same `ForgeHealthQueries.readinessContext` the Watch uses, so Home and
     /// the wrist compute one number with one formula.
     var readinessHealthContext = ReadinessHealthContext()
+    /// Bumps when a baseline picture is scheduled so a slower pass cannot
+    /// overwrite a newer one. The math itself runs off the main thread.
+    var baselineRefreshGeneration = 0
     
     
     // MARK: - Private Properties

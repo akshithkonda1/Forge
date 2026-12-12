@@ -18,7 +18,9 @@ enum HomeInsightFlow {
         if HobbyPathEngine.isHobbyQuestion(insight) {
             return .lifestyle
         }
-        if lower.contains("hrv") || lower.contains("sleep") || lower.contains("recovery") || lower.contains("resting hr") {
+        if lower.contains("hrv") || lower.contains("sleep") || lower.contains("wind-down")
+            || lower.contains("caffeine") || lower.contains("tonight") || lower.contains("aria's pick")
+            || lower.contains("resting hr") {
             return .sleep
         }
         if lower.contains("workout") || lower.contains("session") || lower.contains("train") || lower.contains("lift") {
@@ -48,8 +50,8 @@ enum HomeInsightFlow {
 
     static func continuePrompt(briefing: String) -> String {
         let trimmed = briefing.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "Continue from today's briefing." }
-        return "Continue from today's briefing. \(trimmed)"
+        if trimmed.isEmpty { return "Continue from today's briefing. Hold tonight's one sleep move — don't offer three options." }
+        return "Continue from today's briefing. \(trimmed) Stay decisive on tonight's sleep plan — one Action · because…, lifestyle only."
     }
 
     @MainActor
@@ -309,15 +311,21 @@ enum HomeARIABriefingBuilder {
             beats.append(.init(text: story, priority: heavy ? .urgent : .timely))
         }
 
-        // --- Readiness signals. A deficit outranks a confirmation: being told
-        //     something is off is more actionable than being told it is fine.
-        //     Spoken as a friend read. The number lives in Sleep if they want it.
-        //     With no night measured, sleepQuality is a fallback, not a read of sleep.
+        // --- Decisive sleep coach: ARIA owns tonight's one Action · because…
+        //     Same decision engine as Day / Tonight / Wake — never a tip carousel.
+        let tonight = tonightDecision(store: store)
         let sleepMeasured = lastNightSleepMeasured(store: store)
+        beats.append(.init(
+            text: tonight.briefingBeat,
+            priority: tonight.primary == .caffeineCutoff || tonight.softerWake ? .urgent : .timely
+        ))
+
+        // --- Readiness signals. A deficit outranks a confirmation. Spoken as a
+        //     friend read — lifestyle language, not recovery theater.
         if sleepMeasured, store.health.readiness.sleepQuality < 60 {
-            beats.append(.init(text: "Last night didn't fully pay you back — I'd keep today kind.", priority: .urgent))
+            beats.append(.init(text: "Last night ran short of your need — keep today kind.", priority: .urgent))
         } else if sleepMeasured, store.health.readiness.sleepQuality >= 80, life.story == nil {
-            beats.append(.init(text: "Deep sleep looked solid.", priority: .confirming))
+            beats.append(.init(text: "Last night's hours looked solid · stages est.", priority: .confirming))
         }
         if store.health.dailyMetrics.hrv > 0, life.story == nil {
             if store.health.dailyMetrics.hrv < 40 {
@@ -401,6 +409,27 @@ enum HomeARIABriefingBuilder {
             .map { $0.beat.text }
 
         return ([voiceCore] + chosen).joined(separator: " ")
+    }
+
+    static func tonightDecision(store: AppStore) -> SleepTonightDecision {
+        let last = SleepData.lastNight(in: store.health.sleepData)
+        let feeling = last.flatMap { SleepFeelingStore.feeling(on: $0.date) }
+        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        let stretch: Double = {
+            guard !asleep.isEmpty else { return 0 }
+            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+            return SleepDebtMeter.make(
+                nightsByDate: byDate,
+                needHours: need,
+                asleepHoursOldestFirst: asleep
+            ).stretchHours
+        }()
+        return SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretch,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
     }
 
     /// One candidate line, ranked by how much it matters today.

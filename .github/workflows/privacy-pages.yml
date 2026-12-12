@@ -1,6 +1,7 @@
-# Publishes docs/privacy.html to GitHub Pages.
-# After this workflow is on main, set the repo Pages source to GitHub Actions
-# once. The public URL is https://akshithkonda1.github.io/Forge/privacy.html
+# Publishes docs/privacy.html to GitHub Pages. Nothing else in docs/ is
+# uploaded. After this workflow is on main, set the repo Pages source to
+# GitHub Actions once. The public URL is
+# https://akshithkonda1.github.io/Forge/privacy.html
 
 name: Privacy page
 
@@ -13,10 +14,11 @@ on:
       - ".github/workflows/privacy-pages.yml"
   workflow_dispatch:
 
+# pages: write and id-token: write live on the deploy job only. They are the
+# minimum GitHub requires for actions/deploy-pages. The job never runs off main,
+# and a pull request cannot trigger it.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: privacy-pages
@@ -24,16 +26,31 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       # Actions must be pinned to a full-length commit SHA (repo policy).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Stage privacy.html only
+        run: |
+          set -euo pipefail
+          test -s docs/privacy.html
+          mkdir -p _privacy_site
+          cp docs/privacy.html _privacy_site/privacy.html
+          count="$(find _privacy_site -type f | wc -l | tr -d ' ')"
+          test "$count" = "1"
+
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: docs
+          path: _privacy_site
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

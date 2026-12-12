@@ -120,14 +120,25 @@ extension AppStore {
     }
 
     func deleteLocalAccount() {
+        clearChatHistory()
         MedicationPharmacy.wipeSaved()
         PeopleDirectoryStore.forget()
+        _ = MessageContextStore.shared.forgetAll()
+        MenstrualHealthStore.shared.eraseForAccountDeletion()
+        AriaContextStore.shared.eraseForAccountDeletion()
+        PartnerCycleSharing.shared.discardRemoteSharing()
+        PartnerInviteHandoff.clear()
+        PartnerSupportGlanceStore.clear()
         self.profile.userProfile = emptyProfile
-        signOut()
+        self.health.workoutHistory = []
+        ForgeAuthClient.shared.eraseLocalIdentity()
+        signOut(persistChat: false)
     }
 
-    func signOut() {
-        persistChatSession()
+    func signOut(persistChat: Bool = true) {
+        if persistChat {
+            persistChatSession()
+        }
         HealthKitManager.shared.stopBidirectionalSync()
         ForgeAuthClient.shared.signOut()
         AriaContextStore.shared.configure(userId: "local-\(UUID().uuidString)")
@@ -188,7 +199,7 @@ extension AppStore {
         // `await` cannot sit on the right of `||` (autoclosure), so evaluate
         // the probe first, preserving the short-circuit: skip the XPC loop
         // entirely when HealthKit is already live.
-        let canWrite = self.health.healthKitLive ? true : await hk.probeCanWriteAnyRequestedType()
+        let canWrite = self.health.healthKitLive ? true : await hk.canWriteAnyRequestedType()
         let action = HealthKitLiveEvidence.reconnectAction(
             isLive: self.health.healthKitLive || canWrite,
             canPresentSheet: await hk.canPresentAuthorizationSheet()
