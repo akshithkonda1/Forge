@@ -640,11 +640,32 @@ def session_path(session_id: str, log_dir: Path | None = None) -> Path:
     return directory / f"{session_id}.jsonl"
 
 
+_SENSITIVE_LOG_KEY_RE = re.compile(
+    r"(pass(word|wd)?|secret|token|api[_-]?key|auth|credential|bearer|private[_-]?key)",
+    re.IGNORECASE,
+)
+
+
+def _redact_sensitive_keys(obj: Any) -> Any:
+    """Strip sensitive key values right before disk persistence."""
+    if isinstance(obj, dict):
+        return {
+            k: ("[REDACTED]" if _SENSITIVE_LOG_KEY_RE.search(str(k)) else _redact_sensitive_keys(v))
+            for k, v in obj.items()
+        }
+    if isinstance(obj, list):
+        return [_redact_sensitive_keys(item) for item in obj]
+    return obj
+
+
 def append_record(record: dict[str, Any], *, log_dir: Path | None = None) -> Path:
-    """Write one already-redacted JSONL line."""
+    """Scrub sensitive keys and write one JSONL line with restricted permissions."""
     path = session_path(str(record.get("session_id") or "session"), log_dir)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    safe_record = _redact_sensitive_keys(record)
+    line = json.dumps(safe_record, ensure_ascii=False) + "\n"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as handle:
+        handle.write(line)
     return path
 
 
