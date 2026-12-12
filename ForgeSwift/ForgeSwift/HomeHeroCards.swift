@@ -75,6 +75,7 @@ struct HomeTodayHero: View {
     var onDayClosed: () -> Void = {}
     @State private var showScore = false
     @State private var pulseTrackID: String?
+    @State private var selectedTrackID: String?
 
     private var aging: AgingSnapshot {
         AgingBridge.snapshot(store: store)
@@ -91,6 +92,10 @@ struct HomeTodayHero: View {
         let energy = ForgeProgressChrome.energy(for: snap.vibeScore)
         VStack(alignment: .leading, spacing: HomeMetrics.heroStackGap) {
             AriaRingFieldHero(score: store.health.readiness.hasScore ? store.health.readiness.overall : nil)
+
+            ForgeCardHeader(title: TodayProgress.headerTitle, tint: ForgeProgressChrome.plate) {
+                ForgeVibeChip(label: snap.vibeLabel, energy: energy)
+            }
 
             Text(homeStatusLine(store: store))
                 .font(HomeType.status)
@@ -117,8 +122,31 @@ struct HomeTodayHero: View {
                 tracks: snap.tracks,
                 closingTrackID: snap.closingTrackID,
                 pulseTrackID: pulseTrackID,
-                energy: energy
+                energy: energy,
+                selectedID: selectedTrackID,
+                onSelect: { track in
+                    ForgeHaptics.play(.selection)
+                    withForgeMotion(ForgeMotion.smooth) {
+                        selectedTrackID = selectedTrackID == track.id ? nil : track.id
+                    }
+                }
             )
+
+            if let selectedTrackID,
+               let track = snap.tracks.first(where: { $0.id == selectedTrackID }) {
+                let beat = SurfaceTalk.dayTrack(id: track.id, detail: track.detail, done: track.done)
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(beat.line)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForgeTextLink(title: beat.openTitle, accent: energy) {
+                        store.openSurface(beat.place, ask: beat.ask)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+            }
 
             Text(snap.vibeLine)
                 .font(HomeType.status)
@@ -160,12 +188,16 @@ struct HomeTodayHero: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(aging.oneBreathLine)
-                .accessibilityHint("Opens Lifestyle Lifetime for the age comparison")
+                .accessibilityHint("Opens Lifetime in Life for the age comparison")
             }
 
             if showScore {
                 HomeReadinessDetailStrip()
                     .forgeTransition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            if let picture = store.health.baselinePicture {
+                WhyTodayCard(picture: picture)
             }
 
             HomePrimaryCTA(action: action)
@@ -320,6 +352,74 @@ private struct HomeReadinessDetailStrip: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(value.map { unit.isEmpty ? "\(label) \($0)" : "\(label) \($0) \(unit)" } ?? "\(label) not recorded")
+    }
+}
+
+/// Top two response signals versus this person's own baseline.
+/// Training load is named as separate, and it is not one of the rows.
+private struct WhyTodayCard: View {
+    let picture: BaselinePicture
+
+    private var accent: Color {
+        if let score = picture.readiness.score {
+            return HomeReadiness.color(score)
+        }
+        return .textSecondary
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            HStack(spacing: FDS.Spacing.sm) {
+                Text("Why today")
+                    .font(HomeType.label)
+                    .foregroundColor(.textPrimary)
+                if let stance = picture.readiness.stance {
+                    Text(stance.label)
+                        .font(HomeType.micro)
+                        .foregroundColor(accent)
+                }
+            }
+            Text(picture.readiness.headline)
+                .font(HomeType.body)
+                .foregroundColor(.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(picture.readiness.contributors, id: \.signal) { contributor in
+                ReadinessInsightRow(
+                    icon: icon(for: contributor.signal),
+                    title: contributor.signal.displayName,
+                    value: contributor.sizeText,
+                    color: accent
+                )
+            }
+            if !picture.habit.forming {
+                Text(picture.habit.sentence)
+                    .font(HomeType.body)
+                    .foregroundColor(.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !picture.timeSlot.forming {
+                Text(picture.timeSlot.sentence)
+                    .font(HomeType.body)
+                    .foregroundColor(.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if picture.readiness.effort.todayMinutes != nil || picture.readiness.effort.historyDays > 0 {
+                Text("Training load is tracked separately.")
+                    .font(HomeType.micro)
+                    .foregroundColor(.textTertiary)
+            }
+        }
+        .forgeWell()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func icon(for signal: BaselineReadiness.Signal) -> String {
+        switch signal {
+        case .heartRateVariability: return "waveform.path.ecg"
+        case .restingHeartRate: return "heart"
+        case .sleepDuration: return "moon"
+        case .sleepTiming: return "clock"
+        }
     }
 }
 

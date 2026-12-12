@@ -177,7 +177,9 @@ final class FoundationModelsResponseGenerator: TrainerResponseGenerator {
                 for: c.phase,
                 domain: domain,
                 confidence: c.confidence,
-                ovulationMethod: c.ovulationMethod
+                ovulationMethod: c.ovulationMethod,
+                lifeStage: c.lifeStage,
+                physiologySignal: c.physiologySignal
             )
             if !phaseDirective.isEmpty {
                 lines.append("## Phase Coaching Directive\n\(phaseDirective)")

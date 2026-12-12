@@ -13,7 +13,7 @@ from typing import Any
 from aria_core import hr_zones
 from aria_core import shared_intelligence
 from aria_core import workout_coaching
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from security import enforce_user_rate_limit
 
 

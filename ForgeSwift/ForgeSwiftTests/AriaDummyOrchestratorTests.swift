@@ -1270,5 +1270,46 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         )
         return store
     }
+
+    func testBaselineCrossingSpeaksThenStops() async {
+        AriaDummyOrchestrator.resetBaselineConversation()
+        defer { AriaDummyOrchestrator.resetBaselineConversation() }
+        let store = makeStore()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 8))!
+        func stamp(_ daysAgo: Int) -> Date {
+            calendar.date(byAdding: .day, value: -daysAgo, to: today)!
+        }
+        var days = (1...8).map { BaselineReadiness.Day(day: stamp($0), hrvMs: 50) }
+        days.append(BaselineReadiness.Day(day: today, hrvMs: 28))
+        let readiness = BaselineReadiness.evaluate(days: days, today: today, calendar: calendar)
+        store.health.baselinePicture = BaselinePicture(
+            readiness: readiness,
+            habit: BaselineHabitGoal.suggest(activeDays: [], earliestRecord: nil, today: today, calendar: calendar),
+            timeSlot: HabitTimeSlotter.suggest(timestamps: [], calendar: calendar)
+        )
+        let opening = AriaDummyOrchestrator.baselineStanceLine(for: store)
+        XCTAssertTrue(opening?.localizedCaseInsensitiveContains("heart rate variability") == true)
+        XCTAssertFalse(opening?.localizedCaseInsensitiveContains("recovery") == true)
+        XCTAssertFalse(AriaCoachSpeechGuard.containsBanned(opening ?? ""))
+        let follow = AriaDummyOrchestrator.baselineStanceLine(for: store)
+        let close = AriaDummyOrchestrator.baselineStanceLine(for: store)
+        XCTAssertTrue(close?.localizedCaseInsensitiveContains("stay quiet") == true)
+        let after = AriaDummyOrchestrator.baselineStanceLine(for: store)
+        XCTAssertEqual(after, close)
+        XCTAssertNotEqual(follow, opening)
+
+        AriaDummyOrchestrator.resetBaselineConversation()
+        let reply = await AriaDummyOrchestrator.reply(
+            text: "How is my readiness",
+            store: store,
+            agent: .recovery,
+            agents: ["recovery"],
+            replay: true
+        )
+        XCTAssertTrue(reply.message.localizedCaseInsensitiveContains("heart rate variability"))
+        XCTAssertFalse(AriaCoachSpeechGuard.containsBanned(opening ?? ""))
+    }
 }
 #endif

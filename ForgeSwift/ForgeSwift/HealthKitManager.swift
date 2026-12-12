@@ -294,6 +294,9 @@ class HealthKitManager: ObservableObject {
     @Published var authorizationErrorMessage: String?
     
     private let authorizationRequestedKey = "HealthKitAuthorizationRequested"
+    /// Overlapping live-status probes. A slower older authorization loop
+    /// must not publish `isAuthorized` over a newer result.
+    private let liveStatusProbes = HealthKitProbeGeneration()
     let expandedAuthorizationRequestedKey = "HealthKitExpandedAuthorizationRequested"
     let clinicalAuthorizationRequestedKey = "HealthKitClinicalAuthorizationRequested"
     
@@ -378,13 +381,26 @@ class HealthKitManager: ObservableObject {
         return HKHealthStore.isHealthDataAvailable()
     }
     
+    /// Publishes `live` only when `generation` is still the latest probe.
+    /// A finish that lost the race leaves `isAuthorized` with the newer value.
+    private func applyLiveStatus(generation: UInt64, live: Bool) async -> HealthKitProbeFinish {
+        let outcome = await liveStatusProbes.finish(generation: generation, value: live)
+        if outcome.applied {
+            isAuthorized = outcome.published
+        }
+        return outcome
+    }
+
     func checkAuthorizationStatus() async -> Bool {
         guard isHealthDataAvailable() else {
             isAuthorized = false
             return false
         }
 
-        let canWrite = canWriteAnyRequestedType
+        // Begin before the off-main write probe. Overlapping checks finish
+        // out of order; only the generation that is still latest may publish.
+        let generation = await liveStatusProbes.begin()
+        let canWrite = await canWriteAnyRequestedType()
         // HealthKit hides read authorization. A shown Allow sheet / UserDefaults
         // `HealthKitAuthorizationRequested` is not a grant — Deny and empty
         // reads must stay offline. Write-sharing or a real sample is live.
@@ -397,12 +413,14 @@ class HealthKitManager: ObservableObject {
         // Launch never calls this until after the first frame. A cache
         // hit skips the store probe; otherwise read samples.
         let readable = cachedReadable ? true : await hasReadableHealthEvidence()
-        isAuthorized = HealthKitOnboardingAuthorization.isLive(
+        let live = HealthKitOnboardingAuthorization.isLive(
             canWrite: canWrite,
             hasReadableSamples: readable,
             onboardingConnected: onboardingConnected
         )
-        if isAuthorized {
+        let outcome = await applyLiveStatus(generation: generation, live: live)
+        guard outcome.applied else { return isAuthorized }
+        if outcome.published {
             startBidirectionalSync()
         } else {
             stopBidirectionalSync()
@@ -417,17 +435,21 @@ class HealthKitManager: ObservableObject {
         guard isHealthDataAvailable(), !isAuthorized else { return }
         let probed = await hasReadableHealthEvidence()
         guard probed else { return }
+        // Generation starts only once samples exist, so a no-sample upgrade
+        // does not invalidate a check that is already in flight.
+        let generation = await liveStatusProbes.begin()
         let onboardingConnected = UserDefaults.standard.bool(
             forKey: HealthKitOnboardingAuthorization.connectedDefaultsKey
         )
-        isAuthorized = HealthKitOnboardingAuthorization.isLive(
-            canWrite: canWriteAnyRequestedType,
+        let canWrite = await canWriteAnyRequestedType()
+        let live = HealthKitOnboardingAuthorization.isLive(
+            canWrite: canWrite,
             hasReadableSamples: true,
             onboardingConnected: onboardingConnected
         )
-        if isAuthorized {
-            startBidirectionalSync()
-        }
+        let outcome = await applyLiveStatus(generation: generation, live: live)
+        guard outcome.applied, outcome.published else { return }
+        startBidirectionalSync()
     }
 
     /// True when today's cached stats or a probe snapshot actually has samples.
@@ -439,20 +461,47 @@ class HealthKitManager: ObservableObject {
     }
 
     /// Cheap write-side grant. Does not probe samples or UserDefaults.
-    var canWriteAnyRequestedType: Bool {
+    /// The `authorizationStatus(for:)` loop runs off the main actor: each
+    /// call is a synchronous XPC round-trip to healthd (up to 13 write
+    /// types), and on the main actor it stalls launch — Launch Stability
+    /// caught the main thread busy 2.49s in one cold window (PR #571).
+    /// `HKHealthStore` is thread-safe, so the loop runs on a detached task.
+    func canWriteAnyRequestedType() async -> Bool {
         guard isHealthDataAvailable() else { return false }
-        return writeTypes.contains { type in
-            healthStore.authorizationStatus(for: type) == .sharingAuthorized
+        let store = healthStore
+        return await HealthKitWriteAuthorizationProbe.readOffMain {
+            Self.probeWriteAuthorization(store: store)
         }
     }
 
     /// iOS will not re-present Allow once a request has finished.
-    var canPresentAuthorizationSheet: Bool {
+    /// Probes off the main actor, same as `canWriteAnyRequestedType()`.
+    func canPresentAuthorizationSheet() async -> Bool {
         guard isHealthDataAvailable() else { return false }
         guard !UserDefaults.standard.bool(forKey: authorizationRequestedKey) else { return false }
-        return writeTypes.allSatisfy { type in
-            healthStore.authorizationStatus(for: type) == .notDetermined
+        let store = healthStore
+        return await HealthKitWriteAuthorizationProbe.readOffMain {
+            Self.probeCanPresentSheet(store: store)
         }
+    }
+
+    /// Synchronous authorization-status loops. `nonisolated` so they can run
+    /// inside `readOffMain`; `HKHealthStore.authorizationStatus(for:)` is
+    /// thread-safe. Never call these from the main actor.
+    nonisolated private static func probeWriteAuthorization(store: HKHealthStore) -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        let raw = HealthKitAuthorizationPlan.writeTypes.map { type in
+            store.authorizationStatus(for: type).rawValue
+        }
+        return HealthKitWriteAuthorizationProbe.canWrite(statusRawValues: raw)
+    }
+
+    nonisolated private static func probeCanPresentSheet(store: HKHealthStore) -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        let raw = HealthKitAuthorizationPlan.writeTypes.map { type in
+            store.authorizationStatus(for: type).rawValue
+        }
+        return HealthKitWriteAuthorizationProbe.canPresentSheet(statusRawValues: raw)
     }
 
     func openAppleHealthSharingDestination() {

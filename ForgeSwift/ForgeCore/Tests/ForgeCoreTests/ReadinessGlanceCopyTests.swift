@@ -63,6 +63,113 @@ final class ReadinessGlanceCopyTests: XCTestCase {
     }
 }
 
+final class WatchHomeReadinessTests: XCTestCase {
+
+    func testUnmeasuredMorningIsNotALowScore() {
+        for sample in [
+            WatchHomeReadiness.glance(score: nil, confidence: 1),
+            WatchHomeReadiness.glance(score: 40, confidence: 0),
+            WatchHomeReadiness.glance(score: 0, confidence: 0),
+        ] {
+            XCTAssertFalse(sample.measured)
+            XCTAssertEqual(sample.scoreText, "—")
+            XCTAssertEqual(sample.bandLabel, "Not yet")
+            XCTAssertNil(sample.bandHex)
+            XCTAssertNil(sample.displayedScore)
+            XCTAssertFalse(sample.spoken.contains("Low"))
+            XCTAssertNil(HomeReadinessTokens.containsBannedPhrase(sample.spoken))
+        }
+    }
+
+    func testMeasuredScoreUsesSharedBandHex() {
+        let peak = WatchHomeReadiness.glance(score: 90, confidence: 1)
+        XCTAssertEqual(peak.scoreText, "90")
+        XCTAssertEqual(peak.bandLabel, "Peak")
+        XCTAssertEqual(peak.bandHex, HomeReadinessTokens.Band.peak.hex)
+        XCTAssertEqual(peak.bandHex, "22C55E")
+        XCTAssertEqual(peak.displayedScore, 90)
+        XCTAssertEqual(peak.spoken, "90 out of 100. Peak.")
+
+        let good = WatchHomeReadiness.glance(score: 84, confidence: 0.4)
+        XCTAssertEqual(good.bandLabel, "Good")
+        XCTAssertEqual(good.bandHex, "F5A524")
+        XCTAssertFalse(good.isEstimate)
+
+        let fair = WatchHomeReadiness.glance(score: 69, confidence: 1)
+        XCTAssertEqual(fair.bandLabel, "Fair")
+        XCTAssertEqual(fair.bandHex, "5B8DEF")
+
+        let low = WatchHomeReadiness.glance(score: 40, confidence: 1)
+        XCTAssertEqual(low.bandLabel, "Low")
+        XCTAssertEqual(low.bandHex, "EF4444")
+        XCTAssertNotEqual(low.bandHex, HomeReadinessTokens.missHex)
+    }
+
+    func testLowConfidenceIsAnEstimateAndOutOfRangeClamps() {
+        let rough = WatchHomeReadiness.glance(score: 72, confidence: 0.39)
+        XCTAssertTrue(rough.isEstimate)
+        XCTAssertEqual(rough.scoreText, "~72")
+        XCTAssertEqual(rough.spoken, "Roughly 72 out of 100. Good.")
+
+        let high = WatchHomeReadiness.glance(score: 150, confidence: 1)
+        XCTAssertEqual(high.scoreText, "100")
+        XCTAssertEqual(high.displayedScore, 100)
+        XCTAssertEqual(high.bandLabel, "Peak")
+
+        let negative = WatchHomeReadiness.glance(score: -3, confidence: 1)
+        XCTAssertEqual(negative.displayedScore, 0)
+        XCTAssertEqual(negative.bandLabel, "Low")
+    }
+
+    func testRingDoesNotTickAndNestStaysOffHome() {
+        XCTAssertEqual(WatchHomeReadiness.ringClockHz, 0)
+        XCTAssertLessThanOrEqual(WatchHomeReadiness.ringClockHz, WatchHomeReadiness.tickHzCeiling)
+        XCTAssertEqual(WatchHomeReadiness.tickHzCeiling, 12)
+        XCTAssertLessThanOrEqual(AriaNestGeometry.paintHz, WatchHomeReadiness.tickHzCeiling)
+        XCTAssertEqual(WatchHomeReadiness.stroke, HomeReadinessTokens.compactStroke)
+        XCTAssertGreaterThanOrEqual(WatchHomeReadiness.ringSize, HomeReadinessTokens.compactRingSize)
+        XCTAssertLessThan(WatchHomeReadiness.ringSize, HomeReadinessTokens.ringSize)
+        XCTAssertTrue(WatchHomeReadiness.nestStaysOffHome)
+        XCTAssertEqual(WatchHomeReadiness.homeLiveMark, "ReadinessRing")
+        XCTAssertNotEqual(WatchHomeReadiness.homeLiveMark, WatchHomeReadiness.onboardingLiveMark)
+        XCTAssertFalse(WatchHomeReadiness.showsBandInsideRing(isAccessibilitySize: true))
+        XCTAssertTrue(WatchHomeReadiness.showsBandInsideRing(isAccessibilitySize: false))
+    }
+
+    func testWatchHomeScreenIsTheRingAndOnboardingKeepsTheNest() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let home = try String(contentsOf: root.appendingPathComponent("ForgeWatch/Views/HomeView.swift"), encoding: .utf8)
+        let ring = try String(contentsOf: root.appendingPathComponent("ForgeWatch/Components/ReadinessRing.swift"), encoding: .utf8)
+        let onboarding = try String(contentsOf: root.appendingPathComponent("ForgeWatch/Views/OnboardingView.swift"), encoding: .utf8)
+        let nest = try String(contentsOf: root.appendingPathComponent("ForgeWatch/Components/AriaNestMarkWatch.swift"), encoding: .utf8)
+
+        XCTAssertTrue(home.contains("WatchReadinessHero("))
+        XCTAssertFalse(home.contains(WatchHomeReadiness.onboardingLiveMark))
+        XCTAssertFalse(home.contains("AuroraOrb"))
+        XCTAssertFalse(home.contains("TimelineView"))
+        XCTAssertFalse(home.contains("AriaLogo"))
+        XCTAssertNil(HomeReadinessTokens.containsBannedPhrase(home))
+
+        XCTAssertTrue(ring.contains("WatchHomeReadiness.glance"))
+        XCTAssertTrue(ring.contains("WatchHomeReadiness.stroke"))
+        XCTAssertFalse(ring.contains("TimelineView"))
+        XCTAssertFalse(ring.contains(WatchHomeReadiness.onboardingLiveMark))
+        XCTAssertNil(HomeReadinessTokens.containsBannedPhrase(ring))
+
+        XCTAssertTrue(onboarding.contains(WatchHomeReadiness.onboardingLiveMark))
+        XCTAssertFalse(onboarding.contains("WatchReadinessHero"))
+        XCTAssertFalse(onboarding.contains("ReadinessRing("))
+
+        XCTAssertTrue(nest.contains("AriaNestGeometry.forgeOrangeHex"))
+        XCTAssertTrue(nest.contains("AriaNestGeometry.tickInterval"))
+        XCTAssertTrue(nest.contains("paused: frozen"))
+    }
+}
+
 final class AriaDayBriefTests: XCTestCase {
 
     func testDayBriefNamesTomorrowWhenPresent() {

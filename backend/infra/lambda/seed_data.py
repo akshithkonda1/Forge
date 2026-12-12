@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 
@@ -9,7 +9,14 @@ def now_iso() -> str:
 
 
 def today_iso() -> str:
-    return date.today().isoformat()
+    """Today's date for the requesting user (see ``request_context``).
+
+    Inside a request this is the user's own calendar day. Outside one it is
+    the server's local date, which is what this returned before.
+    """
+    from request_context import user_today
+
+    return user_today().isoformat()
 
 
 def default_profile() -> dict[str, Any]:

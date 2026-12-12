@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from storage import dynamodb, keys
 
 _CATALOG_PATH = Path(__file__).resolve().parent.parent / "data" / "health_device_catalog.json"
@@ -41,24 +41,13 @@ def load_static_catalog() -> dict:
     return payload
 
 
-def _stored_devices() -> list[dict]:
-    items = dynamodb.query_prefix(keys.CATALOG_PK, keys.catalog_device_sk_prefix())
-    devices = []
-    for item in items:
-        device = item.get("device")
-        if isinstance(device, dict) and device.get("id"):
-            devices.append(device)
-    return devices
-
-
 def handle_get_devices_catalog() -> dict:
+    """Public shelf. Bundled JSON only — client reports never land here."""
     static = load_static_catalog()
     by_id: dict[str, dict] = {}
     for device in static.get("devices") or []:
         if isinstance(device, dict) and device.get("id"):
             by_id[str(device["id"])] = device
-    for device in _stored_devices():
-        by_id[str(device["id"])] = device
     for retired in static.get("retire") or []:
         by_id.pop(str(retired), None)
     return ok(
@@ -71,7 +60,8 @@ def handle_get_devices_catalog() -> dict:
     )
 
 
-def handle_post_devices_seen(body: dict) -> dict:
+def handle_post_devices_seen(body: dict, *, user_id: str) -> dict:
+    """Record ids this account has seen. Do not publish names or links."""
     incoming = body.get("devices")
     if not isinstance(incoming, list):
         raise RouteError(400, "Request body must include a 'devices' array.")
@@ -79,15 +69,16 @@ def handle_post_devices_seen(body: dict) -> dict:
         raise RouteError(400, "At most 20 devices can be reported at once.")
 
     accepted = 0
+    seen_at = datetime.now(timezone.utc).isoformat()
     for raw in incoming:
         device = _validated_device(raw)
         if device is None:
             continue
         dynamodb.put_item(
             {
-                **keys.catalog_device_key(device["id"]),
-                "device": device,
-                "updatedAt": datetime.now(timezone.utc).isoformat(),
+                **keys.user_seen_device_key(user_id, device["id"]),
+                "deviceId": device["id"],
+                "updatedAt": seen_at,
             }
         )
         accepted += 1
@@ -95,10 +86,9 @@ def handle_post_devices_seen(body: dict) -> dict:
 
 
 def _safe_https_url(value: object, max_len: int) -> str | None:
-    """Only an https:// URL of sane length survives; anything else (a
-    javascript:/data: scheme, a non-string, an oversized value) is dropped
-    rather than stored, since this field is served back to every user
-    unauthenticated via GET /devices/catalog."""
+    """Only an https:// URL of sane length survives validation. Seen reports
+    store the device id, not this field, and the public catalog does not
+    echo client-supplied links."""
     if not isinstance(value, str):
         return None
     value = value.strip()

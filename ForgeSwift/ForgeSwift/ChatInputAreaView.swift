@@ -1,57 +1,6 @@
 import SwiftUI
 import ForgeCore
 
-/// Makes the multi-specialist routing visible while it's happening, not
-/// just afterward in ChatHeaderView's caption. This takes over the UI slot
-/// AriaResearchProgress used to occupy between send and reply.
-///
-/// All workers show "thinking" for the actual duration of the wait, rather
-/// than a staggered per-chip reveal: supportingBriefs() runs every
-/// non-primary brief() concurrently over synchronous, near-instant local
-/// computation, so real per-worker timing would flip every chip to "done"
-/// within microseconds of each other. Faking a staggered reveal would be
-/// less honest than showing "these specialists are being consulted" for
-/// the real wait and then simply resolving to the reply.
-struct AriaSpecialistActivityView: View {
-    let workers: [AriaCoachWorker]
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            Text(workers.count > 1 ? "Consulting your specialists" : "Thinking")
-                .font(HomeType.label)
-                .foregroundColor(.textSecondary)
-                .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
-            ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap) {
-                ForEach(workers) { worker in
-                    ForgeChip(
-                        label: worker.label,
-                        icon: worker.kind.icon,
-                        energy: worker.kind.accent,
-                        selected: true
-                    )
-                    .opacity(pulse ? 0.92 : 0.70)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .forgeContentCard(tint: .aurora, padding: ForgeLayout.compactCardPadding)
-        .accessibilityElement(children: .contain)
-        .onAppear {
-            // Event state: this card only exists while ARIA is working, and
-            // it stays still under Reduce Motion.
-            if reduceMotion {
-                pulse = true
-            } else {
-                withAnimation(.easeInOut(duration: 1.25).repeatForever(autoreverses: true)) {
-                    pulse = true
-                }
-            }
-        }
-    }
-}
-
 private struct CoachAgentChipRow: View {
     @EnvironmentObject var store: AppStore
 
@@ -92,6 +41,9 @@ private struct CoachAgentChipRow: View {
             store.chat.pinnedCoachAgent = agent
             if let agent { store.chat.lastRoutedCoachAgent = agent }
         }
+        .accessibilityHint(agent == nil
+            ? "ARIA picks the coach for each message"
+            : "Keeps the \(title) coach on this chat")
     }
 }
 
@@ -106,9 +58,19 @@ struct ChatInputAreaView: View {
     let onSend:       (String) -> Void
     let onMicTap:     () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var micSide: CGFloat = 48
+    @ScaledMetric(relativeTo: .body) private var sendSide: CGFloat = 40
 
     private var canSend: Bool {
-        !inputText.trimmingCharacters(in: .whitespaces).isEmpty && !isTyping
+        ChatTranscriptChrome.Composer.canSend(text: inputText, isReplying: isTyping)
+    }
+
+    private var micDiameter: CGFloat {
+        ForgeLayout.scaledCap(micSide, base: 48)
+    }
+
+    private var sendDiameter: CGFloat {
+        ForgeLayout.scaledCap(sendSide, base: 40)
     }
 
     /// The quick-action rail rises in; under Reduce Motion it only fades.
@@ -203,14 +165,15 @@ struct ChatInputAreaView: View {
                     .fill(Color.ember.opacity(0.14))
                     .overlay(Circle().stroke(Color.ember.opacity(0.32), lineWidth: ForgeUX.hairline))
                 Image(systemName: "mic.fill")
-                    .font(.system(size: 19))
+                    .font(HomeType.cta)
                     .foregroundColor(.ember)
             }
-            .frame(width: 48, height: 48)
+            .frame(width: micDiameter, height: micDiameter)
             .contentShape(Circle())
         }
         .buttonStyle(ForgePressStyle())
         .accessibilityLabel("Talk to ARIA")
+        .accessibilityHint(isTyping ? "Available when ARIA finishes replying" : "Starts a voice conversation")
         .disabled(isTyping)
         .opacity(isTyping ? 0.42 : 1)
         .animation(reduceMotion ? nil : ForgeMotion.snappy, value: isTyping)
@@ -229,7 +192,7 @@ struct ChatInputAreaView: View {
                         .stroke(fieldBorder, lineWidth: 1)
                 )
 
-            TextField("Ask ARIA anything…", text: $inputText, axis: .vertical)
+            TextField(ChatTranscriptChrome.Composer.placeholder(isReplying: isTyping), text: $inputText, axis: .vertical)
                 .font(HomeType.body)
                 .foregroundColor(.textPrimary)
                 .tint(Color.ember)
@@ -254,16 +217,17 @@ struct ChatInputAreaView: View {
                         ? AnyShapeStyle(FDS.Gradient.emberDeep)
                         : AnyShapeStyle(Color.white.opacity(0.06)))
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(HomeType.cta)
                     .foregroundColor(canSend ? .white : .textMuted)
             }
-            .frame(width: 40, height: 40)
-            .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
+            .frame(width: sendDiameter, height: sendDiameter)
+            .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
             .contentShape(Circle())
             .animation(reduceMotion ? nil : ForgeMotion.snappy, value: canSend)
         }
         .buttonStyle(ForgePressStyle())
         .accessibilityLabel("Send")
+        .accessibilityHint(canSend ? "Sends your message" : (isTyping ? "ARIA is still replying" : "Type a message first"))
         .disabled(!canSend)
         .padding(2)
     }
