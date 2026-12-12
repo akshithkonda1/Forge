@@ -1,5 +1,5 @@
 # CodeQL for Swift only. Python, JavaScript/TypeScript, and Actions are
-# already scanned by security.yml (security-extended); this workflow exists
+# already scanned by security.yml (security-and-quality); this workflow exists
 # because Swift needs a macOS build, which the Linux security workflow
 # cannot do. Added from the GitHub template 2026-12-12, then trimmed to
 # Swift and pinned to full-length SHAs like every other workflow here
@@ -41,7 +41,7 @@ jobs:
         with:
           languages: swift
           build-mode: autobuild
-          queries: security-extended
+          queries: security-and-quality
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6

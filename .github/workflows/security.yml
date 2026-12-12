@@ -2,7 +2,7 @@
 # the merge queue, next to the test workflows. A weekly run catches a new
 # advisory against dependencies that haven't changed.
 #
-#   codeql             CodeQL (security-extended) for Python, JavaScript /
+#   codeql             CodeQL (security-and-quality) for Python, JavaScript /
 #                      TypeScript and the workflows themselves. Findings
 #                      show up in the Security tab and as PR annotations.
 #   dependency-review  Fails a PR that adds or upgrades a dependency with a
@@ -73,7 +73,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-          queries: security-extended
+          queries: security-and-quality
 
       - name: Analyze
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
