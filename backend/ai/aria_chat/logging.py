@@ -635,9 +635,13 @@ def build_record(
 
 
 def session_path(session_id: str, log_dir: Path | None = None) -> Path:
-    directory = Path(log_dir) if log_dir is not None else default_log_dir()
+    directory = (Path(log_dir) if log_dir is not None else default_log_dir()).resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    return directory / f"{session_id}.jsonl"
+    safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", Path(str(session_id or "session")).name).strip(".") or "session"
+    candidate = (directory / f"{safe_id}.jsonl").resolve()
+    if candidate.parent != directory:
+        raise ValueError("Invalid session_id path")
+    return candidate
 
 
 _SENSITIVE_LOG_KEY_RE = re.compile(

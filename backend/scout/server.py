@@ -1,3 +1,4 @@
+import re
 """Scout's HTTP surface.
 
 The process stays up. A full prompt is gated: anything health related wakes
@@ -73,7 +74,9 @@ def make_handler(scout: Scout, limiter: RateLimiter, shared_key: str | None, bra
         server_version = "ForgeScout/1.1"
 
         def log_message(self, fmt: str, *args) -> None:
-            _log.info("%s %s", self.command, self.path.split("?", 1)[0])
+            safe_cmd = re.sub(r"[\r\n\x00-\x1f\x7f]", "", str(self.command or ""))
+            safe_path = re.sub(r"[\r\n\x00-\x1f\x7f]", "", str(self.path or "").split("?", 1)[0])
+            _log.info("%s %s", safe_cmd, safe_path)
 
         def _send(self, status: int, payload: dict) -> None:
             body = json.dumps(payload).encode()

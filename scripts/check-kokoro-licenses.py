@@ -1,3 +1,4 @@
+from urllib.parse import urlparse
 #!/usr/bin/env python3
 """Fail if eSpeak, phonemizer, or other GPL TTS bits land in the iOS mouth.
 
@@ -161,8 +162,10 @@ def main() -> int:
             token in stripped for token in ("eSpeak", "phonemizer", "FluidAudio")
         ):
             findings.append(f"AriaKokoroEngine.swift forbidden import: {stripped}")
-        if "github.com/" in stripped.lower() and any(
-            token in stripped for token in FORBIDDEN_URLS
+        if any(
+            (urlparse(m.group(0)).hostname or "").lower() in {"github.com", "www.github.com"}
+            and any(token in m.group(0) for token in FORBIDDEN_URLS)
+            for m in re.finditer(r"https?://[^\s\"'<>]+", stripped)
         ):
             findings.append(f"AriaKokoroEngine.swift forbidden package: {stripped}")
     if "KokoroTTS" not in engine:

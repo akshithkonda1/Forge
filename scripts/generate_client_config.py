@@ -504,7 +504,8 @@ def main(argv: list[str]) -> int:
     if problems:
         print("generate_client_config: refusing this configuration:", file=sys.stderr)
         for problem in problems:
-            print(f"  - {problem}", file=sys.stderr)
+            safe_problem = re.sub(r"([=:]\s*)\S+", r"\1[REDACTED]", str(problem))
+            print(f"  - {safe_problem}", file=sys.stderr)
         return 1
 
     if args.check:

@@ -192,7 +192,7 @@ _ZERO_HOURS_RE = re.compile(
 
 _MULTI_SPACE = re.compile(r"\s{2,}")
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
-_CLAUSE_SPLIT = re.compile(r"((?:(?<=\S)|^)[ \t]*[—–;][ \t]*)")
+_CLAUSE_SPLIT = re.compile(r"([—–;])")
 # Card/button copy: "Show deload week." / "Show recovery plan." — never spoken.
 # "Show up for ten easy minutes..." has more than two words after Show, so it passes.
 _SHOW_BUTTON = re.compile(r"^Show \w+( \w+)?\.$")
@@ -812,7 +812,8 @@ def _dedupe_clauses(sentence: str) -> str:
             continue
         seen.add(key)
         if out and pending_sep:
-            out.append(pending_sep)
+            sep_fmt = "; " if pending_sep == ";" else f" {pending_sep} "
+            out.append(sep_fmt)
         out.append(bit.strip())
         pending_sep = ""
     return "".join(out).strip()
