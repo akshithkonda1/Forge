@@ -28,10 +28,8 @@ final class HealthKitSleepService: ObservableObject {
     @Published var aiGoalsNote: String?
     @Published var aiRecommendationsNote: String?
 
-    /// Result of the last room-photo read from `/sleep/environment-check`.
-    /// nil after a call means the backend declined (Bedrock off, or the
-    /// call failed) — the card falls back to its local, data-driven read
-    /// rather than inventing an assessment of a photo nobody analyzed.
+    /// Last room read done on this iPhone. nil until a photo is analyzed
+    /// locally. The photo is not uploaded.
     @Published var environmentAssessment: String?
     @Published private(set) var isAnalyzingEnvironment = false
     @Published var environmentCheckError: String?
@@ -659,12 +657,11 @@ final class HealthKitSleepService: ObservableObject {
         isAnalyzingEnvironment = true
         defer { isAnalyzingEnvironment = false }
 
-        guard let jpeg = image.downscaledJPEG(maxDimension: 1024, quality: 0.55) else {
+        guard image.downscaledJPEG(maxDimension: 1024, quality: 0.55) != nil else {
             environmentCheckError = "Couldn't read that photo — try another."
             return
         }
 
-        _ = jpeg
         environmentAssessment = Self.localEnvironmentRead(image: image)
         environmentCheckError = nil
     }
