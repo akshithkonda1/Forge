@@ -42,7 +42,11 @@ jobs:
             -f sarif -o bandit.sarif || true
           test -s bandit.sarif
 
+      # PRs skip the upload: code scanning turns SARIF alerts into a
+      # failing check, and this scan is report-only by design. Main and
+      # the weekly run still feed the Security tab.
       - name: Upload SARIF file
+        if: github.event_name != 'pull_request'
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: bandit.sarif
