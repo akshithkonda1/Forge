@@ -1,6 +1,5 @@
 import base64
 import gzip
-import hashlib
 import json
 import os
 import unittest
@@ -8,7 +7,7 @@ from datetime import datetime, timezone
 
 import _bootstrap  # noqa: F401
 
-from cycle_crypto import generate_key, seal  # noqa: E402
+from cycle_crypto import content_md5, generate_key, seal  # noqa: E402
 from handler import handler  # noqa: E402
 from responses import RouteError  # noqa: E402
 from routes import cycle as cycle_routes  # noqa: E402
@@ -70,7 +69,7 @@ class CycleReportUploadTests(unittest.TestCase):
         self.assertEqual(fake.calls[0][1]["ServerSideEncryption"], "aws:kms")
         self.assertEqual(
             fake.calls[0][1]["ContentMD5"],
-            base64.b64encode(hashlib.md5(blob, usedforsecurity=False).digest()).decode(),
+            content_md5(blob),
         )
         self.assertEqual(payload["expiresAt"], "2026-09-06T12:00:00Z")
         self.assertEqual(payload["expiresInSeconds"], 24 * 60 * 60)
