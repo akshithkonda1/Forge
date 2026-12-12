@@ -198,11 +198,14 @@ enum ForgeNotificationScheduler {
             + SleepWindDownNotice.retiredPhoneIdentifiers
         center.removePendingNotificationRequests(withIdentifiers: ids)
         SleepNudgePolicy.setQuietWeek(quietWeek)
-        let requested = [
-            SleepWindDownNotice.phoneIdentifier,
-            SleepWindDownNotice.caffeineIdentifier,
-        ]
-        let allowed = SleepNudgePolicy.allowed(requested, quietWeek: quietWeek)
+        let feelingKey = SleepData.lastNight(in: HealthKitSleepService.shared.cachedSleepData)?.date
+        let feeling = feelingKey.flatMap { SleepFeelingStore.feeling(on: $0) }
+        let decision = SleepTonightDecision.current(
+            feeling: feeling,
+            lowEnergyDay: lowEnergyDay
+        )
+        // Decision ranks caffeine vs wind-down; policy still caps at ≤2 and mutes quiet week.
+        let allowed = SleepNudgePolicy.allowed(decision: decision)
         SleepNudgePolicy.setPhoneWindDownScheduled(
             allowed.contains(SleepWindDownNotice.phoneIdentifier)
         )
@@ -213,8 +216,10 @@ enum ForgeNotificationScheduler {
                 id: SleepWindDownNotice.phoneIdentifier,
                 hour: wind.hour,
                 minute: wind.minute,
-                title: "Wind Down",
-                body: SleepWindDownNotice.phoneBody(lowReadinessDay: lowEnergyDay),
+                title: decision.primary == .caffeineCutoff ? "Wind Down" : decision.actionTitle,
+                body: decision.primary == .caffeineCutoff
+                    ? SleepWindDownNotice.phoneBody(lowReadinessDay: lowEnergyDay)
+                    : "\(decision.because). \(SleepWindDownNotice.phoneBody(lowReadinessDay: lowEnergyDay))",
                 destination: "forge://sleep/night",
                 interruptionLevel: .passive
             )
@@ -225,8 +230,10 @@ enum ForgeNotificationScheduler {
                 id: SleepWindDownNotice.caffeineIdentifier,
                 hour: caffeine.hour,
                 minute: caffeine.minute,
-                title: "Last caffeine",
-                body: SleepWindDownNotice.caffeineBody(),
+                title: decision.primary == .caffeineCutoff ? decision.actionTitle : "Last caffeine",
+                body: decision.primary == .caffeineCutoff
+                    ? "\(decision.because). \(SleepWindDownNotice.caffeineBody())"
+                    : SleepWindDownNotice.caffeineBody(),
                 destination: "forge://sleep/night",
                 interruptionLevel: .passive
             )

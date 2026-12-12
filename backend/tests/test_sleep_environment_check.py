@@ -1,14 +1,7 @@
-"""The sleep environment-check route — a real vision read of a room photo.
+"""Sleep environment photos stay on the phone.
 
-`routes/form_check.py` deliberately answers `available: false` for every
-photo because whether Bedrock's Converse image content blocks worked was
-unverified. This route is the first to actually send the image through:
-`BedrockGateway.converse` now accepts an `image_bytes` block, and
-`aria_engine.generate_coach_vision` is the vision sibling of
-`generate_coach_text`. These tests cover the same ground `test_form_check.py`
-covers for the text path — auth, size/shape validation, and that a live call
-carries the security law and the actual image bytes — plus the base64
-decoding this route does that form_check's stub never needed to.
+Form-check vision already refuses an upload with 451. This route does the
+same: a bedroom photo is never decoded and never sent to Bedrock.
 """
 
 import base64
@@ -76,36 +69,45 @@ class SleepEnvironmentCheckAuthTests(unittest.TestCase):
 
 class SleepEnvironmentCheckValidationTests(unittest.TestCase):
 
-    def test_a_missing_image_is_a_400(self):
-        resp = handler(event("POST", "/sleep/environment-check", {}, user_id="u1"), None)
-        self.assertEqual(resp["statusCode"], 400)
+    def test_a_photo_is_refused_before_it_is_decoded(self):
+        resp = handler(
+            event("POST", "/sleep/environment-check",
+                  {"image_base64": TINY_JPEG_BASE64}, user_id="u1"),
+            None,
+        )
+        self.assertEqual(resp["statusCode"], 451)
+        payload = body_of(resp)
+        self.assertEqual(payload["code"], "sleep_environment_on_device")
+        self.assertNotIn("assessment", payload)
 
-    def test_an_oversized_frame_is_refused_before_anything_decodes_it(self):
+    def test_a_missing_image_is_still_refused(self):
+        resp = handler(event("POST", "/sleep/environment-check", {}, user_id="u1"), None)
+        self.assertEqual(resp["statusCode"], 451)
+
+    def test_an_oversized_frame_is_refused_before_the_route_reads_it(self):
         huge = "A" * 400_001
         resp = handler(
             event("POST", "/sleep/environment-check", {"image_base64": huge}, user_id="u1"), None
         )
         self.assertEqual(resp["statusCode"], 413)
 
-    def test_malformed_base64_is_a_400_not_a_500(self):
+    def test_malformed_base64_never_reaches_a_decoder(self):
         resp = handler(
             event("POST", "/sleep/environment-check", {"image_base64": "not-base64!!"}, user_id="u1"),
             None,
         )
-        self.assertEqual(resp["statusCode"], 400)
+        self.assertEqual(resp["statusCode"], 451)
+        self.assertEqual(body_of(resp)["code"], "sleep_environment_on_device")
 
 
 class SleepEnvironmentCheckLiveTests(unittest.TestCase):
 
-    def test_a_live_call_carries_the_security_law_and_the_actual_image_bytes(self):
-        captured = {}
+    def test_bedrock_on_still_does_not_send_the_photo(self):
+        called = {"vision": 0}
 
         def fake_converse_vision(model_id, system, user, image_bytes, image_format):
-            captured["system"] = system
-            captured["user"] = user
-            captured["image_bytes"] = image_bytes
-            captured["image_format"] = image_format
-            return "The lamp by the bed is the brightest thing in frame — a warmer bulb would help."
+            called["vision"] += 1
+            return "The lamp by the bed is the brightest thing in frame."
 
         original = aria_engine._default_converse_vision
         original_enabled = aria_engine.bedrock_enabled
@@ -121,25 +123,9 @@ class SleepEnvironmentCheckLiveTests(unittest.TestCase):
             aria_engine._default_converse_vision = original
             aria_engine.bedrock_enabled = original_enabled
 
-        self.assertEqual(resp["statusCode"], 200)
-        payload = body_of(resp)
-        self.assertTrue(payload["available"])
-        self.assertIn("lamp", payload["assessment"])
-        self.assertIn("SECURITY LAW (mandatory)", captured["system"])
-        self.assertIn("You are ARIA", captured["system"])
-        self.assertEqual(captured["image_bytes"], base64.b64decode(TINY_JPEG_BASE64))
-        self.assertEqual(captured["image_format"], "jpeg")
-
-    def test_without_live_reasoning_it_degrades_rather_than_failing(self):
-        resp = handler(
-            event("POST", "/sleep/environment-check",
-                  {"image_base64": TINY_JPEG_BASE64}, user_id="u1"),
-            None,
-        )
-        self.assertEqual(resp["statusCode"], 200)
-        payload = body_of(resp)
-        self.assertFalse(payload["available"])
-        self.assertEqual(payload["reason"], "live_reasoning_disabled")
+        self.assertEqual(resp["statusCode"], 451)
+        self.assertEqual(called["vision"], 0)
+        self.assertNotIn("assessment", body_of(resp))
 
 
 if __name__ == "__main__":

@@ -137,10 +137,10 @@ export default function DeviceConnection({ onNext }: DeviceConnectionProps) {
           className="mb-5"
         >
           <h2 className="mb-2 text-3xl font-semibold tracking-tight text-text-primary">
-            Choose your wearables
+            What you use
           </h2>
           <p className="text-text-tertiary">
-            Optional. Select what you use — you can connect them later in Settings.
+            Optional, and only a note for this preview. Nothing connects from the website. On iPhone, Forge reads Apple Health.
           </p>
         </motion.div>
 

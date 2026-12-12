@@ -667,3 +667,72 @@ final class TrainSleepUsableTests: XCTestCase {
         XCTAssertNotEqual(store.cachedPredictiveCoachPictureKey, firstKey)
     }
 }
+
+final class LifestyleWellbeingHeroTests: XCTestCase {
+
+    func testQualityOfLifeAverageRounds() {
+        XCTAssertNil(LifestyleQoLChart.average([]))
+        XCTAssertEqual(LifestyleQoLChart.average([10, 20, 30]), 20)
+        XCTAssertEqual(LifestyleQoLChart.average([1, 2]), 2)
+    }
+
+    func testMonotoneCurveStaysBetweenNeighboringScores() {
+        let scores = [5, 40, 40, 10, 90, 20, 0, 100, 0]
+        let steps = 8
+        let samples = LifestyleQoLChart.monotoneSamples(scores, stepsPerSegment: steps)
+        XCTAssertEqual(samples.count, (scores.count - 1) * steps + 1)
+        XCTAssertEqual(samples.first ?? -1, 5, accuracy: 0.001)
+        XCTAssertEqual(samples.last ?? -1, 0, accuracy: 0.001)
+        XCTAssertEqual(LifestyleQoLChart.monotoneSamples([]), [] as [Double])
+        XCTAssertEqual(LifestyleQoLChart.monotoneSamples([42]), [42.0])
+        for index in 0..<(scores.count - 1) {
+            let low = Double(min(scores[index], scores[index + 1]))
+            let high = Double(max(scores[index], scores[index + 1]))
+            let start = index * steps
+            let end = start + steps
+            for sample in samples[start...end] {
+                XCTAssertGreaterThanOrEqual(sample, low - 0.001, "segment \(index) left \(low)...\(high)")
+                XCTAssertLessThanOrEqual(sample, high + 0.001, "segment \(index) left \(low)...\(high)")
+            }
+        }
+    }
+
+    func testWellbeingOpensOnTheQualityOfLifeHero() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift")
+        let wellbeing = try String(contentsOf: root.appendingPathComponent("LifestyleWellbeingView.swift"), encoding: .utf8)
+        let optimization = try String(contentsOf: root.appendingPathComponent("LifestyleOptimizationView.swift"), encoding: .utf8)
+        let health = try String(contentsOf: root.appendingPathComponent("LifestyleHealthCards.swift"), encoding: .utf8)
+        let bodyStart = wellbeing.range(of: "struct WellbeingView")!
+        let next = wellbeing.range(of: "struct MindfulTrendCard")!
+        let body = wellbeing[bodyStart.lowerBound..<next.lowerBound]
+        let hero = body.range(of: "MultiArcQOLCard")
+        let trend = body.range(of: "QOLTrendCard")
+        let habits = body.range(of: "DailyHabitsCard")
+        XCTAssertNotNil(hero)
+        XCTAssertNotNil(trend)
+        XCTAssertNotNil(habits)
+        if let hero, let trend, let habits {
+            XCTAssertLessThan(hero.lowerBound, habits.lowerBound)
+            XCTAssertLessThan(trend.lowerBound, habits.lowerBound)
+        }
+        XCTAssertTrue(wellbeing.contains("monotoneSamples"))
+        XCTAssertTrue(wellbeing.contains("rendersAsynchronously: true"))
+        XCTAssertTrue(wellbeing.contains("reduceMotion ? CGFloat(1) : reveal"))
+        XCTAssertFalse(wellbeing.contains("AreaMark"))
+        XCTAssertFalse(wellbeing.contains("import Charts"))
+        XCTAssertTrue(health.contains("rendersAsynchronously: true"))
+        XCTAssertTrue(health.contains("reduceMotion ? CGFloat(1) : reveal"))
+        XCTAssertFalse(health.contains("ForgeMotion.sweep"))
+        XCTAssertFalse(optimization.contains("MultiArcQOLCard"))
+        XCTAssertFalse(optimization.contains("QOLTrendCard"))
+        XCTAssertFalse(health.contains("Consider Active Recovery"))
+        XCTAssertFalse(health.contains("Recovery Status"))
+        XCTAssertTrue(health.contains("Keep today light"))
+        for text in [wellbeing, optimization, health] {
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("recovery week"))
+        }
+    }
+}

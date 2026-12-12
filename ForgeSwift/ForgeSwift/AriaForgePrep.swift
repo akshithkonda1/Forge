@@ -289,13 +289,20 @@ enum AriaForgePrepHandoff {
     /// Launch-gate plist the harness reads. Safe off the main actor so
     /// leftover fail-open is not starved by leftover ingest.
     /// Write false, do not tombstone: a missing key keeps the pre-launch YES.
+    ///
+    /// In-process cache and CFPreferences values are updated first; disk
+    /// synchronize is last so callers that only need the cache (watchdog
+    /// exit timing, needsPrep) are not blocked on a dirty prefs store.
     nonisolated static func flushHandoff(onboarded: Bool) {
+        cacheLock.lock()
+        interviewCache = false
+        cacheLock.unlock()
+
         let defaults = UserDefaults.standard
         defaults.set(false, forKey: interviewCompleteKey)
         if onboarded {
             defaults.set(true, forKey: onboardedKey)
         }
-        defaults.synchronize()
         let app = (Bundle.main.bundleIdentifier ?? "com.forge.ForgeSwift") as CFString
         CFPreferencesSetAppValue(
             interviewCompleteKey as CFString,
@@ -309,10 +316,41 @@ enum AriaForgePrepHandoff {
                 app
             )
         }
+        defaults.synchronize()
         CFPreferencesAppSynchronize(app)
+    }
+
+    /// Cache + CFPreferences values without waiting on disk sync. Watchdog
+    /// records exit elapsed after this, then calls `synchronizeFlushedHandoff`.
+    nonisolated static func applyHandoffValues(onboarded: Bool) {
         cacheLock.lock()
         interviewCache = false
         cacheLock.unlock()
+
+        let defaults = UserDefaults.standard
+        defaults.set(false, forKey: interviewCompleteKey)
+        if onboarded {
+            defaults.set(true, forKey: onboardedKey)
+        }
+        let app = (Bundle.main.bundleIdentifier ?? "com.forge.ForgeSwift") as CFString
+        CFPreferencesSetAppValue(
+            interviewCompleteKey as CFString,
+            kCFBooleanFalse,
+            app
+        )
+        if onboarded {
+            CFPreferencesSetAppValue(
+                onboardedKey as CFString,
+                kCFBooleanTrue,
+                app
+            )
+        }
+    }
+
+    nonisolated static func synchronizeFlushedHandoff() {
+        UserDefaults.standard.synchronize()
+        let app = (Bundle.main.bundleIdentifier ?? "com.forge.ForgeSwift") as CFString
+        CFPreferencesAppSynchronize(app)
     }
 
     /// Interview finished, shell not open yet — resume prep after a kill.
@@ -391,6 +429,9 @@ extension AriaForgePrep {
     private static let watchdogLog = Logger(subsystem: "com.forge.aria", category: "prep.watchdog")
     nonisolated(unsafe) static var lastWatchdogFireElapsedForTests: TimeInterval = -1
     nonisolated(unsafe) static var lastWatchdogExitElapsedForTests: TimeInterval = -1
+    /// Set when the watchdog's MainActor hop starts. Tests check it against
+    /// the exit to show the exit never waited on that hop.
+    nonisolated(unsafe) static var lastWatchdogMainHopElapsedForTests: TimeInterval = -1
     /// Signaled after the off-main plist flush, before the MainActor hop.
     /// Tests block the main thread on this so the hop cannot be what flushed.
     nonisolated(unsafe) static var failOpenObservedOffMainForTests: (@Sendable () -> Void)?
@@ -440,6 +481,7 @@ extension AriaForgePrep {
         leftoverAuthLock.unlock()
         lastWatchdogFireElapsedForTests = -1
         lastWatchdogExitElapsedForTests = -1
+        lastWatchdogMainHopElapsedForTests = -1
         failOpenObservedOffMainForTests = nil
         AriaForgePrepHandoff.resetInterviewCacheForTests()
     }
@@ -467,6 +509,7 @@ extension AriaForgePrep {
         leftoverAuthLock.unlock()
         lastWatchdogFireElapsedForTests = -1
         lastWatchdogExitElapsedForTests = -1
+        lastWatchdogMainHopElapsedForTests = -1
         failOpenObservedOffMainForTests = nil
         AriaForgePrepHandoff.resetInterviewCacheForTests()
     }
@@ -655,11 +698,32 @@ extension AriaForgePrep {
     /// Flush the launch-gate plist off the main thread. Visual `isPrepping`
     /// still hops to MainActor; the harness reads this plist. Exit decision
     /// and teardown (cancel ingest + flush) do not wait on that hop.
+    ///
+    /// Only a pending interview → shell handoff (`interviewComplete`) is a
+    /// prep hang. The timer is armed at process start on every launch, so
+    /// without this guard it finished prep for whoever was signed in at
+    /// 60s: a fresh install still in the interview jumped to Home (cold
+    /// launch gate, run 46490507866), and the fail-open flag it set would
+    /// skip that person's 45–55s hold once they did finish.
+    /// With nothing pending there is no MainActor hop, so the early return
+    /// calls `whenMainHopFinishes` itself; otherwise the task that
+    /// `armWatchdogTimer` returned would never finish.
     private static func firePrepWatchdog(whenMainHopFinishes: @escaping @Sendable () -> Void = {}) {
         let fireElapsed = elapsedSinceProcessStart()
         lastWatchdogFireElapsedForTests = fireElapsed
         watchdogLog.info("prep watchdog timer fired elapsed=\(fireElapsed, format: .fixed(precision: 3), privacy: .public)s")
         print("prep watchdog timer fired elapsed=\(String(format: "%.3f", fireElapsed))s")
+
+        let handoffPending = AriaForgePrepHandoff.isInterviewComplete
+            || AriaForgePrepHandoff.refreshInterviewFromDisk()
+        guard handoffPending else {
+            let exitElapsed = elapsedSinceProcessStart()
+            lastWatchdogExitElapsedForTests = exitElapsed
+            watchdogLog.info("prep watchdog no handoff pending; onboarding left as is elapsed=\(exitElapsed, format: .fixed(precision: 3), privacy: .public)s")
+            print("prep watchdog no handoff pending; onboarding left as is elapsed=\(String(format: "%.3f", exitElapsed))s")
+            whenMainHopFinishes()
+            return
+        }
 
         markLeftoverFailedOpen()
         leftoverAuthLock.lock()
@@ -670,18 +734,22 @@ extension AriaForgePrep {
             forceDisk: true
         )
         cancelLeftoverIngestOffMain()
-        AriaForgePrepHandoff.flushHandoff(onboarded: authenticated)
+        // Apply handoff in-memory first so needsPrep / tests see the clear
+        // immediately, then stamp exit elapsed before the (sometimes ~1s)
+        // CFPreferences disk sync under a dirty CI prefs store.
+        AriaForgePrepHandoff.applyHandoffValues(onboarded: authenticated)
 
         let exitElapsed = elapsedSinceProcessStart()
         lastWatchdogExitElapsedForTests = exitElapsed
         UserDefaults.standard.set(fireElapsed, forKey: "forge.prep.watchdog.fireElapsed")
         UserDefaults.standard.set(exitElapsed, forKey: "forge.prep.watchdog.exitElapsed")
-        UserDefaults.standard.synchronize()
+        AriaForgePrepHandoff.synchronizeFlushedHandoff()
         watchdogLog.info("prep watchdog exit elapsed=\(exitElapsed, format: .fixed(precision: 3), privacy: .public)s")
         print("prep watchdog exit elapsed=\(String(format: "%.3f", exitElapsed))s")
         failOpenObservedOffMainForTests?()
 
         Task { @MainActor in
+            lastWatchdogMainHopElapsedForTests = elapsedSinceProcessStart()
             leftoverIngestTask = nil
             leftoverStore?.finishForgePrep()
             whenMainHopFinishes()

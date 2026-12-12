@@ -22,7 +22,7 @@ from typing import Any, Callable, Iterable
 from urllib.parse import urljoin, urlparse
 
 from aria_core.aria_engine import _VITALS_SPEAK, _strip_sleep_stage_pct
-from responses import RouteError
+from http_responses import RouteError
 from security import looks_like_prompt_injection
 
 
