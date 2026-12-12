@@ -17,8 +17,16 @@ from ai_router import (  # noqa: E402
     reset_response_cache,
 )
 from storage import dynamodb as dynamodb_store  # noqa: E402
-from token_budget import reserve, set_user  # noqa: E402
-from responses import RouteError  # noqa: E402
+from token_budget import finish_turn, is_unbilled_error, reserve, set_user, settle  # noqa: E402
+from security import _rate_window  # noqa: E402
+from storage.keys import rate_limit_key  # noqa: E402
+from http_responses import RouteError  # noqa: E402
+
+
+def _counter(user_id: str, action: str) -> int:
+    window_id, _ttl = _rate_window(hours=24)
+    key = rate_limit_key(user_id, f"{action}:{window_id}")
+    return int((dynamodb_store.get_item(key["pk"], key["sk"]) or {}).get("count", 0))
 
 
 class TokenBudgetTests(unittest.TestCase):
@@ -35,12 +43,59 @@ class TokenBudgetTests(unittest.TestCase):
         dynamodb_store.clear_local_store()
 
     def test_second_request_is_allowed_and_third_is_429(self):
+        # One request is charged per user turn; set_user starts a turn.
         reserve(tokens=100)
+        set_user("budget-user")
         reserve(tokens=100)
+        set_user("budget-user")
         with self.assertRaises(RouteError) as ctx:
             reserve(tokens=100)
         self.assertEqual(ctx.exception.status_code, 429)
         self.assertEqual(ctx.exception.code, "aria_daily_request_cap")
+
+    def test_several_model_calls_in_one_turn_charge_one_request(self):
+        # The ensemble tier is three models and a critic for one question.
+        for _ in range(4):
+            reserve(tokens=100)
+        self.assertEqual(_counter("budget-user", "aria-daily-requests"), 1)
+        self.assertEqual(_counter("budget-user", "aria-daily-tokens"), 400)
+
+    def test_unused_reservation_is_refunded_against_reported_usage(self):
+        reservation = reserve(tokens=500)
+        settle(reservation, succeeded=True, output_tokens=120, input_tokens=900)
+        self.assertEqual(_counter("budget-user", "aria-daily-tokens"), 120)
+        usage = finish_turn()
+        self.assertEqual(usage, {"calls": 1, "input": 900, "output": 120})
+        # The turn produced an answer, so its request stays charged.
+        self.assertEqual(_counter("budget-user", "aria-daily-requests"), 1)
+
+    def test_success_without_usage_keeps_the_whole_reservation(self):
+        reservation = reserve(tokens=500)
+        settle(reservation, succeeded=True, output_tokens=None)
+        self.assertEqual(_counter("budget-user", "aria-daily-tokens"), 500)
+
+    def test_rejected_call_is_refunded_in_full(self):
+        reservation = reserve(tokens=500)
+        settle(reservation, succeeded=False, billed=False)
+        finish_turn()
+        self.assertEqual(_counter("budget-user", "aria-daily-tokens"), 0)
+        self.assertEqual(_counter("budget-user", "aria-daily-requests"), 0)
+
+    def test_timed_out_call_is_not_refunded(self):
+        # The client picks the timeout and the model may have billed anyway:
+        # refunding here would be a way to spend without being charged.
+        reservation = reserve(tokens=500)
+        settle(reservation, succeeded=False, billed=True)
+        finish_turn()
+        self.assertEqual(_counter("budget-user", "aria-daily-tokens"), 500)
+        self.assertEqual(_counter("budget-user", "aria-daily-requests"), 1)
+
+    def test_only_service_rejections_count_as_unbilled(self):
+        class Rejected(Exception):
+            response = {"Error": {"Code": "ThrottlingException"}}
+
+        self.assertTrue(is_unbilled_error(Rejected()))
+        self.assertFalse(is_unbilled_error(TimeoutError("read timed out")))
 
     def test_token_cap_blocks_before_converse(self):
         reserve(tokens=400)
@@ -108,6 +163,25 @@ class ResponseCacheTests(unittest.TestCase):
         self.assertEqual(first["answer"], "cached-answer")
         self.assertEqual(second["answer"], "cached-answer")
         self.assertEqual(self.bedrock.converse.call_count, 1)
+
+    def test_cache_hit_spends_no_budget(self):
+        os.environ["ARIA_DAILY_REQUEST_CAP"] = "5"
+        os.environ["ARIA_DAILY_TOKEN_CAP"] = "1000"
+        gateway = BedrockGateway(region_name="us-east-1")
+        for _ in range(3):
+            set_user("cache-user")
+            gateway.converse(
+                model_id="global.anthropic.claude-sonnet-5-5",
+                system_prompt="s",
+                user_prompt="same",
+                max_tokens=128,
+                temperature=0.2,
+            )
+            finish_turn()
+        self.assertEqual(self.bedrock.converse.call_count, 1)
+        # One real call: one request, and the four output tokens it reported.
+        self.assertEqual(_counter("cache-user", "aria-daily-requests"), 1)
+        self.assertEqual(_counter("cache-user", "aria-daily-tokens"), 4)
 
     def test_paused_skips_cache_and_bedrock(self):
         os.environ["ARIA_PAUSED_PARAMETER_NAME"] = "/forge-test/ai/ARIA_PAUSED"

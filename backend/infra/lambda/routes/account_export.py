@@ -13,7 +13,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from storage import dynamodb
 
 _MAX_BYTES = 8 * 1024 * 1024

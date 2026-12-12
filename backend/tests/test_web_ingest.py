@@ -15,7 +15,7 @@ import socket
 import ssl
 
 from handler import handler  # noqa: E402
-from responses import RouteError  # noqa: E402
+from http_responses import RouteError  # noqa: E402
 from routes import ingest as ingest_routes  # noqa: E402
 from security import PAID_AI_ROUTES  # noqa: E402
 from services import editable_memory  # noqa: E402
