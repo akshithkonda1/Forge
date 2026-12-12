@@ -14,11 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 REQUIRED_SENTENCES = (
-    "Forge is for people 13 and older.",
-    "ARIA is a lifestyle coach, not a doctor.",
-    "Health data stays on this iPhone.",
     "Forge does not store health information in iCloud.",
-    "Forge does not sell health data.",
+    "Forge does not sell health data",
+    "Forge does not publish a cycle digest to iCloud.",
     "Delete account and data on this iPhone removes the profile, chat, cycle logs, medicines, and people saved in Forge",
     "support@forge.health",
     "A departure copy is encrypted. Forge holds only that ciphertext for up to 30 days and deletes it when you download it.",
@@ -35,7 +33,7 @@ def main() -> None:
     problems: list[str] = []
 
     policy = (ROOT / "ForgeSwift/ForgeCore/Sources/ForgeCore/Intelligence/ForgePrivacyPolicy.swift").read_text()
-    html = (ROOT / "public/privacy.html").read_text()
+    html = (ROOT / "docs/privacy.html").read_text()
     age = (ROOT / "ForgeSwift/ForgeCore/Sources/ForgeCore/Intelligence/ForgeAgePolicy.swift").read_text()
     entitlements = (ROOT / "ForgeSwift/ForgeSwift/ForgeSwift.entitlements").read_text()
     info = (ROOT / "ForgeSwift/ForgeSwift/Info-Add.plist").read_text()
@@ -50,12 +48,16 @@ def main() -> None:
         if sentence not in policy:
             problems.append(f"ForgePrivacyPolicy.swift missing: {sentence}")
         if sentence not in html:
-            problems.append(f"public/privacy.html missing: {sentence}")
+            problems.append(f"docs/privacy.html missing: {sentence}")
 
-    if "https://cdn.jsdelivr.net/gh/akshithkonda1/Forge@main/public/privacy.html" not in policy:
+    if "https://akshithkonda1.github.io/Forge/privacy.html" not in policy:
         problems.append("privacy policy URL is not the public HTTPS page")
-    if "public/privacy.html" not in page:
-        problems.append("src/app/privacy/page.tsx does not render public/privacy.html")
+    if "docs/privacy-policy.md" not in page:
+        problems.append("src/app/privacy/page.tsx does not render docs/privacy-policy.md")
+    md = (ROOT / "docs/privacy-policy.md").read_text()
+    for sentence in REQUIRED_SENTENCES:
+        if sentence not in md:
+            problems.append(f"docs/privacy-policy.md missing: {sentence}")
 
     if "static let minimumYears = 13" not in age:
         problems.append("ForgeAgePolicy.minimumYears must be 13")

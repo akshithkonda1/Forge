@@ -34,7 +34,9 @@ Apply-failure catalog (also plan-only): [`TERRAFORM_PLAN.md`](TERRAFORM_PLAN.md)
 - API Gateway HTTP API with access logs
 - Lambda backend on **arm64 / 256 MB**, wired to the API (`ANY /{proxy+}`)
 - `GET /devices/catalog` public with a per-route throttle (2 rps / burst 10);
-  clients should cache this catalog. `POST /devices/catalog/seen` stays on JWT
+  clients should cache this catalog. It is the bundled shelf only.
+  `POST /devices/catalog/seen` stays on JWT and records the caller's device
+  ids. It does not publish names, hints, or links.
 - `GET /health` stays public, throttled at 1 rps / burst 5
 - DynamoDB single-table store (`pk` / `sk`, no GSI, `PAY_PER_REQUEST`, deletion protection on)
 - Cognito user-pool deletion protection on (`ACTIVE`); teardown is two applies (see [`SCALING.md`](SCALING.md))
