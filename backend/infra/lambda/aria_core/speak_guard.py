@@ -192,7 +192,7 @@ _ZERO_HOURS_RE = re.compile(
 
 _MULTI_SPACE = re.compile(r"\s{2,}")
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
-_CLAUSE_SPLIT = re.compile(r"(\s*[—–;]\s*)")
+_CLAUSE_SPLIT = re.compile(r"((?:(?<=\S)|^)[ \t]*[—–;][ \t]*)")
 # Card/button copy: "Show deload week." / "Show recovery plan." — never spoken.
 # "Show up for ten easy minutes..." has more than two words after Show, so it passes.
 _SHOW_BUTTON = re.compile(r"^Show \w+( \w+)?\.$")
@@ -457,8 +457,8 @@ def _strip_memory(text: str, notes: list[str], *, original: str | None = None) -
     for header in _MEMORY_HEADERS:
         out = re.sub(re.escape(header), "", out, flags=re.I)
     out = re.sub(
-        r"(?m)^\s*[-*]?\s*(?:knows|goals|constraints|patterns|recently told them|"
-        r"supervision plan|ask next):\s*",
+        r"(?m)^[ \t]*(?:[-*][ \t]*)?(?:knows|goals|constraints|patterns|recently told them|"
+        r"supervision plan|ask next):[ \t]*",
         "",
         out,
         flags=re.I,
@@ -824,14 +824,11 @@ def _norm(text: str) -> str:
 
 
 def _tidy(text: str) -> str:
-    cleaned = str(text or "")
-    cleaned = re.sub(r"\s+([,.;:!?])", r"\1", cleaned)
-    cleaned = re.sub(r"\(\s*\)", "", cleaned)
-    cleaned = re.sub(r"\s*[—–-]\s*[—–-]\s*", " — ", cleaned)
-    cleaned = re.sub(r"\s*[—–-]\s*$", "", cleaned)
-    cleaned = re.sub(r"^\s*[—–-]\s*", "", cleaned)
-    cleaned = _MULTI_SPACE.sub(" ", cleaned)
-    cleaned = cleaned.strip(" ,;:—–-")
+    cleaned = " ".join(str(text or "").split())
+    cleaned = re.sub(r" ([,.;:!?])", r"\1", cleaned)
+    cleaned = cleaned.replace("()", "").replace("( )", "")
+    cleaned = re.sub(r" ?[—–-] ?[—–-] ?", " — ", cleaned)
+    cleaned = " ".join(cleaned.split()).strip(" ,;:—–-")
     if cleaned and cleaned[0].islower():
         cleaned = cleaned[0].upper() + cleaned[1:]
     return cleaned
