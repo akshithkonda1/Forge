@@ -73,7 +73,7 @@ public final class CycleVault {
     // MARK: Monthly archive
 
     public static func monthKey(for date: Date = Date(), calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month], from: date)
+        let c = calendar.dayKeyCalendar.dateComponents([.year, .month], from: date)
         return String(format: "%04d-%02d", c.year ?? 0, c.month ?? 0)
     }
 

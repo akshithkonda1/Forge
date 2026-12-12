@@ -17,6 +17,10 @@ final class AriaContextStore: ObservableObject {
     private let defaults = UserDefaults.standard
     private let storageKey = "forge.aria.userContext"
     private let userIdKey = "forge.aria.userId"
+    private let continuityKey = "forge.health.continuity.v1"
+    /// Serial, so memory-file writes land in the order they were queued and
+    /// `eraseMemory()` can wait for every earlier write before deleting.
+    private let memoryWriteQueue = DispatchQueue(label: "forge.aria.contextMemory.write", qos: .utility)
 
     private init() {
         if let data = defaults.data(forKey: storageKey),
@@ -422,7 +426,7 @@ final class AriaContextStore: ObservableObject {
     func persistContinuity(learner: HealthIngestLearner, scout: HealthScoutReport) {
         let envelope = HealthContinuityEnvelope.make(learner: learner, scout: scout)
         if let data = try? JSONEncoder().encode(envelope) {
-            defaults.set(data, forKey: "forge.health.continuity.v1")
+            defaults.set(data, forKey: continuityKey)
         }
         HealthContinuityCloud.save(envelope)
     }
@@ -1256,9 +1260,31 @@ final class AriaContextStore: ObservableObject {
 
     private func persistMemory() {
         let snap = memory
-        DispatchQueue.global(qos: .utility).async {
+        memoryWriteQueue.async {
             let compacted = AriaContextMemory.compact(snap)
             _ = AriaContextMemoryStore.save(compacted)
+        }
+    }
+
+    /// "Delete local data": erases what ARIA has learned on this phone. That
+    /// is the saved context (tags, goals, constraints, patterns, insights,
+    /// relationship level, habits), the context-memory file, the knowledge
+    /// notes, the health-continuity copy and the last observed payloads.
+    /// The memory file is deleted on the write queue after every save
+    /// already queued, so none of them can write the old memory back.
+    func eraseMemory() {
+        defaults.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: userIdKey)
+        defaults.removeObject(forKey: continuityKey)
+        AriaKnowledgeLedgerStore.erase()
+        context = AriaContext(userId: Self.stableUserId())
+        memory = AriaContextMemory.Snapshot()
+        lastProactiveInsight = nil
+        lastObservedContext = nil
+        lastDailyStory = nil
+        lastHealthScout = nil
+        memoryWriteQueue.sync {
+            _ = AriaContextMemoryStore.remove()
         }
     }
 }

@@ -16,7 +16,7 @@ enum StatsManualLog {
     }
 
     static func dayKey(now: Date = Date(), calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: now)
+        let c = calendar.dayKeyCalendar.dateComponents([.year, .month, .day], from: now)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
@@ -92,7 +92,7 @@ struct StatsMosaicCard: View {
 
         let today: String = {
             let f = DateFormatter()
-            f.calendar = Calendar.current
+            f.calendar = Calendar.current.dayKeyCalendar
             f.locale = Locale(identifier: "en_US_POSIX")
             f.dateFormat = "yyyy-MM-dd"
             return f.string(from: Date())

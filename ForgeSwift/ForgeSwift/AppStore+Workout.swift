@@ -199,7 +199,7 @@ extension AppStore {
             }
             if history.date.count >= 10 {
                 let f = DateFormatter()
-                f.calendar = cal
+                f.calendar = cal.dayKeyCalendar
                 f.locale = Locale(identifier: "en_US_POSIX")
                 f.dateFormat = "yyyy-MM-dd"
                 if let historyDate = f.date(from: String(history.date.prefix(10))) {
@@ -224,7 +224,7 @@ extension AppStore {
             if raw.count >= 10 {
                 let slice = String(raw.prefix(10))
                 let f = DateFormatter()
-                f.calendar = cal
+                f.calendar = cal.dayKeyCalendar
                 f.locale = Locale(identifier: "en_US_POSIX")
                 f.dateFormat = "yyyy-MM-dd"
                 return f.date(from: slice).map { cal.startOfDay(for: $0) }

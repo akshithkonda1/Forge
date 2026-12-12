@@ -123,11 +123,32 @@ extension AppStore {
         MedicationPharmacy.wipeSaved()
         PeopleDirectoryStore.forget()
         self.profile.userProfile = emptyProfile
-        signOut()
+        // Erase this account's ARIA transcript, XP and durable anchors while
+        // the storage key still names the account. signOut() re-keys to a
+        // fresh local id, and it used to save the transcript first, so
+        // signing back in to the same account brought the whole chat back.
+        clearChatHistory()
+        // Then ARIA's memory: context, insights, context-memory file and
+        // knowledge notes. After the chat clear, because erasing resets the
+        // ARIA user id that the chat storage key is built from.
+        AriaContextStore.shared.eraseMemory()
+        // And the living profile: the who-you-are persona, the interview
+        // flag and the QoL snapshot that quotes the persona.
+        QualityOfLifeLivingStore.eraseLivingProfile()
+        // And ARIA's companion settings, back to their defaults: memory and
+        // folder switches, living-profile switch, tone, check-ins,
+        // talkativeness and server voice.
+        AriaCompanionPreferencesStore.erase()
+        signOut(keepingChat: false)
     }
 
-    func signOut() {
-        persistChatSession()
+    /// `keepingChat`: an ordinary sign-out saves the transcript under this
+    /// account so it is there on the next sign-in. Delete passes false so
+    /// nothing is written back after `clearChatHistory()`.
+    func signOut(keepingChat: Bool = true) {
+        if keepingChat {
+            persistChatSession()
+        }
         HealthKitManager.shared.stopBidirectionalSync()
         ForgeAuthClient.shared.signOut()
         AriaContextStore.shared.configure(userId: "local-\(UUID().uuidString)")

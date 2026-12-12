@@ -280,7 +280,7 @@ public enum SleepDebtMeter: Sendable {
         formatter.locale = calendar.locale
         formatter.setLocalizedDateFormatFromTemplate("EEEEE")
         let iso = DateFormatter()
-        iso.calendar = calendar
+        iso.calendar = calendar.dayKeyCalendar
         iso.locale = Locale(identifier: "en_US_POSIX")
         iso.timeZone = calendar.timeZone
         iso.dateFormat = "yyyy-MM-dd"

@@ -294,7 +294,7 @@ struct HomeLifestylePreviewCard: View {
 
     private static let todayISOFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.calendar = .autoupdatingCurrent
+        f.calendar = Calendar.autoupdatingCurrent.dayKeyCalendar
         f.timeZone = .autoupdatingCurrent
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
@@ -491,7 +491,7 @@ enum HomeTrendSeries {
     static func parseNightDate(_ raw: String, calendar: Calendar = .current) -> Date? {
         if let iso = isoInstant(from: raw) { return iso }
         let formatter = DateFormatter()
-        formatter.calendar = calendar
+        formatter.calendar = calendar.dayKeyCalendar
         formatter.timeZone = calendar.timeZone
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
@@ -519,7 +519,7 @@ enum HomeTrendSeries {
     }
 
     static func isoDateString(_ date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let parts = calendar.dayKeyCalendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
