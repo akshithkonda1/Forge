@@ -48,7 +48,7 @@ Ranked by user-visible impact on a TestFlight first session.
 
 | # | Item | Status | Surface | Notes |
 |---|------|--------|---------|-------|
-| Q1 | Home readiness hierarchy | **This PR** | Home | Live hero was three Whoop-style dials. The unused `HomeHeroReadinessCard` held a generic ring. Brand lock: **ring-field is Home readiness data language**; Nest is the ARIA mark. This PR makes `AriaRingFieldGeometry` the hero (≥90pt, five ellipses), with vitals as supporting metrics. |
+| Q1 | Home readiness hierarchy | **Landed** | Home | Phone Home hero is `AriaRingFieldHero`: five ellipses from `AriaRingFieldGeometry` at `HomeMetrics.heroFieldSize` (≥90). Score sits in the well; band word under the field. Vitals are rows. Today's progress is tracks under the field, not a second hero ring. Nest stays the brand mark. |
 | Q2 | Home trend chart | **This PR** | Home | `HomeTrendSection` hid Swift Charts behind expand and showed “Not enough data” with no coach empty state. Now always-on sparkline + expand, average rule, loading/empty, VoiceOver summary. Same sleep-score mapping (3+ nights, clamp 30–100). |
 | Q3 | Typography / spacing / Dynamic Type | **This PR (Home)** | Home | Home used mixed `.system(size:)` literals. `FDS.TypeScale` and `ForgeTypography` do not scale. This PR adds `FDS.TypeScale.Dynamic` + `HomeType` and applies them on Home. Other tabs still use fixed sizes. |
 | Q4 | Reduce Motion on Home entrance / charts / streaks | **This PR** | Home | Aurora, ring, and vitals already froze. `homeEntrance`, streak-cell stagger, and chart grow-from-zero did not. They do now. |
@@ -56,7 +56,7 @@ Ranked by user-visible impact on a TestFlight first session.
 | Q6 | “Recovery-first” Home copy | **This PR** | Home | `HomePrimaryAction` said “Recovery-first day…”. Banned by lock. Now friend-coach “Easy session” / “Keep today light.” Enum case `recoveryDay` is internal only. |
 | Q7 | Sleep tab polish | **Landed (night hero)** | Sleep | Day leads with last night: score when calibrated, duration, and a stage ribbon (share of time, not a fake bout order). Empty and loading stay on the day tab. Hold-to-dismiss fill snaps under Reduce Motion. Bout-level timeline still waits on `SleepResearchHook.timeline`. |
 | Q8 | Train tab polish | **Landed (chrome)** | Train | Idle intensity uses `TrainIntensityChrome` (ember / amber / steel, not alert red). Exercise rows show planned set marks. Live Train leads with the clock. Summary leads with duration, volume, and sets. Suggestion-engine contracts are unchanged. |
-| Q9 | Lifestyle tab polish | **QUALITY** | Lifestyle | Nutrition / wellbeing / lifetime / places. Has Charts and empty cards. Spacing and type drift from Home tokens. |
+| Q9 | Lifestyle tab polish | **Landed (wellbeing hero)** | Lifestyle | Wellbeing opens on the quality-of-life arcs and a 30-day line. Both draw in one canvas and hold still under Reduce Motion. The readiness card no longer says “Active Recovery.” |
 | Q10 | Chat polish | **Landed (transcript)** | Chat | ARIA's replies sit on the page. Your messages stay in one quiet well. Thinking uses a paused clock (≤12 Hz), not a looping label. Chart cards say when there is nothing to draw. The header names the readiness band instead of painting a second ring. Dummy ARIA stays default. |
 | Q11 | Onboarding / auth | **QUALITY** | Onboarding | Interview + Forge prep + age-gate (13+). DEBUG skip only. Age-blocked is clinical-legal, not coach. Reduce Motion on interview voice delay exists; ambient motion should be audited on-device. |
 | Q12 | Settings / You | **QUALITY** | Settings | Hero + destinations grid is dense. Privacy row is honest about the missing URL. Export my data opens the on-device file surface (preparing, quiet, ready, and write-failed). Backend URL editor is a tester foot-gun — keep Dummy as default; do not expose a live Bedrock toggle in TestFlight. |
@@ -91,7 +91,7 @@ Ranked by user-visible impact on a TestFlight first session.
 | Block | Files | Empty | Loading | Error | A11y |
 |-------|-------|-------|---------|-------|------|
 | Greeting + Health pill | `HomeView` / `HomeHeaderView` | Offline pill, tap to reconnect | “Pulling…” / “Reconnecting…” | Ingest warning + cloud sync error | Header traits; pill hint |
-| Readiness hero | `HomeHeroCards` + `HomeReadinessViews` | Status line + easy-session CTA when score is 0 | Refresh is pull-to-refresh only | Same ingest line | **This PR:** ring-field label, vitals, CTA |
+| Readiness hero | `HomeHeroCards` + `HomeReadinessViews` | Em dash and “Not yet” when nothing is measured; status line explains what is missing | Refresh is pull-to-refresh only | Same ingest line | Ring-field score, band word, vitals rows. Reduce Motion freezes the orbit |
 | ARIA briefing | `HomeARIABriefingCard` | Compact when quiet mode | — | — | Mark is `accessibilityHidden` inside identity; card has copy |
 | Cycle / support | `HomeCycleModule` | Hidden when no consent / entry always shown | — | — | Partial |
 | Lifestyle preview / widgets / agenda / win / day tiles / streak | `HomeCards`, `HomeWidgetBoard` | Widget empty copy; win “Nothing logged yet” | — | — | **This PR** fills gaps |
@@ -226,7 +226,7 @@ The policy text is `docs/privacy-policy.md`. It matches the manifest (Health, Fi
 | Lock | Tip state |
 |------|-----------|
 | Nest mark procedural, no PNG brand | Live UI uses `AriaNest*` / `AuroraOrbView`. `AriaLogo.png` remains for the welcome chime asset name — **retire later**. |
-| Ring-field only for Home readiness | Geometry lives in `AriaRingFieldGeometry`. Watch Home uses the band-tinted `ReadinessRing`; the nest stays on onboarding. |
+| Ring-field only for Home readiness | Phone Home paints `AriaRingFieldHero` from `AriaRingFieldGeometry` at `HomeMetrics.heroFieldSize` (five ellipses), above the Today header and the tappable track row. Watch Home uses the band-tinted `ReadinessRing`; the nest stays on onboarding. |
 | Friend-coach, no clinical copy | Home easy-day copy fixed here. Theme label “Recovery” and Core/backend “recovery-first session” remain. |
 | Never “recovery week” / “recovery-first” | Tests in this PR lock Home CTA copy. Memory tests already ban “recovery week”. |
 | Dummy ARIA default | Unchanged. |
@@ -246,8 +246,8 @@ This PR: `docs/testflight-readiness.md` + Home Swift + existing `TrainSleepUsabl
 See the Home PR body for the same list. Short form:
 
 1. **Sleep** — landed: last-night hero and stage ribbon (share of time). Bout timeline still waits on `SleepResearchHook.timeline`.
-2. **Train** — landed: idle / live / summary chrome. Suggestion-engine contracts unchanged. |
-3. **Lifestyle** — wellbeing charts + QoL hero; same tokens as Home.
+2. **Train** — landed: idle / live / summary chrome. Suggestion-engine contracts unchanged.
+3. **Lifestyle** — landed: wellbeing opens on the QoL hero and trend.
 4. **Chat** — landed: the transcript reads as a page. Dummy stays.
 5. **Onboarding** — Health why-screen + motion freeze; no graph changes.
 6. **Settings + legal** — wire Akshith’s URL; tidy Privacy row; no Bedrock toggle.

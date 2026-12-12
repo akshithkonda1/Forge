@@ -180,8 +180,8 @@ jobs:
               if state == "Booted":
                   penalty -= 5
               # Each phone is listed once per installed iOS runtime. Take the
-              # newest runtime: left to UDID order, image 20261207 picked an
-              # iOS 27.0 iPhone 17 that never finished booting in 180s.
+              # newest runtime so the pick does not depend on UDID order,
+              # which changes from one runner image to the next.
               newest_first = tuple(-n for n in runtime_version(runtime))
               return (penalty, newest_first, name, udid)
           devices.sort(key=rank)
@@ -219,10 +219,14 @@ jobs:
             xcrun simctl bootstatus "$UDID" -b &
             local bpid=$!
             local waited=0
+            # A fresh runner's first boot waits on Data Migration. On image
+            # xcode-27-arm64 20261207 that wait ran past 180s with either iOS
+            # runtime (27.0 and 27.2). 600s leaves the 90-minute job room.
+            local limit=600
             while kill -0 "$bpid" 2>/dev/null; do
-              if [ "$waited" -ge 180 ]; then
+              if [ "$waited" -ge "$limit" ]; then
                 kill -TERM "$bpid" 2>/dev/null || true
-                echo "::error::Simulator bootstatus exceeded 180s."
+                echo "::error::Simulator bootstatus exceeded ${limit}s."
                 return 1
               fi
               sleep 5

@@ -50,8 +50,6 @@ struct AIOptimizationContent: View {
                 AIWorkoutSuggestionsCard(workouts: vm.aiWorkouts)
             }
             LocationQuickLogCard(locationLogger: locationLogger, vm: vm)
-            MultiArcQOLCard(metrics: vm.metrics)
-            QOLTrendCard(history: vm.qolHistory)
             AILifeAnalysisCard(metrics: vm.metrics, analysis: vm.aiLifeAnalysis, isLive: vm.aiInsightsLive)
             AIRecommendationsCard(recommendations: vm.recommendations, store: store)
             OptimizationGoalsCard(vm: vm)

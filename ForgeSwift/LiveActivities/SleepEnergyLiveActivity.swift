@@ -110,6 +110,10 @@ private struct LockScreenSleepEnergyView: View {
     }
 
     private var subtitle: String {
+        if let action = state.tonightNextAction?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !action.isEmpty {
+            return action
+        }
         if let energy = state.energyWindowTitle, !energy.isEmpty {
             return energy
         }

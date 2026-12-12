@@ -850,6 +850,63 @@ export type AriaChatStreamEvent =
   | { event: "error"; data: ApiErrorBody & { status: number } };
 
 // ---------------------------------------------------------------------------
+// Offline mode. Before the person loses signal, `POST /ai/offline-pack` plans
+// every day of the window. Offline, the phone checks each day's rules in
+// order and takes the first match (a rule with `when: null` always matches and
+// is always last). The phone's own readings never leave it. Afterwards
+// `POST /ai/offline-recap` reports which rule ran each day, as rule ids only.
+// Reference evaluator: backend/infra/lambda/aria_core/offline_pack.py
+// `pick_rule`. Shared cases: shared/offline-pack-cases.json.
+// ---------------------------------------------------------------------------
+
+export interface OfflinePackRequest {
+  /** ISO dates, the person's own calendar. At most 14 days, starting within 60. */
+  start: string;
+  end: string;
+  /** Optional, one short line ("camping at Yosemite"). */
+  reason?: string;
+  weeklySplit?: Array<{ weekday: number; primary: string; extra?: string | null; exerciseCount?: number }>;
+  experience?: string;
+}
+
+export type OfflineRuleId = "planned" | "short_sleep" | "low_readiness";
+
+export interface OfflinePackRule {
+  id: OfflineRuleId;
+  when: { metric: "sleepHours" | "readinessScore"; op: "lt"; value: number } | null;
+  step: string;
+  stance: "protect" | "proceed" | "rest";
+}
+
+export interface OfflinePackDay {
+  date: string;
+  /** 0 = Sunday. */
+  weekday: number;
+  isRest: boolean;
+  session: Record<string, unknown>;
+  rules: OfflinePackRule[];
+}
+
+export interface OfflinePack {
+  version: 1;
+  generatedAt: string;
+  window: { start: string; end: string; reason: string | null; days: number };
+  days: OfflinePackDay[];
+  safety: "on-device";
+  /** Whether the reason was kept as a short-term memory (Remember me on). */
+  remembered: boolean;
+}
+
+export interface OfflineRecapRequest {
+  start: string;
+  end: string;
+  reason?: string;
+  /** The rule the phone picked, one per day it ran. */
+  followed: OfflineRuleId[];
+  localTurns?: number;
+}
+
+// ---------------------------------------------------------------------------
 // Every route the backend serves. The server's own table is
 // backend/infra/lambda/route_table.py; backend/tests/test_route_table.py fails
 // when this list and that table disagree, in either direction.
@@ -884,6 +941,8 @@ export const API_ROUTES: readonly ApiRoute[] = [
   { method: "POST", path: "/integrations/open-wearables/webhook", auth: "public" },
   { method: "POST", path: "/integrations/{provider}/sync", auth: "jwt" },
   { method: "POST", path: "/cycle/report-upload", auth: "jwt" },
+  { method: "POST", path: "/account/export", auth: "jwt" },
+  { method: "POST", path: "/account/export/consume", auth: "jwt" },
   { method: "POST", path: "/chat/threads/current/messages", auth: "jwt" },
   { method: "POST", path: "/ai/router", auth: "jwt" },
   { method: "POST", path: "/ai/archetype", auth: "jwt" },
@@ -895,6 +954,8 @@ export const API_ROUTES: readonly ApiRoute[] = [
   { method: "POST", path: "/ai/observe", auth: "jwt" },
   { method: "POST", path: "/ai/feedback/reaction", auth: "jwt" },
   { method: "POST", path: "/ai/feedback/plan-outcome", auth: "jwt" },
+  { method: "POST", path: "/ai/offline-pack", auth: "jwt" },
+  { method: "POST", path: "/ai/offline-recap", auth: "jwt" },
   { method: "POST", path: "/intelligence/today", auth: "jwt" },
   { method: "POST", path: "/intelligence/workout-cue", auth: "jwt" },
   { method: "POST", path: "/sleep/environment-check", auth: "jwt" },

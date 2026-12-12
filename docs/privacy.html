@@ -28,14 +28,14 @@
 
     <h2>Health stays on this iPhone</h2>
     <p>Health data always stays on device, never goes to a server.</p>
-    <p>Apple Health, workouts, sleep, cycle details, and clinical records that Forge reads stay on the device. Forge does not upload them to Forge servers. Forge does not sell health data, does not advertise on it, and does not use it for tracking. There is no ad SDK. The privacy manifest sets tracking to false.</p>
+    <p>Apple Health, workouts, sleep, cycle details, and clinical records that Forge reads stay on the device. Forge does not upload them to Forge servers, except the encrypted departure copy described below. Forge does not store health information in iCloud. Forge does not sell health data, does not advertise on it, and does not use it for tracking. There is no ad SDK. The privacy manifest sets tracking to false.</p>
 
     <h2>What the app can read</h2>
     <p>Forge asks before it reads any of this, and only for coaching:</p>
     <ul>
       <li><strong>Health and fitness.</strong> Sleep, workouts, and the samples you allow in Apple Health.</li>
       <li><strong>Clinical records</strong>, if you allow them. Names and dates only: allergies, medications, conditions, immunizations, labs, procedures, and clinical vitals. Not notes. Not insurance. Nothing leaves this iPhone.</li>
-      <li><strong>Cycle.</strong> Kept on this iPhone. If you share a cycle digest, it goes through your iCloud (CloudKit), not through Forge servers. A remote notification can wake the app for that share. The notification carries no health payload.</li>
+      <li><strong>Cycle.</strong> Kept on this iPhone. Cycle support for another person is a preview on this iPhone. Forge does not publish a cycle digest to iCloud.</li>
       <li><strong>Medicine you type in.</strong> Off until you turn sharing on. After that, ARIA can see medicine names you saved or typed. Never a dose. Never a diagnosis.</li>
       <li><strong>Calendar.</strong> Busy windows, so training can fit your day. Event titles stay on this iPhone.</li>
       <li><strong>Contacts.</strong> The system picker only. Forge does not ask for contact access. Only a person you tap comes back.</li>
@@ -45,13 +45,17 @@
     </ul>
 
     <h2>Account, chat, and optional cloud coaching</h2>
-    <p>Using Forge on this iPhone does not require an account. Profile, medicine, people, and session data live on the phone. Deleting local data erases those and signs you out. A local account has no remote chart for Forge to erase.</p>
+    <p>Using Forge on this iPhone does not require an account. Profile, medicine, people, and session data live on the phone. Delete account and data on this iPhone removes the profile, chat, cycle logs, medicines, and people saved in Forge, then signs you out. A local account has no remote chart for Forge to erase.</p>
     <p>If you sign in, Forge keeps the account email and user id to operate that account. That is the email and user id listed in the privacy manifest. They are linked to you and used for app functionality, not for tracking.</p>
     <p>Chat, habits, meals, and notes you type stay on this iPhone. If you turn on cloud coaching, the model receives computed facts only: sleep band, readiness band, gym, and whether a safety rule changed the plan. Never raw samples. Never condition names. Bedroom photos and workout form photos stay on this iPhone.</p>
 
+    <h2>Leaving Forge</h2>
+    <p>A departure copy is encrypted. Forge holds only that ciphertext for up to 30 days and deletes it when you download it.</p>
     <h2>Children</h2>
     <p>Forge requires you to be 13 or older.</p>
 
+    <h2>Contact</h2>
+    <p>Questions about this policy: <a href="mailto:support@forge.health">support@forge.health</a>.</p>
     <h2>Changes</h2>
     <p>The current text of this policy is this page. Settings opens it on the iPhone. The same text lives in the app repository as <code>docs/privacy-policy.md</code>.</p>
   </main>

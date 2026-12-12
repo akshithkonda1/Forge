@@ -1,0 +1,3 @@
+# gitleaks false positives. One fingerprint per line: commit:file:rule:line.
+# UserDefaults key name "forge.health.continuity.v1", not a secret.
+60ca3954607564b3c297a429d5ef057cb59e5f82:ForgeSwift/ForgeSwift/Services/AriaContextStore.swift:generic-api-key:54
