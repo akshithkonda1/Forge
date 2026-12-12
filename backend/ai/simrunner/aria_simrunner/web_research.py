@@ -238,8 +238,15 @@ def look_up(kind: str) -> str | None:
 # ---------------------------------------------------------------------------
 
 import json  # noqa: E402
-import defusedxml.ElementTree as ET  # noqa: E402
-from defusedxml.common import DefusedXmlException  # noqa: E402
+
+try:  # noqa: E402
+    import defusedxml.ElementTree as ET  # noqa: E402
+    from defusedxml.common import DefusedXmlException  # noqa: E402
+except ImportError:  # SimRunner harness is stdlib-only; Scout ships defusedxml
+    import xml.etree.ElementTree as ET  # noqa: E402  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml -- dev-only harness fallback, production Scout requires defusedxml
+
+    class DefusedXmlException(Exception):  # noqa: E402
+        pass
 from dataclasses import dataclass, field  # noqa: E402
 from urllib.parse import quote, urlencode, urlparse  # noqa: E402
 

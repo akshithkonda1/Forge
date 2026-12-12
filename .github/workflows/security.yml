@@ -221,8 +221,8 @@ jobs:
         run: |
           python3 -m pip install --user 'semgrep==1.189.0'
           semgrep="$(python3 -m site --user-base)/bin/semgrep"
-          configs="--config p/security-audit --config p/python"
-          configs="$configs --config p/javascript --config p/typescript"
+          configs=(--config p/security-audit --config p/python
+                   --config p/javascript --config p/typescript)
           case "$EVENT" in
             pull_request) baseline="$PR_BASE" ;;
             merge_group) baseline="$MQ_BASE" ;;
@@ -231,12 +231,12 @@ jobs:
           esac
           if [ -n "$baseline" ] && git cat-file -e "$baseline" 2>/dev/null; then
             # Change-scoped: any new finding, any severity, fails.
-            "$semgrep" scan $configs --metrics=off --error \
+            "$semgrep" scan "${configs[@]}" --metrics=off --error \
               --baseline-commit "$baseline" .
           else
             # Schedule / manual: full-tree report, ERROR severity gates.
-            "$semgrep" scan $configs --metrics=off . || true
-            "$semgrep" scan $configs --metrics=off --error \
+            "$semgrep" scan "${configs[@]}" --metrics=off . || true
+            "$semgrep" scan "${configs[@]}" --metrics=off --error \
               --severity ERROR .
           fi
 
