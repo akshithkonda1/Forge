@@ -3,3 +3,5 @@
 -r requirements.txt
 moto>=5.0,<6
 pytest>=8.0
+# AES-256-GCM for cycle vault / report boxes. Lazy-imported; not required to mint a URL.
+cryptography>=42.0.0

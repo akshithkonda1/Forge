@@ -19,6 +19,10 @@ public final class CycleVault {
     public static let liveFileName = "live.box"
     public static let monthsDirectoryName = "months"
     public static let retainedMonths = 12
+    /// AES-256-GCM. The wrapping key stays in the Keychain (`ThisDeviceOnly`).
+    public static let algorithm = "AES-256-GCM"
+    public static let keyBits = 256
+    /// Box layout: this byte, then CryptoKit combined (12-byte nonce || ciphertext || 16-byte tag).
     public static let boxVersion: UInt8 = 1
 
     public let rootDirectory: URL
