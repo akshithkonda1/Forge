@@ -1,0 +1,29 @@
+{
+  "kind": "offline-pack-cases",
+  "notes": "Which rule an offline-pack day picks for a set of readings. Python (backend/tests/test_offline_pack.py, aria_core.offline_pack.pick_rule) and Swift (ForgeCoreTests/AriaOfflinePackTests, AriaOfflinePack.pickRule) both assert every row. Rules are checked in order, first match wins; a missing reading never matches; the last rule has when: null.",
+  "days": {
+    "training": {
+      "rules": [
+        { "id": "short_sleep", "when": { "metric": "sleepHours", "op": "lt", "value": 6.0 }, "step": "Short night.", "stance": "protect" },
+        { "id": "low_readiness", "when": { "metric": "readinessScore", "op": "lt", "value": 50 }, "step": "Running low.", "stance": "protect" },
+        { "id": "planned", "when": null, "step": "Go as planned.", "stance": "proceed" }
+      ]
+    },
+    "rest": {
+      "rules": [
+        { "id": "planned", "when": null, "step": "Rest day.", "stance": "rest" }
+      ]
+    }
+  },
+  "cases": [
+    { "name": "good night, good readiness", "day": "training", "readings": { "sleepHours": 7.5, "readinessScore": 80 }, "expect": "planned" },
+    { "name": "short night", "day": "training", "readings": { "sleepHours": 5.2, "readinessScore": 80 }, "expect": "short_sleep" },
+    { "name": "exactly six hours is not short", "day": "training", "readings": { "sleepHours": 6.0, "readinessScore": 80 }, "expect": "planned" },
+    { "name": "low readiness", "day": "training", "readings": { "sleepHours": 7.0, "readinessScore": 49 }, "expect": "low_readiness" },
+    { "name": "readiness of exactly 50 is not low", "day": "training", "readings": { "sleepHours": 7.0, "readinessScore": 50 }, "expect": "planned" },
+    { "name": "both low, the first rule wins", "day": "training", "readings": { "sleepHours": 4.0, "readinessScore": 30 }, "expect": "short_sleep" },
+    { "name": "no sleep reading, low readiness", "day": "training", "readings": { "readinessScore": 40 }, "expect": "low_readiness" },
+    { "name": "no readings at all", "day": "training", "readings": {}, "expect": "planned" },
+    { "name": "rest day ignores a short night", "day": "rest", "readings": { "sleepHours": 4.0, "readinessScore": 30 }, "expect": "planned" }
+  ]
+}

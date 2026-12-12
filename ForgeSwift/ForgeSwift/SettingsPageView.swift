@@ -15,6 +15,8 @@ struct SettingsPageView: View {
     @Environment(\.openURL) private var openURL
     @ObservedObject private var health = HealthKitManager.shared
 
+    @State private var ariaRunPreference: AriaRunPreference = AriaOfflineStore.shared.state.preference
+    @State private var offlineWindow: AriaOfflineWindow? = AriaOfflineStore.shared.state.window
     @State private var showDevicesSheet = false
     @State private var showStandBySheet = false
     @State private var catalogRevision = 0
@@ -476,6 +478,8 @@ struct SettingsPageView: View {
                 "ARIA spawns as many specialists as the question needs — one live call, the rest in parallel on this phone. Pin one to lead, or leave Auto."
             )
 
+            ariaRunBlock
+
             debugCoachModeBlock
 
             ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
@@ -495,6 +499,70 @@ struct SettingsPageView: View {
             .padding(.horizontal, SettingsMetrics.rowInset)
             .padding(.bottom, ForgeLayout.rowGap)
             .accessibilityElement(children: .contain)
+        }
+    }
+
+    /// Where ARIA thinks: Auto, On this phone, or Cloud, plus any planned
+    /// offline stretch. Shipped in every build; safety stays on this phone
+    /// whichever is picked.
+    private var ariaRunBlock: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            Text("Where ARIA thinks")
+                .font(HomeType.label)
+                .foregroundStyle(Color.textSecondary)
+            ForEach(AriaRunPreference.allCases) { choice in
+                Button {
+                    AriaOfflineStore.shared.update { $0.preference = choice }
+                    ariaRunPreference = choice
+                    AriaOperatingMode.refresh()
+                } label: {
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(choice.label)
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.textPrimary)
+                            Text(choice.detail)
+                                .font(HomeType.micro)
+                                .foregroundStyle(Color.textSecondary)
+                        }
+                        Spacer()
+                        if ariaRunPreference == choice {
+                            Image(systemName: "checkmark")
+                                .font(ForgeType.caption)
+                                .foregroundStyle(Color.paper)
+                        }
+                    }
+                    .frame(minHeight: ForgeUX.minTap)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(ariaRunPreference == choice ? .isSelected : [])
+            }
+            if let window = offlineWindow {
+                Text("Offline \(window.spokenSpan)\(window.reason.map { " · \($0)" } ?? "")")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textSecondary)
+                Button("End offline stretch now") {
+                    AriaOfflineStore.shared.update { $0.closeWindow() }
+                    offlineWindow = nil
+                    AriaOperatingMode.refresh()
+                    Task { await AriaService.shared.sendOfflineRecapIfDue() }
+                }
+                .font(HomeType.label)
+                .foregroundStyle(Color.textSecondary)
+                .frame(minHeight: ForgeUX.minTap)
+            } else {
+                Text("Going somewhere without signal? Tell ARIA the dates in chat and she'll plan those days before you go.")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textSecondary)
+            }
+        }
+        .padding(.horizontal, SettingsMetrics.rowInset)
+        .padding(.vertical, FDS.Spacing.sm)
+        .onAppear {
+            let state = AriaOfflineStore.shared.update { $0.closeWindowIfOver(today: AriaOfflineDay.string(Date())) }
+            ariaRunPreference = state.preference
+            offlineWindow = state.window
         }
     }
 

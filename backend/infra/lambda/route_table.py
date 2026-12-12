@@ -302,6 +302,19 @@ ROUTES: tuple[Route, ...] = (
         lambda m, r: m.handle_post_feedback_plan_outcome(r.body, user_id=r.user_id),
         group=GROUP_ARIA, aria_gated=True, rate_limit=_WRITE("feedback-write", 240),
     ),
+    # Offline mode: plan a stretch without signal, then catch up. No model
+    # call, no health data — dates, a reason, and rule ids only.
+    _route(
+        "POST", "/ai/offline-pack", "routes.offline",
+        lambda m, r: m.handle_post_offline_pack(r.body, user_id=r.user_id),
+        group=GROUP_ARIA, aria_gated=True, rate_limit=_WRITE("offline-pack", 30),
+    ),
+    _route(
+        "POST", "/ai/offline-recap", "routes.offline",
+        lambda m, r: m.handle_post_offline_recap(r.body, user_id=r.user_id),
+        group=GROUP_ARIA, aria_gated=True, rate_limit=_WRITE("offline-recap", 30),
+        body=(("followed", "array"),),
+    ),
     _route(
         "POST", "/intelligence/today", "routes.intelligence",
         lambda m, r: m.handle_post_intelligence_today(r.body, r.user_id),
