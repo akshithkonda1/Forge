@@ -465,6 +465,8 @@ struct MainTabView: View {
                     .zIndex(30)
             }
         }
+        // Workout and in-bed writes to Apple Health happen under the tab shell.
+        .forgeHealthWriteToast()
         .onChange(of: store.navigation.activeTab) { old, tab in
             // A dismissed weekly review may auto-pop again only after the user
             // leaves the Chat tab (Akshith). Here, not in ChatView.onDisappear.
@@ -520,6 +522,8 @@ struct MainTabView: View {
                         }
                     }
             }
+            // Cycle logs are written to Apple Health from here.
+            .forgeHealthWriteToast()
             .preferredColorScheme(.dark)
             .environmentObject(store)
         }
