@@ -67,7 +67,7 @@ jobs:
     # Recent successful executions: 22-31m (queue excluded). 40m fails a
     # hung simulator/build fast and frees the scarce xcode-27 runner
     # without squeezing a legitimate cold run.
-    timeout-minutes: 40
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: ForgeSwift
