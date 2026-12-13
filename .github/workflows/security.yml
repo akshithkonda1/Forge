@@ -291,6 +291,20 @@ jobs:
           terraform init -backend=false -input=false
           terraform validate
 
+      # Scale guardrails: user count (5 -> 500 -> 50,000) must not change
+      # what this workflow checks. It verifies the mechanisms that make
+      # scale safe exist — alarms, concurrency caps — not their values.
+      # Tune values in Terraform; this step only fails if a mechanism
+      # disappears.
+      - name: Scale guardrails present
+        if: github.event_name != 'pull_request' || steps.changes.outputs.infra == 'true'
+        run: |
+          fail=0
+          grep -rq "aws_cloudwatch_metric_alarm" backend/infra/ || { echo "::error::no CloudWatch alarms in backend/infra"; fail=1; }
+          grep -rq "reserved_concurrent_executions" backend/infra/ || echo "::warning::no Lambda reserved concurrency caps found"
+          grep -rq "billing" backend/infra/alarms.tf || echo "::warning::no billing alarm in alarms.tf"
+          exit $fail
+
       - name: tfsec
         if: github.event_name != 'pull_request' || steps.changes.outputs.infra == 'true'
         uses: aquasecurity/tfsec-sarif-action@21ded20e8ca120cd9d3d6ab04ef746477542a608
