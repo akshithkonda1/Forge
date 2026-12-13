@@ -7,9 +7,17 @@
 # Shape (docs/open-wearables-integration.md §5, no NAT):
 #   wearable vendors ──OAuth / webhooks──▶ one t4g.small (compose)
 #       FastAPI + Celery + Postgres 18 + Redis 8 + Caddy :443
-#                              │  HMAC POST
+#                              │  Svix-signed POST
 #                              ▼
-#   API Gateway  POST /integrations/open-wearables/webhook  → Lambda adapter
+#   API Gateway  POST /integrations/open-wearables/webhook  → Lambda
+#
+# The route has no JWT authorizer; the Lambda checks the Svix HMAC against
+# WEBHOOK_SECRET (the same SSM parameter the box signs with) before reading
+# anything, finds the Forge user from a server-written link row, and stores
+# only what the app already stores: sleep summaries, workout logs and
+# connection status. Raw samples are dropped (health data stays on device).
+# See backend/infra/lambda/services/open_wearables/webhook.py. API Gateway
+# throttles the route because it has no per-user limit.
 #
 # HealthKit / on-device health data never lands here. Postgres holds vendor
 # connections and sync state for the cloud wearables (Oura, WHOOP, Garmin,

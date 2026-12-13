@@ -202,7 +202,7 @@ enum SleepAlarmScheduler {
         )
         // Skip UN hard duplicates whenever AlarmKit still holds standing wakes
         // (including preserved wakes during a denied / notDetermined probe).
-        let systemArmed = kit.hasStandingSystemAlarms || enabledCount == 0
+        let systemArmed = !kit.schedulesHardUserNotificationBackup(enabledCount: enabledCount)
         let expected = SleepAlarmScheduleMath.expectedPendingCount(
             in: alarms,
             systemAlarmArmed: systemArmed
@@ -215,16 +215,13 @@ enum SleepAlarmScheduler {
         guard authorization == .authorized else {
             rememberPendingRearm(alarms)
             return SleepAlarmScheduleMath.delivery(
+                kit: kit,
+                enabledAlarmCount: enabledCount,
                 authorization: authorization,
                 timeSensitive: timeSensitive,
                 expected: expected,
                 pending: 0,
-                addFailures: 0,
-                authError: nil,
-                systemAlarm: kit.auth,
-                systemScheduled: kit.scheduled,
-                systemFailures: kit.failures,
-                enabledAlarmCount: enabledCount
+                addFailures: 0
             )
         }
         rememberPendingRearm(nil)
@@ -247,16 +244,13 @@ enum SleepAlarmScheduler {
         let remaining = await center.pendingNotificationRequests()
         let standing = remaining.map(\.identifier).filter(SleepAlarmScheduleMath.isStandingWakeNotification).count
         return SleepAlarmScheduleMath.delivery(
+            kit: kit,
+            enabledAlarmCount: enabledCount,
             authorization: authorization,
             timeSensitive: timeSensitive,
             expected: expected,
             pending: standing,
-            addFailures: addFailures,
-            authError: nil,
-            systemAlarm: kit.auth,
-            systemScheduled: kit.scheduled,
-            systemFailures: kit.failures,
-            enabledAlarmCount: enabledCount
+            addFailures: addFailures
         )
     }
 
@@ -325,6 +319,19 @@ enum SleepAlarmScheduler {
         )
     }
 
+    /// Identifier `schedule` passes to UserNotifications for one hard backup.
+    /// Nil when AlarmKit is standing, so the hard notice is not added.
+    static func hardBackupIdentifier(
+        alarm: ForgeAlarm,
+        weekday: Int,
+        systemAlarmStanding: Bool
+    ) -> String? {
+        guard alarm.isEnabled, !systemAlarmStanding else { return nil }
+        let days = alarm.days.isEmpty ? Array(1...7) : alarm.days
+        guard days.contains(weekday) else { return nil }
+        return SleepWakeEngine.hardNotificationId(for: alarm.id) + ".\(weekday)"
+    }
+
     @discardableResult
     private static func schedule(
         _ alarm: ForgeAlarm,
@@ -336,9 +343,13 @@ enum SleepAlarmScheduler {
         var failures = 0
         for weekday in days {
             // AlarmKit owns the hard wake when armed — avoid a double ring.
-            if !systemAlarmArmed {
+            if let hardID = hardBackupIdentifier(
+                alarm: alarm,
+                weekday: weekday,
+                systemAlarmStanding: systemAlarmArmed
+            ) {
                 let hardOK = await addRepeating(
-                    id: SleepWakeEngine.hardNotificationId(for: alarm.id) + ".\(weekday)",
+                    id: hardID,
                     weekday: weekday,
                     hour: hour,
                     minute: minute,

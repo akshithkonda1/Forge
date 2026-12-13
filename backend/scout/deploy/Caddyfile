@@ -1,9 +1,19 @@
 # Automatic HTTPS (Let's Encrypt) for the Scout host. Only /research and
 # /healthz are forwarded; everything else is a 404 at the edge.
 {$SCOUT_DOMAIN} {
+	# Scout caps bodies at 4 KB after auth; cap at the edge too so an
+	# unauthenticated flood cannot make Scout read unbounded input.
+	request_body {
+		max_size 16KB
+	}
 	@scout path /research /healthz
 	handle @scout {
-		reverse_proxy scout:8088
+		reverse_proxy scout:8088 {
+			# Overwrite, never append: Scout trusts this header for its
+			# auth-failure throttle, so a client-supplied chain must not
+			# survive. {remote_host} is the real TCP peer.
+			header_up X-Forwarded-For {remote_host}
+		}
 	}
 	handle {
 		respond "Not found" 404

@@ -104,7 +104,7 @@ public enum TrainingLoadModel {
         calendar: Calendar = .current
     ) -> LoadPicture {
         let dayFormatter = DateFormatter()
-        dayFormatter.calendar = calendar
+        dayFormatter.calendar = calendar.dayKeyCalendar
         dayFormatter.locale = Locale(identifier: "en_US_POSIX")
         dayFormatter.dateFormat = "yyyy-MM-dd"
 

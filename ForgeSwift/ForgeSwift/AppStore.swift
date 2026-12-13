@@ -158,6 +158,9 @@ final class AppStore: ObservableObject {
     /// same `ForgeHealthQueries.readinessContext` the Watch uses, so Home and
     /// the wrist compute one number with one formula.
     var readinessHealthContext = ReadinessHealthContext()
+    /// Bumps when a baseline picture is scheduled so a slower pass cannot
+    /// overwrite a newer one. The math itself runs off the main thread.
+    var baselineRefreshGeneration = 0
     
     
     // MARK: - Private Properties
@@ -299,6 +302,10 @@ final class AppStore: ObservableObject {
     /// Serializes overlapping refreshDailyData() so the empty-profile launch
     /// fetch and the post-interview prep fetch cannot clobber each other.
     var refreshDailyDataTail: Task<Void, Never>?
+    /// False from `finishForgePrep` until leftover ingest (including
+    /// `refreshDailyData`) has finished. Chat waits on this before the
+    /// weekly sheet, so the sheet is not built inside the handoff.
+    var prepHandoffSettled = true
     /// 30-day HealthKit history, cloud dashboard, and deferred Test-Ready
     /// HealthKit pack write. Home does not wait on this.
     var backgroundLifeHydrateTask: Task<Void, Never>?
@@ -405,9 +412,14 @@ final class AppStore: ObservableObject {
             // HealthKit ingest is @MainActor. Do not start it on this hop —
             // leftover fail-open must publish isOnboarded first, and leftover
             // resume must not pin the 3s sample windows (prep_wedge 2.86s).
+            // The weekly sheet waits until this flag flips back, after the
+            // ingest task — not on a fixed timer.
+            prepHandoffSettled = false
             Task { @MainActor in
+                defer { self.prepHandoffSettled = true }
                 await Task.yield()
                 AriaForgePrep.startLeftoverIngest(into: self)
+                await AriaForgePrep.awaitLeftoverIngest()
             }
         }
     }

@@ -169,13 +169,21 @@ class LazyHandlerImportTests(unittest.TestCase):
     def test_handler_source_has_no_eager_route_imports(self):
         from pathlib import Path
 
-        text = Path(__file__).resolve().parents[1].joinpath(
-            "infra", "lambda", "handler.py"
-        ).read_text(encoding="utf-8")
-        head, _, _ = text.partition("def _route")
-        self.assertNotIn("from routes import", head)
-        self.assertNotIn("from ai_router import", head)
-        self.assertIn("from routes import", text)  # still used lazily inside branches
+        lambda_dir = Path(__file__).resolve().parents[1].joinpath("infra", "lambda")
+        # The dispatcher and the route table are both imported on every cold
+        # start; neither may pull a route module or the Bedrock router in at
+        # import time.
+        for name in ("handler.py", "route_table.py"):
+            text = lambda_dir.joinpath(name).read_text(encoding="utf-8")
+            eager = [
+                line
+                for line in text.splitlines()
+                if line.startswith(("from routes", "import routes", "from ai_router", "import ai_router"))
+            ]
+            self.assertEqual(eager, [], name)
+        # Route modules are still loaded lazily, by name, on first use.
+        table = lambda_dir.joinpath("route_table.py").read_text(encoding="utf-8")
+        self.assertIn("importlib.import_module(self.module)", table)
 
     def test_fresh_handler_import_skips_aria_engine(self):
         import subprocess

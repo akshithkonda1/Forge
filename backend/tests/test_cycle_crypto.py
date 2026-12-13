@@ -20,7 +20,7 @@ from cycle_crypto import (  # noqa: E402
 )
 
 
-from responses import RouteError  # noqa: E402
+from http_responses import RouteError  # noqa: E402
 from routes import cycle as cycle_routes  # noqa: E402
 
 

@@ -153,6 +153,7 @@ def upload_contract(body: dict) -> dict:
         raise CycleCryptoError("byteLength must match the sealed box.") from exc
     if claimed != len(blob):
         raise CycleCryptoError("byteLength must match the sealed box.")
+    # S3 Content-MD5, not a security digest. AWS still requires MD5 for that header.
     digest = content_md5(blob)
     return {
         "cipher": CIPHER,
@@ -169,10 +170,10 @@ def upload_contract(body: dict) -> dict:
 
 
 def content_md5(blob: bytes) -> str:
-    """S3 Content-MD5 of a sealed box.
+    """S3 Content-MD5 for the sealed box.
 
-    The presigned PUT requires this checksum. It is not an authenticator;
-    the AES-GCM tag is. ``usedforsecurity=False`` records that.
+    The header is the base64 MD5 of the object bytes. That is the checksum
+    S3 requires, not a password hash.
     """
     digest = hashlib.md5(blob, usedforsecurity=False).digest()
     return base64.b64encode(digest).decode("ascii")

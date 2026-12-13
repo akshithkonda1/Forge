@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from empty_state import empty_daily_metrics, empty_profile, empty_readiness
-from responses import ok
+from http_responses import ok
 from security import demo_data_enabled
 from seed_data import (
     default_connections,

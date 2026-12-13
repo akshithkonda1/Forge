@@ -199,7 +199,7 @@ extension AppStore {
             }
             if history.date.count >= 10 {
                 let f = DateFormatter()
-                f.calendar = cal
+                f.calendar = cal.dayKeyCalendar
                 f.locale = Locale(identifier: "en_US_POSIX")
                 f.dateFormat = "yyyy-MM-dd"
                 if let historyDate = f.date(from: String(history.date.prefix(10))) {
@@ -210,7 +210,8 @@ extension AppStore {
         }
     }
 
-    private static func consecutiveWorkoutStreak(_ history: [WorkoutHistory], now: Date = Date()) -> Int {
+    /// Pure. `nonisolated` so the daily-refresh compute can run it off the main actor.
+    nonisolated static func consecutiveWorkoutStreak(_ history: [WorkoutHistory], now: Date = Date()) -> Int {
         let cal = Calendar.current
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate, .withInternetDateTime, .withFractionalSeconds]
@@ -224,7 +225,7 @@ extension AppStore {
             if raw.count >= 10 {
                 let slice = String(raw.prefix(10))
                 let f = DateFormatter()
-                f.calendar = cal
+                f.calendar = cal.dayKeyCalendar
                 f.locale = Locale(identifier: "en_US_POSIX")
                 f.dateFormat = "yyyy-MM-dd"
                 return f.date(from: slice).map { cal.startOfDay(for: $0) }
