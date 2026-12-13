@@ -533,7 +533,15 @@ def main(argv: list[str]) -> int:
     PLIST.write_text(updated, encoding="utf-8")
     print(f"generate_client_config: wrote {PLIST.relative_to(REPO_ROOT)}")
     for key in KEYS:
-        print(f"  {key} = {values[key] or '(empty)'}")
+        # Same rule as --check: summaries never echo raw values into
+        # logs. Environment name only when allowlisted; --dry-run is
+        # the explicit-inspection path.
+        value = values[key]
+        if key == "FORGEEnvironment" and value.strip().lower() in KNOWN_ENVIRONMENTS:
+            shown = value.strip().lower()
+        else:
+            shown = "(set)" if value else "(empty)"
+        print(f"  {key} = {shown}")
     return 0
 
 

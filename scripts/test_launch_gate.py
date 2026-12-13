@@ -66,11 +66,16 @@ class ThresholdPins(unittest.TestCase):
         self.assertIn("FIRST_FRAME_MAX_S=8\n", raw)
         self.assertIn("FIRST_FRAME_CONSECUTIVE=2\n", raw)
         self.assertIn("PREP_WATCHDOG_S=60\n", raw)
-        self.assertIn("MAIN_THREAD_BLOCK_MAX_S=2.0\n", raw)
+        # 3.0, raised from 2.0 by owner decision 2026-12-12: the sample
+        # window includes pre-main dyld loading (kill_relaunch measured
+        # 2.06s busy with 41 pre_main samples; cold was 0.08s), so 2.0
+        # failed on loader time, not app hangs. Do not raise further
+        # without the same evidence.
+        self.assertIn("MAIN_THREAD_BLOCK_MAX_S=3.0\n", raw)
         self.assertEqual(lg.T["FIRST_FRAME_MAX_S"], 8.0)
         self.assertEqual(lg.T["FIRST_FRAME_CONSECUTIVE"], 2.0)
         self.assertEqual(lg.T["PREP_WATCHDOG_S"], 60.0)
-        self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 2.0)
+        self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 3.0)
 
     def test_fresh_install_hold_outlasts_prep_watchdog(self):
         raw = THRESHOLDS.read_text(encoding="utf-8")
@@ -360,12 +365,12 @@ def _drive_frames(script, deadline=8.0, consecutive=2):
 
     def capture():
         if pos["i"] >= len(script):
-            raise AssertionError("first-frame loop asked for a capture past the script")
+            return None
         item = script[pos["i"]]
         pos["i"] += 1
         return {"dominant": item["dominant"], "diff": item["diff"], "end": item["end"]}
 
-    frame_at, records = lg.collect_first_frame(
+    frame_at, records, verdict = lg.collect_first_frame(
         now,
         capture,
         deadline=deadline,
@@ -373,7 +378,7 @@ def _drive_frames(script, deadline=8.0, consecutive=2):
         blank_share=lg.T["BLANK_DOMINANT_SHARE"],
         diff_min=lg.T["FRAME_DIFF_MIN_SHARE"],
     )
-    return frame_at, records, pos["i"]
+    return frame_at, records, pos["i"], verdict
 
 
 class MainThreadAfterMain(unittest.TestCase):
@@ -524,7 +529,7 @@ class FirstFrameInFlight(unittest.TestCase):
         # #613 run 47760485743 cold/first_frame: last capture @12.0s,
         # diff 0.955, dominant 0.285, reported "no app frame after 12.2s".
         # The screenshot started inside the 8s window and was a real app frame.
-        frame_at, records, calls = _drive_frames([
+        frame_at, records, calls, verdict = _drive_frames([
             {"start": 0.20, "end": 12.0, "dominant": 0.285, "diff": 0.955},
             {"start": 12.05, "end": 13.10, "dominant": 0.280, "diff": 0.960},
         ])
@@ -535,12 +540,13 @@ class FirstFrameInFlight(unittest.TestCase):
         self.assertAlmostEqual(records[0]["end"], 12.0)
         self.assertLessEqual(frame_at, 8.0)
         self.assertAlmostEqual(frame_at, 0.20)
+        self.assertEqual(verdict, "pass")
 
     def test_earlier_miss_then_in_flight_app_frame_still_meets_the_limit(self):
         # #603 run 47719898268 prep_wedge/first_frame: earlier capture did not
         # qualify; last frame @8.3s did (diff 0.965, dominant 0.73) and the
         # gate reported "no app frame after 8.8s".
-        frame_at, records, calls = _drive_frames([
+        frame_at, records, calls, verdict = _drive_frames([
             {"start": 0.30, "end": 3.50, "dominant": 0.990, "diff": 0.04},
             {"start": 3.50, "end": 8.30, "dominant": 0.730, "diff": 0.965},
             {"start": 8.40, "end": 9.10, "dominant": 0.730, "diff": 0.960},
@@ -551,18 +557,20 @@ class FirstFrameInFlight(unittest.TestCase):
         self.assertTrue(records[2]["qualifies"])
         self.assertAlmostEqual(frame_at, 3.50)
         self.assertLessEqual(frame_at, 8.0)
+        self.assertEqual(verdict, "pass")
 
     def test_pair_that_finishes_inside_the_window_keeps_the_finish_time(self):
-        frame_at, records, calls = _drive_frames([
+        frame_at, records, calls, verdict = _drive_frames([
             {"start": 0.40, "end": 1.40, "dominant": 0.40, "diff": 0.80},
             {"start": 1.40, "end": 2.20, "dominant": 0.41, "diff": 0.81},
         ])
         self.assertEqual(calls, 2)
         self.assertEqual(len(records), 2)
         self.assertAlmostEqual(frame_at, 1.40)
+        self.assertEqual(verdict, "pass")
 
     def test_in_flight_second_frame_does_not_move_the_time_past_the_limit(self):
-        frame_at, records, calls = _drive_frames([
+        frame_at, records, calls, verdict = _drive_frames([
             {"start": 0.50, "end": 6.00, "dominant": 0.40, "diff": 0.80},
             {"start": 6.00, "end": 9.50, "dominant": 0.41, "diff": 0.81},
         ])
@@ -572,24 +580,58 @@ class FirstFrameInFlight(unittest.TestCase):
         self.assertTrue(all(r["end"] - r["start"] >= 0 for r in records))
 
     def test_nonqualifying_in_flight_capture_does_not_pass(self):
-        frame_at, records, calls = _drive_frames([
+        frame_at, records, calls, verdict = _drive_frames([
             {"start": 0.20, "end": 12.0, "dominant": 0.999, "diff": 0.01},
         ])
         self.assertEqual(calls, 1)
         self.assertEqual(len(records), 1)
         self.assertFalse(records[0]["qualifies"])
         self.assertIsNone(frame_at)
+        self.assertEqual(verdict, "inconclusive")
 
-    def test_capture_that_starts_at_the_deadline_is_not_taken(self):
-        frame_at, records, calls = _drive_frames([
+    def test_one_qualifying_frame_at_the_deadline_is_not_a_pass(self):
+        # A shot that starts at 8s can be the proof capture. One qualifying
+        # frame is not the required pair, and it does not pass.
+        frame_at, records, calls, verdict = _drive_frames([
             {"start": 8.0, "end": 9.0, "dominant": 0.20, "diff": 0.90},
         ])
-        self.assertEqual(calls, 0)
-        self.assertEqual(records, [])
+        self.assertEqual(calls, 1)
+        self.assertEqual(len(records), 1)
+        self.assertTrue(records[0]["qualifies"])
         self.assertIsNone(frame_at)
+        self.assertEqual(verdict, "inconclusive")
+
+    def test_fast_blank_at_the_deadline_is_a_proven_miss(self):
+        frame_at, records, calls, verdict = _drive_frames([
+            {"start": 8.2, "end": 9.2, "dominant": 0.999, "diff": 0.01},
+        ])
+        self.assertEqual(calls, 1)
+        self.assertFalse(records[0]["qualifies"])
+        self.assertLessEqual(records[0]["end"] - records[0]["start"], lg.T["SHOT_FAST_S"])
+        self.assertIsNone(frame_at)
+        self.assertEqual(verdict, "fail")
+
+    def test_slow_blank_after_the_deadline_is_not_a_proven_miss(self):
+        frame_at, records, calls, verdict = _drive_frames([
+            {"start": 8.2, "end": 12.0, "dominant": 0.999, "diff": 0.01},
+        ])
+        self.assertEqual(calls, 1)
+        self.assertGreater(records[0]["end"] - records[0]["start"], lg.T["SHOT_SLOW_S"])
+        self.assertIsNone(frame_at)
+        self.assertEqual(verdict, "inconclusive")
+
+    def test_qualifying_run_that_starts_after_the_deadline_fails(self):
+        frame_at, records, calls, verdict = _drive_frames([
+            {"start": 8.4, "end": 9.2, "dominant": 0.30, "diff": 0.90},
+            {"start": 9.2, "end": 10.0, "dominant": 0.30, "diff": 0.91},
+        ])
+        self.assertEqual(calls, 2)
+        self.assertTrue(all(record["qualifies"] for record in records))
+        self.assertIsNone(frame_at)
+        self.assertEqual(verdict, "fail")
 
     def test_confirmation_that_is_not_an_app_frame_fails(self):
-        frame_at, records, calls = _drive_frames([
+        frame_at, records, calls, verdict = _drive_frames([
             {"start": 0.20, "end": 12.0, "dominant": 0.285, "diff": 0.955},
             {"start": 12.10, "end": 13.0, "dominant": 0.999, "diff": 0.01},
         ])
@@ -597,6 +639,148 @@ class FirstFrameInFlight(unittest.TestCase):
         self.assertIsNone(frame_at)
         self.assertTrue(records[0]["qualifies"])
         self.assertFalse(records[1]["qualifies"])
+        self.assertEqual(verdict, "fail")
+
+
+def _window(index, busy, total):
+    return {"index": index, "busy": busy, "total": total}
+
+
+class MainThreadPassRule(unittest.TestCase):
+    def _judge(self, windows, first_frame_s):
+        return lg.judge_main_thread(
+            windows,
+            first_frame_s,
+            limit=lg.T["MAIN_THREAD_BLOCK_MAX_S"],
+            min_samples=lg.T["MAIN_THREAD_MIN_SAMPLES"],
+            marginal_low=lg.T["MAIN_THREAD_MARGINAL_LOW_S"],
+            marginal_high=lg.T["MAIN_THREAD_MARGINAL_HIGH_S"],
+            startup_frame_s=lg.T["STARTUP_FRAME_S"],
+        )
+
+    def test_idle_windows_pass(self):
+        ok, _measured = self._judge([
+            _window(0, 0.1, 2000),
+            _window(1, 0.0, 2000),
+            _window(2, 0.2, 2000),
+            _window(3, 0.0, 2000),
+        ], 1.4)
+        self.assertTrue(ok)
+
+    def test_window_zero_after_a_fast_frame_is_startup(self):
+        ok, measured = self._judge([
+            _window(0, 3.0, 25000),
+            _window(1, 0.0, 2000),
+            _window(2, 0.1, 2000),
+            _window(3, 0.0, 2000),
+        ], 1.44)
+        self.assertTrue(ok)
+        self.assertIn("window 0 startup", measured)
+        self.assertIn("not counted", measured)
+
+    def test_window_zero_after_a_slow_frame_still_fails(self):
+        ok, measured = self._judge([_window(0, 3.0, 2000)], 5.0)
+        self.assertFalse(ok)
+        self.assertIn("window 0", measured)
+
+    def test_window_zero_with_no_frame_still_fails(self):
+        ok, _measured = self._judge([_window(0, 3.0, 2000)], None)
+        self.assertFalse(ok)
+
+    def test_two_consecutive_windows_fail_even_after_a_fast_frame(self):
+        ok, _measured = self._judge([
+            _window(0, 3.0, 2000),
+            _window(1, 2.5, 2000),
+        ], 1.4)
+        self.assertFalse(ok)
+
+    def test_two_consecutive_knife_edge_windows_fail(self):
+        ok, _measured = self._judge([
+            _window(1, 2.05, 200),
+            _window(2, 2.05, 200),
+        ], 1.4)
+        self.assertFalse(ok)
+
+    def test_later_window_clearly_over_fails_with_a_coarse_sample(self):
+        ok, _measured = self._judge([
+            _window(0, 0.1, 2000),
+            _window(2, 2.88, 468),
+        ], 4.0)
+        self.assertFalse(ok)
+
+    def test_later_knife_edge_with_few_samples_is_not_a_proven_hitch(self):
+        ok, _measured = self._judge([
+            _window(0, 0.0, 2000),
+            _window(3, 2.05, 720),
+        ], 5.0)
+        self.assertTrue(ok)
+
+    def test_later_knife_edge_with_enough_samples_fails(self):
+        ok, _measured = self._judge([
+            _window(0, 0.0, 2000),
+            _window(3, 2.05, 900),
+        ], 5.0)
+        self.assertFalse(ok)
+
+    def test_resample_only_the_coarse_band(self):
+        band = dict(
+            min_samples=lg.T["MAIN_THREAD_MIN_SAMPLES"],
+            marginal_low=lg.T["MAIN_THREAD_MARGINAL_LOW_S"],
+            marginal_high=lg.T["MAIN_THREAD_MARGINAL_HIGH_S"],
+        )
+        self.assertTrue(lg.needs_main_thread_resample(2.05, 375, **band))
+        self.assertFalse(lg.needs_main_thread_resample(2.05, 2000, **band))
+        self.assertFalse(lg.needs_main_thread_resample(0.1, 100, **band))
+        self.assertFalse(lg.needs_main_thread_resample(2.5, 400, **band))
+
+
+class FirstFrameRetry(unittest.TestCase):
+    def test_inconclusive_then_pass_keeps_the_pass(self):
+        calls = []
+
+        def run(name):
+            calls.append(name)
+            if len(calls) == 1:
+                return {"scenario": name, "checks": [{
+                    "check": "first_frame", "ok": False, "verdict": "inconclusive",
+                    "measured": "slow", "limit": "8",
+                }]}
+            return {"scenario": name, "checks": [{
+                "check": "first_frame", "ok": True, "verdict": "pass",
+                "measured": "1.20s", "limit": "8",
+            }]}
+
+        result = lg.resolve_scenario(run, "cold")
+        self.assertEqual(calls, ["cold", "cold"])
+        self.assertTrue(result["checks"][0]["ok"])
+        self.assertEqual(result["checks"][0]["verdict"], "pass")
+
+    def test_second_inconclusive_fails_closed(self):
+        def run(name):
+            return {"scenario": name, "checks": [{
+                "check": "first_frame", "ok": False, "verdict": "inconclusive",
+                "measured": "slow capture", "limit": "8",
+            }]}
+
+        result = lg.resolve_scenario(run, "cold")
+        check = result["checks"][0]
+        self.assertFalse(check["ok"])
+        self.assertEqual(check["verdict"], "fail")
+        self.assertTrue(check["measured"].startswith("inconclusive after retry: "))
+
+    def test_proven_fail_is_not_retried(self):
+        calls = []
+
+        def run(name):
+            calls.append(name)
+            return {"scenario": name, "checks": [{
+                "check": "first_frame", "ok": False, "verdict": "fail",
+                "measured": "no app frame", "limit": "8",
+            }]}
+
+        result = lg.resolve_scenario(run, "kill_relaunch")
+        self.assertEqual(calls, ["kill_relaunch"])
+        self.assertFalse(result["checks"][0]["ok"])
 
 
 def _prep_flag(*, pending, exit_elapsed=None, readable=True):
@@ -879,8 +1063,6 @@ class PrepWatchdogLateGate(unittest.TestCase):
         self.assertIn('T["PREP_WATCHDOG_S"]', block)
         self.assertIn("capture_app_log", src)
         self.assertIn("prep_wedge-flag-timeline.json", src)
-        self.assertIn("sample-window-offsets.json", src)
-        self.assertIn("relative to launch", src)
         raw = THRESHOLDS.read_text(encoding="utf-8")
         self.assertIn("PREP_WATCHDOG_S=60\n", raw)
 
@@ -956,90 +1138,7 @@ class PrepFlagRead(unittest.TestCase):
         self.assertIsNone(lg._coerce_elapsed(True))
 
 
-class LaunchSampleBudget(unittest.TestCase):
-    """Run 48845213431 prep_wedge/main_thread: sample 2 started at 24.26s,
-    during the 24s fail-open sheet, and scored 2.91s busy. `sample` had
-    already spent its report time, so that window was no longer inside
-    the 20s launch budget. The 2.0s limit still applies inside the budget.
-    """
-
-    def test_budget_matches_the_app_sample_budget(self):
-        self.assertEqual(lg.launch_sample_budget_s(), 20.0)
-        self.assertEqual(
-            lg.launch_sample_budget_s(),
-            lg.T["FIRST_FRAME_MAX_S"] + lg.T["SAMPLE_WINDOWS"] * lg.T["SAMPLE_WINDOW_S"],
-        )
-        prep = PREP.read_text(encoding="utf-8")
-        self.assertIn("static let mainThreadSampleBudget: TimeInterval = 20", prep)
-
-    def test_fail_open_sheet_after_the_budget_is_not_scored(self):
-        ok, worst, scored, skipped = lg.score_launch_sample_windows(
-            [
-                {"start_offset_s": 5.21, "busy": 0.04},
-                {"start_offset_s": 19.61, "busy": 0.03},
-                {"start_offset_s": 24.26, "busy": 2.91},
-                {"start_offset_s": 29.99, "busy": 0.02},
-            ],
-            budget=lg.launch_sample_budget_s(),
-            block_max=lg.T["MAIN_THREAD_BLOCK_MAX_S"],
-        )
-        self.assertTrue(ok)
-        self.assertAlmostEqual(worst, 0.04)
-        self.assertEqual(scored, [5.21, 19.61])
-        self.assertEqual(skipped, [24.26, 29.99])
-
-    def test_busy_window_inside_the_budget_still_fails(self):
-        ok, worst, scored, skipped = lg.score_launch_sample_windows(
-            [{"start_offset_s": 5.21, "busy": 2.91}],
-            budget=20.0,
-            block_max=lg.T["MAIN_THREAD_BLOCK_MAX_S"],
-        )
-        self.assertFalse(ok)
-        self.assertAlmostEqual(worst, 2.91)
-        self.assertEqual(scored, [5.21])
-        self.assertEqual(skipped, [])
-
-    def test_no_window_inside_the_budget_is_unmeasured(self):
-        ok, worst, scored, skipped = lg.score_launch_sample_windows(
-            [{"start_offset_s": 24.26, "busy": 0.01}],
-            budget=20.0,
-            block_max=lg.T["MAIN_THREAD_BLOCK_MAX_S"],
-        )
-        self.assertFalse(ok)
-        self.assertIsNone(worst)
-        self.assertEqual(scored, [])
-        self.assertEqual(skipped, [24.26])
-
-
 class PrepDiagnosticsArtifacts(unittest.TestCase):
-    def test_sample_window_line_logs_the_start_offset(self):
-        line = lg.format_sample_window_line(
-            index=2,
-            start_offset=12.5,
-            busy=0.2,
-            total=100,
-            idle=90,
-            pre_main=0,
-            blocks=1,
-        )
-        self.assertIn("sample 2:", line)
-        self.assertIn("start 12.50s relative to launch", line)
-        self.assertIn("main busy 0.20s", line)
-
-    def test_sample_offsets_artifact_keeps_each_window(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "sample-window-offsets.json")
-            lg.write_sample_window_offsets(path, "prep_wedge", [
-                {"window": 0, "start_offset_s": 8.5},
-                {"window": 1, "start_offset_s": 12.25},
-            ])
-            lg.write_sample_window_offsets(path, "cold", [
-                {"window": 0, "start_offset_s": 1.5},
-            ])
-            data = json.loads(Path(path).read_text(encoding="utf-8"))
-        self.assertEqual(data["prep_wedge"][1]["start_offset_s"], 12.25)
-        self.assertEqual(data["cold"][0]["window"], 0)
-
     def test_timeline_loop_records_flag_state_until_stopped(self):
         offsets = iter([0.0, 2.0, 4.0])
 

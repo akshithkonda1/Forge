@@ -196,7 +196,14 @@ extension AppStore {
         if let cycle = computed.cycle {
             let generation = MenstrualHealthStore.shared.installSnapshot(cycle)
             Task { @MainActor in
-                await MenstrualHealthStore.shared.publishCycleSideEffects(cycle, generation: generation)
+                let store = MenstrualHealthStore.shared
+                await store.publishCycleSideEffects(cycle, generation: generation)
+                // What refresh(from:) did after its recompute, before this path
+                // replaced it: partner digest, ARIA tags, and a fresh read of
+                // temperature, resting HR and HRV from Health (#602).
+                store.recomputePartner()
+                store.pushAriaTags()
+                await store.refreshPhysiologyFromHealth()
             }
         }
         learnFromFirstHealthConnectIfNeeded()
@@ -935,7 +942,7 @@ extension AppStore {
         var workout = plan.workoutPlan
         let dayKey: String = {
             let f = DateFormatter()
-            f.calendar = Calendar.current
+            f.calendar = Calendar.current.dayKeyCalendar
             f.locale = Locale(identifier: "en_US_POSIX")
             f.dateFormat = "yyyy-MM-dd"
             return f.string(from: Date())
@@ -964,7 +971,7 @@ extension AppStore {
         var workout = plan.workoutPlan
         let dayKey: String = {
             let f = DateFormatter()
-            f.calendar = Calendar.current
+            f.calendar = Calendar.current.dayKeyCalendar
             f.locale = Locale(identifier: "en_US_POSIX")
             f.dateFormat = "yyyy-MM-dd"
             return f.string(from: Date())

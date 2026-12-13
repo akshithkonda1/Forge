@@ -28,9 +28,15 @@ CORE = (
     / "AriaKokoroVoice.swift"
 )
 ENGINE = ROOT / "ForgeSwift" / "ForgeSwift" / "AriaKokoroEngine.swift"
-RESOLVED = [
+# Both places Xcode records the resolved graph: the root workspace, and the
+# project workspace used when the xcodeproj is opened directly. They must
+# exist and match so a pin change cannot land in only one of them.
+CANONICAL_RESOLVED = [
+    ROOT / "Forge.xcworkspace" / "xcshareddata" / "swiftpm" / "Package.resolved",
     ROOT / "ForgeSwift" / "ForgeSwift.xcodeproj" / "project.xcworkspace"
     / "xcshareddata" / "swiftpm" / "Package.resolved",
+]
+RESOLVED = CANONICAL_RESOLVED + [
     ROOT / "ForgeSwift" / "ForgeSwift.xcodeproj" / "project.xcworkspace"
     / "xcshareddata" / "swiftpm" / "configuration" / "Package.resolved",
 ]
@@ -109,6 +115,21 @@ def _scan_pbxproj(text: str) -> list[str]:
     return findings
 
 
+def _workspaces_agree() -> list[str]:
+    findings: list[str] = []
+    texts: list[str] = []
+    for path in CANONICAL_RESOLVED:
+        if not path.exists():
+            findings.append(f"missing {path.relative_to(ROOT)}")
+            continue
+        texts.append(_read(path))
+    if len(texts) == len(CANONICAL_RESOLVED) and len(set(texts)) != 1:
+        findings.append(
+            "Package.resolved differs between Forge.xcworkspace and the Xcode project workspace"
+        )
+    return findings
+
+
 def _scan_resolved(path: Path) -> list[str]:
     if not path.exists():
         return []
@@ -163,9 +184,10 @@ def main() -> int:
         ):
             findings.append(f"AriaKokoroEngine.swift forbidden import: {stripped}")
         if any(
-            (urlparse(m.group(0)).hostname or "").lower() in {"github.com", "www.github.com"}
+            (urlparse(m.group(0) if "://" in m.group(0) else "https://" + m.group(0)).hostname or "").lower()
+            in {"github.com", "www.github.com"}
             and any(token in m.group(0) for token in FORBIDDEN_URLS)
-            for m in re.finditer(r"https?://[^\s\"'<>]+", stripped)
+            for m in re.finditer(r"(?:https?://)?(?:www\.)?github\.com/[^\s\"'<>]+", stripped)
         ):
             findings.append(f"AriaKokoroEngine.swift forbidden package: {stripped}")
     if "KokoroTTS" not in engine:
@@ -173,6 +195,7 @@ def main() -> int:
 
     findings += _scan_pbxproj(_read(PBXPROJ))
     findings += _scan_sources()
+    findings += _workspaces_agree()
     for resolved in RESOLVED:
         findings += _scan_resolved(resolved)
 

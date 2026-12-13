@@ -1566,5 +1566,61 @@ class PurgeTests(unittest.TestCase):
             self.assertFalse(Path(tmp, "purge-sess.jsonl").exists())
 
 
+class SessionPathContainmentTests(unittest.TestCase):
+    """session_id is payload-shaped; it must never escape the log dir,
+    and a hostile id must not crash the chat path."""
+
+    def test_app_minted_id_passes_through(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = chatlog.session_path("sess-abc123def456", Path(tmp))
+            self.assertEqual(path.name, "sess-abc123def456.jsonl")
+            self.assertEqual(path.parent, Path(tmp).resolve())
+
+    def test_traversal_and_overlong_ids_are_contained(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            for evil in ("../../etc/passwd", "/etc/passwd", "..", "a/b",
+                         "x" * 500, ""):
+                path = chatlog.session_path(evil, Path(tmp))
+                self.assertEqual(path.parent, base, evil)
+                self.assertTrue(path.name.endswith(".jsonl"), evil)
+                self.assertEqual(path, chatlog.session_path(evil, Path(tmp)))
+
+    def test_append_and_feedback_round_trip_with_hostile_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            record = {"session_id": "../../escape", "turn_id": "t1",
+                      "feedback": {"rating": None, "note": ""}}
+            path = chatlog.append_record(record, log_dir=Path(tmp))
+            self.assertEqual(path.parent, Path(tmp).resolve())
+            updated = chatlog.set_feedback(
+                "t1", rating="up", session_id="../../escape", log_dir=Path(tmp)
+            )
+            self.assertIsNotNone(updated)
+
+    def test_append_tightens_existing_file_permissions(self):
+        import stat
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = chatlog.session_path("sess-perms", Path(tmp))
+            path.write_text("{}\n", encoding="utf-8")
+            path.chmod(0o644)
+            chatlog.append_record(
+                {"session_id": "sess-perms", "turn_id": "t1"}, log_dir=Path(tmp)
+            )
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
+    def test_sensitive_keys_redacted_before_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = chatlog.append_record(
+                {"session_id": "sess-redact", "turn_id": "t1",
+                 "api_key": "sk-live-123", "nested": {"auth_token": "abc"}},
+                log_dir=Path(tmp),
+            )
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("sk-live-123", text)
+            self.assertNotIn("abc", text)
+            self.assertIn("[REDACTED]", text)
+
+
 if __name__ == "__main__":
     unittest.main()
