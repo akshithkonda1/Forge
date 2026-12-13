@@ -15,6 +15,8 @@ enum ForgeNotificationScheduler {
         static let lifestyleLunch = "forge.notification.lifestyle.lunch"
         static let lifestyleDinner = "forge.notification.lifestyle.dinner"
         static let lifestyleSleep = "forge.notification.lifestyle.sleep"
+        /// Life tab duplicates (SmartNotificationManager), no longer scheduled.
+        static let retiredLifestyle = ["hydration-repeating", "meal-Lunch", "meal-Dinner"]
         static let briefMorning = "forge.notification.brief.morning"
         static let briefEvening = "forge.notification.brief.evening"
         static let weeklyAriaReview = "forge.notification.aria.weekly"
@@ -175,6 +177,11 @@ enum ForgeNotificationScheduler {
         center.removeDeliveredNotifications(withIdentifiers: ids)
         center.removePendingNotificationRequests(withIdentifiers: SleepWindDownNotice.retiredPhoneIdentifiers)
         center.removeDeliveredNotifications(withIdentifiers: SleepWindDownNotice.retiredPhoneIdentifiers)
+        // The Life tab used to schedule its own hydration and meal reminders
+        // under these ids, alongside these and ignoring the Lifestyle
+        // reminders switch. Clear any still on the phone.
+        center.removePendingNotificationRequests(withIdentifiers: ID.retiredLifestyle)
+        center.removeDeliveredNotifications(withIdentifiers: ID.retiredLifestyle)
     }
 
     /// One phone wind-down. Replaces both the old 21:00 lifestyle id and
