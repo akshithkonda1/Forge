@@ -530,6 +530,10 @@ struct ChatMessage: Identifiable, Codable {
     /// What shaped this reply — living signals, not a model name.
     var replyShapeHeadline: String? = nil
     var replyShapeDetail: String? = nil
+    /// Set only on a failed ARIA reply: the question to send again from
+    /// "Try again". A failed reply is never saved to the transcript.
+    var retryPrompt: String? = nil
+    var retryPayload: String? = nil
 }
 
 struct SleepData: Identifiable {
