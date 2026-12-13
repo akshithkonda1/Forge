@@ -39,7 +39,7 @@ enum AriaTrainingTheme: String, Codable, CaseIterable, Identifiable, Hashable {
         case .martialArts:  return "Striking base, mobility, fight-ready athleticism."
         case .military:     return "Discipline blocks, calisthenics, ruck-ready legs."
         case .superhero:    return "Hero work — strength, agility, and presence."
-        case .athlete:      return "Sport performance: power, speed, recovery."
+        case .athlete:      return "Sport performance: power, speed, recharge."
         }
     }
 
@@ -125,11 +125,11 @@ enum AriaTrainingTheme: String, Codable, CaseIterable, Identifiable, Hashable {
             if readiness >= 80 { return "A-Rank window" }
             if readiness >= 70 { return "B-Rank window" }
             if readiness >= 55 { return "C-Rank window" }
-            return "Recovery dungeon — no forced clears"
+            return "Reset dungeon — no forced clears"
         case .demonSlayer:
             if readiness >= 80 { return "Hashira-level focus" }
             if readiness >= 60 { return "Corps training day" }
-            return "Breath recovery day"
+            return "Breath reset day"
         case .onePiece:
             if readiness >= 80 { return "Grand Line push" }
             if readiness >= 60 { return "Crew training" }
@@ -137,11 +137,11 @@ enum AriaTrainingTheme: String, Codable, CaseIterable, Identifiable, Hashable {
         case .military:
             if readiness >= 80 { return "Green-light ops" }
             if readiness >= 60 { return "Standard PT" }
-            return "Admin / recovery"
+            return "Admin / reset"
         case .superhero:
             if readiness >= 80 { return "Hero mode" }
             if readiness >= 60 { return "Patrol fitness" }
-            return "Cave recovery"
+            return "Cave reset"
         case .martialArts:
             if readiness >= 80 { return "Fight camp intensity" }
             if readiness >= 60 { return "Technical spar day" }

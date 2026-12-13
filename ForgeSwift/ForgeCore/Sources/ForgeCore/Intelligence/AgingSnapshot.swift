@@ -379,7 +379,7 @@ private func lifestyleTrainingHint(state: AgingDeltaState, delta: Double?) -> St
         return "Training age is younger than the calendar. Protect the sleep and aerobic work that got you here."
     case .older:
         let years = delta.map { Int(abs($0).rounded()) } ?? 2
-        return "Training age is running about \(years) years older. Recovery, sleep, and easy aerobic work move this more than grinding volume."
+        return "Training age is running about \(years) years older. Rest, sleep, and easy aerobic work move this more than grinding volume."
     case .matched:
         return "Training age is tracking calendar age. Keep the week honest."
     case .unknown:

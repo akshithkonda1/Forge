@@ -60,16 +60,17 @@ class ThresholdPins(unittest.TestCase):
         self.assertIn("FIRST_FRAME_MAX_S=8\n", raw)
         self.assertIn("FIRST_FRAME_CONSECUTIVE=2\n", raw)
         self.assertIn("PREP_WATCHDOG_S=60\n", raw)
-        # 3.0, raised from 2.0 by owner decision 2026-12-12: the sample
-        # window includes pre-main dyld loading (kill_relaunch measured
-        # 2.06s busy with 41 pre_main samples; cold was 0.08s), so 2.0
-        # failed on loader time, not app hangs. Do not raise further
-        # without the same evidence.
-        self.assertIn("MAIN_THREAD_BLOCK_MAX_S=3.0\n", raw)
+        # 2.5 (owner decision 2026-12-13). 2.0 failed on pre-main dyld
+        # loading counted in the sample window (kill_relaunch measured
+        # 2.06s busy with 41 pre_main samples; cold was 0.08s). 3.0 was
+        # tried but equals SAMPLE_WINDOW_S, so no real reading could
+        # exceed it. Keep the limit below SAMPLE_WINDOW_S.
+        self.assertIn("MAIN_THREAD_BLOCK_MAX_S=2.5\n", raw)
         self.assertEqual(lg.T["FIRST_FRAME_MAX_S"], 8.0)
         self.assertEqual(lg.T["FIRST_FRAME_CONSECUTIVE"], 2.0)
         self.assertEqual(lg.T["PREP_WATCHDOG_S"], 60.0)
-        self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 3.0)
+        self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 2.5)
+        self.assertLess(lg.T["MAIN_THREAD_BLOCK_MAX_S"], lg.T["SAMPLE_WINDOW_S"])
 
     def test_fresh_install_hold_outlasts_prep_watchdog(self):
         raw = THRESHOLDS.read_text(encoding="utf-8")
@@ -636,6 +637,14 @@ class FirstFrameInFlight(unittest.TestCase):
         self.assertEqual(verdict, "fail")
 
 
+# Busy values are written relative to the pinned limit so the pass rule is
+# tested at the line wherever the owner sets it.
+_LIMIT = lg.T["MAIN_THREAD_BLOCK_MAX_S"]
+_OVER = _LIMIT + 0.5        # clearly a hitch
+_KNIFE = _LIMIT + 0.05      # just over, inside the re-sample band
+_CLEAR = _LIMIT + 0.88      # past the band even with a coarse sample
+
+
 def _window(index, busy, total):
     return {"index": index, "busy": busy, "total": total}
 
@@ -666,7 +675,7 @@ class MainThreadPassRule(unittest.TestCase):
 
     def test_window_zero_after_a_fast_frame_is_startup(self):
         ok, measured = self._judge([
-            _window(0, 3.5, 25000),
+            _window(0, _OVER, 25000),
             _window(1, 0.0, 2000),
             _window(2, 0.1, 2000),
             _window(3, 0.0, 2000),
@@ -676,46 +685,46 @@ class MainThreadPassRule(unittest.TestCase):
         self.assertIn("not counted", measured)
 
     def test_window_zero_after_a_slow_frame_still_fails(self):
-        ok, measured = self._judge([_window(0, 3.5, 2000)], 5.0)
+        ok, measured = self._judge([_window(0, _OVER, 2000)], 5.0)
         self.assertFalse(ok)
         self.assertIn("window 0", measured)
 
     def test_window_zero_with_no_frame_still_fails(self):
-        ok, _measured = self._judge([_window(0, 3.5, 2000)], None)
+        ok, _measured = self._judge([_window(0, _OVER, 2000)], None)
         self.assertFalse(ok)
 
     def test_two_consecutive_windows_fail_even_after_a_fast_frame(self):
         ok, _measured = self._judge([
-            _window(0, 3.5, 2000),
-            _window(1, 3.2, 2000),
+            _window(0, _OVER, 2000),
+            _window(1, _OVER, 2000),
         ], 1.4)
         self.assertFalse(ok)
 
     def test_two_consecutive_knife_edge_windows_fail(self):
         ok, _measured = self._judge([
-            _window(1, 3.05, 200),
-            _window(2, 3.05, 200),
+            _window(1, _KNIFE, 200),
+            _window(2, _KNIFE, 200),
         ], 1.4)
         self.assertFalse(ok)
 
     def test_later_window_clearly_over_fails_with_a_coarse_sample(self):
         ok, _measured = self._judge([
             _window(0, 0.1, 2000),
-            _window(2, 3.88, 468),
+            _window(2, _CLEAR, 468),
         ], 4.0)
         self.assertFalse(ok)
 
     def test_later_knife_edge_with_few_samples_is_not_a_proven_hitch(self):
         ok, _measured = self._judge([
             _window(0, 0.0, 2000),
-            _window(3, 2.05, 720),
+            _window(3, _KNIFE, 720),
         ], 5.0)
         self.assertTrue(ok)
 
     def test_later_knife_edge_with_enough_samples_fails(self):
         ok, _measured = self._judge([
             _window(0, 0.0, 2000),
-            _window(3, 3.05, 900),
+            _window(3, _KNIFE, 900),
         ], 5.0)
         self.assertFalse(ok)
 
@@ -725,10 +734,10 @@ class MainThreadPassRule(unittest.TestCase):
             marginal_low=lg.T["MAIN_THREAD_MARGINAL_LOW_S"],
             marginal_high=lg.T["MAIN_THREAD_MARGINAL_HIGH_S"],
         )
-        self.assertTrue(lg.needs_main_thread_resample(2.05, 375, **band))
-        self.assertFalse(lg.needs_main_thread_resample(2.05, 2000, **band))
+        self.assertTrue(lg.needs_main_thread_resample(_KNIFE, 375, **band))
+        self.assertFalse(lg.needs_main_thread_resample(_KNIFE, 2000, **band))
         self.assertFalse(lg.needs_main_thread_resample(0.1, 100, **band))
-        self.assertFalse(lg.needs_main_thread_resample(2.5, 400, **band))
+        self.assertFalse(lg.needs_main_thread_resample(_OVER, 400, **band))
 
 
 class FirstFrameRetry(unittest.TestCase):

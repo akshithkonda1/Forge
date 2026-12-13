@@ -53,7 +53,7 @@ struct AuthSignUpFlowView: View {
             case .loseFat: return "Lose fat"
             case .energy: return "More energy"
             case .performance: return "Perform better"
-            case .recovery: return "Recover smarter"
+            case .recovery: return "Recharge smarter"
             }
         }
 

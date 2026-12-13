@@ -441,7 +441,7 @@ def collect_first_frame(now, capture, *, deadline, consecutive, blank_share, dif
 
 
 def needs_main_thread_resample(busy, total, *, min_samples, marginal_low, marginal_high):
-    """A coarse reading near the 2s line is taken again. The line is not moved."""
+    """A coarse reading near the limit is taken again. The line is not moved."""
     return marginal_low <= busy <= marginal_high and total < min_samples
 
 
