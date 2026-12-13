@@ -45,7 +45,7 @@ final class ForgeLocalDataStoreTests: XCTestCase {
             sharedDomain: sharedSuite,
             keychain: ["com.forge.ForgeSwift": main, "com.forge.ForgeSwift.people": people],
             applicationSupport: root,
-            preserved: [ForgeContextKeptCopy.folderName, "Kokoro82M"],
+            preserved: [ForgeDepartureCopy.folderName, "Kokoro82M"],
             notExported: ["Forge/Reliability", "health-device-catalog.json"],
             scratchFolders: [caches]
         )
@@ -78,7 +78,7 @@ final class ForgeLocalDataStoreTests: XCTestCase {
         try write("logs", "Forge/Reliability/ledger.json")
         try write("cache", "health-device-catalog.json")
         try write("model", "Kokoro82M/model.bin")
-        try write("kept", "\(ForgeContextKeptCopy.folderName)/kept-context.json")
+        try write("kept", "\(ForgeDepartureCopy.folderName)/kept-context.json")
         try Data("tmp".utf8).write(to: caches.appendingPathComponent("scratch.bin"))
     }
 
@@ -116,7 +116,7 @@ final class ForgeLocalDataStoreTests: XCTestCase {
         XCTAssertNil(read("Forge/Reliability/ledger.json"))
         XCTAssertNil(read("health-device-catalog.json"))
         XCTAssertEqual(read("Kokoro82M/model.bin"), "model", "The voice model download stays")
-        XCTAssertEqual(read("\(ForgeContextKeptCopy.folderName)/kept-context.json"), "kept", "The kept copy stays")
+        XCTAssertEqual(read("\(ForgeDepartureCopy.folderName)/kept-context.json"), "kept", "The kept copy stays")
         XCTAssertTrue((try FileManager.default.contentsOfDirectory(atPath: caches.path)).isEmpty)
     }
 
@@ -140,7 +140,7 @@ final class ForgeLocalDataStoreTests: XCTestCase {
     }
 
     func testApplyRefusesUnsafePathsUnknownServicesCredentialsAndServerSettings() throws {
-        let hostile = ForgeContextFile.Restore(
+        let hostile = ForgeLocalDataRestore(
             defaults: try PropertyListSerialization.data(
                 fromPropertyList: ["forge.api.baseURL": "https://evil.test", "forge.ok": 1],
                 format: .binary,
@@ -155,7 +155,7 @@ final class ForgeLocalDataStoreTests: XCTestCase {
                 "/etc/passwd": Data("no".utf8),
                 "a/./b.txt": Data("no".utf8),
                 "Kokoro82M/model.bin": Data("swapped".utf8),
-                "\(ForgeContextKeptCopy.folderName)/kept-context.json": Data("swapped".utf8),
+                "\(ForgeDepartureCopy.folderName)/kept-context.json": Data("swapped".utf8),
                 "ok/file.txt": Data("yes".utf8),
             ]
         )
@@ -168,35 +168,18 @@ final class ForgeLocalDataStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: root.deletingLastPathComponent().appendingPathComponent("escape.txt").path))
         XCTAssertEqual(read("Kokoro82M/model.bin"), "model")
-        XCTAssertNil(read("\(ForgeContextKeptCopy.folderName)/kept-context.json"))
+        XCTAssertNil(read("\(ForgeDepartureCopy.folderName)/kept-context.json"))
         XCTAssertNil(read("a/b.txt"))
         XCTAssertEqual(read("ok/file.txt"), "yes")
-    }
-
-    func testReadableShowsJSONValuesAsStructure() throws {
-        try seed()
-        let readable = ForgeLocalDataStore.readable(
-            ForgeLocalDataStore.capture(locations),
-            extras: ["cycle": .object(["lastPeriod": .string("2026-12-01")])]
-        )
-        guard case .object(let top) = readable,
-              case .object(let settings)? = top["settings"],
-              case .object(let keychain)? = top["keychain"],
-              case .object(let peopleItems)? = keychain["com.forge.ForgeSwift.people"] else {
-            return XCTFail("Unexpected readable shape")
-        }
-        XCTAssertEqual(settings["forge.user.profile.v1"], .object(["name": .string("Sam")]))
-        XCTAssertEqual(peopleItems["forge.people.v1"], .array([.object(["name": .string("Alex")])]))
-        XCTAssertEqual(top["cycle"], .object(["lastPeriod": .string("2026-12-01")]))
     }
 
     // MARK: Kept copy and launch
 
     func testKeptCopyExpiresAfterThirtyDays() throws {
-        let kept = ForgeContextKeptCopy(applicationSupport: root)
+        let kept = ForgeDepartureCopy(applicationSupport: root)
         let made = Date(timeIntervalSince1970: 1_796_860_800)
-        try kept.save(Data("file".utf8), createdAt: made, locked: true)
-        XCTAssertEqual(kept.meta, .init(createdAt: made, locked: true))
+        try kept.save(Data("file".utf8), createdAt: made)
+        XCTAssertEqual(kept.meta, .init(createdAt: made))
         XCTAssertEqual(kept.load(), Data("file".utf8))
 
         kept.purgeExpired(now: made.addingTimeInterval(29 * 86_400))
@@ -208,8 +191,8 @@ final class ForgeLocalDataStoreTests: XCTestCase {
 
     func testLaunchFinishesAPendingEraseAndKeepsTheCopy() throws {
         try seed()
-        let kept = ForgeContextKeptCopy(applicationSupport: root)
-        try kept.save(Data("file".utf8), createdAt: Date(), locked: false)
+        let kept = ForgeDepartureCopy(applicationSupport: root)
+        try kept.save(Data("file".utf8), createdAt: Date())
         try kept.markPendingErase()
 
         XCTAssertEqual(ForgeLocalDataLaunch.finishPending(locations: locations, kept: kept), .erased)
@@ -224,7 +207,7 @@ final class ForgeLocalDataStoreTests: XCTestCase {
         let restore = ForgeLocalDataStore.capture(locations)
         ForgeLocalDataStore.erase(locations)
         defaults.set("other account", forKey: "forge.user.profile.v1")
-        let kept = ForgeContextKeptCopy(applicationSupport: root)
+        let kept = ForgeDepartureCopy(applicationSupport: root)
         try kept.stageImport(restore)
 
         XCTAssertEqual(ForgeLocalDataLaunch.finishPending(locations: locations, kept: kept), .imported)

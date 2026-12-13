@@ -69,8 +69,8 @@ final class ForgeOutboundSanitizerTests: XCTestCase {
         XCTAssertEqual(
             ForgePrivacyCopy.healthStaysOnDevice,
             "Health data always stays on device, never goes to a server. "
-                + "The one exception is a context-file link you choose to make. "
-                + "It's encrypted on this iPhone first, so Forge can't read it."
+                + "The one exception is the encrypted departure copy you choose to make when you leave. "
+                + "It's sealed on this iPhone first, so Forge can't read it."
         )
         XCTAssertTrue(
             ForgePrivacyCopy.healthStaysOnDevice.hasPrefix(ForgePrivacyCopy.healthPromise),

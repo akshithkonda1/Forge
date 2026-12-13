@@ -44,7 +44,7 @@ struct SettingsPageView: View {
     @State private var confirmSignOut = false
     @State private var showMyData = false
     @State private var showDeparture = false
-    @State private var showContextFile = false
+    @State private var showRestore = false
     @State private var backendURLDraft = AriaService.shared.baseURL.absoluteString
     @State private var briefSettings: BriefNotificationSettings
     @ObservedObject private var weeklyReview = WeeklyAriaReviewStore.shared
@@ -198,8 +198,8 @@ struct SettingsPageView: View {
             AccountDepartureView()
                 .environmentObject(store)
         }
-        .sheet(isPresented: $showContextFile) {
-            ContextFileImportSheet()
+        .sheet(isPresented: $showRestore) {
+            AccountRestoreSheet()
                 .environmentObject(store)
         }
         .onChange(of: briefSettings) { _, updated in
@@ -657,11 +657,11 @@ struct SettingsPageView: View {
 
                 SettingsHairline()
                 settingsLink(
-                    icon: "doc.badge.arrow.up",
+                    icon: "arrow.counterclockwise",
                     iconColor: .ember,
-                    label: "Context file",
-                    footnote: "Import a saved context file, or delete the copy kept here."
-                ) { showContextFile = true }
+                    label: "Restore from an export",
+                    footnote: "Bring back the export you made when you left, or delete the copy kept here."
+                ) { showRestore = true }
 
                 SettingsHairline()
                 settingsLink(

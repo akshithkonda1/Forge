@@ -38,7 +38,7 @@ COMPANION_STORE = (
     / "AriaMemoryControls.swift"
 )
 APP = ROOT / "ForgeSwift" / "ForgeSwift" / "ForgeSwiftApp.swift"
-SETTINGS = ROOT / "ForgeSwift" / "ForgeSwift" / "SettingsPageView.swift"
+ACCOUNT_DATA = ROOT / "ForgeSwift" / "ForgeSwift" / "AccountDataView.swift"
 LOCAL_DATA = ROOT / "ForgeSwift" / "ForgeSwift" / "Services" / "ForgeLocalData.swift"
 LIVING_STORE = (
     ROOT / "ForgeSwift" / "ForgeCore" / "Sources" / "ForgeCore" / "Intelligence"
@@ -178,10 +178,19 @@ class DeleteLocalDataErasesEverything(unittest.TestCase):
         self.assertLess(finish, body.index("SecureStoreMigration.run"))
         self.assertLess(finish, body.index("AriaForgePrep.markProcessStart()"))
 
-    def test_settings_offers_context_file_import(self):
-        settings = SETTINGS.read_text(encoding="utf-8")
-        self.assertIn('label: "Context file"', settings)
-        self.assertIn("ContextFileImportSheet()", settings)
+    def test_departure_export_carries_summary_and_restore_copy(self):
+        src = ACCOUNT_DATA.read_text(encoding="utf-8")
+        body = _function_body(src, "static func make(")
+        seal = body.index("AccountExportCrypto.seal(archive")
+        self.assertLess(body.index("archive.summary = AccountExportSummary.make(archive)"), seal)
+        self.assertLess(body.index("archive.restore = ForgeLocalData.restoreCopy(for: archive)"), seal)
+
+    def test_departure_keeps_the_sealed_copy_before_erasing(self):
+        src = ACCOUNT_DATA.read_text(encoding="utf-8")
+        body = _function_body(src, "private func confirmSaved() async")
+        keep = body.index("ForgeLocalData.kept.save(")
+        self.assertLess(body.index("if sealed.restorable"), keep, "Keep only a file that can restore")
+        self.assertLess(keep, body.index("store.deleteLocalAccount()"), "The erase must not take the copy with it")
 
     def test_erase_reaches_what_lives_outside_the_container(self):
         body = _function_body(LOCAL_DATA.read_text(encoding="utf-8"), "static func eraseEverything()")

@@ -8,12 +8,12 @@ public enum ForgePrivacyCopy: Sendable {
     public static let healthPromise =
         "Health data always stays on device, never goes to a server."
 
-    /// The one exception: the 30-day context-file link "Delete local data"
-    /// can make. The file is encrypted on the iPhone and the key stays in the
-    /// link, so Forge's servers hold only a copy they can't read.
-    public static let contextLinkException =
-        "The one exception is a context-file link you choose to make. It's encrypted on this iPhone first, so Forge can't read it."
+    /// The one exception: the departure copy "Export and delete" can upload.
+    /// It is sealed on the iPhone with a passphrase that never leaves it, so
+    /// Forge's servers hold only ciphertext, for up to 30 days.
+    public static let departureCopyException =
+        "The one exception is the encrypted departure copy you choose to make when you leave. It's sealed on this iPhone first, so Forge can't read it."
 
     /// What every user-facing health privacy line says: the promise, then the exception.
-    public static let healthStaysOnDevice = healthPromise + " " + contextLinkException
+    public static let healthStaysOnDevice = healthPromise + " " + departureCopyException
 }

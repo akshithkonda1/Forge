@@ -149,7 +149,7 @@ extension AppStore {
         signOut(persistChat: false)
         // Then everything else Forge keeps on this iPhone: every setting,
         // Keychain item and file, scheduled notifications and web caches.
-        // Only the kept context-file copy and the voice-model download stay.
+        // Only the kept departure copy and the voice-model download stay.
         // The next launch sweeps again before any store loads, so nothing
         // still held in memory can show or save back what was erased; until
         // then Forge shows only the close-and-reopen screen.

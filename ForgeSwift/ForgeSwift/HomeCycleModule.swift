@@ -104,7 +104,7 @@ struct HomeCycleModule: View {
                         Text(subtitle)
                             .font(FDS.TypeScale.Dynamic.caption)
                             .foregroundColor(.textTertiary)
-                            // Discreet mode shows the full privacy line, link exception included.
+                            // Discreet mode shows the full privacy line, departure-copy exception included.
                             .lineLimit(4)
                     }
 
@@ -133,7 +133,7 @@ struct HomeCycleModule: View {
                     Text(CyclePrivacy.shortPromise)
                         .font(FDS.TypeScale.Dynamic.caption)
                         .foregroundColor(.textTertiary)
-                        // The privacy line now carries the link exception; don't cut it off.
+                        // The privacy line now carries the departure-copy exception; don't cut it off.
                         .lineLimit(4)
                 }
             }

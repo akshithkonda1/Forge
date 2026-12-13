@@ -1,7 +1,34 @@
 import Foundation
 
+/// The exact bytes Forge writes back when a departure export is restored:
+/// Forge's settings, the settings shared with the widget and Watch, the
+/// Keychain items and the Application Support files. Never sign-in
+/// credentials or server settings (`ForgeLocalDataStore.isPortable`).
+public struct ForgeLocalDataRestore: Codable, Equatable, Sendable {
+    /// Binary property list of Forge's own settings (`UserDefaults`).
+    public var defaults: Data
+    /// Binary property list of the settings shared with the widget and Watch.
+    public var sharedDefaults: Data
+    /// Keychain service → account → value.
+    public var keychain: [String: [String: Data]]
+    /// Path under Application Support → file bytes.
+    public var files: [String: Data]
+
+    public init(
+        defaults: Data = Data(),
+        sharedDefaults: Data = Data(),
+        keychain: [String: [String: Data]] = [:],
+        files: [String: Data] = [:]
+    ) {
+        self.defaults = defaults
+        self.sharedDefaults = sharedDefaults
+        self.keychain = keychain
+        self.files = files
+    }
+}
+
 /// Where Forge keeps data on this phone. "Delete local data" erases all of
-/// it, the context file exports it, and import writes it back.
+/// it, a departure export captures it, and restore writes it back.
 ///
 /// Paths in `preserved` and `notExported` are relative to Application Support
 /// and match that entry and everything under it.
@@ -15,7 +42,7 @@ public struct ForgeLocalDataLocations {
     /// Keychain service → store.
     public var keychain: [String: EnumerableSecureStore]
     public var applicationSupport: URL
-    /// Never exported, erased or overwritten: the kept context-file copy and
+    /// Never exported, erased or overwritten: the kept departure copy and
     /// the downloaded voice model, which is an app download, not personal data.
     public var preserved: Set<String>
     /// Erased but not exported: diagnostics and caches nobody needs back.
@@ -51,7 +78,7 @@ public enum ForgeLocalDataStore {
     public static let maxFileBytes = 20 * 1024 * 1024
 
     /// Settings and Keychain names that hold sign-in credentials. Never
-    /// exported and never imported: a context file must not carry a session.
+    /// exported and never imported: an export must not carry a session.
     public static func isCredential(_ key: String) -> Bool {
         let lower = key.lowercased()
         let markers = ["authtoken", "accesstoken", "refreshtoken", "idtoken", "authsession",
@@ -77,8 +104,8 @@ public enum ForgeLocalDataStore {
 
     // MARK: Capture
 
-    public static func capture(_ locations: ForgeLocalDataLocations) -> ForgeContextFile.Restore {
-        ForgeContextFile.Restore(
+    public static func capture(_ locations: ForgeLocalDataLocations) -> ForgeLocalDataRestore {
+        ForgeLocalDataRestore(
             defaults: plist(portable(locations.defaults.persistentDomain(forName: locations.defaultsDomain))),
             sharedDefaults: plist(portable(sharedDomain(locations))),
             keychain: captureKeychain(locations),
@@ -185,10 +212,10 @@ public enum ForgeLocalDataStore {
 
     // MARK: Apply
 
-    /// Writes a context file's data back. Call after `erase` so the result is
-    /// exactly the file's contents (import replaces). Credentials, server
+    /// Writes a restore payload back. Call after `erase` so the result is
+    /// exactly the payload's contents (restore replaces). Credentials, server
     /// settings, unknown Keychain services and unsafe paths are skipped.
-    public static func apply(_ restore: ForgeContextFile.Restore, to locations: ForgeLocalDataLocations) {
+    public static func apply(_ restore: ForgeLocalDataRestore, to locations: ForgeLocalDataLocations) {
         let defaults = portable(dictionary(from: restore.defaults))
         if !defaults.isEmpty {
             locations.defaults.setPersistentDomain(defaults, forName: locations.defaultsDomain)
@@ -224,27 +251,6 @@ public enum ForgeLocalDataStore {
         return parts.reduce(root) { $0.appendingPathComponent($1) }
     }
 
-    // MARK: Readable
-
-    /// The `readable` layer: every exported value, with JSON and property
-    /// lists shown as structure. `extras` adds views the app can decrypt,
-    /// such as the vaults whose files are sealed.
-    public static func readable(
-        _ restore: ForgeContextFile.Restore,
-        extras: [String: ForgeContextJSON] = [:]
-    ) -> ForgeContextJSON {
-        var object: [String: ForgeContextJSON] = [
-            "settings": ForgeContextJSON.from(dictionary(from: restore.defaults)),
-            "sharedSettings": ForgeContextJSON.from(dictionary(from: restore.sharedDefaults)),
-            "keychain": .object(restore.keychain.mapValues { items in
-                .object(items.mapValues { ForgeContextJSON.from($0) })
-            }),
-            "files": .object(restore.files.mapValues { ForgeContextJSON.from($0) }),
-        ]
-        for (key, value) in extras { object[key] = value }
-        return .object(object)
-    }
-
     // MARK: Paths
 
     static func matches(_ rel: String, _ prefixes: Set<String>) -> Bool {
@@ -260,6 +266,20 @@ public enum ForgeLocalDataStore {
         return rel.isEmpty ? nil : rel
     }
 
+    static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.dataEncodingStrategy = .base64
+        return encoder
+    }
+
+    static func decoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        decoder.dataDecodingStrategy = .base64
+        return decoder
+    }
+
     static func writeProtected(_ data: Data, to url: URL) {
         #if os(iOS) || os(watchOS)
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -271,24 +291,23 @@ public enum ForgeLocalDataStore {
 
 // MARK: - Kept copy and start-up work
 
-/// The copy of the last context file kept on this iPhone, plus the markers
-/// that let the next launch finish an erase or an import before any of
-/// Forge's stores load. Lives in Application Support/ForgeContextFiles, which
-/// the erase preserves and backups skip. The copy is removed after 30 days.
-public struct ForgeContextKeptCopy {
-    public static let folderName = "ForgeContextFiles"
+/// The sealed departure export kept on this iPhone, plus the markers that
+/// let the next launch finish an erase or a restore before any of Forge's
+/// stores load. The copy stays passphrase-protected. It lives in
+/// Application Support/ForgeDepartureCopy, which the erase preserves and
+/// backups skip, and is removed after 30 days.
+public struct ForgeDepartureCopy {
+    public static let folderName = "ForgeDepartureCopy"
     public static let lifetime: TimeInterval = 30 * 24 * 60 * 60
 
     public struct Meta: Codable, Equatable, Sendable {
         public var createdAt: Date
-        public var locked: Bool
 
-        public init(createdAt: Date, locked: Bool) {
+        public init(createdAt: Date) {
             self.createdAt = createdAt
-            self.locked = locked
         }
 
-        public var expiresAt: Date { createdAt.addingTimeInterval(ForgeContextKeptCopy.lifetime) }
+        public var expiresAt: Date { createdAt.addingTimeInterval(ForgeDepartureCopy.lifetime) }
     }
 
     public let folder: URL
@@ -297,23 +316,23 @@ public struct ForgeContextKeptCopy {
         folder = applicationSupport.appendingPathComponent(Self.folderName, isDirectory: true)
     }
 
-    var fileURL: URL { folder.appendingPathComponent("kept-context.json") }
-    var metaURL: URL { folder.appendingPathComponent("kept-context-meta.json") }
+    var fileURL: URL { folder.appendingPathComponent("kept-departure.json") }
+    var metaURL: URL { folder.appendingPathComponent("kept-departure-meta.json") }
     var pendingEraseURL: URL { folder.appendingPathComponent("pending-erase") }
     var pendingImportURL: URL { folder.appendingPathComponent("pending-import.json") }
 
     // Kept copy
 
-    public func save(_ data: Data, createdAt: Date, locked: Bool) throws {
+    public func save(_ data: Data, createdAt: Date) throws {
         try prepareFolder()
         try write(data, to: fileURL)
-        try write(try ForgeContextFile.encoder().encode(Meta(createdAt: createdAt, locked: locked)), to: metaURL)
+        try write(try ForgeLocalDataStore.encoder().encode(Meta(createdAt: createdAt)), to: metaURL)
     }
 
     public var meta: Meta? {
         guard FileManager.default.fileExists(atPath: fileURL.path),
               let data = try? Data(contentsOf: metaURL) else { return nil }
-        return try? ForgeContextFile.decoder().decode(Meta.self, from: data)
+        return try? ForgeLocalDataStore.decoder().decode(Meta.self, from: data)
     }
 
     public func load() -> Data? {
@@ -347,9 +366,9 @@ public struct ForgeContextKeptCopy {
         try? FileManager.default.removeItem(at: pendingEraseURL)
     }
 
-    public func stageImport(_ restore: ForgeContextFile.Restore) throws {
+    public func stageImport(_ restore: ForgeLocalDataRestore) throws {
         try prepareFolder()
-        try write(try ForgeContextFile.encoder().encode(restore), to: pendingImportURL)
+        try write(try ForgeLocalDataStore.encoder().encode(restore), to: pendingImportURL)
     }
 
     public var hasStagedImport: Bool { FileManager.default.fileExists(atPath: pendingImportURL.path) }
@@ -357,9 +376,9 @@ public struct ForgeContextKeptCopy {
     /// The staged import, if it can be read now. A file that exists but can't
     /// be read (the phone hasn't been unlocked since it started) is left for
     /// the next launch.
-    public func readStagedImport() -> ForgeContextFile.Restore? {
+    public func readStagedImport() -> ForgeLocalDataRestore? {
         guard let data = try? Data(contentsOf: pendingImportURL) else { return nil }
-        return try? ForgeContextFile.decoder().decode(ForgeContextFile.Restore.self, from: data)
+        return try? ForgeLocalDataStore.decoder().decode(ForgeLocalDataRestore.self, from: data)
     }
 
     public func clearStagedImport() {
@@ -397,7 +416,7 @@ public enum ForgeLocalDataLaunch {
     @discardableResult
     public static func finishPending(
         locations: ForgeLocalDataLocations,
-        kept: ForgeContextKeptCopy,
+        kept: ForgeDepartureCopy,
         now: Date = Date()
     ) -> Outcome {
         defer { kept.purgeExpired(now: now) }

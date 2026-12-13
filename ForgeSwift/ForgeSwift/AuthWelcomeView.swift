@@ -17,7 +17,7 @@ struct AuthWelcomeView: View {
     @State private var revealWelcomeChrome = false
     @State private var showSignIn = false
     @State private var showSignUp = false
-    @State private var showContextImport = false
+    @State private var showRestore = false
     @State private var autoAdvanceTask: Task<Void, Never>?
 
     private let pages = AuthHookPage.all
@@ -70,8 +70,8 @@ struct AuthWelcomeView: View {
                 .environmentObject(store)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $showContextImport) {
-            ContextFileImportSheet()
+        .sheet(isPresented: $showRestore) {
+            AccountRestoreSheet()
                 .environmentObject(store)
         }
         .task {
@@ -169,9 +169,9 @@ struct AuthWelcomeView: View {
             }
 
             Button {
-                showContextImport = true
+                showRestore = true
             } label: {
-                Text("Restore from a context file")
+                Text("Restore from an export")
                     .font(HomeType.body)
                     .foregroundColor(.textSecondary)
                     .frame(maxWidth: .infinity)
