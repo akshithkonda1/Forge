@@ -50,25 +50,25 @@ public enum ForgeDS {
 
 public enum ForgeType {
     /// Editorial display — greeting, hero headlines. Serif.
-    public static let display = ForgeFont.serif(30, relativeTo: .title2)
-    public static let title = ForgeFont.sans(20, weight: .semibold, relativeTo: .title3)
-    public static let headline = ForgeFont.sans(17, weight: .semibold, relativeTo: .headline)
-    public static let body = ForgeFont.sans(15, weight: .regular, relativeTo: .subheadline)
+    public static var display: Font { ForgeFont.serif(30, relativeTo: .title2) }
+    public static var title: Font { ForgeFont.sans(20, weight: .semibold, relativeTo: .title3) }
+    public static var headline: Font { ForgeFont.sans(17, weight: .semibold, relativeTo: .headline) }
+    public static var body: Font { ForgeFont.sans(15, weight: .regular, relativeTo: .subheadline) }
     /// Body with emphasis — replaces `body.weight(.medium)` (static faces).
-    public static let bodyMedium = ForgeFont.sans(15, weight: .medium, relativeTo: .subheadline)
-    public static let bodyStrong = ForgeFont.sans(15, weight: .semibold, relativeTo: .subheadline)
-    public static let caption = ForgeFont.sans(12, weight: .medium, relativeTo: .caption)
-    public static let metric = ForgeFont.sans(20, weight: .semibold, relativeTo: .title3).monospacedDigit()
+    public static var bodyMedium: Font { ForgeFont.sans(15, weight: .medium, relativeTo: .subheadline) }
+    public static var bodyStrong: Font { ForgeFont.sans(15, weight: .semibold, relativeTo: .subheadline) }
+    public static var caption: Font { ForgeFont.sans(12, weight: .medium, relativeTo: .caption) }
+    public static var metric: Font { ForgeFont.sans(20, weight: .semibold, relativeTo: .title3).monospacedDigit() }
     /// Screen titles. Serif, large, quiet.
-    public static let pageTitle = ForgeFont.serif(36, relativeTo: .title)
+    public static var pageTitle: Font { ForgeFont.serif(36, relativeTo: .title) }
     /// The one number a screen is about (readiness, sleep score). Light
     /// weight at size — confident without shouting.
-    public static let heroScore = ForgeFont.sans(40, weight: .light, relativeTo: .largeTitle).monospacedDigit()
-    public static let micro = ForgeFont.sans(11, weight: .medium, relativeTo: .caption2)
+    public static var heroScore: Font { ForgeFont.sans(40, weight: .light, relativeTo: .largeTitle).monospacedDigit() }
+    public static var micro: Font { ForgeFont.sans(11, weight: .medium, relativeTo: .caption2) }
     /// Uppercase section eyebrows (pair with `eyebrowTracking`).
-    public static let eyebrow = ForgeFont.sans(11, weight: .semibold, relativeTo: .caption2)
+    public static var eyebrow: Font { ForgeFont.sans(11, weight: .semibold, relativeTo: .caption2) }
     /// ARIA's voice line — what the coach says, set as text, not an orb.
-    public static let ariaVoice = ForgeFont.serif(24, relativeTo: .title3)
+    public static var ariaVoice: Font { ForgeFont.serif(24, relativeTo: .title3) }
 
     public static func tracking(_ role: ForgeDesignTokens.TypeRole) -> CGFloat {
         CGFloat(role.tracking)
@@ -81,31 +81,31 @@ public enum ForgeType {
     /// Watch / widget / complication sizes — same role names, smaller canvas.
     /// All sans: the serif is too delicate at wrist sizes.
     public enum Compact {
-        public static let display = ForgeFont.sans(
+        public static var display: Font { ForgeFont.sans(
             CGFloat(ForgeDesignTokens.TypeRole.display.compactSize),
             weight: .semibold
-        )
-        public static let title = ForgeFont.sans(
+        ) }
+        public static var title: Font { ForgeFont.sans(
             CGFloat(ForgeDesignTokens.TypeRole.title.compactSize),
             weight: .semibold
-        )
-        public static let headline = ForgeFont.sans(
+        ) }
+        public static var headline: Font { ForgeFont.sans(
             CGFloat(ForgeDesignTokens.TypeRole.headline.compactSize),
             weight: .semibold
-        )
-        public static let body = ForgeFont.sans(
+        ) }
+        public static var body: Font { ForgeFont.sans(
             CGFloat(ForgeDesignTokens.TypeRole.body.compactSize),
             weight: .regular
-        )
-        public static let caption = ForgeFont.sans(
+        ) }
+        public static var caption: Font { ForgeFont.sans(
             CGFloat(ForgeDesignTokens.TypeRole.caption.compactSize),
             weight: .medium
-        )
-        public static let metric = ForgeFont.sans(
+        ) }
+        public static var metric: Font { ForgeFont.sans(
             CGFloat(ForgeDesignTokens.TypeRole.metric.compactSize),
             weight: .semibold
-        ).monospacedDigit()
-        public static let micro = ForgeFont.sans(9, weight: .medium)
+        ).monospacedDigit() }
+        public static var micro: Font { ForgeFont.sans(9, weight: .medium) }
     }
 
     /// Legacy size helpers — prefer the named roles above. Fixed size, like

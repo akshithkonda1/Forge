@@ -21,6 +21,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -203,11 +204,9 @@ def make_handler(
             return _log_safe(ip)[:64]
 
         def log_message(self, fmt: str, *args) -> None:
-            _log.info(
-                "%s %s",
-                _log_safe(self.command),
-                _log_safe(self.path.split("?", 1)[0]),
-            )
+            safe_cmd = re.sub(r"[\x00-\x1f\x7f]", "", str(self.command or "")).replace("\r", "").replace("\n", "")
+            safe_path = re.sub(r"[\x00-\x1f\x7f]", "", str(self.path or "").split("?", 1)[0]).replace("\r", "").replace("\n", "")
+            _log.info("%s %s", safe_cmd, safe_path)
 
         def _send(self, status: int, payload: dict) -> None:
             body = json.dumps(payload).encode()
