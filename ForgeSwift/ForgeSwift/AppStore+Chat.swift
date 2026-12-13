@@ -77,7 +77,10 @@ extension AppStore {
         if chat.chatMessages.count > Self.maxPersistedMessages {
             chat.chatMessages = Array(chat.chatMessages.suffix(Self.maxPersistedMessages))
         }
+        // A failed reply only exists to offer "Try again"; it isn't something
+        // ARIA said, so it never reaches the saved transcript.
         let recent = Array(chat.chatMessages.suffix(Self.maxPersistedMessages))
+            .filter { $0.retryPrompt == nil }
         let doc = ChatSessionDocument(
             version: 3,
             messages: recent,
@@ -654,6 +657,7 @@ extension AppStore {
             )
             chat.chatMessages.append(trainerMessage)
             beginStreamingReveal(for: trainerMessage.id, fullLength: trainerMessage.content.count)
+            announceReplyForVoiceOver(trainerMessage.content)
             // Relationship check-in: right after a responsible resolution, or
             // held until escalation is achieved (see safetyEscalationAchieved).
             if let checkIn = safety?.checkIn {
@@ -670,14 +674,49 @@ extension AppStore {
                 role: .trainer,
                 content: AriaService.shared.lastRemoteError
                     ?? "Forge couldn't complete that request. Try again in a moment.",
-                timestamp: Date()
+                timestamp: Date(),
+                retryPrompt: text,
+                retryPayload: ariaPayload
             )
             chat.chatMessages.append(errorMessage)
-            print("Error generating ARIA response: \(error)")
+            announceReplyForVoiceOver("\(errorMessage.content) Try again is below the message.")
         }
 
         chat.isGeneratingResponse = false
         persistChatHistory()
+    }
+
+    /// "Try again" on a failed reply: removes the failure and the question it
+    /// answered, then sends that question again as if newly asked.
+    func retryFailedReply(id: String) async {
+        guard !chat.isGeneratingResponse,
+              let retry = Self.removingFailedTurn(chat.chatMessages, failedID: id) else { return }
+        chat.chatMessages = retry.messages
+        await sendMessage(retry.prompt, ariaPayload: retry.payload)
+    }
+
+    /// The transcript without a failed reply and the user turn just before it
+    /// (when that turn asked the same question), plus what to resend. Nil
+    /// when `failedID` isn't a failed reply.
+    static func removingFailedTurn(
+        _ messages: [ChatMessage],
+        failedID: String
+    ) -> (messages: [ChatMessage], prompt: String, payload: String?)? {
+        guard let index = messages.firstIndex(where: { $0.id == failedID }),
+              let prompt = messages[index].retryPrompt else { return nil }
+        var kept = messages
+        let payload = kept.remove(at: index).retryPayload
+        if index > 0, kept[index - 1].role == .user, kept[index - 1].content == prompt {
+            kept.remove(at: index - 1)
+        }
+        return (kept, prompt, payload)
+    }
+
+    /// VoiceOver already hears "ARIA is thinking"; this says the answer came.
+    /// Skipped in voice mode, where ARIA speaks the reply herself.
+    private func announceReplyForVoiceOver(_ text: String) {
+        guard UIAccessibility.isVoiceOverRunning, !chat.ariaVoiceMode else { return }
+        UIAccessibility.post(notification: .announcement, argument: "ARIA: \(text)")
     }
 
     /// Check-in bubbles carry this id prefix so voice never reads one back as
