@@ -61,6 +61,8 @@ struct MenstrualHealthView: View {
     /// sharing sheet ever being opened.
     @ObservedObject private var sharing = PartnerCycleSharing.shared
     @State private var showDayEditor = false
+    /// "Delete this day" asks first: it can't be undone and reaches Apple Health.
+    @State private var confirmDayDelete = false
     @State private var showAccuracyExplainer = false
     @State private var feedbackOffset = 1
     @State private var modelToast: String?
@@ -2339,11 +2341,23 @@ struct MenstrualHealthView: View {
                 if let key = editingDayKey, cycleStore.logs.contains(where: { $0.dayKey == key }) {
                     Section {
                         Button("Delete this day", role: .destructive) {
+                            confirmDayDelete = true
+                        }
+                    }
+                    .confirmationDialog(
+                        "Delete this day's log?",
+                        isPresented: $confirmDayDelete,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Delete day", role: .destructive) {
                             cycleStore.deleteLog(dayKey: key)
                             showDayEditor = false
                             ForgeHaptics.play(.warning)
                             showToast("Day deleted", haptic: false)
                         }
+                        Button("Keep", role: .cancel) {}
+                    } message: {
+                        Text("Everything logged for this day is removed from Forge, and its period and spotting entries are removed from Apple Health. This can't be undone.")
                     }
                 }
             }
