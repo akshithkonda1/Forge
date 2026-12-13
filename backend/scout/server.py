@@ -21,6 +21,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -73,7 +74,9 @@ def make_handler(scout: Scout, limiter: RateLimiter, shared_key: str | None, bra
         server_version = "ForgeScout/1.1"
 
         def log_message(self, fmt: str, *args) -> None:
-            _log.info("%s %s", self.command, self.path.split("?", 1)[0])
+            safe_cmd = re.sub(r"[\x00-\x1f\x7f]", "", str(self.command or "")).replace("\r", "").replace("\n", "")
+            safe_path = re.sub(r"[\x00-\x1f\x7f]", "", str(self.path or "").split("?", 1)[0]).replace("\r", "").replace("\n", "")
+            _log.info("%s %s", safe_cmd, safe_path)
 
         def _send(self, status: int, payload: dict) -> None:
             body = json.dumps(payload).encode()
