@@ -66,4 +66,91 @@ final class AccountExportTests: XCTestCase {
         throw XCTSkip("CryptoKit is required for the account export seal")
         #endif
     }
+
+    // MARK: Summary, restore and day keys
+
+    private func departure(restore: ForgeLocalDataRestore? = nil) -> AccountExportArchive {
+        AccountExportArchive(
+            purpose: .departure,
+            exportedAt: Date(timeIntervalSince1970: 1_796_860_800),
+            membershipThroughDay: "2026-12-10",
+            profileName: "Sam",
+            learnings: [.init(id: "1", text: "You prefer short sessions", dayKey: "2026-12-01", domain: "training")],
+            health: .init(
+                nights: [.init(dayKey: "2026-12-08", totalMinutes: 420), .init(dayKey: "2026-12-09", totalMinutes: 480)],
+                workouts: [.init(id: "w", dayKey: "2026-12-09", name: "Easy run", durationMinutes: 30)],
+                cycleDays: [.init(dayKey: "2026-12-05", flow: "Light", note: "cramps")],
+                steps: 8_000,
+                sleepMinutes: 480
+            ),
+            restore: restore
+        )
+    }
+
+    func testSummaryIsPlainLanguageBuiltFromTheArchive() {
+        let summary = AccountExportSummary.make(departure())
+        XCTAssertTrue(summary.hasPrefix("# Forge export"))
+        XCTAssertTrue(summary.contains("another AI model"))
+        XCTAssertTrue(summary.contains("Through 2026-12-10"))
+        XCTAssertTrue(summary.contains("- Name: Sam"))
+        XCTAssertTrue(summary.contains("- 2026-12-01 (training): You prefer short sessions"))
+        XCTAssertTrue(summary.contains("Nights recorded: 2, averaging 7 h 30 min"))
+        XCTAssertTrue(summary.contains("- 2026-12-09: Easy run, 30 min"))
+        XCTAssertTrue(summary.contains("- 2026-12-05: Light, cramps"))
+        XCTAssertTrue(summary.contains("Steps on the last day: 8000"))
+    }
+
+    func testSummaryFollowsTheMembershipCutOff() {
+        var archive = departure().through("2026-12-06")
+        archive.summary = AccountExportSummary.make(archive)
+        XCTAssertFalse(archive.summary?.contains("Easy run") == true, "Nothing after the membership end")
+        XCTAssertTrue(archive.summary?.contains("Light") == true)
+    }
+
+    func testRestoreCopySurvivesSealAndOpen() throws {
+        #if canImport(CryptoKit)
+        let restore = ForgeLocalDataRestore(
+            defaults: Data([1, 2, 3]),
+            keychain: ["com.forge.ForgeSwift.people": ["forge.people.v1": Data("Alex".utf8)]],
+            files: ["ForgeAriaContext/aria-context-memory.json": Data("{}".utf8)]
+        )
+        var archive = departure(restore: restore)
+        archive.summary = AccountExportSummary.make(archive)
+        XCTAssertTrue(archive.isRestorable)
+        let phrase = AccountExportPassphrase.make()
+        let sealed = try AccountExportCrypto.seal(archive, passphrase: phrase)
+        XCTAssertFalse(String(decoding: sealed.fileData, as: UTF8.self).contains("Alex"))
+        let opened = try AccountExportCrypto.open(sealed, passphrase: phrase)
+        XCTAssertEqual(opened.restore, restore)
+        XCTAssertEqual(opened.summary, archive.summary)
+        #else
+        throw XCTSkip("CryptoKit is required for the account export seal")
+        #endif
+    }
+
+    func testFilesWithoutSummaryOrRestoreStillOpen() throws {
+        #if canImport(CryptoKit)
+        let archive = departure()
+        let json = String(decoding: try JSONEncoder().encode(archive), as: UTF8.self)
+        XCTAssertFalse(json.contains("\"restore\""), "Nil fields are left out, as in files made before them")
+        XCTAssertFalse(json.contains("\"summary\""))
+        let phrase = AccountExportPassphrase.make()
+        let opened = try AccountExportCrypto.open(try AccountExportCrypto.seal(archive, passphrase: phrase), passphrase: phrase)
+        XCTAssertNil(opened.restore)
+        XCTAssertFalse(opened.isRestorable)
+        XCTAssertFalse(AccountExportArchive(
+            purpose: .transparency, exportedAt: Date(), membershipThroughDay: "2026-12-10",
+            profileName: "", learnings: [], health: .init(), restore: ForgeLocalDataRestore()
+        ).isRestorable, "Only a departure export restores")
+        #else
+        throw XCTSkip("CryptoKit is required for the account export seal")
+        #endif
+    }
+
+    func testDayKeyIsGregorianOnABuddhistCalendar() {
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = TimeZone(identifier: "UTC")!
+        let noon = Date(timeIntervalSince1970: 1_796_860_800 + 12 * 3_600) // 2026-12-10 12:00 UTC
+        XCTAssertEqual(AccountExportDay.key(for: noon, calendar: buddhist), "2026-12-10")
+    }
 }

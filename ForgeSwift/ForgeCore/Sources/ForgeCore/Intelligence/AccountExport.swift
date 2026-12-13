@@ -104,6 +104,15 @@ public struct AccountExportArchive: Codable, Equatable, Sendable {
     public var profileName: String
     public var learnings: [Learning]
     public var health: Health
+    /// Plain language another AI model can read as context about the person
+    /// (`AccountExportSummary`). Written from this archive, so it follows the
+    /// same membership cut-off. Absent in files made before it existed.
+    public var summary: String?
+    /// The exact on-device data a departure export restores, after the full
+    /// erase. Present only when the file runs through the day it was made:
+    /// a raw copy can't be cut off at an earlier membership end, so an ended
+    /// membership gets no restore copy.
+    public var restore: ForgeLocalDataRestore?
 
     public init(
         schemaVersion: Int = AccountExportArchive.schemaVersion,
@@ -112,7 +121,9 @@ public struct AccountExportArchive: Codable, Equatable, Sendable {
         membershipThroughDay: String,
         profileName: String,
         learnings: [Learning],
-        health: Health
+        health: Health,
+        summary: String? = nil,
+        restore: ForgeLocalDataRestore? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.purpose = purpose
@@ -121,7 +132,12 @@ public struct AccountExportArchive: Codable, Equatable, Sendable {
         self.profileName = profileName
         self.learnings = learnings
         self.health = health
+        self.summary = summary
+        self.restore = restore
     }
+
+    /// True when importing this file can bring the phone back as it was.
+    public var isRestorable: Bool { purpose == .departure && restore != nil }
 
     /// Drops learnings and health rows after `day`. Order is oldest first.
     public func through(_ day: String) -> AccountExportArchive {
@@ -138,8 +154,10 @@ public struct AccountExportArchive: Codable, Equatable, Sendable {
 }
 
 public enum AccountExportDay {
+    /// A Gregorian "yyyy-MM-dd" in `calendar`'s time zone, so a Buddhist or
+    /// Japanese calendar still writes 2026, not 2569 or 8.
     public static func key(for date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let parts = calendar.dayKeyCalendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
@@ -162,6 +180,56 @@ public enum AccountExportDay {
             return nil
         }
         return day
+    }
+}
+
+/// The plain-language part of an export: what another AI model reads to pick
+/// up where ARIA left off. Built only from the archive's own rows, so nothing
+/// after the membership end can appear in it.
+public enum AccountExportSummary {
+    public static let workoutLimit = 20
+    public static let cycleDayLimit = 30
+
+    public static func make(_ archive: AccountExportArchive) -> String {
+        var out: [String] = [
+            "# Forge export",
+            "Through \(archive.membershipThroughDay). Written so another AI model can use it as context about this person. The rest of this file holds the same data as structured fields.",
+        ]
+        let name = archive.profileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { section("Profile", ["Name: \(name)"], into: &out) }
+
+        section("What ARIA learned", archive.learnings.map { "\($0.dayKey) (\($0.domain)): \($0.text)" }, into: &out)
+
+        let health = archive.health
+        var today: [String] = []
+        if let steps = health.steps { today.append("Steps on the last day: \(steps)") }
+        if let minutes = health.sleepMinutes { today.append("Sleep on the last night: \(hours(minutes))") }
+        if !health.nights.isEmpty {
+            let average = health.nights.map(\.totalMinutes).reduce(0, +) / health.nights.count
+            today.append("Nights recorded: \(health.nights.count), averaging \(hours(average))")
+        }
+        section("Sleep and activity", today, into: &out)
+
+        section("Workouts", health.workouts.suffix(workoutLimit).map {
+            "\($0.dayKey): \($0.name), \($0.durationMinutes) min"
+        }, into: &out)
+        section("Cycle log", health.cycleDays.suffix(cycleDayLimit).map { day in
+            let note = day.note.map { ", \($0)" } ?? ""
+            return "\(day.dayKey): \(day.flow)\(note)"
+        }, into: &out)
+        return out.joined(separator: "\n")
+    }
+
+    private static func hours(_ minutes: Int) -> String {
+        "\(minutes / 60) h \(minutes % 60) min"
+    }
+
+    private static func section(_ title: String, _ lines: [String], into out: inout [String]) {
+        let kept = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !kept.isEmpty else { return }
+        out.append("")
+        out.append("## \(title)")
+        out.append(contentsOf: kept.map { "- \($0)" })
     }
 }
 
