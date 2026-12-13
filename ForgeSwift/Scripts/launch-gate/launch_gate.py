@@ -29,7 +29,7 @@ Checks (thresholds in thresholds.env only):
 
 Any failed check, or any measurement that cannot be taken, fails the gate.
 """
-import json, os, plistlib, re, struct, subprocess, sys, threading, time, zlib
+import json, math, os, plistlib, re, struct, subprocess, sys, threading, time, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUNDLE = "com.forge.ForgeSwift"
@@ -631,7 +631,7 @@ def _coerce_elapsed(value):
             number = float(text)
         except ValueError:
             return None
-    if number < 0 or number != number or number == float("inf") or number == float("-inf"):
+    if not math.isfinite(number) or number < 0:
         return None
     return number
 
