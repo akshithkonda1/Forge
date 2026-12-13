@@ -2,9 +2,18 @@
 # the merge queue, next to the test workflows. A weekly run catches a new
 # advisory against dependencies that haven't changed.
 #
-#   codeql             CodeQL (security-and-quality) for Python, JavaScript /
-#                      TypeScript and the workflows themselves. Findings
-#                      show up in the Security tab and as PR annotations.
+# Coverage map — every surface, one workflow:
+#   frontend (Swift)   codeql.yml Analyze (swift), security-and-quality
+#   backend (Python)   codeql + semgrep + python-sast + python-deps below
+#   infrastructure     infra job below (terraform fmt/validate + tfsec)
+#   workflows          codeql (actions) + workflows job below
+#   secrets            secrets job below (gitleaks)
+#   AI-written code    same scanners as human code, plus ai-audit review;
+#                      AI authorship is not a finding — behavior is.
+#
+#   codeql             CodeQL (security-and-quality) for Python and the
+#                      workflows themselves. Findings show up in the
+#                      Security tab and as PR annotations.
 #   dependency-review  Fails a PR that adds or upgrades a dependency with a
 #                      known high or critical advisory.
 #   python-deps        pip-audit over backend/requirements-dev.txt, which
@@ -20,13 +29,15 @@
 #   semgrep            Third-party SAST, independent of CodeQL. PRs fail
 #                      only on findings the change introduces (baseline);
 #                      main/schedule scan the whole tree.
+#   infra              Terraform fmt/validate + tfsec over backend/infra.
 #   ai-audit           Claude reviews the PR diff for security issues
 #                      pattern scanners miss, via the Claude Code action
 #                      on the subscription OAuth token
 #                      (CLAUDE_CODE_OAUTH_TOKEN); skips with a notice
 #                      until the secret exists.
 #
-# Swift is scanned by codeql.yml (macOS build); Terraform by tfsec.yml.
+# Swift is scanned by codeql.yml (macOS build) — the only scanner that
+# cannot run here, because it needs a Mac to build the app.
 #
 # Unlike the test workflows, this one does not call health-leak-gate.yml.
 # Nothing here deploys, reads user data, or writes anywhere except
