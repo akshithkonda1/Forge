@@ -21,8 +21,10 @@
 #                      only on findings the change introduces (baseline);
 #                      main/schedule scan the whole tree.
 #   ai-audit           Claude reviews the PR diff for security issues
-#                      pattern scanners miss. Needs ANTHROPIC_API_KEY in
-#                      repo secrets; skips with a notice until then.
+#                      pattern scanners miss, via the Claude Code action
+#                      on the subscription OAuth token
+#                      (CLAUDE_CODE_OAUTH_TOKEN); skips with a notice
+#                      until the secret exists.
 #
 # Swift is scanned by codeql.yml (macOS build); Terraform by tfsec.yml.
 #
@@ -242,8 +244,9 @@ jobs:
 
   # AI auditor: Claude reviews the PR diff for security issues the
   # pattern scanners miss (auth logic, cross-user access, privacy leaks).
-  # Activates when ANTHROPIC_API_KEY exists in repo secrets; until then it
-  # succeeds with a notice. Fails the PR on high/critical findings.
+  # Runs through the Claude Code action on the subscription OAuth token
+  # (CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`) — no Anthropic
+  # API key. Skips with a notice until the secret exists.
   ai-audit:
     name: AI security audit
     if: github.event_name == 'pull_request'
@@ -251,18 +254,38 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Claude security review of the diff
+      - name: Check activation
+        id: gate
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          AI_AUDIT_MODEL: ${{ vars.AI_AUDIT_MODEL }}
-          GH_TOKEN: ${{ github.token }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: python3 .github/scripts/ai_security_review.py
+          OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$OAUTH" ]; then
+            echo "::notice::AI audit not activated yet: install https://github.com/apps/claude and add CLAUDE_CODE_OAUTH_TOKEN secret (claude setup-token)."
+            echo "active=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Claude security review of the diff
+        if: steps.gate.outputs.active == 'true'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            You are the AI security auditor for Forge, a health app.
+            Review this PR's diff for security issues pattern scanners
+            miss: auth logic flaws, cross-user data access, privacy
+            leaks (raw health samples or query text leaving the phone
+            or reaching logs), SSRF, injection, and unsafe handling of
+            client-controlled data. Scout is a public research service
+            feeding ARIA; treat its weaknesses as app-wide.
+            Post findings as a PR comment with severity (critical /
+            high / medium / low), file:line, and a concrete fix. If
+            there are no findings, say so in one line. Do not edit code.
