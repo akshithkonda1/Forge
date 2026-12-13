@@ -62,7 +62,7 @@ final class ForgeSplashFireTests: XCTestCase {
     }
 
     func testLaunchScreenMatchesSplashField() {
-        XCTAssertEqual(ForgeSplashScreen.backdropHex, "08080C")
+        XCTAssertEqual(ForgeSplashScreen.backdropHex, "09090B")
         XCTAssertEqual(ForgeSplashScreen.backdropHex, LaunchBrandField.backgroundHex)
         XCTAssertEqual(LaunchBrandField.backgroundHex, ForgeDesignTokens.ColorHex.background)
         XCTAssertEqual(ForgeSplashScreen.launchColorName, "LaunchBackground")
