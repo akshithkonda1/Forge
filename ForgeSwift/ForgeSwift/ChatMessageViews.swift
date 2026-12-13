@@ -143,7 +143,9 @@ struct DateSeparatorView: View {
 
     private static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.dateFormat = "EEE, MMM d"
+        formatter.locale = .autoupdatingCurrent
+        // Same fields, in the reader's regional order ("Sat 13 Dec" in the UK).
+        formatter.setLocalizedDateFormatFromTemplate("EEEMMMd")
         return formatter
     }()
 

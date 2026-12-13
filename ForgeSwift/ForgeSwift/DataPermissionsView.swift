@@ -213,6 +213,7 @@ struct DataPermissionsView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader(title: "Body Model", tint: .steel) {
                 ProgressView().controlSize(.mini)
+                    .accessibilityLabel("Syncing body model")
             }
             ForgeSkeletonWell(message: "Syncing body model…")
         }
@@ -227,6 +228,7 @@ struct DataPermissionsView: View {
             ForgeCardHeader(title: "Body Model", tint: .steel) {
                 if isSyncing {
                     ProgressView().controlSize(.mini)
+                        .accessibilityLabel("Syncing body model")
                 }
             }
             Text("\(snap.observationCount) signals · \(Int(snap.confidence * 100))% confidence")

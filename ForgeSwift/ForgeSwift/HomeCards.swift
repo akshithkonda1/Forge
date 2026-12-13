@@ -660,6 +660,7 @@ struct HomeTrendSection: View {
                     Spacer()
                     if isLoading {
                         ProgressView().controlSize(.mini)
+                            .accessibilityLabel("Loading trends")
                     } else if let caption = HomeTrendSeries.averageCaption(trendData) {
                         Text(caption)
                             .font(HomeType.micro)

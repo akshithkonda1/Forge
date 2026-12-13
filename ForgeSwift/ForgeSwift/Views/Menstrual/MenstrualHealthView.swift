@@ -570,6 +570,7 @@ struct MenstrualHealthView: View {
                         }
                     }
                     .accessibilityLabel("Sync Apple Health")
+                    .accessibilityValue(cycleStore.isSyncing ? "Syncing" : "")
                 }
             }
         }

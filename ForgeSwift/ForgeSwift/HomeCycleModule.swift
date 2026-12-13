@@ -199,7 +199,8 @@ struct HomeCycleModule: View {
         let f = DateFormatter()
         f.locale = .autoupdatingCurrent
         f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "MMM d"
+        // "Dec 13" in the US, "13 Dec" in the UK.
+        f.setLocalizedDateFormatFromTemplate("MMMd")
         return f
     }()
 

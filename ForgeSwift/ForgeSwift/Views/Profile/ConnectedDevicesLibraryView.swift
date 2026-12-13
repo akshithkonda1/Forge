@@ -414,6 +414,7 @@ private struct CompanyProductsView: View {
             .buttonStyle(.plain)
             .disabled(busy)
             .accessibilityLabel(selected ? "Deselect \(device.name)" : "Select \(device.name)")
+            .accessibilityValue(busy ? "Updating" : "")
 
             Button {
                 detail = device

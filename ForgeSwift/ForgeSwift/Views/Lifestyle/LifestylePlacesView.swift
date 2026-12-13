@@ -191,6 +191,7 @@ struct LifestylePlacesView: View {
                     .frame(maxWidth: 280)
             } else if location.isSearching {
                 ProgressView().controlSize(.small)
+                    .accessibilityLabel("Searching nearby")
             }
         }
         .padding(ForgeLayout.cardPadding)
@@ -218,6 +219,7 @@ struct LifestylePlacesView: View {
                 Spacer(minLength: FDS.Spacing.xs)
                 if location.isSearching {
                     ProgressView().controlSize(.small)
+                        .accessibilityLabel("Searching nearby")
                 }
             }
             if !location.isAuthorized {

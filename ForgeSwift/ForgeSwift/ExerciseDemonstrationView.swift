@@ -323,6 +323,7 @@ struct FormCheckCameraView: View {
                 .font(HomeType.label)
                 .foregroundStyle(Color.white)
         }
+        .accessibilityElement(children: .combine)
         .padding(.horizontal, FDS.Spacing.lg).padding(.vertical, FDS.Spacing.md).background { ForgeMaterialFill() }.clipShape(Capsule())
         .accessibilityElement(children: .combine)
     }

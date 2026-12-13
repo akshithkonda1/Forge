@@ -33,7 +33,7 @@ struct AccountRestoreSheet: View {
                     sourcesContent
                 }
                 if busy {
-                    Section { ProgressView() }
+                    Section { ProgressView().accessibilityLabel("Working") }
                 }
                 if let message {
                     Section { Text(message).font(.footnote).foregroundColor(.textSecondary) }
