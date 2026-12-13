@@ -1,5 +1,25 @@
+import Combine
 import SwiftUI
 import ForgeCore
+
+/// Weekly sheet opens only after chat has a frame and the prep handoff is done.
+enum ChatHandoffIdle {
+    static func mayPresentWeeklyReview(firstChatFrameCommitted: Bool, handoffSettled: Bool) -> Bool {
+        firstChatFrameCommitted && handoffSettled
+    }
+}
+
+/// Next main-queue turn: the chat view's first frame has been committed.
+enum ChatFirstFrame {
+    @MainActor
+    static func waitForCommit() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+    }
+}
 
 /// Legacy press style, kept for call sites outside the chat transcript.
 /// Delegates to the shared `ForgePressStyle` (0.98, snap, Reduce Motion aware).
@@ -43,10 +63,17 @@ struct ChatView: View {
     @State private var showContextInspector = false
     @State private var proactiveInsight: String?
     @ObservedObject private var weeklyReview = WeeklyAriaReviewStore.shared
+    /// Settle before the weekly review auto-presents (see onAppear).
+    private static let weeklyReviewSettleNanos: UInt64 = 1_500_000_000
+    /// Pending auto-present for the weekly review. Cancelled on disappear: the
+    /// sheet belongs to MainTabView, so it must not open over another tab after
+    /// Chat is gone. Created on first appear; state keeps it across re-appears.
+    @State private var weeklyReviewAutoPresenter: WeeklyAriaReviewAutoPresenter? = nil
 
     // Cancellable timers for transient UI so nothing fires after teardown.
     @State private var proactiveInsightTask:  Task<Void, Never>? = nil
     @State private var sendTask: Task<Void, Never>? = nil
+    @State private var weeklyReviewPresentTask: Task<Void, Never>? = nil
 
     @FocusState private var isInputFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -162,11 +189,19 @@ struct ChatView: View {
                 proactiveInsight = insight
             }
             consumePendingHomeHandoff()
-            weeklyReview.considerPresenting()
+            presentWeeklyReviewWhenChatIdle()
             store.startAriaFirstBondIfNeeded()
             if store.session.isInAriaFirstBond {
                 showQuickActions = true
             }
+        }
+        .onChange(of: store.session.hasMetAria) { _, met in
+            // Meet ARIA finished while Chat is up: the first schedule (onAppear)
+            // was skipped under the meet screen, so run the normal one now.
+            if met { weeklyReviewAutoPresenter?.meetAriaFinished() }
+        }
+        .onChange(of: weeklyReview.showSheet) { _, showing in
+            weeklyReviewAutoPresenter?.sheetShowingChanged(showing)
         }
         .onChange(of: store.chat.ariaPendingChatPrompt) { _, _ in
             tryConsumeHandoff()
@@ -193,7 +228,9 @@ struct ChatView: View {
             speech.cancel()
             AriaVoiceSession.shared.stop()
             proactiveInsightTask?.cancel()
+            weeklyReviewAutoPresenter?.chatDisappeared()
             sendTask?.cancel()
+            weeklyReviewPresentTask?.cancel()
             isTyping = false
             showVoiceOrb = false
         }
@@ -206,6 +243,25 @@ struct ChatView: View {
                 AriaNeuralVoiceGate.shared.refreshCatalog()
                 Task { await store.refreshDailyData() }
             }
+        }
+    }
+
+    /// Weekly evaluation still opens when it is due. It waits until the first
+    /// chat frame has committed and leftover prep ingest has finished — not
+    /// a fixed delay, which still landed inside the same 3s sample window.
+    private func presentWeeklyReviewWhenChatIdle() {
+        weeklyReviewPresentTask?.cancel()
+        weeklyReviewPresentTask = Task { @MainActor in
+            await ChatFirstFrame.waitForCommit()
+            guard !Task.isCancelled else { return }
+            await store.waitUntilPrepHandoffSettled()
+            guard !Task.isCancelled else { return }
+            let idle = ChatHandoffIdle.mayPresentWeeklyReview(
+                firstChatFrameCommitted: true,
+                handoffSettled: store.prepHandoffSettled
+            )
+            guard idle else { return }
+            weeklyReview.considerPresenting()
         }
     }
 
@@ -231,6 +287,26 @@ struct ChatView: View {
             .padding(.top, ForgeLayout.screenTop)
             .padding(.bottom, ForgeLayout.blockGap)
         }
+    }
+
+    /// Auto-present the weekly review one beat after Chat settles, and only
+    /// once Meet ARIA is finished (`session.hasMetAria`, the flag the meet
+    /// screen's Talk / Skip set through `meetAria()`) with Chat still active.
+    /// A dismissal blocks it until the user leaves the Chat tab (Akshith's
+    /// decision): `WeeklyAriaReviewShownRecord.chatTab`, cleared by MainTabView
+    /// when `activeTab` moves off `.chat`, not by this view's onDisappear.
+    private func makeWeeklyReviewAutoPresenterIfNeeded() -> WeeklyAriaReviewAutoPresenter {
+        if let existing = weeklyReviewAutoPresenter { return existing }
+        let presenter = WeeklyAriaReviewAutoPresenter(
+            delayNanoseconds: Self.weeklyReviewSettleNanos,
+            showSheet: weeklyReview.$showSheet.eraseToAnyPublisher(),
+            isEligible: { [store = self.store] in
+                store.session.hasMetAria && store.navigation.activeTab == .chat
+            },
+            present: { [weeklyReview = self.weeklyReview] in weeklyReview.considerPresenting() }
+        )
+        weeklyReviewAutoPresenter = presenter
+        return presenter
     }
 
     private var weeklyReviewBanner: some View {

@@ -32,11 +32,13 @@ struct DeviceProductImage: View {
                 Image(assetName)
                     .resizable()
                     .scaledToFill()
+                    .accessibilityIgnoresInvertColors()
             } else if let photoURL {
                 AsyncImage(url: photoURL) { phase in
                     switch phase {
                     case .success(let image):
                         image.resizable().scaledToFill()
+                            .accessibilityIgnoresInvertColors()
                     default:
                         symbolFallback
                     }

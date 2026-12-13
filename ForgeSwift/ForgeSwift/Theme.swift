@@ -18,7 +18,8 @@ extension Color {
     // Borders — hairline luminance
     static let borderColor = Color(hex: "2A2A32")
     static let borderLight = Color(hex: "3A3A44")
-    static let borderHairline = Color.white.opacity(0.08)
+    /// Brightens under Increase Contrast so card edges stay visible.
+    static let borderHairline = Color.forgeContrast(Color.white.opacity(0.08), high: Color.white.opacity(0.24))
     /// The one separator: a 0.5–1 pt line at this opacity.
     static let forgeSeparator = Color.white.opacity(0.07)
     static let borderEmber = Color.ember.opacity(0.35)
@@ -58,17 +59,34 @@ extension Color {
     /// Warm white — brand wordmark, primary-on-dark button fill.
     static let paper = Color(hex: "F7F4F0")
     static let textPrimary   = Color(hex: "FAFAFA")
-    static let textSecondary = Color(hex: "A1A1AA")
+    // Secondary text tokens brighten under Increase Contrast (Settings →
+    // Accessibility → Display & Text Size), resolved from the trait collection
+    // like system colours, so the change applies live, with no view code.
+    static let textSecondary = Color.forgeContrast(Color(hex: "A1A1AA"), high: Color(hex: "C8C8D0"))
     /// Smallest text that carries meaning: at least 4.5:1 on every surface
-    /// (5.4 on the background, 4.8 on surfaceElevated).
-    static let textTertiary  = Color(hex: "84848D")
-    /// Decoration only: chevrons, disabled glyphs. Too faint for text.
-    static let textMuted     = Color(hex: "52525B")
+    /// (5.4 on the background, 4.8 on surfaceElevated; 8.0+ with Increase Contrast).
+    static let textTertiary  = Color.forgeContrast(Color(hex: "84848D"), high: Color(hex: "AEAEB7"))
+    /// Decoration only: chevrons, disabled glyphs. Too faint for text
+    /// (2.3–2.6:1); 5.3:1+ with Increase Contrast, where chevrons must read.
+    static let textMuted     = Color.forgeContrast(Color(hex: "52525B"), high: Color(hex: "8C8C95"))
 
     // Status
     static let success = Color(hex: "34D399")
     static let warning = Color(hex: "FBBF24")
     static let danger  = Color(hex: "F87171")
+
+    /// `normal`, or `high` when the user turns on Increase Contrast.
+    static func forgeContrast(_ normal: Color, high: Color) -> Color {
+        #if os(iOS)
+        let normalColor = UIColor(normal)
+        let highColor = UIColor(high)
+        return Color(UIColor { traits in
+            traits.accessibilityContrast == .high ? highColor : normalColor
+        })
+        #else
+        return normal
+        #endif
+    }
 
     // Hex initializer
     init(hex: String) {

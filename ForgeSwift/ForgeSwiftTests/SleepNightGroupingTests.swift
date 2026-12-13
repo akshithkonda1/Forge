@@ -137,4 +137,21 @@ final class SleepNightGroupingTests: XCTestCase {
         XCTAssertEqual(mapped?.deepMinutes, Int((7.5 * 60).rounded()))
         XCTAssertGreaterThan(mapped?.totalHours ?? 0, 7)
     }
+
+    /// Night and stats day keys stay Gregorian on a phone set to another
+    /// calendar. A Buddhist calendar wrote "2569-12-01" and read
+    /// "2026-12-01" as the year 1483, so those nights went missing.
+    func testDayKeysAreGregorianOnABuddhistCalendar() {
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = .current
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = .current
+        let date = gregorian.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 12))!
+
+        XCTAssertEqual(HomeTrendSeries.isoDateString(date, calendar: buddhist), "2026-12-01")
+        XCTAssertEqual(StatsManualLog.dayKey(now: date, calendar: buddhist), "2026-12-01")
+        let parsed = HomeTrendSeries.parseNightDate("2026-12-01", calendar: buddhist)
+        XCTAssertEqual(parsed.map { gregorian.component(.year, from: $0) }, 2026)
+        XCTAssertEqual(parsed.map { gregorian.isDate($0, inSameDayAs: date) }, true)
+    }
 }

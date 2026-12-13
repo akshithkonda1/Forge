@@ -18,8 +18,16 @@ from typing import Any
 # Per-counter admission locks. Dynamo UpdateItem is atomic on AWS; moto's
 # in-process table is a get-merge-put. Without this lock two threads can
 # both pass ``count < limit`` and both increment, over-admitting.
-_RATE_LIMIT_LOCKS_GUARD = threading.Lock()
-_RATE_LIMIT_LOCKS: dict[str, threading.Lock] = {}
+#
+# A fixed stripe, not a dict keyed by user and hour: that dict gained an entry
+# for every counter a warm container ever touched and never shrank. This pool
+# is separate from storage.dynamodb's on purpose — the limiter holds its lock
+# *while* calling update_item, which takes the storage lock for the same item,
+# and one shared non-reentrant pool would deadlock on itself.
+_RATE_LIMIT_LOCK_STRIPES = 64
+_RATE_LIMIT_LOCKS: tuple[threading.Lock, ...] = tuple(
+    threading.Lock() for _ in range(_RATE_LIMIT_LOCK_STRIPES)
+)
 
 
 # --- Environment -------------------------------------------------------------
@@ -242,13 +250,7 @@ def _rate_window_id(*, hours: int = 1) -> str:
 
 def _rate_limit_admission_lock(pk: str, sk: str) -> threading.Lock:
     """Lock for one user+bucket so condition and increment are one reservation."""
-    key = f"{pk}|{sk}"
-    with _RATE_LIMIT_LOCKS_GUARD:
-        lock = _RATE_LIMIT_LOCKS.get(key)
-        if lock is None:
-            lock = threading.Lock()
-            _RATE_LIMIT_LOCKS[key] = lock
-        return lock
+    return _RATE_LIMIT_LOCKS[hash(f"{pk}|{sk}") % _RATE_LIMIT_LOCK_STRIPES]
 
 
 def enforce_user_rate_limit(
@@ -294,3 +296,22 @@ def enforce_user_rate_limit(
             )
     except dynamodb.ConditionalCheckFailed as exc:
         raise PermissionError("rate limit exceeded") from exc
+
+
+def enforce_route_rate_limit(user_id: str, *, action: str, limit: int, window_hours: int = 1) -> None:
+    """Per-user limit for a route, raised as a 429 the client can act on.
+
+    The stage throttle (50 rps shared by everyone) stops a flood; it does not
+    stop one account from writing thousands of rows an hour. Routes declare
+    their own ceiling in the handler's route table and this enforces it.
+    """
+    from http_responses import RouteError
+
+    try:
+        enforce_user_rate_limit(user_id, action=action, limit=limit, window_hours=window_hours)
+    except PermissionError as exc:
+        raise RouteError(
+            429,
+            "Too many requests. Try again shortly.",
+            code="rate_limited",
+        ) from exc

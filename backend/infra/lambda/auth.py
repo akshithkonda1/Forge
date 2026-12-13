@@ -5,7 +5,7 @@ import json
 import os
 from typing import Any
 
-from responses import RouteError
+from http_responses import RouteError
 from security import allow_test_identity, is_production_like, validate_user_id
 
 
@@ -41,6 +41,19 @@ def _authorizer_claims(event: dict) -> dict[str, Any]:
     if isinstance(auth.get("claims"), dict):
         return auth["claims"]
     return {}
+
+
+def authenticated_username(event: dict) -> str | None:
+    """The Cognito username from verified claims, for admin calls on the pool.
+
+    The id token carries it as ``cognito:username`` and the access token as
+    ``username``. For a federated sign-in (Apple, Google) it is not the
+    ``sub``, and ``AdminDeleteUser`` needs the username. ``None`` when the
+    request did not come through the JWT authorizer.
+    """
+    claims = _authorizer_claims(event)
+    name = claims.get("cognito:username") or claims.get("username")
+    return str(name) if name else None
 
 
 def extract_user_id(event: dict, *, required: bool = True) -> str:

@@ -103,8 +103,8 @@ public enum AriaReplyVariety: Sendable {
         let grounded = AriaPromptCorrelation.grounded(prompt: prompt, draft: draft)
         guard !key.isEmpty else { return grounded }
 
-        var store = load(defaults)
-        var turn = store.turns[key] ?? Turn(count: 1, recent: [])
+        let store = load(defaults)
+        let turn = store.turns[key] ?? Turn(count: 1, recent: [])
         let recent = Set(turn.recent)
         let candidates = variants(
             draft: grounded,

@@ -1,43 +1,29 @@
 import binascii
 import json
 import logging
-import os
+import time
 import uuid
 from base64 import b64decode
-from datetime import datetime, timezone
 
+import request_context
+import route_table
+import telemetry
+import token_budget
 from aria_pause import is_aria_paused
 from auth import extract_user_id
-from token_budget import set_user as set_token_budget_user
-from responses import RouteError, error_response, not_found, ok
-from security import (
-    MAX_JSON_BODY_CHARS,
-    is_production_like,
-    redacted_health_payload,
-)
+from http_responses import RouteError, error_response, not_found
+from route_table import Request, Route
+from security import MAX_JSON_BODY_CHARS, enforce_route_rate_limit
 
-# ARIA chat / router / coach only. Voice, /health, and the rest of the API stay
-# up when the SSM kill switch is on. Prefixes catch /ai/feedback/* and /coach/*.
-_ARIA_PAUSED_EXACT = frozenset(
-    {
-        ("POST", "/ai/chat"),
-        ("POST", "/ai/router"),
-        ("POST", "/ai/archetype"),
-        ("POST", "/ai/weekly-review"),
-        ("POST", "/ai/observe"),
-        ("POST", "/chat/threads/current/messages"),
-    }
-)
+# The routes themselves live in route_table.ROUTES. This module is the
+# dispatcher: it applies, in one place and in one order, what every route
+# declares there.
 
 
 def _is_aria_gated_route(method: str, path: str) -> bool:
-    if (method, path) in _ARIA_PAUSED_EXACT:
-        return True
-    if path.startswith("/ai/feedback/"):
-        return True
-    if path.startswith("/coach/"):
-        return True
-    return False
+    """ARIA chat / router / coach only. Voice, /health, and the rest of the API
+    stay up when the SSM kill switch is on."""
+    return route_table.is_aria_gated(method, path)
 
 
 def _aria_paused_response() -> dict:
@@ -55,6 +41,10 @@ LOGGER = logging.getLogger("forge.handler")
 # a 50 MB payload is rejected on its length rather than after being expanded
 # into the function's memory.
 MAX_ENCODED_BODY_CHARS = (MAX_JSON_BODY_CHARS * 4) // 3 + 4
+
+
+def _reject_json_constant(name: str):
+    raise ValueError(f"{name} is not valid JSON")
 
 
 def _parse_json_body(event: dict) -> dict:
@@ -88,7 +78,10 @@ def _parse_json_body(event: dict) -> dict:
         raise RouteError(413, "Request body too large.")
 
     try:
-        parsed = json.loads(body)
+        # parse_constant: Python's json accepts NaN and Infinity, which are not
+        # JSON. Left in, they reach storage (DynamoDB has no such number) and
+        # come back out as output no client can parse.
+        parsed = json.loads(body, parse_constant=_reject_json_constant)
     except (json.JSONDecodeError, TypeError, ValueError) as exc:
         raise RouteError(400, "Request body must be valid JSON.") from exc
 
@@ -102,299 +95,81 @@ def _parse_json_body(event: dict) -> dict:
     return parsed
 
 
-def _query_int(event: dict, name: str, default: int, *, minimum: int = 1, maximum: int = 365) -> int:
-    params = event.get("queryStringParameters") or {}
-    try:
-        value = int(params.get(name, default))
-    except (TypeError, ValueError):
-        return default
-    return max(minimum, min(maximum, value))
+_BODY_KIND = {"object": (dict, "object"), "array": (list, "array")}
 
 
-def _route(event, _context):
-    # Lazy per-route imports: a /health or /dashboard cold start must not pay
-    # for aria_engine + biometrics + Bedrock router at module load.
-    set_token_budget_user(None)
-    request_context = event.get("requestContext", {})
-    http_context = request_context.get("http", {})
+def _check_body(route: Route, body: dict) -> None:
+    """The route's declared top-level fields are present and of the right kind."""
+    for name, kind in route.body:
+        expected, word = _BODY_KIND[kind]
+        if not isinstance(body.get(name), expected):
+            raise RouteError(400, f"Request body must include a '{name}' {word}.")
+
+
+def _method_and_path(event: dict) -> tuple[str, str]:
+    http_context = (event.get("requestContext") or {}).get("http") or {}
     method = http_context.get("method", "GET")
     path = http_context.get("path", "/")
     if path != "/":
         path = path.rstrip("/")
+    return method, path
+
+
+def _route(event, _context):
+    """Resolve and run one request. Steps, in order, for every route:
+
+    1. ARIA kill switch — 503 before any model call or ARIA write.
+    2. Public routes run here, with no identity.
+    3. Identity from the verified token, then the user's time zone.
+    4. The route's own precheck, then the body, then the health-leak guard.
+    5. Per-user rate limit, then declared body fields, then the handler.
+    """
+    token_budget.set_user(None)
+    method, path = _method_and_path(event)
+    route, params = route_table.match(method, path)
+    context = request_context.current()
+    if context is not None and route is not None:
+        context.extras["route"] = route.key
+        context.extras["group"] = route.group
 
     # ARIA kill switch: 503 before any model/router call or ARIA Dynamo write.
     # Voice (/ai/voice/*), /health, and non-ARIA routes are not gated.
     if _is_aria_gated_route(method, path) and is_aria_paused():
         return _aria_paused_response()
 
-    # --- Health check (no auth) — never inventory infra in production ---
-    if method == "GET" and path == "/health":
-        if is_production_like() and os.getenv("FORGE_HEALTH_VERBOSE", "").lower() not in {
-            "1",
-            "true",
-            "yes",
-        }:
-            return ok(redacted_health_payload())
-        from ai_router import default_models, humanize_bytes, bedrock_enabled
+    query = event.get("queryStringParameters") or {}
 
-        models = default_models()
-        return ok({
-            "status": "ok",
-            "service": "forge-backend",
-            "environment": os.getenv("ENVIRONMENT", "unknown"),
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "resources": {
-                "appDataTable": os.getenv("APP_DATA_TABLE_NAME"),
-                "uploadsBucket": os.getenv("UPLOADS_BUCKET_NAME"),
-                "userPoolId": os.getenv("USER_POOL_ID"),
-            },
-            "router": {
-                "bedrockEnabled": bedrock_enabled(),
-                "maxPackageBytes": 10 * 1024 * 1024 * 1024,
-                "maxPackageHuman": humanize_bytes(10 * 1024 * 1024 * 1024),
-                "defaultStartModel": {
-                    "slot": models[0].slot,
-                    "name": models[0].name,
-                    "modelId": models[0].model_id,
-                },
-                "models": [
-                    {"slot": m.slot, "name": m.name, "modelId": m.model_id}
-                    for m in models
-                ],
-            },
-        })
-
-    # Public product shelf — bundled catalog only. Seen reports stay on the
-    # caller's account and never change what other phones read.
-    if method == "GET" and path == "/devices/catalog":
-        from routes import devices
-
-        return devices.handle_get_devices_catalog()
-
-    # --- AI router (authenticated; no cross-user data in request) ---
-    if method == "POST" and path == "/ai/router":
-        try:
-            from ai_router import AIRouter, RouteRequest, RoutingError, bedrock_enabled
-
-            # Require auth so the multi-model path cannot be used anonymously for cost abuse.
-            set_token_budget_user(extract_user_id(event, required=True))
-            # Gate Bedrock the same way /ai/chat is gated: with the flag off, this
-            # route never constructs the router or reaches Amazon Bedrock. The
-            # gateway enforces the same rule as defense-in-depth.
-            if not bedrock_enabled():
-                raise RouteError(
-                    503,
-                    "Live AI routing is disabled. Set ARIA_BEDROCK_ENABLED to enable Amazon Bedrock.",
-                    code="bedrock_disabled",
-                )
-            payload = _parse_json_body(event)
-            # Same health-data inspection as the authenticated AI surface.
-            # This route used to return before inspect_request, so a health
-            # payload reached Bedrock without the leak guard (BH-02).
-            from services import health_leak_guard
-
-            health_leak_guard.inspect_request(method, path, payload)
-            request = RouteRequest.from_payload(payload)
-            router = AIRouter()
-            return ok(router.route(request))
-        except RouteError as exc:
-            return error_response(exc)
-        except RoutingError as exc:
-            return error_response(RouteError(exc.status_code, exc.args[0]))
+    if route is not None and route.auth == route_table.AUTH_PUBLIC:
+        request = Request(method, path, "", {}, query, params, event)
+        return route.call(route.load(), request)
 
     # --- Authenticated surface (identity from JWT / authorizer only) ---
-    try:
-        user_id = extract_user_id(event)
-        set_token_budget_user(user_id)
-        body = _parse_json_body(event) if method in ("POST", "PUT", "PATCH") else {}
-        from services import health_leak_guard
-
-        health_leak_guard.inspect_request(method, path, body)
-
-        # AI routes: always bind to authenticated principal (ignore spoofed body user_id)
-        if method == "POST" and path == "/ai/archetype":
-            from routes import aria
-
-            return aria.handle_post_ai_archetype(body, user_id=user_id)
-
-        if method == "POST" and path == "/ai/chat":
-            from routes import aria
-
-            return aria.handle_post_ai_chat(body, user_id=user_id)
-
-        if method == "GET" and path == "/ai/voice":
-            from routes import aria
-
-            return aria.handle_get_ai_voice(
-                body,
-                user_id=user_id,
-                query=event.get("queryStringParameters") or {},
-            )
-
-        if method == "PUT" and path == "/ai/voice":
-            from routes import aria
-
-            return aria.handle_put_ai_voice(body, user_id=user_id)
-
-        if method == "POST" and path == "/ai/weekly-review":
-            from routes import aria
-
-            return aria.handle_post_ai_weekly_review(body, user_id=user_id)
-
-        if method == "POST" and path == "/ai/observe":
-            from routes import biometrics
-
-            return biometrics.handle_post_observe(body, user_id=user_id)
-
-        if method == "POST" and path == "/ai/feedback/reaction":
-            from routes import aria
-
-            return aria.handle_post_feedback_reaction(body, user_id=user_id)
-
-        if method == "POST" and path == "/ai/feedback/plan-outcome":
-            from routes import aria
-
-            return aria.handle_post_feedback_plan_outcome(body, user_id=user_id)
-
-        if method == "GET" and path == "/me":
-            from routes import profile
-
-            return profile.handle_get_me(user_id)
-
-        if method == "PUT" and path == "/me/profile":
-            from routes import profile
-
-            return profile.handle_put_profile(user_id, body)
-
-        if method == "GET" and path == "/dashboard/today":
-            from routes import dashboard
-
-            return dashboard.handle_get_dashboard_today(user_id)
-
-        if method == "POST" and path == "/intelligence/today":
-            from routes import intelligence
-
-            return intelligence.handle_post_intelligence_today(body, user_id)
-
-        if method == "POST" and path == "/intelligence/workout-cue":
-            from routes import intelligence
-
-            return intelligence.handle_post_intelligence_workout_cue(body, user_id)
-
-        if method == "GET" and path == "/sleep":
-            from routes import sleep
-
-            days = _query_int(event, "days", 14, maximum=90)
-            return sleep.handle_get_sleep(user_id, days)
-
-        if method == "POST" and path == "/sleep/sessions":
-            from routes import sleep
-
-            return sleep.handle_post_sleep_sessions(user_id, body)
-
-        if method == "POST" and path == "/sleep/environment-check":
-            from routes import sleep
-
-            return sleep.handle_post_sleep_environment_check(body, user_id=user_id)
-
-        if method == "GET" and path == "/workouts/today":
-            from routes import workouts
-
-            return workouts.handle_get_workouts_today(user_id)
-
-        if method == "GET" and path == "/workouts/history":
-            from routes import workouts
-
-            days = _query_int(event, "days", 30, maximum=365)
-            return workouts.handle_get_workouts_history(user_id, days)
-
-        if method == "POST" and path == "/workouts/logs":
-            from routes import workouts
-
-            return workouts.handle_post_workout_log(user_id, body)
-
-        if method == "POST" and path == "/workouts/form-check":
-            from routes import form_check
-
-            return form_check.handle_post_form_check(body, user_id=user_id)
-
-        if method == "GET" and path == "/progress/summary":
-            from routes import progress
-
-            days = _query_int(event, "days", 30, maximum=365)
-            return progress.handle_get_progress_summary(user_id, days)
-
-        if method == "GET" and path == "/chat/threads/current":
-            from routes import chat
-
-            return chat.handle_get_chat_thread(user_id)
-
-        if method == "POST" and path == "/chat/threads/current/messages":
-            from routes import chat
-
-            return chat.handle_post_chat_message(user_id, body)
-
-        if method == "POST" and path == "/health/batch":
-            from routes import health
-
-            return health.handle_post_health_batch(user_id, body)
-
-        # Future public base path is /v1/ingest/url. Both names hit this handler
-        # so clients can switch without a Terraform change (ANY /{proxy+}).
-        if method == "POST" and path in ("/ingest/url", "/v1/ingest/url"):
-            from routes import ingest
-
-            return ingest.handle_post_ingest_url(user_id, body)
-
-        if method == "POST" and path == "/coach/messages":
-            from routes import coach
-
-            return coach.handle_post_coach_message(user_id, body)
-
-        if method == "POST" and path == "/coach/workout-plan":
-            from routes import coach
-
-            return coach.handle_post_coach_workout_plan(user_id, body)
-
-        if method == "POST" and path == "/coach/sleep-insight":
-            from routes import coach
-
-            return coach.handle_post_coach_sleep_insight(user_id, body)
-
-        if method == "POST" and path == "/coach/progress-review":
-            from routes import coach
-
-            return coach.handle_post_coach_progress_review(user_id, body)
-
-        if method == "POST" and path == "/watch/aria/suggest":
-            from routes import watch
-
-            return watch.handle_post_watch_aria_suggest(body, user_id)
-
-        if method == "POST" and path == "/devices/catalog/seen":
-            from routes import devices
-
-            return devices.handle_post_devices_seen(body, user_id=user_id)
-
-        if method == "POST" and path.startswith("/integrations/") and path.endswith("/sync"):
-            from routes import integrations
-
-            provider = path[len("/integrations/"):-len("/sync")]
-            if provider and "/" not in provider:
-                return integrations.handle_post_integration_sync(user_id, provider, body)
-
-        # Apple Cycle PDF: presigned PUT/GET only. No Dynamo. No PDF body in Lambda.
-        if method == "POST" and path == "/cycle/report-upload":
-            from routes import cycle
-
-            return cycle.handle_post_cycle_report_upload(user_id, body)
-
-    except RouteError as exc:
-        return error_response(exc)
-    except PermissionError as exc:
-        return error_response(RouteError(403, str(exc) or "Forbidden."))
-
-    return not_found(method, path)
+    user_id = extract_user_id(event)
+    token_budget.set_user(user_id)
+    request_context.set_user(user_id)
+
+    if route is not None and route.precheck is not None:
+        route.precheck()
+
+    body = _parse_json_body(event) if method in ("POST", "PUT", "PATCH") else {}
+    from services import health_leak_guard
+
+    health_leak_guard.inspect_request(method, path, body)
+
+    if route is None:
+        return not_found(method, path)
+
+    if route.rate_limit is not None:
+        enforce_route_rate_limit(
+            user_id,
+            action=route.rate_limit.action,
+            limit=route.rate_limit.limit,
+            window_hours=route.rate_limit.window_hours,
+        )
+    _check_body(route, body)
+
+    request = Request(method, path, user_id, body, query, params, event)
+    return route.call(route.load(), request)
 
 
 def _describe(event: dict) -> tuple[str, str]:
@@ -410,23 +185,19 @@ def _describe(event: dict) -> tuple[str, str]:
         return "?", "?"
 
 
-def handler(event, context=None):
-    """Public entry point. Nothing escapes this function.
+def _with_request_id(response, request_id: str) -> dict:
+    """Every response carries the id the logs were written under."""
+    if not isinstance(response, dict):
+        return response
+    headers = dict(response.get("headers") or {})
+    headers["x-request-id"] = request_id
+    response["headers"] = headers
+    return response
 
-    An unhandled exception here is not merely a stack trace in a log: API
-    Gateway turns it into a bare 502 with no body a client can act on, and the
-    traceback — which quotes request content — lands in CloudWatch. Before this
-    boundary existed, a request body of ``[]`` was enough to reach that path,
-    because every route calls ``body.get(...)`` and ``json.loads`` will happily
-    return a list.
 
-    Unexpected failures get a stable JSON shape and a correlation id. The
-    exception text itself is logged, never returned; it can carry user data or
-    infrastructure detail and neither belongs in a client response.
-    """
-    request_id = getattr(context, "aws_request_id", None) or uuid.uuid4().hex
+def _run(event, request_id: str) -> dict:
     try:
-        return _route(event, context)
+        return _route(event, None)
     except RouteError as exc:
         return error_response(exc)
     except PermissionError as exc:
@@ -445,10 +216,70 @@ def handler(event, context=None):
             type(exc).__name__,
             redact_for_log(exc),
         )
-        return error_response(
+        response = error_response(
             RouteError(
                 500,
                 "Something went wrong on our side.",
                 code="internal_error",
             )
         )
+        # The one thing a client can usefully report back to support.
+        payload = json.loads(response["body"])
+        payload["requestId"] = request_id
+        response["body"] = json.dumps(payload)
+        return response
+
+
+def handler(event, context=None):
+    """Public entry point. Nothing escapes this function.
+
+    An unhandled exception here is not merely a stack trace in a log: API
+    Gateway turns it into a bare 502 with no body a client can act on, and the
+    traceback — which quotes request content — lands in CloudWatch. Before this
+    boundary existed, a request body of ``[]`` was enough to reach that path,
+    because every route calls ``body.get(...)`` and ``json.loads`` will happily
+    return a list.
+
+    Unexpected failures get a stable JSON shape and a correlation id. The
+    exception text itself is logged, never returned; it can carry user data or
+    infrastructure detail and neither belongs in a client response.
+
+    Every request, success or failure, leaves with an ``x-request-id`` header
+    and one structured log line (see ``telemetry``).
+    """
+    request_id = getattr(context, "aws_request_id", None) or uuid.uuid4().hex
+    started = time.monotonic()
+    cold_start = telemetry.consume_cold_start()
+    if not isinstance(event, dict):
+        event = {}
+    request = request_context.begin(event, request_id=request_id)
+    try:
+        response = _with_request_id(_run(event, request_id), request_id)
+    finally:
+        usage = _finish_turn()
+    try:
+        method, path = _describe(event)
+        telemetry.record_request(
+            request_id=request_id,
+            method=method,
+            route=request.extras.get("route", "unmatched"),
+            group=request.extras.get("group", "system"),
+            status=int((response or {}).get("statusCode", 500)),
+            latency_ms=(time.monotonic() - started) * 1000,
+            user_id=request.user_id,
+            cold_start=cold_start,
+            zone_source=request.zone_source,
+            model_usage=usage,
+        )
+    except Exception:  # noqa: BLE001 - telemetry must not change a response
+        pass
+    finally:
+        request_context.end()
+    return response
+
+
+def _finish_turn() -> dict:
+    try:
+        return token_budget.finish_turn()
+    except Exception:  # noqa: BLE001 - accounting must not change a response
+        return {}

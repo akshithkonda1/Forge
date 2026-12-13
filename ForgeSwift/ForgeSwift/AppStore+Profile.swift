@@ -120,14 +120,50 @@ extension AppStore {
     }
 
     func deleteLocalAccount() {
+        // Erase this account's ARIA transcript, XP and durable anchors while
+        // the storage key still names the account. signOut() re-keys to a
+        // fresh local id, and it used to save the transcript first, so
+        // signing back in to the same account brought the whole chat back.
+        clearChatHistory()
         MedicationPharmacy.wipeSaved()
         PeopleDirectoryStore.forget()
+        _ = MessageContextStore.shared.forgetAll()
+        MenstrualHealthStore.shared.eraseForAccountDeletion()
+        // ARIA's memory: context, insights, dream journal, context-memory
+        // file and knowledge notes. After the chat clear, because erasing
+        // resets the ARIA user id that the chat storage key is built from.
+        AriaContextStore.shared.eraseForAccountDeletion()
+        // The living profile: the who-you-are persona, the interview flag and
+        // the QoL snapshot that quotes the persona.
+        QualityOfLifeLivingStore.eraseLivingProfile()
+        // ARIA's companion settings, back to their defaults: memory and folder
+        // switches, living-profile switch, tone, check-ins, talkativeness and
+        // server voice.
+        AriaCompanionPreferencesStore.erase()
+        PartnerCycleSharing.shared.discardRemoteSharing()
+        PartnerInviteHandoff.clear()
+        PartnerSupportGlanceStore.clear()
         self.profile.userProfile = emptyProfile
-        signOut()
+        self.health.workoutHistory = []
+        ForgeAuthClient.shared.eraseLocalIdentity()
+        signOut(persistChat: false)
+        // Then everything else Forge keeps on this iPhone: every setting,
+        // Keychain item and file, scheduled notifications and web caches.
+        // Only the kept departure copy and the voice-model download stay.
+        // The next launch sweeps again before any store loads, so nothing
+        // still held in memory can show or save back what was erased; until
+        // then Forge shows only the close-and-reopen screen.
+        ForgeLocalData.eraseEverything()
+        self.session.restartNotice = .erased
     }
 
-    func signOut() {
-        persistChatSession()
+    /// `persistChat`: an ordinary sign-out saves the transcript under this
+    /// account so it is there on the next sign-in. Delete passes false so
+    /// nothing is written back after `clearChatHistory()`.
+    func signOut(persistChat: Bool = true) {
+        if persistChat {
+            persistChatSession()
+        }
         HealthKitManager.shared.stopBidirectionalSync()
         ForgeAuthClient.shared.signOut()
         AriaContextStore.shared.configure(userId: "local-\(UUID().uuidString)")

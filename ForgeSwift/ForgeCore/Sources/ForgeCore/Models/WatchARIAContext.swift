@@ -48,6 +48,8 @@ public struct WatchARIAContext: Codable, Sendable, Equatable {
     public var sleepFactors: [SleepFactor]?
     /// Tonight's predicted wind-down start, when the predictor has enough nights.
     public var tonightWindDown: Date?
+    /// Same decisive next action as phone Tonight (glance-sized Action · because…).
+    public var tonightNextAction: String?
 
     /// Oral / logged body temperature in °F when HealthKit has a recent sample.
     public var bodyTemperatureF: Double?

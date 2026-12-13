@@ -294,7 +294,7 @@ struct HomeLifestylePreviewCard: View {
 
     private static let todayISOFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.calendar = .autoupdatingCurrent
+        f.calendar = Calendar.autoupdatingCurrent.dayKeyCalendar
         f.timeZone = .autoupdatingCurrent
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
@@ -490,12 +490,7 @@ enum HomeTrendSeries {
 
     static func parseNightDate(_ raw: String, calendar: Calendar = .current) -> Date? {
         if let iso = isoInstant(from: raw) { return iso }
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.date(from: raw)
+        return nightDateParser(for: calendar).date(from: raw)
     }
 
     /// Bedtime (session start) in `calendar`. A start before `nightCutoffHour`
@@ -519,15 +514,34 @@ enum HomeTrendSeries {
     }
 
     static func isoDateString(_ date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let parts = calendar.dayKeyCalendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    private static let isoFormatter = ISO8601DateFormatter()
+    // `snapshot` keys every stored night on each Home render, so these parsers
+    // are built once instead of per night. Parsing with a shared formatter is
+    // thread-safe.
+    private static let isoParser = ISO8601DateFormatter()
+    private static let nightDateParsers = NSCache<NSString, DateFormatter>()
 
     private static func isoInstant(from raw: String) -> Date? {
         guard raw.contains("T") else { return nil }
-        return isoFormatter.date(from: raw)
+        return isoParser.date(from: raw)
+    }
+
+    /// `yyyy-MM-dd` in `calendar`'s time zone: one parser per time zone. The
+    /// key is a Gregorian day key whatever the phone's calendar, so a Buddhist
+    /// or Japanese calendar still reads "2026-12-01" as 2026.
+    private static func nightDateParser(for calendar: Calendar) -> DateFormatter {
+        let key = "\(calendar.timeZone.identifier)" as NSString
+        if let parser = nightDateParsers.object(forKey: key) { return parser }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar.dayKeyCalendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        nightDateParsers.setObject(formatter, forKey: key)
+        return formatter
     }
 
     /// `lastNight` = local `calendar.startOfDay(now) − 1 day`. Never UTC.

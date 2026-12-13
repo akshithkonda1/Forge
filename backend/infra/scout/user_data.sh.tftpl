@@ -7,9 +7,14 @@ dnf install -y docker unzip openssl
 systemctl enable --now docker
 
 # Compose v2 plugin (AL2023 docker has no compose plugin in dnf).
+# Pinned by SHA-256 (from the v2.29.7 release checksums.txt): this binary
+# runs as root at boot, so a tampered download must fail the boot, not run.
+# If scout_compose_version changes, update this hash in the same commit.
+COMPOSE_SHA256="6e9fbd5daa20dca5d7d89145081ae8155d68ef2928b497d9f85b54fe0f9dbb2c"
 mkdir -p /usr/local/lib/docker/cli-plugins
 curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
   "https://github.com/docker/compose/releases/download/${compose_version}/docker-compose-linux-aarch64"
+echo "$COMPOSE_SHA256  /usr/local/lib/docker/cli-plugins/docker-compose" | sha256sum -c -
 chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
 
 # 1 GB swap so SearXNG + Scout + a Docker build fit on a 2 GB t4g.small.
@@ -29,10 +34,20 @@ rm -f /tmp/scout-bundle.zip
 SHARED_KEY="$(aws ssm get-parameter --with-decryption --name '${shared_key_name}' \
   --query Parameter.Value --output text --region '${aws_region}')"
 
+# Rotation overlap: when a previous key is configured, Scout accepts both,
+# labelled so logs name which caller presented which key.
+SCOUT_SHARED_KEYS="gateway:$SHARED_KEY"
+%{ if shared_key_previous_name != "" }
+SHARED_KEY_PREVIOUS="$(aws ssm get-parameter --with-decryption --name '${shared_key_previous_name}' \
+  --query Parameter.Value --output text --region '${aws_region}')"
+SCOUT_SHARED_KEYS="$SCOUT_SHARED_KEYS,previous:$SHARED_KEY_PREVIOUS"
+%{ endif }
+
 DEPLOY=/opt/forge/backend/scout/deploy
 umask 077
 cat > "$DEPLOY/.env" <<ENV
-SCOUT_SHARED_KEY=$SHARED_KEY
+SCOUT_SHARED_KEYS=$SCOUT_SHARED_KEYS
+SCOUT_LOG_GROUP=${scout_log_group}
 SEARXNG_SECRET=$(openssl rand -hex 32)
 SCOUT_DOMAIN=${scout_domain}
 SCOUT_MODEL_ID=${scout_model_id}
@@ -45,4 +60,6 @@ ARIA_PAUSE_FAIL_MODE=${aria_pause_fail_mode}
 ENV
 
 cd "$DEPLOY"
-docker compose up -d --build
+# awslogs override ships Scout + Caddy logs to CloudWatch (auth-failure
+# alarm in scout.tf keys on those lines).
+docker compose -f docker-compose.yml -f docker-compose.awslogs.yml up -d --build
