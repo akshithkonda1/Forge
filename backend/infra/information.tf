@@ -25,7 +25,7 @@ locals {
       system     = "S3 aws_s3_bucket.uploads"
       encryption = "SSE-KMS alias/aws/s3"
       transport  = "TLS-only bucket policy"
-      retention  = "cycle-reports/ expire in 1 day; account-exports/ expire in 30 days or on first download; incomplete MPU abort"
+      retention  = "cycle-reports/ expire in 1 day; account-exports/ expire in 30 days, or every version is deleted on download; incomplete MPU abort"
     }
     audit = {
       system     = var.create_cloudtrail ? "CloudTrail management events → locked S3 bucket" : "not created (create_cloudtrail = false; prod.tfvars turns it on)"

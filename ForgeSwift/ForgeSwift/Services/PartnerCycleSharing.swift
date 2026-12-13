@@ -34,6 +34,8 @@ final class PartnerCycleSharing: ObservableObject {
 
     private static let inviteKey = "forge.cycle.sharing.invite.v1"
     private static let pausedKey = "forge.cycle.sharing.paused.v1"
+    /// Bumps on every purge so a slower, older delete cannot clear a newer failure.
+    private var purgeGeneration = 0
 
     var digestSource: @MainActor () -> PartnerCycleDigest? = {
         MenstrualHealthStore.shared.supporterDigest
@@ -62,7 +64,15 @@ final class PartnerCycleSharing: ObservableObject {
     }
 
     /// Drop the local invite and delete the old cloud zone. No new record is saved.
+    ///
+    /// A failed delete stays in `lastPublishError`. Clearing that string here
+    /// would tell the screen the card was gone when iCloud still has it.
     func discardRemoteSharing() {
+        clearLocalSharingState()
+        schedulePurge()
+    }
+
+    private func clearLocalSharingState() {
         if let url = currentInvite?.shareURL {
             PartnerInviteRevocation.record(shareURL: url)
         }
@@ -72,8 +82,18 @@ final class PartnerCycleSharing: ObservableObject {
         receivedDigests = []
         UserDefaults.standard.removeObject(forKey: Self.inviteKey)
         PartnerSupportGlanceStore.clear()
-        lastPublishError = nil
-        Task { await LegacyCycleSharePurge.deleteOwnerZoneIfPresent() }
+    }
+
+    private func schedulePurge() {
+        purgeGeneration += 1
+        let generation = purgeGeneration
+        Task { await self.finishPurge(generation) }
+    }
+
+    private func finishPurge(_ generation: Int) async {
+        let failure = await LegacyCycleSharePurge.deleteOwnerZoneIfPresent()
+        guard generation == purgeGeneration else { return }
+        lastPublishError = failure
     }
 
     @discardableResult
@@ -112,12 +132,14 @@ final class PartnerCycleSharing: ObservableObject {
     }
 
     func revokeAll() async {
-        discardRemoteSharing()
+        clearLocalSharingState()
+        purgeGeneration += 1
+        await finishPurge(purgeGeneration)
     }
 
     func revoke(participantID: String) async {
         _ = participantID
-        discardRemoteSharing()
+        await revokeAll()
     }
 
     func makeInvite(
@@ -151,23 +173,63 @@ final class PartnerCycleSharing: ObservableObject {
 /// Deletes a cycle card an older Forge already stored. Never saves one.
 enum LegacyCycleSharePurge {
     static let containerID = "iCloud.com.forge.ForgeSwift"
+    static let stillThereMessage = "The old cycle card is still in iCloud. Stop sharing again before you rely on it being gone."
     private static let zoneName = "PartnerCycleDigest"
     private static let subscriptionID = "partner-digest-updates"
 
-    static func deleteOwnerZoneIfPresent() async {
+    /// Nil when the zone and its subscriptions are gone. A message when any
+    /// delete failed for a reason other than "already absent".
+    static func deleteOwnerZoneIfPresent() async -> String? {
+        // Hop off the main actor before CloudKit. The synchronous container
+        // init used to run on the launch thread and blew the 2s main-thread
+        // limit. The limit itself stays 2s.
+        let work = Task.detached(priority: .utility) {
+            await Self.deleteOwnerZoneOffMain()
+        }
+        return await work.value
+    }
+
+    private static func deleteOwnerZoneOffMain() async -> String? {
         // The container identifier aborts the process when the entitlement
         // is missing. Test hosts do not carry it, so they skip the delete.
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return nil }
         let container = CKContainer(identifier: containerID)
         let zoneID = CKRecordZone.ID(zoneName: zoneName, ownerName: CKCurrentUserDefaultName)
-        _ = try? await container.privateCloudDatabase.modifyRecordZones(saving: [], deleting: [zoneID])
-        _ = try? await container.privateCloudDatabase.modifySubscriptions(
-            saving: [],
-            deleting: [subscriptionID]
-        )
-        _ = try? await container.sharedCloudDatabase.modifySubscriptions(
-            saving: [],
-            deleting: [subscriptionID]
-        )
+        let zone = await deletingZones(container.privateCloudDatabase, ids: [zoneID])
+        let owned = await deletingSubscriptions(container.privateCloudDatabase, ids: [subscriptionID])
+        let shared = await deletingSubscriptions(container.sharedCloudDatabase, ids: [subscriptionID])
+        if [zone, owned, shared].contains(.failed) {
+            return stillThereMessage
+        }
+        return nil
+    }
+
+    private static func deletingZones(_ database: CKDatabase, ids: [CKRecordZone.ID]) async -> CycleZoneDelete.Result {
+        do {
+            _ = try await database.modifyRecordZones(saving: [], deleting: ids)
+            return .removed
+        } catch {
+            return classify(error)
+        }
+    }
+
+    private static func deletingSubscriptions(_ database: CKDatabase, ids: [CKSubscription.ID]) async -> CycleZoneDelete.Result {
+        do {
+            _ = try await database.modifySubscriptions(saving: [], deleting: ids)
+            return .removed
+        } catch {
+            return classify(error)
+        }
+    }
+
+    private static func classify(_ error: Error) -> CycleZoneDelete.Result {
+        let ns = error as NSError
+        var partial: [Int] = []
+        if let dict = ns.userInfo[CKPartialErrorsByItemIDKey] as? [AnyHashable: NSError] {
+            partial = dict.values.map(\.code)
+        } else if let dict = ns.userInfo[CKPartialErrorsByItemIDKey] as? [AnyHashable: Error] {
+            partial = dict.values.map { ($0 as NSError).code }
+        }
+        return CycleZoneDelete.classify(domain: ns.domain, code: ns.code, partialCodes: partial)
     }
 }

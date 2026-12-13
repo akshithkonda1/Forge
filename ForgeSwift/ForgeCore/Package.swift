@@ -102,6 +102,8 @@ let package = Package(
                 "Intelligence/OnDeviceFormCheck.swift",
                 "Intelligence/AccountExport.swift",
                 "Intelligence/CyclePicture.swift",
+                "Intelligence/AccountDeletionReport.swift",
+                "Intelligence/CycleZoneDelete.swift",
                 "Intelligence/CycleReportEnvelope.swift",
                 "Intelligence/HealthContinuityEnvelope.swift",
                 "Intelligence/SleepDepthScorer.swift",
@@ -216,6 +218,7 @@ let package = Package(
             // Explicit sources only — never pick up Finder " 2.swift" duplicates.
             sources: [
                 "AccountExportTests.swift",
+                "AccountDeletionReportTests.swift",
                 "AppStoreReviewPolicyTests.swift",
                 "AriaNestGeometryTests.swift",
                 "AriaRingFieldGeometryTests.swift",
@@ -224,6 +227,7 @@ let package = Package(
                 "CycleVaultTests.swift",
                 "DayKeyCalendarTests.swift",
                 "ForgeLocalDataStoreTests.swift",
+                "CycleZoneDeleteTests.swift",
                 "CompanionConfigTests.swift",
                 "PhoneDependencyTests.swift",
                 "ContextRulesTests.swift",
