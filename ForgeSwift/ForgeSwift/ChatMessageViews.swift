@@ -30,7 +30,7 @@ struct MessageListView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     topContent
-                    if store.chatMessages.isEmpty {
+                    if store.chat.chatMessages.isEmpty {
                         ChatEmptyStateView(mood: ariaMood, onQuickActionTap: onQuickAction, onVoiceTap: onVoiceTap)
                     } else {
                         transcript
@@ -39,10 +39,10 @@ struct MessageListView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: store.chatMessages.count) { _, _ in scrollToBottom(proxy) }
+            .onChange(of: store.chat.chatMessages.count) { _, _ in scrollToBottom(proxy) }
             .onChange(of: isTyping) { _, typing in if typing { scrollToBottom(proxy) } }
-            .onChange(of: store.streamingVisibleCount) { _, _ in
-                if store.streamingMessageId != nil { scrollToBottom(proxy, animated: false) }
+            .onChange(of: store.chat.streamingVisibleCount) { _, _ in
+                if store.chat.streamingMessageId != nil { scrollToBottom(proxy, animated: false) }
             }
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { scrollToBottom(proxy, animated: false) }
@@ -51,7 +51,7 @@ struct MessageListView: View {
     }
 
     private var transcript: some View {
-        let messages = store.chatMessages
+        let messages = store.chat.chatMessages
         return LazyVStack(spacing: 0) {
             ForEach(Array(messages.enumerated()), id: \.element.id) { index, msg in
                 messageRow(index: index, message: msg, messages: messages)
@@ -101,37 +101,34 @@ struct MessageListView: View {
 
     /// Only the message being streamed reacts to the reveal counter.
     private func streamTick(for msg: ChatMessage) -> Int {
-        store.streamingMessageId == msg.id ? store.streamingVisibleCount : 0
+        store.chat.streamingMessageId == msg.id ? store.chat.streamingVisibleCount : 0
     }
 
     private func runPosition(at index: Int, in messages: [ChatMessage]) -> MessageRunPosition {
-        let current = messages[index]
-        let calendar = Calendar.current
-        var startsNewDay = true
-        var isFirst = true
-        if index > 0 {
-            let previous = messages[index - 1]
-            startsNewDay = !calendar.isDate(previous.timestamp, inSameDayAs: current.timestamp)
-            isFirst = startsNewDay || previous.role != current.role
+        let turns = messages.map {
+            ChatTranscriptChrome.Turn(date: $0.timestamp, isTrainer: $0.role == .trainer)
         }
-        var isLast = true
-        if index < messages.count - 1 {
-            let next = messages[index + 1]
-            let nextStartsNewDay = !calendar.isDate(next.timestamp, inSameDayAs: current.timestamp)
-            isLast = nextStartsNewDay || next.role != current.role
-        }
-        return MessageRunPosition(isFirst: isFirst, isLast: isLast, startsNewDay: startsNewDay)
+        let position = ChatTranscriptChrome.runPosition(at: index, in: turns)
+        return MessageRunPosition(
+            isFirst: position.isFirst,
+            isLast: position.isLast,
+            startsNewDay: position.startsNewDay
+        )
     }
 
-    /// 4 pt inside a run, 16 pt between runs.
     private func bubbleTopGap(index: Int, position: MessageRunPosition) -> CGFloat {
-        if index == 0 || position.startsNewDay { return 0 }
-        return position.isFirst ? ForgeLayout.sectionGap : FDS.Spacing.xs
+        ChatTranscriptChrome.bubbleTopGap(
+            index: index,
+            position: ChatTranscriptChrome.RunPosition(
+                isFirst: position.isFirst,
+                isLast: position.isLast,
+                startsNewDay: position.startsNewDay
+            )
+        )
     }
 
     private func typingTopGap(_ messages: [ChatMessage]) -> CGFloat {
-        guard let last = messages.last else { return 0 }
-        return last.role == .trainer ? FDS.Spacing.xs : ForgeLayout.sectionGap
+        ChatTranscriptChrome.typingTopGap(lastIsTrainer: messages.last.map { $0.role == .trainer })
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
@@ -333,11 +330,10 @@ struct MessageBubbleView: View {
         ChatBubbleShape(isTrainer: isTrainer, hasTail: isLastInRun)
     }
 
-    /// Premium refresh: ARIA speaks as text set directly on the page (no
-    /// bubble, no gradient); your messages sit in one quiet neutral bubble.
+    /// ARIA speaks as text on the page. Your messages sit in one quiet well.
     @ViewBuilder
     private var bubbleBackground: some View {
-        if isTrainer {
+        if ChatTranscriptChrome.usesPageText(isTrainer: isTrainer) {
             Color.clear
         } else {
             Color.surfaceHover
@@ -598,149 +594,93 @@ struct ReplyPreviewBar: View {
 
 // MARK: - Typing indicator
 
-/// ARIA's single thinking bubble. Specialist chips (when several coaches are
-/// consulted) replace the cycling label inside the same bubble. The dots move
-/// only while ARIA is replying, and rest under Reduce Motion.
+/// ARIA thinking, set on the page like her replies. The dots move only while
+/// she is replying, and rest under Reduce Motion, off-screen, or in the background.
 struct TypingIndicatorView: View {
     let mood: ARIAMood
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var dotAnimate = false
-    @State private var stateLabel = "Reading you…"
-    @State private var stateIcon  = "ellipsis"
-    @State private var stateColor: Color = .ember
-    @State private var showLabel  = false
-    @State private var cycleTask: Task<Void, Never>? = nil
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isOnscreen = true
 
-    private var steps: [(String, String, Color, Double)] {[
-        ("Reading you…",      "ellipsis", mood.accentColor, 1.1),
-        ("Holding the night…", "moon.fill", Color.indigo,   1.0),
-        ("Finding the thread…", "waveform", Color.ember,    0.9),
-        ("Almost.",           "ellipsis", Color.aurora,     0.7),
-    ]}
+    private var workerLabels: [String] {
+        store.chat.lastCoachWorkers.map(\.label)
+    }
 
-    private var summaryLabel: String {
-        let workers = store.lastCoachWorkers
-        if workers.isEmpty { return "ARIA is thinking" }
-        return "ARIA is thinking, consulting " + workers.map(\.label).joined(separator: ", ")
+    private var paused: Bool {
+        ChatTranscriptChrome.Thinking.isClockPaused(
+            reduceMotion: reduceMotion,
+            sceneActive: scenePhase == .active,
+            onscreen: isOnscreen
+        )
     }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: FDS.Spacing.sm) {
             if !typeSize.isAccessibilitySize {
                 ARIAIdentityMark(state: .processing, mood: mood, size: 28, amplitude: 0.4)
+                    .environment(\.forgeMinimalAnimation, paused)
+                    .accessibilityHidden(true)
             }
 
-            thinkingBubble
+            VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+                statusBlock
+                TimelineView(
+                    .animation(
+                        minimumInterval: ChatTranscriptChrome.Thinking.tickInterval,
+                        paused: paused
+                    )
+                ) { context in
+                    dots(at: context.date.timeIntervalSinceReferenceDate)
+                }
+            }
 
             Spacer(minLength: typeSize.isAccessibilitySize ? 24 : 52)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(summaryLabel)
+        .accessibilityLabel(ChatTranscriptChrome.Thinking.accessibilityLabel(workerLabels: workerLabels))
         .onAppear {
-            if !reduceMotion { dotAnimate = true }
-            withAnimation(reduceMotion ? nil : Animation.easeInOut(duration: 0.2).delay(0.1)) { showLabel = true }
-            stateColor = mood.accentColor
-            startCycle()
+            isOnscreen = true
             UIAccessibility.post(notification: .announcement, argument: "ARIA is thinking")
         }
-        .onDisappear { cycleTask?.cancel(); cycleTask = nil }
-        .animation(reduceMotion ? nil : ForgeMotion.smooth, value: stateColor)
-    }
-
-    private var thinkingBubble: some View {
-        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-            contextRow
-            dotsRow
-        }
-        .padding(.horizontal, FDS.Spacing.lg)
-        .padding(.vertical, FDS.Spacing.md)
-        .background(Color.surfaceElevated)
-        .clipShape(ChatBubbleShape(isTrainer: true))
-        .overlay(ChatBubbleShape(isTrainer: true).stroke(Color.white.opacity(0.10), lineWidth: ForgeUX.hairline))
+        .onDisappear { isOnscreen = false }
+        .onScrollVisibilityChange { isOnscreen = $0 }
     }
 
     @ViewBuilder
-    private var contextRow: some View {
-        let workers = store.lastCoachWorkers
-        if !workers.isEmpty {
-            specialistBlock(workers)
-        } else if showLabel {
-            cycleLabel
-        }
-    }
-
-    private var cycleLabel: some View {
-        HStack(spacing: FDS.Spacing.sm) {
-            Image(systemName: stateIcon)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(stateColor)
-                .accessibilityHidden(true)
-            Text(stateLabel)
+    private var statusBlock: some View {
+        let workers = store.chat.lastCoachWorkers
+        VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+            Text(ChatTranscriptChrome.Thinking.status(workerLabels: workerLabels))
                 .font(HomeType.label)
                 .foregroundStyle(Color.textSecondary)
                 .forgeWrapping()
-        }
-        .transition(.opacity)
-    }
-
-    private func specialistBlock(_ workers: [AriaCoachWorker]) -> some View {
-        VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
-            Text(workers.count > 1 ? "Consulting your specialists" : "Thinking")
-                .font(HomeType.micro)
-                .foregroundStyle(Color.aurora)
-            ForgeFlowLayout(spacing: FDS.Spacing.xs, lineSpacing: FDS.Spacing.xs) {
-                ForEach(workers) { worker in
-                    ForgeChip(
-                        label: worker.label,
-                        icon: worker.kind.icon,
-                        energy: worker.kind.accent,
-                        selected: true
-                    )
-                }
-            }
-        }
-    }
-
-    private var dotsRow: some View {
-        HStack(spacing: FDS.Spacing.sm) {
-            ForEach(0..<3, id: \.self) { i in
-                dot(i)
-            }
-        }
-    }
-
-    private func dot(_ index: Int) -> some View {
-        let scale: CGFloat = reduceMotion ? 1 : (dotAnimate ? 1.08 : 0.92)
-        let opacity: Double = reduceMotion ? 0.7 : (dotAnimate ? 0.88 : 0.48)
-        let pulse: Animation? = reduceMotion
-            ? nil
-            : Animation.easeInOut(duration: 0.84).repeatForever().delay(Double(index) * 0.16)
-        return Circle()
-            .fill(stateColor)
-            .frame(width: 8, height: 8)
-            .scaleEffect(scale)
-            .opacity(opacity)
-            .animation(pulse, value: dotAnimate)
-    }
-
-    private func startCycle() {
-        cycleTask = Task {
-            for (label, icon, color, duration) in steps {
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    withAnimation(reduceMotion ? nil : ForgeMotion.smooth) {
-                        stateLabel = label; stateIcon = icon; stateColor = color
+            if !workers.isEmpty {
+                ForgeFlowLayout(spacing: FDS.Spacing.xs, lineSpacing: FDS.Spacing.xs) {
+                    ForEach(workers) { worker in
+                        ForgeChip(
+                            label: worker.label,
+                            icon: worker.kind.icon,
+                            energy: worker.kind.accent,
+                            selected: true
+                        )
                     }
                 }
-                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
-            }
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                withAnimation(reduceMotion ? nil : Animation.easeInOut(duration: 0.2)) { showLabel = false }
             }
         }
+    }
+
+    private func dots(at time: TimeInterval) -> some View {
+        HStack(spacing: FDS.Spacing.sm) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(mood.accentColor.opacity(0.85))
+                    .frame(width: 6, height: 6)
+                    .offset(y: paused ? 0 : sin(time * 4 + Double(index) * 0.9) * 2)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

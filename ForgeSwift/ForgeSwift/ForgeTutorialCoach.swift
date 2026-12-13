@@ -10,7 +10,7 @@ struct ForgeTutorialCoach: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var appeared = false
 
-    private var state: ForgeTutorial.State { store.mosaicTutorial }
+    private var state: ForgeTutorial.State { store.session.mosaicTutorial }
     private var beat: ForgeTutorial.Beat { state.beat }
 
     var body: some View {

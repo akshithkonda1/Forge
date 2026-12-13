@@ -103,7 +103,64 @@ struct AuroraOrbView: View {
     }
 }
 
+/// The nest for the launch splash: the same geometry, idle motion and breath
+/// as `AuroraOrbView`, with none of its runtime hooks. It never reads
+/// `AriaPresence` and never plays the welcome chime. On a hero-sized orb that
+/// chime decodes `AriaContextStore` on the main thread and, on device, starts
+/// an audio engine and activates the playback session, all inside the
+/// launch window. The splash is brand, not ARIA arriving.
+struct AriaNestSplashMark: View {
+    var size: CGFloat
+    var amplitude: Float = 0.22
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.forgeMinimalAnimation) private var minimalAnimation
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var frozen: Bool {
+        reduceMotion
+            || minimalAnimation
+            || scenePhase != .active
+            || !AriaNestGeometry.shouldOrbit(size: Double(size), reduceMotion: false)
+    }
+
+    var body: some View {
+        TimelineView(.animation(
+            minimumInterval: frozen ? 1 : AuroraOrbView.idleTickInterval,
+            paused: frozen
+        )) { timeline in
+            let t = frozen
+                ? AriaNestGeometry.stillPose
+                : timeline.date.timeIntervalSinceReferenceDate
+            AriaNestFieldView(
+                time: t,
+                presence: AriaNestGeometry.presence(from: .idle),
+                amplitude: amplitude,
+                size: size,
+                reduceMotion: frozen
+            )
+            .scaleEffect(
+                AriaSigilLife.breathScale(
+                    time: t,
+                    hero: size >= AriaSigilGeometry.heroMinimumSize,
+                    reduceMotion: frozen
+                )
+            )
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Soft-hex nest + metal sun. Single Canvas — one live paint path.
+///
+/// `rendersAsynchronously: true`: the first nest paint after launch compiles
+/// a Metal render pipeline. Drawn synchronously, that compile ran inside the
+/// main thread's Core Animation commit on the first Home frame (the tab-bar
+/// orb and the Today hero mark), about 130 of 468 samples in the 2.82s
+/// prep_wedge main_thread window on 7e26bde0. Async presentation keeps the
+/// same paint, geometry and timing source; only where the pixels are
+/// encoded changes.
 private struct AriaNestFieldView: View {
     let time: TimeInterval
     let presence: AriaNestGeometry.Presence
@@ -114,7 +171,7 @@ private struct AriaNestFieldView: View {
     private var energy: Double { max(0, min(1, Double(amplitude))) }
 
     var body: some View {
-        Canvas { context, canvasSize in
+        Canvas(rendersAsynchronously: true) { context, canvasSize in
             AriaNestCanvas.paint(
                 context: &context,
                 canvasSize: canvasSize,

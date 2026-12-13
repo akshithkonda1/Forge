@@ -10,10 +10,10 @@ struct HomeMorningCard: View {
         patterns.lastCard ?? AriaMorningCardBuilder.build(
             .init(
                 numbers: .init(
-                    sleepHours: SleepData.lastNight(in: store.sleepData)?.totalHours,
-                    readiness: store.readiness.hasScore ? store.readiness.overall : nil
+                    sleepHours: SleepData.lastNight(in: store.health.sleepData)?.totalHours,
+                    readiness: store.health.readiness.hasScore ? store.health.readiness.overall : nil
                 ),
-                gymLabel: AriaPersonalPatternStore.gymLabel(store.userProfile.trainingEquipment),
+                gymLabel: AriaPersonalPatternStore.gymLabel(store.profile.userProfile.trainingEquipment),
                 hasLifeSignal: store.hasMeaningfulLifeSignal
             )
         )
@@ -21,7 +21,7 @@ struct HomeMorningCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Today", meta: AriaPersonalPatternStore.gymLabel(store.userProfile.trainingEquipment))
+            ForgeCardHeader("Today", meta: AriaPersonalPatternStore.gymLabel(store.profile.userProfile.trainingEquipment))
 
             if card.empty {
                 ForgeEmptyState(
@@ -38,17 +38,33 @@ struct HomeMorningCard: View {
 
                 VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                     ForEach(Array(card.actions.enumerated()), id: \.offset) { index, line in
-                        HStack(alignment: .top, spacing: FDS.Spacing.sm) {
-                            Text("\(index + 1)")
-                                .font(HomeType.micro)
-                                .foregroundStyle(Color.textTertiary)
-                                .frame(width: 16, alignment: .leading)
-                            Text(line)
-                                .font(HomeType.body)
-                                .foregroundStyle(Color.textPrimary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        let place = SurfaceTalk.morningPlace(for: line)
+                        Button {
+                            ForgeHaptics.play(.selection)
+                            store.openSurface(place, ask: line)
+                        } label: {
+                            HStack(alignment: .center, spacing: FDS.Spacing.sm) {
+                                Text("\(index + 1)")
+                                    .font(HomeType.micro)
+                                    .foregroundStyle(Color.textTertiary)
+                                    .frame(width: 16, alignment: .leading)
+                                Text(line)
+                                    .font(HomeType.body)
+                                    .foregroundStyle(Color.textPrimary)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: FDS.Spacing.sm)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Color.textMuted)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        .accessibilityElement(children: .combine)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Action \(index + 1), \(line)")
+                        .accessibilityHint(morningHint(place))
                     }
                 }
 
@@ -73,6 +89,16 @@ struct HomeMorningCard: View {
         }
         .forgeContentCard()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(card.voiceOverLabel)
+    }
+
+    private func morningHint(_ place: SurfaceTalk.Place) -> String {
+        switch place {
+        case .sleep: return "Opens Sleep"
+        case .train: return "Opens today's session"
+        case .water: return "Opens water"
+        case .move: return "Opens Progress"
+        case .habits: return "Opens habits"
+        case .chat: return "Asks ARIA about this"
+        }
     }
 }

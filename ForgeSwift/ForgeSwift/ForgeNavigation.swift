@@ -129,12 +129,12 @@ extension AppStore {
             openHydration()
         case .lifestyle:
             if let lifestyleSegment {
-                pendingLifestyleSegment = lifestyleSegment
+                navigation.pendingLifestyleSegment = lifestyleSegment
             }
-            activeTab = .lifestyle
+            navigation.activeTab = .lifestyle
         default:
             if let tab = destination.tabItem {
-                activeTab = tab
+                navigation.activeTab = tab
             }
         }
     }

@@ -43,7 +43,7 @@ struct HabitLoopCard: View {
                     .font(.system(size: 11))
                     .foregroundColor(.steel)
                 Text(habit.evidence)
-                    .font(ForgeFont.sans(12))
+                    .font(ForgeFont.sans(12, relativeTo: .caption))
                     .foregroundColor(.textSecondary)
             }
 
@@ -93,7 +93,7 @@ private struct LoopRow: View {
                 .foregroundColor(.textTertiary)
                 .frame(width: 56, alignment: .leading)
             Text(text)
-                .font(ForgeFont.sans(13))
+                .font(ForgeFont.sans(13, relativeTo: .footnote))
                 .foregroundColor(color)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -128,7 +128,7 @@ struct HabitLoopListCard: View {
                     Text("Did it work?")
                         .font(FDS.TypeScale.Dynamic.caption).foregroundColor(.ember)
                     Text("You tried \(pending.breaker) yesterday.")
-                        .font(ForgeFont.sans(13)).foregroundColor(.textSecondary)
+                        .font(ForgeFont.sans(13, relativeTo: .footnote)).foregroundColor(.textSecondary)
                     HStack(spacing: FDS.Spacing.md) {
                         Button {
                             HabitFeedbackStore.submitFeedback(habitId: pending.habitId, answer: "yeah")
@@ -162,7 +162,7 @@ struct HabitLoopListCard: View {
 
             if vm.deepHabits.isEmpty {
                 Text("No strong loop detected — your signals look balanced today. One small habit still compounds.")
-                    .font(ForgeFont.sans(13))
+                    .font(ForgeFont.sans(13, relativeTo: .footnote))
                     .foregroundColor(.textSecondary)
                     .padding(.vertical, FDS.Spacing.sm)
             } else {

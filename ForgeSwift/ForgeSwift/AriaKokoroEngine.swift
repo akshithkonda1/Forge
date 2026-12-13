@@ -220,15 +220,11 @@ final class AriaKokoroRuntimeSynthesizer {
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
         engine.attach(player)
-        #if compiler(>=6.4)
         do {
-            try engine.connectNode(player, to: engine.mainMixerNode, format: format)
+            try engine.forgeConnect(player, to: engine.mainMixerNode, format: format)
         } catch {
             return false
         }
-        #else
-        engine.connect(player, to: engine.mainMixerNode, format: format)
-        #endif
         do {
             engine.prepare()
             try engine.start()
@@ -244,15 +240,11 @@ final class AriaKokoroRuntimeSynthesizer {
             player.scheduleBuffer(buffer) {
                 continuation.resume()
             }
-            #if compiler(>=6.4)
             do {
-                try player.playAudio()
+                try player.forgePlay()
             } catch {
                 continuation.resume()
             }
-            #else
-            player.play()
-            #endif
         }
         if playID == playGeneration {
             player.stop()

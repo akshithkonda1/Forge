@@ -138,7 +138,7 @@ struct FitnessGoalsEditorView: View {
                     .foregroundColor(.ember)
                 }
             }
-            .onAppear { selected = Set(store.userProfile.fitnessGoals) }
+            .onAppear { selected = Set(store.profile.userProfile.fitnessGoals) }
         }
         .presentationDragIndicator(.visible)
     }
@@ -344,8 +344,8 @@ struct TrainingScheduleEditorView: View {
                 }
             }
             .onAppear {
-                mode = store.userProfile.schedulePlanningMode
-                split = WeeklySplit.normalized(store.userProfile.weeklySplit)
+                mode = store.profile.userProfile.schedulePlanningMode
+                split = WeeklySplit.normalized(store.profile.userProfile.weeklySplit)
             }
         }
         .presentationDragIndicator(.visible)
@@ -392,7 +392,7 @@ struct TrainingThemePickerView: View {
                     .foregroundColor(.ember)
                 }
             }
-            .onAppear { selection = store.userProfile.trainingTheme }
+            .onAppear { selection = store.profile.userProfile.trainingTheme }
         }
         .presentationDragIndicator(.visible)
     }
@@ -444,8 +444,8 @@ struct EquipmentPickerView: View {
                 }
             }
             .onAppear {
-                selection = store.userProfile.trainingEquipment
-                notes = store.userProfile.equipmentNotes
+                selection = store.profile.userProfile.trainingEquipment
+                notes = store.profile.userProfile.equipmentNotes
             }
         }
         .presentationDragIndicator(.visible)
@@ -614,7 +614,7 @@ struct PreferredWorkoutsEditorView: View {
                     .foregroundColor(.ember)
                 }
             }
-            .onAppear { selected = Set(store.userProfile.preferredWorkouts) }
+            .onAppear { selected = Set(store.profile.userProfile.preferredWorkouts) }
         }
         .presentationDragIndicator(.visible)
     }
@@ -664,7 +664,7 @@ struct NutritionTargetsEditorView: View {
     @State private var water = ""
 
     private var computed: LifestyleTargets {
-        LifestyleTargets.resolve(profile: store.userProfile, overrides: nil)
+        LifestyleTargets.resolve(profile: store.profile.userProfile, overrides: nil)
     }
 
     private var customToggleCard: some View {
@@ -737,7 +737,7 @@ struct NutritionTargetsEditorView: View {
     }
 
     private func load() {
-        let prefs = store.nutritionPreferences
+        let prefs = store.profile.nutritionPreferences
         useCustom = prefs.proteinGrams != nil || prefs.calorieTarget != nil
             || prefs.stepTarget != nil || prefs.waterGlassesTarget != nil
             || prefs.hydrationTargetMl != nil

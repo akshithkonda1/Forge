@@ -11,7 +11,7 @@ import os
 from datetime import datetime, timezone
 from typing import Any
 
-from responses import RouteError
+from http_responses import RouteError
 from storage import dynamodb, keys
 
 HEALTH_KEYS = frozenset(

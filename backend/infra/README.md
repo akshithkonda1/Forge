@@ -1,6 +1,6 @@
 # Forge Terraform
 
-Shared AWS backend for the Next.js app, the Swift app, and Kotlin.
+Shared AWS backend for the Swift app now and an Android app later.
 **Dummy-offline (TestFlight / Device Hub) does not need this stack** — empty
 Cognito / API in `Info-Add.plist` (`scripts/generate_client_config.py
 --dummy-offline`, PR #278) is $0 AWS. Keep `aria_bedrock_enabled = false`.
@@ -34,13 +34,15 @@ Apply-failure catalog (also plan-only): [`TERRAFORM_PLAN.md`](TERRAFORM_PLAN.md)
 - API Gateway HTTP API with access logs
 - Lambda backend on **arm64 / 256 MB**, wired to the API (`ANY /{proxy+}`)
 - `GET /devices/catalog` public with a per-route throttle (2 rps / burst 10);
-  clients should cache this catalog. `POST /devices/catalog/seen` stays on JWT
+  clients should cache this catalog. It is the bundled shelf only.
+  `POST /devices/catalog/seen` stays on JWT and records the caller's device
+  ids. It does not publish names, hints, or links.
 - `GET /health` stays public, throttled at 1 rps / burst 5
 - DynamoDB single-table store (`pk` / `sk`, no GSI, `PAY_PER_REQUEST`, deletion protection on)
 - Cognito user-pool deletion protection on (`ACTIVE`); teardown is two applies (see [`SCALING.md`](SCALING.md))
 - S3 uploads bucket
 - Parameter Store String `ARIA_PAUSED` (ARIA-only kill switch, default `"false"`)
-- Open Wearables (off by default): one ARM EC2 running the official compose stack, SSM SecureString secrets, HMAC webhook route. Voice is on-device (Kokoro); leftover ElevenLabs / Fish SSM parameters are not created.
+- Open Wearables (off by default): one ARM EC2 running the official compose stack, SSM SecureString secrets, and `POST /integrations/open-wearables/webhook` (Svix HMAC, no JWT, throttled at the gateway). The webhook stores sleep summaries, workout logs and connection status like the app does and drops raw samples (see `open_wearables.tf`). Voice is on-device (Kokoro); leftover ElevenLabs / Fish SSM parameters are not created.
 - CloudWatch log groups with retention (14 prod / 7 dev)
 - Optional free-tier CloudWatch alarms (8 standard) + one SNS topic (`enable_alarms`, default true)
 - Optional CloudTrail management-event trail (`create_cloudtrail`, default
@@ -81,20 +83,24 @@ doubled write cost). You can store:
 - `variables.tf`: stack inputs (`environment` has no default; `aria_bedrock_enabled` stays false)
 - `locals.tf`: shared naming, tagging, Cognito/SSM paths, JWT audiences, dev allowlist
 - `main.tf`: Lambda, HTTP API, DynamoDB, uploads, spend guard
+- `deploy.tf`: the `live` alias API Gateway invokes; optional CodeDeploy staged rollout with alarm rollback (`enable_staged_deploys`)
+- `aria.tf`: optional second Lambda for the ARIA routes (`split_aria_lambda`)
+- `chat_stream.tf`: optional streaming front for `POST /ai/chat/stream` (`enable_chat_streaming`; not yet applied to AWS)
+- `observability.tf`: saved Logs Insights queries over the request log
 - `alarms.tf`: SNS + 8 standard CloudWatch alarms + HTTP API 429 metric filter
 - `cognito.tf`: prefix domain, Kotlin + localhost clients, Apple/Google IdPs
 - `ssm.tf`: `ARIA_PAUSED` String kill switch
 - `open_wearables.tf`: AWS-hosted Open Wearables (off by default)
 - `information.tf`: where data lives, encryption, migrations
-- `bootstrap/oidc.tf`: GitHub Actions OIDC deploy role (repo + branch conditions)
+- `bootstrap/oidc.tf`: GitHub Actions OIDC roles — apply (`environment:terraform-prod`), read-only plan (`pull_request`), model-ids list (`ref:refs/heads/main`)
 - `SCALING.md`: serverless posture, alarm → knob table, kill-switch runbook, two-step teardown
 - `COST.md`: token audit, pause=zero-spend, monthly estimate (5 / 100 / 1k users)
 - `cloudtrail.tf`: optional management-event trail + locked bucket
 - `outputs.tf`: `client_configuration` plus allowlist-only `dev_client_configuration`
-- `bootstrap/`: SSE-KMS (`alias/aws/s3`) state bucket (TLS-only, GetObject limited to the GitHub OIDC deploy role + account root, 30-day noncurrent expiry) plus that OIDC role. IdP secrets land in state. **Local state** — it creates the bucket
+- `bootstrap/`: SSE-KMS (`alias/aws/s3`) state bucket (TLS-only, GetObject limited to the apply and plan OIDC roles + account root, 30-day noncurrent expiry) plus those OIDC roles. IdP secrets land in state. The model-ids role is not on that allowlist. **Local state** — it creates the bucket
 - `backend.tf`: partial S3 backend (`region`, `encrypt`, `use_lockfile`). Bucket and key are not in this file
 - `backend/dev.s3.tfbackend` / `backend/prod.s3.tfbackend`: per-env state keys so dev and prod never share a state file
-- `lambda/handler.py`: shared backend handler (iOS, web, Android)
+- `lambda/handler.py`: shared backend dispatcher (iOS, web, Android); routes are declared in `lambda/route_table.py`
 - `ROADMAP_IAC_READINESS.md`: indie cost / Bedrock / roadmap gates
 
 ## Usage

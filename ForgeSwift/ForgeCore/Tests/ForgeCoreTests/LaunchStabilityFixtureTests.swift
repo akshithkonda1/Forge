@@ -26,7 +26,7 @@ final class LaunchStabilityFixtureTests: XCTestCase {
     }
 
     // SleepDebtMeterCard (SleepNightTab.swift ~882) builds nightsByDate from
-    // store.sleepData; HealthKit can return the same night twice.
+    // store.health.sleepData; HealthKit can return the same night twice.
     func testSleepDebtMeterSurvivesDuplicateNights() {
         let nights: [(String, Double)] = [
             ("2026-10-20", 7.0), ("2026-10-20", 6.0),

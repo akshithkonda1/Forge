@@ -15,8 +15,12 @@ final class AriaContextStore: ObservableObject {
     @Published private(set) var memory: AriaContextMemory.Snapshot
 
     private let defaults = UserDefaults.standard
-    private let storageKey = "forge.aria.userContext"
+    private let storageKey = "forge.aria.userContext" // gitleaks:allow — UserDefaults key name, not a credential
     private let userIdKey = "forge.aria.userId"
+    private let continuityKey = "forge.health.continuity.v1"
+    /// Serial, so memory-file writes land in the order they were queued and
+    /// `eraseForAccountDeletion()` can wait for every earlier write before deleting.
+    private let memoryWriteQueue = DispatchQueue(label: "forge.aria.contextMemory.write", qos: .utility)
 
     private init() {
         if let data = defaults.data(forKey: storageKey),
@@ -48,6 +52,29 @@ final class AriaContextStore: ObservableObject {
         return String(format: "%02d:%02d", h, m)
     }
 
+    /// "Delete local data": erases what ARIA has learned on this phone. That
+    /// is the saved context (tags, goals, constraints, patterns, insights,
+    /// relationship level, habits), the dream journal, the context-memory
+    /// file, the knowledge notes, the health-continuity copy and the last
+    /// observed payloads. The memory file is deleted on the write queue after
+    /// every save already queued, so none of them can write the old memory back.
+    func eraseForAccountDeletion() {
+        defaults.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: userIdKey)
+        defaults.removeObject(forKey: continuityKey)
+        defaults.removeObject(forKey: AriaDreamJournal.storageKey)
+        AriaKnowledgeLedgerStore.erase()
+        context = AriaContext(userId: UUID().uuidString)
+        memory = AriaContextMemory.Snapshot()
+        lastProactiveInsight = nil
+        lastObservedContext = nil
+        lastDailyStory = nil
+        lastHealthScout = nil
+        memoryWriteQueue.sync {
+            AriaContextMemoryStore.erase()
+        }
+    }
+
     func configure(userId: String? = nil) {
         let trimmed = userId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolved = trimmed.isEmpty ? Self.stableUserId() : trimmed
@@ -59,8 +86,8 @@ final class AriaContextStore: ObservableObject {
 
     func buildARIAContext(from store: AppStore, query: String? = nil) -> ARIAContextPayload {
         let iso = ISO8601DateFormatter()
-        let lastSleep = SleepData.lastNight(in: store.sleepData)
-        let nights = store.sleepData.count
+        let lastSleep = SleepData.lastNight(in: store.health.sleepData)
+        let nights = store.health.sleepData.count
 
         // Cross-zone consistency: keep sleep / readiness / training / cycle tight
         // before any prompt assembly so remote + local paths share one truth.
@@ -75,7 +102,7 @@ final class AriaContextStore: ObservableObject {
         context.lifestyleTags.append(contentsOf: zoneConstraints.filter { !$0.contains("directive:") })
 
         var patterns = context.recentPatterns
-        if store.readiness.overall < 55, !patterns.contains("low_readiness_streak") {
+        if store.health.readiness.overall < 55, !patterns.contains("low_readiness_streak") {
             patterns.append("low_readiness_streak")
         }
         // Recomputed every build: a strong night that has gone stale must stop reaching ARIA.
@@ -93,19 +120,19 @@ final class AriaContextStore: ObservableObject {
         }
         context.recentPatterns = patterns
 
-        let lastWorkout = store.workoutHistory.first
+        let lastWorkout = store.health.workoutHistory.first
         let hoursSinceWorkout: Double? = {
             guard let lastWorkout,
                   let date = WorkoutHistoryWindow.parseDate(lastWorkout.date) else { return nil }
             return Date().timeIntervalSince(date) / 3600
         }()
 
-        let steps3: Double? = store.sleepData.isEmpty ? nil : Double(store.dailyMetrics.steps)
+        let steps3: Double? = store.health.sleepData.isEmpty ? nil : Double(store.health.dailyMetrics.steps)
 
         // HRV trend used to come from `/ai/observe`. That upload is gone.
         // Weekly HealthKit series + on-device BodyModel are the source now.
         let localHRV = HealthKitManager.shared.weeklyTrends.map(\.avgHRV)
-        let localSleep = store.sleepData.map { $0.totalHours * 60 }
+        let localSleep = store.health.sleepData.map { $0.totalHours * 60 }
         let localSteps = HealthKitManager.shared.weeklyTrends.map { Double($0.steps) }
         let projection = OnDeviceBodyModel.project(
             dailyHRV: localHRV,
@@ -117,21 +144,49 @@ final class AriaContextStore: ObservableObject {
         let hrvTrend: Double? = observedReadiness?.hrv7DayTrend ?? projection.hrv7DayTrend
         let hrvDaysAvailable: Int? = observedReadiness?.hrvDaysAvailable ?? projection.hrvDaysAvailable
 
-        let workouts30d = WorkoutHistoryWindow.completedCount(in: store.workoutHistory)
+        let workouts30d = WorkoutHistoryWindow.completedCount(in: store.health.workoutHistory)
+
+        let feeling = lastSleep.flatMap { SleepFeelingStore.feeling(on: $0.date) }
+        let asleepOldestFirst = Array(store.health.sleepData.map(\.totalHours).reversed())
+        let stretchHours: Double = {
+            guard !asleepOldestFirst.isEmpty else { return 0 }
+            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleepOldestFirst)
+            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+            return SleepDebtMeter.make(
+                nightsByDate: byDate,
+                needHours: need,
+                asleepHoursOldestFirst: asleepOldestFirst
+            ).stretchHours
+        }()
+        let tonight = SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretchHours,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
+        context.lifestyleTags.removeAll { $0.hasPrefix("sleep_tonight:") }
+        context.lifestyleTags.append(tonight.lifestyleTag)
+        if tonight.softerWake, !context.lifestyleTags.contains("sleep_tonight:softer_wake") {
+            context.lifestyleTags.append("sleep_tonight:softer_wake")
+        }
 
         let sleepDomain = ARIAContextPayload.SleepDomain(
             durationMinutes: lastSleep.map { $0.totalHours * 60 },
             efficiency: lastSleep.map { min(1.0, Double($0.score) / 100.0) },
             remMinutes: lastSleep.map { Double($0.remMinutes) },
             deepMinutes: lastSleep.map { Double($0.deepMinutes) },
-            hrv: store.dailyMetrics.hrv > 0 ? Double(store.dailyMetrics.hrv) : nil,
-            restingHR: store.dailyMetrics.restingHR > 0 ? Double(store.dailyMetrics.restingHR) : nil,
-            nightsAvailable: nights > 0 ? nights : nil
+            hrv: store.health.dailyMetrics.hrv > 0 ? Double(store.health.dailyMetrics.hrv) : nil,
+            restingHR: store.health.dailyMetrics.restingHR > 0 ? Double(store.health.dailyMetrics.restingHR) : nil,
+            nightsAvailable: nights > 0 ? nights : nil,
+            tonightPrimary: tonight.primary.rawValue,
+            tonightAction: tonight.actionTitle,
+            tonightBecause: tonight.because,
+            tonightReceipt: tonight.receiptLine,
+            softerWake: tonight.softerWake
         )
         let readinessDomain = ARIAContextPayload.ReadinessDomain(
             hrv7DayTrend: hrvTrend,
             hrv30DayBaseline: hrvBaseline,
-            recoveryScore: Double(store.readiness.recoveryScore),
+            recoveryScore: Double(store.health.readiness.recoveryScore),
             hrvDaysAvailable: hrvDaysAvailable,
             tomorrowPredictedScore: Double(picture.forecast.predictedScore),
             tomorrowPosture: picture.forecast.posture.rawValue,
@@ -139,8 +194,8 @@ final class AriaContextStore: ObservableObject {
             tomorrowRecommendation: picture.forecast.recommendation
         )
         let weeklyLoad: Double?
-        if store.workoutHistory.count >= 3 {
-            let minutes = store.workoutHistory.prefix(7).reduce(0) { $0 + $1.duration }
+        if store.health.workoutHistory.count >= 3 {
+            let minutes = store.health.workoutHistory.prefix(7).reduce(0) { $0 + $1.duration }
             weeklyLoad = Double(minutes)
         } else {
             weeklyLoad = nil
@@ -151,19 +206,19 @@ final class AriaContextStore: ObservableObject {
             lastWorkoutDurationMinutes: lastWorkout.map { Double($0.duration) },
             hoursSinceLastWorkout: hoursSinceWorkout,
             weeklyLoadScore: weeklyLoad,
-            schedulePlanningMode: store.userProfile.schedulePlanningMode.rawValue,
-            weeklySplit: WeeklySplit.normalized(store.userProfile.weeklySplit),
+            schedulePlanningMode: store.profile.userProfile.schedulePlanningMode.rawValue,
+            weeklySplit: WeeklySplit.normalized(store.profile.userProfile.weeklySplit),
             sun0Weekday: WeeklySplit.sun0(from: Date())
         )
-        let activityCalories: Double? = store.dailyMetrics.activeCalories > 0
-            ? Double(store.dailyMetrics.activeCalories)
+        let activityCalories: Double? = store.health.dailyMetrics.activeCalories > 0
+            ? Double(store.health.dailyMetrics.activeCalories)
             : nil
         let activityDomain = ARIAContextPayload.ActivityDomain(
             steps3DayAvg: steps3,
             activeCalories3DayAvg: activityCalories
         )
         let chronotypeDomain: ARIAContextPayload.ChronotypeDomain = {
-            let nights = store.sleepData.compactMap { entry -> CircadianRhythm.Night? in
+            let nights = store.health.sleepData.compactMap { entry -> CircadianRhythm.Night? in
                 guard let onset = entry.onset, let wake = entry.wake, wake > onset else { return nil }
                 return CircadianRhythm.Night(onset: onset, wake: wake, asleepHours: entry.totalHours)
             }.sorted { $0.wake < $1.wake }
@@ -182,13 +237,13 @@ final class AriaContextStore: ObservableObject {
         }()
         let todayStats = HealthKitManager.shared.todayStats
         let agingSnap = AgingBridge.snapshot(
-            age: store.userProfile.age,
-            sexFemale: store.userProfile.biologicalSex == .female ? true
-                : store.userProfile.biologicalSex == .male ? false : nil,
+            age: store.profile.userProfile.age,
+            sexFemale: store.profile.userProfile.biologicalSex == .female ? true
+                : store.profile.userProfile.biologicalSex == .male ? false : nil,
             stats: todayStats
         )
         let bodyDomain = ARIAContextPayload.BodyDomain(
-            weightKg: store.userProfile.weight,
+            weightKg: store.profile.userProfile.weight,
             weightTrendKg: nil,
             bodyFatPct: nil,
             vo2Max: todayStats.flatMap { $0.vo2Max > 0 ? $0.vo2Max : nil }
@@ -201,30 +256,41 @@ final class AriaContextStore: ObservableObject {
         )
         let medicationLayer = applyMedicationLayer(query: query)
         let profileDomain = ARIAContextPayload.ProfileDomain(
-            primaryGoal: store.userProfile.fitnessGoals.first?.rawValue,
-            experienceLevel: store.userProfile.experienceLevel.rawValue,
-            coachingStyle: store.userProfile.coachingStyle.rawValue,
+            primaryGoal: store.profile.userProfile.fitnessGoals.first?.rawValue,
+            experienceLevel: store.profile.userProfile.experienceLevel.rawValue,
+            coachingStyle: store.profile.userProfile.coachingStyle.rawValue,
             constraints: context.constraints + clinicalConstraintLines(),
             adaptiveTrainingModel: {
-                let model = store.userProfile.coachingPersonality.adaptiveTrainingModel
+                let model = store.profile.userProfile.coachingPersonality.adaptiveTrainingModel
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                 return model.isEmpty ? nil : model
             }()
         )
         let progressDomain = ARIAContextPayload.ProgressDomain(
             workoutsCompleted30d: workouts30d > 0 ? workouts30d : nil,
-            newPersonalRecords: store.personalRecords.isEmpty ? nil : store.personalRecords.count,
+            newPersonalRecords: store.health.personalRecords.isEmpty ? nil : store.health.personalRecords.count,
             trainingLoadTrend: workouts30d >= 3 ? "steady" : nil,
             recoveryConsistencyDelta: nil
         )
         let cyclePhaseDirective: String? = {
+            let domain = CyclePhaseCoachingDirective.classifyDomain(from: query ?? "")
+            let snap = MenstrualHealthStore.shared.snapshot
+            if snap.trackingEnabled, snap.lifeStage != .cycling {
+                let text = CyclePhaseCoachingDirective.directive(
+                    for: snap.phase,
+                    domain: domain,
+                    confidence: snap.confidence,
+                    ovulationMethod: nil,
+                    lifeStage: snap.lifeStage,
+                    physiologySignal: snap.physiologySignal
+                )
+                return text.isEmpty ? nil : text
+            }
             guard let phaseTag = context.lifestyleTags.first(where: { $0.hasPrefix("cycle_phase:") }) else {
                 return nil
             }
             let phaseRaw = String(phaseTag.dropFirst("cycle_phase:".count))
             guard let phase = MenstrualPhase(rawValue: phaseRaw), phase != .unknown else { return nil }
-            let domain = CyclePhaseCoachingDirective.classifyDomain(from: query ?? "")
-            let snap = MenstrualHealthStore.shared.snapshot
             let confidence: Double = {
                 if snap.trackingEnabled, snap.phase == phase, snap.confidence > 0 {
                     return snap.confidence
@@ -240,7 +306,9 @@ final class AriaContextStore: ObservableObject {
                 for: phase,
                 domain: domain,
                 confidence: confidence,
-                ovulationMethod: method
+                ovulationMethod: method,
+                lifeStage: snap.lifeStage,
+                physiologySignal: snap.physiologySignal
             )
             return text.isEmpty ? nil : text
         }()
@@ -357,34 +425,34 @@ final class AriaContextStore: ObservableObject {
     func buildRichContext(from store: AppStore) -> AriaRichContext {
         let domain = buildARIAContext(from: store)
         var metrics: [String: Double] = [
-            "readiness": Double(store.readiness.overall),
-            "hrv": Double(store.dailyMetrics.hrv),
-            "resting_hr": Double(store.dailyMetrics.restingHR),
-            "deep_sleep_min": Double(store.dailyMetrics.deepSleep),
-            "recovery_score": Double(store.readiness.recoveryScore),
+            "readiness": Double(store.health.readiness.overall),
+            "hrv": Double(store.health.dailyMetrics.hrv),
+            "resting_hr": Double(store.health.dailyMetrics.restingHR),
+            "deep_sleep_min": Double(store.health.dailyMetrics.deepSleep),
+            "recovery_score": Double(store.health.readiness.recoveryScore),
         ]
         // Omitted, not 0, when last night was not measured.
-        if let night = SleepData.lastNight(in: store.sleepData) {
+        if let night = SleepData.lastNight(in: store.health.sleepData) {
             metrics["sleep_score"] = Double(night.score)
         }
         var constraints = domain.profile.constraints
         let engagement = min(1, max(0, Double(context.relationshipLevel) / 10.0))
         constraints.append(
             AriaSoulStore.shared.liveDirective(
-                experience: store.userProfile.experienceLevel.rawValue,
-                goals: store.userProfile.fitnessGoals.map(\.rawValue) + store.userProfile.fitnessGoals.map(\.label),
+                experience: store.profile.userProfile.experienceLevel.rawValue,
+                goals: store.profile.userProfile.fitnessGoals.map(\.rawValue) + store.profile.userProfile.fitnessGoals.map(\.label),
                 engagement: engagement
             )
         )
         constraints.append(contentsOf: ForgeConditionAdaptation.constraints(
-            store.userProfile.lifestyleProfile.healthConstraints,
-            freeform: store.userProfile.lifestyleProfile.healthNote
+            store.profile.userProfile.lifestyleProfile.healthConstraints,
+            freeform: store.profile.userProfile.lifestyleProfile.healthNote
         ))
         constraints.append(contentsOf: ForgeConditionAdaptation.coachingAcrossLife(
-            store.userProfile.lifestyleProfile.healthConstraints,
-            freeform: store.userProfile.lifestyleProfile.healthNote
+            store.profile.userProfile.lifestyleProfile.healthConstraints,
+            freeform: store.profile.userProfile.lifestyleProfile.healthNote
         ))
-        let coach = ForgeConditionAdaptation.coachLine(store.userProfile.lifestyleProfile.healthConstraints)
+        let coach = ForgeConditionAdaptation.coachLine(store.profile.userProfile.lifestyleProfile.healthConstraints)
         if !coach.isEmpty { constraints.append(coach) }
         return AriaRichContext(
             userId: context.userId,
@@ -409,7 +477,7 @@ final class AriaContextStore: ObservableObject {
     func persistContinuity(learner: HealthIngestLearner, scout: HealthScoutReport) {
         let envelope = HealthContinuityEnvelope.make(learner: learner, scout: scout)
         if let data = try? JSONEncoder().encode(envelope) {
-            defaults.set(data, forKey: "forge.health.continuity.v1")
+            defaults.set(data, forKey: continuityKey)
         }
         HealthContinuityCloud.save(envelope)
     }
@@ -1179,7 +1247,7 @@ final class AriaContextStore: ObservableObject {
             lastProactiveInsight = nil
             return
         }
-        let readiness = store.readiness.overall
+        let readiness = store.health.readiness.overall
         let cycleStore = MenstrualHealthStore.shared
         let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
         let salt = UInt64(day * 31 + readiness + context.relationshipLevel * 7)
@@ -1198,7 +1266,7 @@ final class AriaContextStore: ObservableObject {
 
         // Human relational check-ins (partner / daughter) interleave with training prompts.
         if let relational = AriaRelationalCoach.proactiveQuestion(
-            userGender: store.userProfile.gender,
+            userGender: store.profile.userProfile.gender,
             people: cycleStore.consentedPeople.map {
                 ($0.settings, cycleStore.personSnapshots[$0.id])
             },
@@ -1243,22 +1311,16 @@ final class AriaContextStore: ObservableObject {
 
     private func persistMemory() {
         let snap = memory
-        DispatchQueue.global(qos: .utility).async {
+        memoryWriteQueue.async {
             let compacted = AriaContextMemory.compact(snap)
             _ = AriaContextMemoryStore.save(compacted)
         }
     }
 }
 
-/// CloudKit private database only. Never Forge's API.
+/// On-device only. Health continuity is not written to CloudKit or any server.
 enum HealthContinuityCloud {
     static func save(_ envelope: HealthContinuityEnvelope) {
-        #if canImport(CloudKit)
-        // XCTest / missing entitlement: skip. A new phone reads this after iCloud login.
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         _ = envelope
-        #else
-        _ = envelope
-        #endif
     }
 }

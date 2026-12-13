@@ -60,7 +60,7 @@ final class ForgeCloudSync {
         }
 
         let now = iso.string(from: Date())
-        let metrics = store.dailyMetrics
+        let metrics = store.health.dailyMetrics
         if HealthKitManager.shared.weeklyTrends.isEmpty {
             if metrics.hrv > 0 {
                 samples.append((type: "hrv", value: Double(metrics.hrv), unit: "ms", timestamp: now, source: "apple-health"))
@@ -78,13 +78,13 @@ final class ForgeCloudSync {
         if let vo2 = HealthKitManager.shared.todayStats?.vo2Max, vo2 > 0 {
             samples.append((type: "vo2-max", value: vo2, unit: "ml/kg/min", timestamp: now, source: "apple-health"))
         }
-        if let age = store.userProfile.age {
+        if let age = store.profile.userProfile.age {
             samples.append((type: "chronological-age", value: Double(age), unit: "years", timestamp: now, source: "apple-health"))
         }
-        if let weight = store.userProfile.weight, weight > 0 {
+        if let weight = store.profile.userProfile.weight, weight > 0 {
             samples.append((type: "body-weight", value: weight, unit: "kg", timestamp: now, source: "apple-health"))
         }
-        if let sleep = store.sleepData.first, sleep.deepMinutes > 0 {
+        if let sleep = store.health.sleepData.first, sleep.deepMinutes > 0 {
             let stamp = sleep.date.isEmpty ? now : sleep.date
             samples.append((type: "sleep-stage", value: Double(sleep.deepMinutes), unit: "min", timestamp: stamp, source: "apple-health"))
         }

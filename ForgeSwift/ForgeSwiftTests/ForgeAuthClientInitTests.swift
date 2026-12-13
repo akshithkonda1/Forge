@@ -110,11 +110,11 @@ final class ForgeAuthClientInitTests: XCTestCase {
         // The welcome gate is still `!isAuthenticated`; force the signed-out
         // install the crash report described (empty keychain, no session).
         if ForgeAuthClient.shared.session == nil {
-            XCTAssertFalse(store.isAuthenticated)
+            XCTAssertFalse(store.session.isAuthenticated)
         }
-        store.isAuthenticated = false
-        store.isOnboarded = false
-        XCTAssertFalse(store.isAuthenticated)
+        store.session.isAuthenticated = false
+        store.session.isOnboarded = false
+        XCTAssertFalse(store.session.isAuthenticated)
         _ = AuthWelcomeView.self
     }
 

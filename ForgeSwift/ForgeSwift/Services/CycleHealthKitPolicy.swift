@@ -35,7 +35,7 @@ enum CycleHealthKitPolicy {
     }
 
     /// Intermenstrual bleeding has existed since iOS 14. The app's deployment
-    /// target is iOS 27, so `HKCategoryType(.intermenstrualBleeding)` is always
+    /// target is iOS 26, so `HKCategoryType(.intermenstrualBleeding)` is always
     /// present — the deprecated `categoryType(forIdentifier:)` probe is gone.
     /// Tests still inject `false` on `outboundActions` to pin skip-keep-local.
     static var intermenstrualBleedingAvailable: Bool { true }

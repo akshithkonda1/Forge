@@ -4,16 +4,18 @@ data "aws_caller_identity" "current" {
 
 locals {
   account_id = var.skip_aws_provider_checks ? "ci" : data.aws_caller_identity.current[0].account_id
-  github_oidc_subs = length(var.github_oidc_allowed_subs) > 0 ? var.github_oidc_allowed_subs : [
-    "repo:${var.github_repository}:ref:refs/heads/main",
-    "repo:${var.github_repository}:environment:terraform-prod",
-    # Least-privilege extra for the approval-gated Apply (dev) job when it
-    # runs from a pull_request. GitHub's sub for a job with `environment:`
-    # is repo:org/repo:environment:NAME, not the PR branch ref. terraform-prod
-    # already covers that job today; environment:dev is the matching subject
-    # if the GitHub Environment is named `dev` instead. This is narrower
-    # than repo:...:pull_request (any PR).
-    "repo:${var.github_repository}:environment:dev",
+  # Pinned OIDC subjects. Each is attached to exactly one role in oidc.tf.
+  # No wildcard repo, org, or ref. The apply job sets GitHub Environment
+  # terraform-prod, so its sub is the environment claim. ref:refs/heads/main
+  # is the model-ids schedule / main dispatch, not apply. pull_request is
+  # the read-only plan role only.
+  github_oidc_apply_sub     = "repo:${var.github_repository}:environment:terraform-prod"
+  github_oidc_plan_sub      = "repo:${var.github_repository}:pull_request"
+  github_oidc_model_ids_sub = "repo:${var.github_repository}:ref:refs/heads/main"
+  github_oidc_pinned_subs = [
+    local.github_oidc_apply_sub,
+    local.github_oidc_plan_sub,
+    local.github_oidc_model_ids_sub,
   ]
   state_bucket_name = coalesce(
     var.state_bucket_name,
@@ -47,9 +49,29 @@ locals {
     ? ""
     : "arn:aws:sts::${local.account_id}:assumed-role/${local.deploy_role_name}/*"
   )
+  # Read-only plan role. Same placeholder pattern as the deploy role when
+  # CI skips account lookup. The model-ids role is intentionally absent:
+  # it must not read state (IdP client secrets live in the state file).
+  plan_role_arn = (
+    var.skip_aws_provider_checks
+    ? "arn:aws:iam::ci:role/ci-placeholder-plan"
+    : try(aws_iam_role.github_plan[0].arn, "")
+  )
+  plan_role_name = (
+    local.plan_role_arn == ""
+    ? ""
+    : element(split("/", local.plan_role_arn), length(split("/", local.plan_role_arn)) - 1)
+  )
+  plan_role_assumed_arn = (
+    local.plan_role_name == ""
+    ? ""
+    : "arn:aws:sts::${local.account_id}:assumed-role/${local.plan_role_name}/*"
+  )
   state_get_object_allowed_arns = compact([
     local.deploy_role_arn,
     local.deploy_role_assumed_arn,
+    local.plan_role_arn,
+    local.plan_role_assumed_arn,
     "arn:aws:iam::${local.account_id}:root",
   ])
 
@@ -156,11 +178,13 @@ data "aws_iam_policy_document" "tf_state" {
     }
   }
 
-  # Restrict s3:GetObject to the deploy role (and its assumed-role sessions)
-  # plus the account root. Do not lock out root — IdP secrets in state would
-  # then be unrecoverable. No DenyUnencryptedObjectUploads: bucket default
-  # encryption is SSE-KMS (alias/aws/s3), and requiring the explicit header
-  # breaks the Terraform S3 backend which relies on that default.
+  # Restrict s3:GetObject to the apply and plan roles (and their assumed-role
+  # sessions) plus the account root. The plan role is read-only; state still
+  # holds IdP client secrets, so a workflow must not assume it until that
+  # read is accepted. Do not lock out root — those secrets would then be
+  # unrecoverable. No DenyUnencryptedObjectUploads: bucket default encryption
+  # is SSE-KMS (alias/aws/s3), and requiring the explicit header breaks the
+  # Terraform S3 backend which relies on that default.
   statement {
     sid    = "DenyGetObjectExceptDeployAndRoot"
     effect = "Deny"

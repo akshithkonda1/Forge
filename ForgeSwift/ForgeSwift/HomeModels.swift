@@ -22,28 +22,28 @@ enum HomeMetrics {
     static let scrollBottomClearance: CGFloat = FDS.Spacing.xxl
     /// How far a section rises as it fades in.
     static let entranceRise: CGFloat = 12
-    /// Hero progress-ring size. Compact 3-ring nest is Watch-only.
+    /// Home readiness ring-field. Five ellipses once this is at least 90.
     static let heroFieldSize: CGFloat = 132
     /// Solid plate radius — Today / Tomorrow share this so they hand-in-hand.
     static let cardRadius: CGFloat = FDS.Radius.xl
-    /// Stack gap inside the Today hero (ring → vibe → tracks → CTA).
+    /// Stack gap inside the Today hero (field → vitals → tracks → CTA).
     static let heroStackGap: CGFloat = FDS.Spacing.lg
 }
 
 /// Home typography — Dynamic Type text styles, not raw point sizes.
 enum HomeType {
-    static let greeting = FDS.TypeScale.Dynamic.display
-    static let heroScore = FDS.TypeScale.Dynamic.heroScore
-    static let sessionTitle = FDS.TypeScale.Dynamic.title
-    static let status = ForgeType.bodyMedium
-    static let body = FDS.TypeScale.Dynamic.body
-    static let label = FDS.TypeScale.Dynamic.label
-    static let micro = FDS.TypeScale.Dynamic.micro
-    static let cta = FDS.TypeScale.Dynamic.headline
-    static let metric = FDS.TypeScale.Dynamic.metric
+    static var greeting: Font { FDS.TypeScale.Dynamic.display }
+    static var heroScore: Font { FDS.TypeScale.Dynamic.heroScore }
+    static var sessionTitle: Font { FDS.TypeScale.Dynamic.title }
+    static var status: Font { ForgeType.bodyMedium }
+    static var body: Font { FDS.TypeScale.Dynamic.body }
+    static var label: Font { FDS.TypeScale.Dynamic.label }
+    static var micro: Font { FDS.TypeScale.Dynamic.micro }
+    static var cta: Font { FDS.TypeScale.Dynamic.headline }
+    static var metric: Font { FDS.TypeScale.Dynamic.metric }
 }
 
-/// `MainTabView` sets `.id(store.activeTab)` (ContentView.swift), so `HomeView`
+/// `MainTabView` sets `.id(store.navigation.activeTab)` (ContentView.swift), so `HomeView`
 /// is destroyed and rebuilt on every tab switch. Without a gate the entire
 /// entrance cascade replayed each time you came back to Home. This survives the
 /// rebuild and resets on process launch, so the choreography plays once per
@@ -91,6 +91,8 @@ extension View {
     /// `delay` encodes the section's position down the page.
     func homeEntrance(delay: Double) -> some View {
         modifier(HomeEntrance(delay: delay))
+            // Home sections layer as they scroll. Off under Reduce Motion.
+            .forgeScrollDepth()
     }
 }
 
@@ -107,9 +109,9 @@ enum HomePrimaryAction: Equatable {
     case buildPlan
 
     static func resolve(store: AppStore) -> HomePrimaryAction {
-        if store.isWorkoutActive { return .continueWorkout }
+        if store.workout.isWorkoutActive { return .continueWorkout }
 
-        let score = store.readiness.overall
+        let score = store.health.readiness.overall
         let guidanceOnly = AriaContextStore.shared.context.constraints
             .contains { $0.contains("guidance_only") }
         let life = store.hasMeaningfulLifeSignal
@@ -117,7 +119,7 @@ enum HomePrimaryAction: Equatable {
         // No Health signal yet: still start the session written from profile/equipment,
         // rather than pretending readiness is low.
         if !life {
-            if let plan = store.todayWorkout {
+            if let plan = store.workout.todayWorkout {
                 return .startWorkout(id: plan.id, name: plan.name)
             }
             return .buildPlan
@@ -130,7 +132,7 @@ enum HomePrimaryAction: Equatable {
             return .recoveryDay(reason: reason)
         }
 
-        if let plan = store.todayWorkout {
+        if let plan = store.workout.todayWorkout {
             if score < 70 {
                 return .recoveryDay(reason: HomeCoachCopy.pulledBack(score: score))
             }
@@ -154,7 +156,7 @@ enum HomePrimaryAction: Equatable {
         case .startWorkout(_, let name):
             return displaySessionName(name)
         case .continueWorkout:
-            if let plan = store.todayWorkout {
+            if let plan = store.workout.todayWorkout {
                 return "\(displaySessionName(plan.name)) · \(plan.duration) min"
             }
             return "Pick up the session"
@@ -181,8 +183,8 @@ enum HomePrimaryAction: Equatable {
 
     func usesRecoveryChrome(store: AppStore) -> Bool {
         if isRecovery { return true }
-        if store.readiness.overall < 55 { return true }
-        if store.todayWorkout?.intensity == .low { return true }
+        if store.health.readiness.overall < 55 { return true }
+        if store.workout.todayWorkout?.intensity == .low { return true }
         return false
     }
 }

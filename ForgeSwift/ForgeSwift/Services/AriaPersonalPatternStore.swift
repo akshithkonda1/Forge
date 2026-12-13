@@ -29,39 +29,57 @@ final class AriaPersonalPatternStore: ObservableObject {
             calendar: calendar
         )
         if snapshot.userId.isEmpty {
-            snapshot.userId = store.userProfile.name.isEmpty ? "local" : store.userProfile.name
+            snapshot.userId = store.profile.userProfile.name.isEmpty ? "local" : store.profile.userProfile.name
         }
         AriaPersonalPatternEngine.Store.save(snapshot)
 
         lastSafety = ForgeConditionSafety.decide(
             .init(
-                declared: store.userProfile.lifestyleProfile.healthConstraints,
+                declared: store.profile.userProfile.lifestyleProfile.healthConstraints,
                 sleepHours: observation.sleepHours,
                 heatRisk: store.lifestyleTagsContainHeat,
-                moveNames: store.todayWorkout?.exercises.map(\.name) ?? []
+                moveNames: store.workout.todayWorkout?.exercises.map(\.name) ?? []
             )
         )
 
         let numbers = AriaMorningCardBuilder.Numbers(
             sleepHours: observation.sleepHours,
-            readiness: store.readiness.hasScore ? store.readiness.overall : nil,
+            readiness: store.health.readiness.hasScore ? store.health.readiness.overall : nil,
             calendarBusyHours: observation.calendarBusyHours,
             habitCompletion: observation.habitCompletion
         )
         let previous = loadPreviousNumbers()
         let prefs = AriaCompanionPreferencesStore.load()
+        let feeling = SleepData.lastNight(in: store.health.sleepData).flatMap { SleepFeelingStore.feeling(on: $0.date) }
+        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        let stretch: Double = {
+            guard !asleep.isEmpty else { return 0 }
+            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+            return SleepDebtMeter.make(
+                nightsByDate: byDate,
+                needHours: need,
+                asleepHoursOldestFirst: asleep
+            ).stretchHours
+        }()
+        let tonight = SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretch,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
         lastCard = AriaMorningCardBuilder.build(
             .init(
                 numbers: numbers,
                 previous: previous,
-                gymLabel: Self.gymLabel(store.userProfile.trainingEquipment),
-                equipmentNotes: store.userProfile.equipmentNotes,
+                gymLabel: Self.gymLabel(store.profile.userProfile.trainingEquipment),
+                equipmentNotes: store.profile.userProfile.equipmentNotes,
                 patternChanges: snapshot.activeChanges,
                 safetyChange: lastSafety.changeNote,
                 safetyFlags: lastSafety.flags,
                 talkativeness: prefs.talkativeness,
-                quietMode: store.quietMode,
-                hasLifeSignal: store.hasMeaningfulLifeSignal || observation.sleepHours != nil
+                quietMode: store.profile.quietMode,
+                hasLifeSignal: store.hasMeaningfulLifeSignal || observation.sleepHours != nil,
+                tonightSleepAction: tonight.morningAction
             )
         )
         savePreviousNumbers(numbers)
@@ -87,11 +105,11 @@ final class AriaPersonalPatternStore: ObservableObject {
         now: Date,
         calendar: Calendar
     ) -> AriaPersonalPatternEngine.Observation {
-        let night = SleepData.lastNight(in: store.sleepData, now: now, calendar: calendar)
+        let night = SleepData.lastNight(in: store.health.sleepData, now: now, calendar: calendar)
         let sleepHours = night?.totalHours
-            ?? (store.dailyMetrics.totalSleep > 0 ? Double(store.dailyMetrics.totalSleep) / 60.0 : nil)
+            ?? (store.health.dailyMetrics.totalSleep > 0 ? Double(store.health.dailyMetrics.totalSleep) / 60.0 : nil)
         let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now))
-        let yTrain = store.workoutHistory.first { session in
+        let yTrain = store.health.workoutHistory.first { session in
             guard let date = WorkoutHistoryWindow.parseDate(session.date, calendar: calendar),
                   let yesterday else { return false }
             return calendar.isDate(date, inSameDayAs: yesterday)

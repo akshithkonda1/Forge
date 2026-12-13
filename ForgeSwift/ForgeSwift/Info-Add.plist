@@ -7,15 +7,11 @@
 	     keys that cannot be expressed as an INFOPLIST_KEY_* build setting live
 	     here — an array of dictionaries cannot. -->
 
-	<!-- Lets iOS hand a CloudKit share straight to Forge when a supporter accepts
-	     an invite, landing in userDidAcceptCloudKitShareWith. Without it the
-	     share URL opens in Safari and stops there, which is the whole accept
-	     path for partner sharing. -->
 	<!-- Health usage strings also live as INFOPLIST_KEY_* build settings.
 	     Duplicating them here means a missing build-setting merge cannot
 	     ship an app that aborts on the first Allow tap. -->
 	<key>NSHealthShareUsageDescription</key>
-	<string>Forge reads Health app data such as activity, workouts, sleep, heart metrics, body measurements, cycle health, mobility, hydration, nutrition, and structured records to personalize training, recovery, and coaching.</string>
+	<string>Forge reads Health app data such as activity, workouts, sleep, heart metrics, body measurements, cycle health, mobility, hydration, nutrition, and structured records to personalize training, rest, and coaching.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Forge saves workouts, nutrition, hydration, and energy data to the Health app so your fitness history stays complete and personalized.</string>
 	<key>NSHealthClinicalHealthRecordsUsageDescription</key>
@@ -32,19 +28,29 @@
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Forge counts your open reminders — overdue, due today, high priority — so ARIA can fit training around your workload. Titles and notes stay on this iPhone and are never stored or uploaded.</string>
 
-	<key>CKSharingSupported</key>
-	<true/>
+	<!-- Standard HTTPS and on-device encryption only. Exempt from export paperwork. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 
 	<!-- Distinct from SpringBoard and not a solid generated field — the
 	     launch-stability first_frame check rejects a uniform screenshot. -->
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 
-	<!-- Sleep soundscapes and the wake tone keep playing when the screen locks. -->
+	<!-- audio: sleep soundscapes and the wake tone keep playing when the
+	     screen locks. remote-notification: the silent CloudKit push
+	     (CKDatabaseSubscription, content-available only) that tells a
+	     supporter's phone to refetch the partner cycle digest. Without it
+	     iOS never wakes the app for that push. -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>remote-notification</string>
 	</array>
+
+	<!-- AlarmKit hard wake (iOS 26+). Empty or missing → system refuses schedule. -->
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Forge schedules a system wake alarm that still rings through Silent and Focus. Smart wake rides on top as an earlier nudge.</string>
 
 	<!-- Read at launch by ForgeAuthConfig.fromInfoDictionary.
 

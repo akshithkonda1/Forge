@@ -79,6 +79,41 @@ def scan_client() -> None:
                     fail(f"{path}: Watch debrief still encodes heart rate")
 
 
+def _swift_func(source: str, name: str) -> str:
+    marker = f"func {name}"
+    start = source.find(marker)
+    if start < 0:
+        fail(f"missing {name}")
+    rest = source[start + len(marker):]
+    nxt = re.search(r"\n    (?:private |fileprivate |public |internal )?func ", rest)
+    return rest[: nxt.start()] if nxt else rest
+
+
+def scan_on_device() -> None:
+    """Bedroom photos and speech audio stay on the phone."""
+    sleep_client = strip_comments_swift(
+        read(ROOT / "ForgeSwift/ForgeSwift/Services/HealthKitSleepService.swift")
+    )
+    if "image_base64" in sleep_client or "/sleep/environment-check" in sleep_client:
+        fail("sleep environment photo still leaves the phone")
+
+    speech_files = {
+        "ForgeSwift/ForgeSwift/SpeechManager.swift": "setSessionActive",
+        "ForgeSwift/ForgeSwift/VoiceCoachManager.swift": "setupAudioSession(",
+    }
+    for rel, session_open in speech_files.items():
+        code = strip_comments_swift(read(ROOT / rel))
+        body = _swift_func(code, "beginRecognition")
+        if "requiresOnDeviceRecognition = false" in body:
+            fail(f"{rel}: speech recognition may leave the iPhone")
+        if "requiresOnDeviceRecognition = true" not in body:
+            fail(f"{rel}: on-device speech requirement is missing")
+        support = body.find("supportsOnDeviceRecognition")
+        opened = body.find(session_open)
+        if support < 0 or opened < 0 or support > opened:
+            fail(f"{rel}: on-device check must run before the microphone session opens")
+
+
 def scan_persist() -> None:
     health = read(ROOT / "backend/infra/lambda/routes/health.py")
     if "put_item" in health:
@@ -91,6 +126,9 @@ def scan_persist() -> None:
     form = read(ROOT / "backend/infra/lambda/routes/form_check.py")
     if "generate_coach_vision" in form or "image_bytes" in form:
         fail("form_check still forwards a frame to a model")
+    sleep = read(ROOT / "backend/infra/lambda/routes/sleep.py")
+    if "generate_coach_vision" in sleep or "image_bytes" in sleep or "b64decode" in sleep:
+        fail("sleep environment check still forwards a frame to a model")
     cycle = read(ROOT / "backend/infra/lambda/routes/cycle.py")
     if 'application/pdf' in cycle and "octet-stream" not in cycle:
         fail("cycle report still mints a plaintext PDF content type")
@@ -147,6 +185,7 @@ def main(argv: list[str]) -> int:
     mode = argv[1] if len(argv) > 1 else "all"
     if mode in {"all", "static"}:
         scan_client()
+        scan_on_device()
         scan_persist()
         print("health-leak: static scan clean")
     if mode in {"all", "tests"}:

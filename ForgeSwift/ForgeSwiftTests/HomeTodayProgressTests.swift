@@ -219,14 +219,14 @@ final class HomeTodayProgressTests: XCTestCase {
 
     func testPredictiveCoachPictureCachesUntilInputsChange() {
         let store = AppStore()
-        store.readiness.overall = 74
-        store.dailyMetrics.hrv = 48
+        store.health.readiness.overall = 74
+        store.health.dailyMetrics.hrv = 48
         let first = store.predictiveCoachPicture()
         let second = store.predictiveCoachPicture()
         XCTAssertEqual(first.forecast.predictedScore, second.forecast.predictedScore)
         XCTAssertEqual(first.forecast.posture, second.forecast.posture)
         XCTAssertNotNil(store.cachedPredictiveCoachKey)
-        store.readiness.overall = 40
+        store.health.readiness.overall = 40
         let third = store.predictiveCoachPicture()
         XCTAssertNotEqual(store.cachedPredictiveCoachKey, nil)
         XCTAssertLessThanOrEqual(third.forecast.predictedScore, first.forecast.predictedScore + 5)
@@ -321,6 +321,48 @@ final class HomeTodayProgressTests: XCTestCase {
         XCTAssertEqual(HomeReadinessTokens.eventHzCeiling, 12)
         XCTAssertTrue(HomeReadinessTokens.eventGlowOnly)
         XCTAssertFalse(HomeReadinessTokens.foreignBandLabels.contains("Peak"))
+    }
+
+    func testHomeReadinessHeroIsTheRingField() throws {
+        XCTAssertGreaterThanOrEqual(HomeMetrics.heroFieldSize, AriaRingFieldGeometry.heroMinimumSize)
+        XCTAssertEqual(
+            AriaRingFieldGeometry.visibleRingIndices(size: HomeMetrics.heroFieldSize).count,
+            AriaRingFieldGeometry.ellipseCount
+        )
+        XCTAssertEqual(AriaRingFieldHeroClock.tickHz, 2, accuracy: 0.0001)
+        XCTAssertLessThan(AriaRingFieldHeroClock.tickHz, 8)
+        XCTAssertLessThanOrEqual(AriaRingFieldHeroClock.tickHz, AriaNestGeometry.paintHz)
+        XCTAssertLessThanOrEqual(AriaRingFieldHeroClock.tickHz, 12)
+        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: true, minimalAnimation: false, sceneActive: true))
+        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: true, sceneActive: true))
+        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: false, sceneActive: false))
+        XCTAssertFalse(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: false, sceneActive: true))
+        XCTAssertEqual(
+            AriaRingFieldHeroClock.paintTime(now: 9, frozen: true),
+            AriaRingFieldGeometry.stillPose
+        )
+        XCTAssertEqual(AriaRingFieldHeroClock.paintTime(now: 9, frozen: false), 9)
+
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let hero = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/HomeHeroCards.swift"),
+            encoding: .utf8
+        )
+        let field = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/HomeReadinessViews.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(hero.contains("AriaRingFieldHero"))
+        XCTAssertFalse(hero.contains("ForgeProgressRing"))
+        XCTAssertFalse(hero.contains("AriaLogo"))
+        XCTAssertFalse(hero.localizedCaseInsensitiveContains("recovery week"))
+        XCTAssertTrue(field.contains("AriaRingFieldGeometry.visibleRingIndices"))
+        XCTAssertTrue(field.contains("HomeMetrics.heroFieldSize"))
+        XCTAssertTrue(field.contains("accessibilityReduceMotion"))
+        XCTAssertFalse(field.contains("AriaLogo"))
+        XCTAssertFalse(field.localizedCaseInsensitiveContains("recovery week"))
     }
 
     func testEventGlowStaysOffUntilAClose() {

@@ -103,6 +103,9 @@ export interface UserProfile {
   coachingStyle: CoachingStyle;
   connectedDevices: string[];
   weeklySchedule: number[];
+  /** IANA zone, e.g. "America/Chicago". Used for "today" when a request
+   *  carries no `X-Forge-Timezone` header. */
+  timezone?: string;
 }
 
 export interface IntegrationConnection {
@@ -261,9 +264,14 @@ export interface ProgressSummaryResponse {
   summary: string;
 }
 
+/** `GET /chat/threads/current?limit=50&before=<nextCursor>`. Newest page
+ *  first; `messages` are oldest-to-newest within the page. Pass `nextCursor`
+ *  as `before` for the page of older messages. `limit` is 1-200. */
 export interface ChatThreadResponse {
   threadId: string;
   messages: ChatMessage[];
+  nextCursor: string | null;
+  hasMore: boolean;
 }
 
 export interface SendChatMessageRequest {
@@ -784,3 +792,183 @@ export interface IngestUrlResponse {
   ariaFeed: WebIngestAriaFeed;
   memoryCandidate: WebIngestMemoryCandidate;
 }
+
+// ---------------------------------------------------------------------------
+// Request conventions shared by every client.
+// ---------------------------------------------------------------------------
+
+/** The user's IANA time zone. The server uses it to decide what "today" is. */
+export const TIMEZONE_HEADER = "X-Forge-Timezone";
+/** Signed minutes east of UTC. Sent alongside the zone name as a fallback. */
+export const UTC_OFFSET_HEADER = "X-Forge-UTC-Offset-Minutes";
+/** Present on every response. Quote it when reporting a failed request. */
+export const REQUEST_ID_HEADER = "x-request-id";
+
+export interface ApiErrorBody {
+  message: string;
+  code?: string;
+  /** Only on 500s: the id the server logged the failure under. */
+  requestId?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Account: export and deletion.
+// ---------------------------------------------------------------------------
+
+export interface AccountExportItem {
+  /** What the row is: "profile", "workout", "sleep", "chat", "aria.vault", ... */
+  kind: string;
+  key: string;
+  data: Record<string, unknown>;
+}
+
+/** `GET /me/export?limit=200&cursor=<nextCursor>`. Health samples are not
+ *  included: they never leave the phone. */
+export interface AccountExportResponse {
+  exportedAt: ISODateTime;
+  items: AccountExportItem[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+/** `DELETE /me`. Safe to repeat. A 502 with code `account_delete_incomplete`
+ *  means the data is gone but a later step failed: call it again. */
+export interface AccountDeleteResponse {
+  deleted: true;
+  items: number;
+  uploads: { status: "deleted" | "skipped"; deleted: number };
+  identity: "deleted" | "skipped";
+}
+
+// ---------------------------------------------------------------------------
+// Streaming chat. `POST /ai/chat/stream` takes the `/ai/chat` request body and
+// answers with `text/event-stream`. The text is the finished, checked reply,
+// sentence by sentence; it is never the model's raw token stream.
+// ---------------------------------------------------------------------------
+
+export type AriaChatStreamEvent =
+  | { event: "start"; data: Record<string, never> }
+  | { event: "delta"; data: { index: number; text: string } }
+  /** `data` is the complete `/ai/chat` response object. */
+  | { event: "done"; data: Record<string, unknown> }
+  | { event: "error"; data: ApiErrorBody & { status: number } };
+
+// ---------------------------------------------------------------------------
+// Offline mode. Before the person loses signal, `POST /ai/offline-pack` plans
+// every day of the window. Offline, the phone checks each day's rules in
+// order and takes the first match (a rule with `when: null` always matches and
+// is always last). The phone's own readings never leave it. Afterwards
+// `POST /ai/offline-recap` reports which rule ran each day, as rule ids only.
+// Reference evaluator: backend/infra/lambda/aria_core/offline_pack.py
+// `pick_rule`. Shared cases: shared/offline-pack-cases.json.
+// ---------------------------------------------------------------------------
+
+export interface OfflinePackRequest {
+  /** ISO dates, the person's own calendar. At most 14 days, starting within 60. */
+  start: string;
+  end: string;
+  /** Optional, one short line ("camping at Yosemite"). */
+  reason?: string;
+  weeklySplit?: Array<{ weekday: number; primary: string; extra?: string | null; exerciseCount?: number }>;
+  experience?: string;
+}
+
+export type OfflineRuleId = "planned" | "short_sleep" | "low_readiness";
+
+export interface OfflinePackRule {
+  id: OfflineRuleId;
+  when: { metric: "sleepHours" | "readinessScore"; op: "lt"; value: number } | null;
+  step: string;
+  stance: "protect" | "proceed" | "rest";
+}
+
+export interface OfflinePackDay {
+  date: string;
+  /** 0 = Sunday. */
+  weekday: number;
+  isRest: boolean;
+  session: Record<string, unknown>;
+  rules: OfflinePackRule[];
+}
+
+export interface OfflinePack {
+  version: 1;
+  generatedAt: string;
+  window: { start: string; end: string; reason: string | null; days: number };
+  days: OfflinePackDay[];
+  safety: "on-device";
+  /** Whether the reason was kept as a short-term memory (Remember me on). */
+  remembered: boolean;
+}
+
+export interface OfflineRecapRequest {
+  start: string;
+  end: string;
+  reason?: string;
+  /** The rule the phone picked, one per day it ran. */
+  followed: OfflineRuleId[];
+  localTurns?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Every route the backend serves. The server's own table is
+// backend/infra/lambda/route_table.py; backend/tests/test_route_table.py fails
+// when this list and that table disagree, in either direction.
+// ---------------------------------------------------------------------------
+
+export type ApiRouteAuth = "jwt" | "public";
+
+export interface ApiRoute {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** `{name}` marks a path parameter. */
+  path: string;
+  auth: ApiRouteAuth;
+}
+
+export const API_ROUTES: readonly ApiRoute[] = [
+  { method: "GET", path: "/health", auth: "public" },
+  { method: "GET", path: "/devices/catalog", auth: "public" },
+  { method: "POST", path: "/devices/catalog/seen", auth: "jwt" },
+  { method: "GET", path: "/me", auth: "jwt" },
+  { method: "PUT", path: "/me/profile", auth: "jwt" },
+  { method: "GET", path: "/me/export", auth: "jwt" },
+  { method: "DELETE", path: "/me", auth: "jwt" },
+  { method: "GET", path: "/dashboard/today", auth: "jwt" },
+  { method: "GET", path: "/sleep", auth: "jwt" },
+  { method: "GET", path: "/workouts/today", auth: "jwt" },
+  { method: "GET", path: "/workouts/history", auth: "jwt" },
+  { method: "GET", path: "/progress/summary", auth: "jwt" },
+  { method: "GET", path: "/chat/threads/current", auth: "jwt" },
+  { method: "POST", path: "/sleep/sessions", auth: "jwt" },
+  { method: "POST", path: "/workouts/logs", auth: "jwt" },
+  { method: "POST", path: "/health/batch", auth: "jwt" },
+  { method: "POST", path: "/integrations/open-wearables/webhook", auth: "public" },
+  { method: "POST", path: "/integrations/{provider}/sync", auth: "jwt" },
+  { method: "POST", path: "/cycle/report-upload", auth: "jwt" },
+  { method: "POST", path: "/account/export", auth: "jwt" },
+  { method: "POST", path: "/account/export/consume", auth: "jwt" },
+  { method: "POST", path: "/chat/threads/current/messages", auth: "jwt" },
+  { method: "POST", path: "/ai/router", auth: "jwt" },
+  { method: "POST", path: "/ai/archetype", auth: "jwt" },
+  { method: "POST", path: "/ai/chat", auth: "jwt" },
+  { method: "POST", path: "/ai/chat/stream", auth: "jwt" },
+  { method: "GET", path: "/ai/voice", auth: "jwt" },
+  { method: "PUT", path: "/ai/voice", auth: "jwt" },
+  { method: "POST", path: "/ai/weekly-review", auth: "jwt" },
+  { method: "POST", path: "/ai/observe", auth: "jwt" },
+  { method: "POST", path: "/ai/feedback/reaction", auth: "jwt" },
+  { method: "POST", path: "/ai/feedback/plan-outcome", auth: "jwt" },
+  { method: "POST", path: "/ai/offline-pack", auth: "jwt" },
+  { method: "POST", path: "/ai/offline-recap", auth: "jwt" },
+  { method: "POST", path: "/intelligence/today", auth: "jwt" },
+  { method: "POST", path: "/intelligence/workout-cue", auth: "jwt" },
+  { method: "POST", path: "/sleep/environment-check", auth: "jwt" },
+  { method: "POST", path: "/workouts/form-check", auth: "jwt" },
+  { method: "POST", path: "/ingest/url", auth: "jwt" },
+  { method: "POST", path: "/v1/ingest/url", auth: "jwt" },
+  { method: "POST", path: "/coach/messages", auth: "jwt" },
+  { method: "POST", path: "/coach/workout-plan", auth: "jwt" },
+  { method: "POST", path: "/coach/sleep-insight", auth: "jwt" },
+  { method: "POST", path: "/coach/progress-review", auth: "jwt" },
+  { method: "POST", path: "/watch/aria/suggest", auth: "jwt" },
+];

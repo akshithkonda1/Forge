@@ -56,6 +56,45 @@ enum AriaInterviewVoice {
     static let healthBody = ForgePrivacyCopy.healthStaysOnDevice
     static let healthDenyLine = "All good… I’m still here."
     static let healthEnableLater = "You can enable Apple Health later."
+
+    /// Why-Health interstitial. Presentation only — the graph stays six beats.
+    static let healthWhyTitle = "Learn the day with me"
+    static let healthWhyLead = "If you connect Apple Health, I can learn your sleep and movement with you — so I can take care of you better, not to judge."
+    static let healthWhyConnect = "Connect Apple Health"
+    static let healthWhyChoose = "Choose what to share"
+    static let healthWhyLater = "I’ll add it later"
+    static let healthWhyReasons: [HealthWhyReason] = [
+        HealthWhyReason(
+            id: "sleep",
+            title: "Last night",
+            body: "How you slept, so I don’t guess how you woke up.",
+            symbol: "moon.zzz"
+        ),
+        HealthWhyReason(
+            id: "move",
+            title: "The day you had",
+            body: "Movement you already did. I fit around it.",
+            symbol: "figure.walk"
+        ),
+        HealthWhyReason(
+            id: "phone",
+            title: "On this phone",
+            body: ForgePrivacyCopy.healthStaysOnDevice,
+            symbol: "iphone"
+        ),
+    ]
+
+    /// Age gate. Friend voice, still the 13+ line. Not a legal banner.
+    static let ageGateTitle = "I need you to be 13"
+    static let ageGateMessage = "Forge is for people 13 and older. If that birthday was off, we can look at it again."
+    static let ageGateCTA = "Check birthday"
+
+    struct HealthWhyReason: Equatable, Identifiable, Sendable {
+        let id: String
+        let title: String
+        let body: String
+        let symbol: String
+    }
     static let contactsBody =
         "If you connect Contacts, I can learn first names you pick — not the whole book, and never phone numbers."
     static let contactsEnableLater = "You can enable Contacts later in Settings."
@@ -128,13 +167,13 @@ enum AriaInterviewVoice {
         case .health:
             var rows: [Reply] = []
             if health != .authorized {
-                rows.append(Reply(id: "health-connect", label: "Connect Apple Health", kind: .connectHealth))
+                rows.append(Reply(id: "health-connect", label: healthWhyConnect, kind: .connectHealth))
             }
             if health == .authorized || calendar == .authorized
                 || contacts == .authorized || reminders == .authorized {
                 rows.append(Reply(id: "health-continue", label: "That’s enough — continue", kind: .continueHealth))
             }
-            rows.append(Reply(id: "health-later", label: "I’ll add it later", kind: .skipHealthAndContinue))
+            rows.append(Reply(id: "health-later", label: healthWhyLater, kind: .skipHealthAndContinue))
             return rows
         case .goals:
             return profile.fitnessGoals.isEmpty ? [] : [
@@ -627,5 +666,50 @@ enum AriaInterviewVoice {
             return .balanced
         }
         return nil
+    }
+}
+
+/// Interview decorative clocks. Same pause rule as the rest of Forge:
+/// Reduce Motion, an inactive scene, or an off-screen surface.
+enum OnboardingAmbient {
+    static func isClockPaused(reduceMotion: Bool, sceneActive: Bool, onscreen: Bool) -> Bool {
+        ForgeMotion.isDecorativeClockPaused(
+            reduceMotion: reduceMotion,
+            sceneActive: sceneActive,
+            onscreen: onscreen
+        )
+    }
+}
+
+/// Still ring-field for the Health why-screen. Not the brand nest, not a PNG,
+/// and not a second live clock — the header nest is the one orbiting mark.
+enum HealthWhyIllustration {
+    static let kind = "health-why-still"
+    static let assetName = AriaRingFieldGeometry.assetName
+    /// Above the hero floor so all five ellipses paint.
+    static let size: CGFloat = 120
+    static let tickHz: Double = 0
+
+    static var paintedRingCount: Int {
+        AriaRingFieldGeometry.visibleRingIndices(size: size).count
+    }
+
+    /// `time` is accepted so a caller cannot accidentally orbit this mark.
+    static func pose(index: Int, time: Double = 0) -> AriaRingFieldGeometry.EllipsePose {
+        _ = time
+        return AriaRingFieldGeometry.ellipse(
+            index: index,
+            time: AriaRingFieldGeometry.stillPose,
+            speaking: false,
+            reduceMotion: true
+        )
+    }
+
+    static func isClockPaused(reduceMotion: Bool, sceneActive: Bool, onscreen: Bool) -> Bool {
+        tickHz == 0 || OnboardingAmbient.isClockPaused(
+            reduceMotion: reduceMotion,
+            sceneActive: sceneActive,
+            onscreen: onscreen
+        )
     }
 }

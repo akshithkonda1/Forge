@@ -399,5 +399,21 @@ class DummyZeroLeakageTests(unittest.TestCase):
         self.assertNotIn(str(CANARY_HRV), blob)
 
 
+
+class UserMetricRedosTests(unittest.TestCase):
+    def test_metric_matching(self):
+        for text in ("Your HRV was 62 ms last night.", "You slept 7.5 hours of sleep",
+                     "readiness score is 84", "heart rate 58bpm"):
+            self.assertTrue(mind._USER_METRIC.search(text), text)
+
+    def test_long_digit_run_is_fast(self):
+        import time
+
+        for payload in ("9" * 40000 + "x", "9" * 20000 + "." + "9" * 20000 + "x"):
+            start = time.perf_counter()
+            mind._USER_METRIC.sub(" ", payload)
+            self.assertLess(time.perf_counter() - start, 2.0)
+
+
 if __name__ == "__main__":
     unittest.main()

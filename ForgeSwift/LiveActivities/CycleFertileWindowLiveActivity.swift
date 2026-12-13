@@ -19,7 +19,7 @@ struct CycleFertileWindowLiveActivity: Widget {
             let state = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label("Forge Cycle", systemImage: phaseIcon(state.phase))
+                    Label("Forge Cycle", systemImage: CycleSurfacePolicy.phaseIcon(state.phase))
                         .font(ForgeFont.sans(13, weight: .semibold))
                         .foregroundStyle(Color.orange)
                 }
@@ -46,7 +46,7 @@ struct CycleFertileWindowLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: phaseIcon(state.phase))
+                Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
                     .foregroundStyle(Color.orange)
             } compactTrailing: {
                 if let days = state.daysUntilOvulation {
@@ -58,20 +58,9 @@ struct CycleFertileWindowLiveActivity: Widget {
                         .foregroundStyle(Color.orange)
                 }
             } minimal: {
-                Image(systemName: phaseIcon(state.phase))
+                Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
                     .foregroundStyle(Color.orange)
             }
-        }
-    }
-
-    private func phaseIcon(_ phase: String) -> String {
-        switch phase {
-        case "menstruation": return "drop.fill"
-        case "follicular":   return "leaf.fill"
-        case "fertileWindow": return "waveform.path.ecg"
-        case "ovulation":    return "circle.circle"
-        case "luteal":       return "moon.fill"
-        default:             return "circle.dashed"
         }
     }
 }
@@ -81,12 +70,12 @@ private struct LockScreenCycleView: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: phaseIcon(state.phase))
+            Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(Color.orange)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(phaseLabel(state.phase))
+                Text(CycleSurfacePolicy.phaseLabel(state.phase))
                     .font(ForgeFont.sans(14, weight: .semibold))
                     .foregroundStyle(.white)
                 if state.isActiveFertileWindow {
@@ -116,27 +105,5 @@ private struct LockScreenCycleView: View {
             }
         }
         .padding(14)
-    }
-
-    private func phaseIcon(_ phase: String) -> String {
-        switch phase {
-        case "menstruation":  return "drop.fill"
-        case "follicular":    return "leaf.fill"
-        case "fertileWindow": return "waveform.path.ecg"
-        case "ovulation":     return "circle.circle"
-        case "luteal":        return "moon.fill"
-        default:              return "circle.dashed"
-        }
-    }
-
-    private func phaseLabel(_ phase: String) -> String {
-        switch phase {
-        case "menstruation":  return "Menstruation"
-        case "follicular":    return "Follicular Phase"
-        case "fertileWindow": return "Fertile Window"
-        case "ovulation":     return "Ovulation"
-        case "luteal":        return "Luteal Phase"
-        default:              return "Tracking cycle"
-        }
     }
 }

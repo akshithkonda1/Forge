@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import ForgeCore
@@ -157,10 +158,140 @@ final class WeeklyAriaReviewStore: ObservableObject {
     }
 }
 
+/// Whether the weekly review sheet has been shown, kept outside any one
+/// pending delay (and outside `ChatView`'s own state) so a reschedule cannot
+/// forget a dismissal.
+///
+/// How long a dismissal lasts is Akshith's decision: "A dismissed weekly
+/// review shouldn't auto-pop again until they leave the Chat tab." So the
+/// record is cleared only when `activeTab` changes away from `.chat`
+/// (`activeTabChanged`, called from `MainTabView`, which outlives Chat). It is
+/// deliberately not cleared in `ChatView.onDisappear`: presenting a sheet may
+/// fire that too.
+@MainActor
+final class WeeklyAriaReviewShownRecord {
+    var wasShown = false
+
+    /// The one record the app uses: shown-or-dismissed since Chat was last left.
+    static let chatTab = WeeklyAriaReviewShownRecord()
+
+    /// Call on every `activeTab` change. Only leaving `.chat` clears the record.
+    func activeTabChanged(wasChat: Bool, isChat: Bool) {
+        if wasChat && !isChat { wasShown = false }
+    }
+}
+
+/// Delayed auto-present for the weekly review, kept out of `ChatView` so the
+/// cancel and "already shown" rules can be tested without sleeping.
+///
+/// After the delay the review only auto-presents if the task is still live,
+/// `isEligible()` still holds (ChatView passes "Meet ARIA is finished and Chat
+/// is the active tab") and the sheet was neither showing at schedule time nor
+/// shown since (`record`). `present` is `WeeklyAriaReviewStore.considerPresenting`,
+/// so the due and snooze rules are unchanged.
+@MainActor
+enum WeeklyAriaReviewAutoPresent {
+    typealias Sleep = @Sendable (UInt64) async throws -> Void
+
+    static let defaultSleep: Sleep = { try await Task.sleep(nanoseconds: $0) }
+
+    @discardableResult
+    static func schedule(
+        afterNanoseconds delay: UInt64,
+        showSheet: AnyPublisher<Bool, Never>,
+        record: WeeklyAriaReviewShownRecord? = nil,
+        sleep: Sleep? = nil,
+        isEligible: @escaping @MainActor () -> Bool = { true },
+        present: @escaping @MainActor () -> Void
+    ) -> Task<Void, Never> {
+        // Subscribe now, not inside the task: `showSheet` is a current-value
+        // publisher, so an already-open sheet is seen right away, and any
+        // open during the delay is recorded even if it is dismissed again.
+        let record = record ?? WeeklyAriaReviewShownRecord()
+        let sleep = sleep ?? defaultSleep
+        let subscription = showSheet.sink { isShowing in
+            if isShowing { record.wasShown = true }
+        }
+        return Task { @MainActor in
+            defer { subscription.cancel() }
+            do {
+                try await sleep(delay)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, !record.wasShown, isEligible() else { return }
+            present()
+        }
+    }
+}
+
+/// Owns the pending auto-present for one Chat screen. ChatView only forwards
+/// its lifecycle events here (appear, disappear, Meet ARIA finished, sheet
+/// state), so the rules live in one place that tests can drive.
+@MainActor
+final class WeeklyAriaReviewAutoPresenter {
+    private let delayNanoseconds: UInt64
+    private let showSheet: AnyPublisher<Bool, Never>
+    private let sleep: WeeklyAriaReviewAutoPresent.Sleep
+    private let isEligible: @MainActor () -> Bool
+    private let present: @MainActor () -> Void
+    private let record: WeeklyAriaReviewShownRecord
+    private(set) var pending: Task<Void, Never>?
+
+    init(
+        delayNanoseconds: UInt64,
+        showSheet: AnyPublisher<Bool, Never>,
+        record: WeeklyAriaReviewShownRecord? = nil,
+        sleep: WeeklyAriaReviewAutoPresent.Sleep? = nil,
+        isEligible: @escaping @MainActor () -> Bool,
+        present: @escaping @MainActor () -> Void
+    ) {
+        self.delayNanoseconds = delayNanoseconds
+        self.showSheet = showSheet
+        self.record = record ?? WeeklyAriaReviewShownRecord.chatTab
+        self.sleep = sleep ?? WeeklyAriaReviewAutoPresent.defaultSleep
+        self.isEligible = isEligible
+        self.present = present
+    }
+
+    /// Chat appeared (also fires again if SwiftUI re-appears the same view).
+    func chatAppeared() { schedule() }
+
+    /// Chat went away: nothing may auto-present over another screen.
+    func chatDisappeared() {
+        pending?.cancel()
+        pending = nil
+    }
+
+    /// Meet ARIA finished while Chat is up: run the normal delayed present.
+    func meetAriaFinished() { schedule() }
+
+    /// The weekly sheet's `showSheet` changed. Fed from a view-lifetime
+    /// `onChange`, so a sheet opened (deep link, notification) and dismissed
+    /// between two schedules is still remembered.
+    func sheetShowingChanged(_ isShowing: Bool) {
+        if isShowing { record.wasShown = true }
+    }
+
+    private func schedule() {
+        pending?.cancel()
+        pending = WeeklyAriaReviewAutoPresent.schedule(
+            afterNanoseconds: delayNanoseconds,
+            showSheet: showSheet,
+            record: record,
+            sleep: sleep,
+            isEligible: isEligible,
+            present: present
+        )
+    }
+}
+
 struct WeeklyAriaReviewSheet: View {
     @ObservedObject var review = WeeklyAriaReviewStore.shared
     @EnvironmentObject var store: AppStore
-    private var lastHabit: DeepHabit? { AriaContextStore.shared.context.deepHabits.first }
+    /// Observed so ARIA's context (habits, life tags) redraws when it changes.
+    @ObservedObject private var ariaContext = AriaContextStore.shared
+    private var lastHabit: DeepHabit? { ariaContext.context.deepHabits.first }
     private var pendingHabit: TriedHabit? { HabitFeedbackStore.pendingFeedback() }
 
     var body: some View {
@@ -168,7 +299,7 @@ struct WeeklyAriaReviewSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: FDS.Spacing.lg) {
                     Text("Once a week ARIA sits down and actually asks — not a score, a conversation. Answers stay in your context on this device and, when the backend is up, on your account.")
-                        .font(ForgeFont.sans(14))
+                        .font(ForgeFont.sans(14, relativeTo: .subheadline))
                         .foregroundStyle(Color.textSecondary)
 
                     // Last habit breaker + outcome — closes the loop you asked for
@@ -178,8 +309,8 @@ struct WeeklyAriaReviewSheet: View {
                                 Image(systemName: habit.category.icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.ember)
                                 Text("Last habit: \(habit.title)").font(FDS.TypeScale.Dynamic.caption).foregroundStyle(Color.ember)
                             }
-                            Text(habit.breaker).font(ForgeFont.sans(13)).foregroundStyle(Color.textPrimary)
-                            Text(habit.evidence).font(ForgeFont.sans(11)).foregroundStyle(Color.textTertiary)
+                            Text(habit.breaker).font(ForgeFont.sans(13, relativeTo: .footnote)).foregroundStyle(Color.textPrimary)
+                            Text(habit.evidence).font(ForgeFont.sans(11, relativeTo: .caption2)).foregroundStyle(Color.textTertiary)
                             if let pending = pendingHabit, pending.habitId == habit.id {
                                 Text("You tried this — did it work? Answer in Wellbeing → Today's Loop.")
                                     .font(FDS.TypeScale.Dynamic.micro).foregroundStyle(Color.success)
@@ -198,7 +329,7 @@ struct WeeklyAriaReviewSheet: View {
                                 .font(ForgeType.bodyStrong)
                                 .foregroundStyle(Color.textPrimary)
                             Text(question.hint)
-                                .font(ForgeFont.sans(12))
+                                .font(ForgeFont.sans(12, relativeTo: .caption))
                                 .foregroundStyle(Color.textTertiary)
                             TextField("Your answer", text: Binding(
                                 get: { review.answers[question.id] ?? "" },

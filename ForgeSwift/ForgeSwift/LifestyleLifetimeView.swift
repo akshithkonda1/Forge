@@ -24,7 +24,10 @@ struct LifestyleLifetimeView: View {
             }
 
             BiologicalAgeCard(snapshot: aging)
-            if store.metabolicHealthEnabled {
+            // How sleep, training and protein have moved month by month.
+            LongTermHabitsCard(trends: vm.longTermHabits)
+                .task { await vm.loadLongTermHabitsIfNeeded() }
+            if store.profile.metabolicHealthEnabled {
                 MetabolicStoryCard(snapshot: metabolic)
                 if !metabolic.pairs.isEmpty {
                     MealGlucoseStoryCard(pairs: metabolic.pairs)

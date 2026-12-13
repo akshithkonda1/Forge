@@ -258,9 +258,9 @@ class ARIAEngine:
                 rec = self._recovery_rec(rng, arch)
                 sleep_first = " Protect sleep tonight rather than adding volume." if hard_sleep_debt else ""
                 prose = (
-                    f"Recovery needs priority today. {ctx_bits} I'd hold intensity back rather than push.{sleep_first}"
+                    f"Sleep needs priority today. {ctx_bits} I'd hold intensity back rather than push.{sleep_first}"
                     if used_context else
-                    "Recovery needs priority today, so I'd keep intensity low and reassess tomorrow."
+                    "Sleep needs priority today, so I'd keep intensity low and reassess tomorrow."
                     + sleep_first
                 )
                 if ma.should_hedge(rng, arch, base_p=0.2):
@@ -328,9 +328,9 @@ class ARIAEngine:
 
         if lean_safe or falling_hrv:
             prose = (
-                f"I'd hold load steady rather than build. {ctx_bits} Your recovery isn't trending up yet."
+                f"I'd hold load steady rather than build. {ctx_bits} Your sleep and readiness aren't trending up yet."
                 if used_context else
-                "I'd hold load steady rather than build — recovery isn't trending up yet."
+                "I'd hold load steady rather than build — your sleep and readiness aren't trending up yet."
             )
             rec = self._hold_rec(rng, arch)
         else:
@@ -401,7 +401,7 @@ class ARIAEngine:
 
         if arch.directness < -0.3 and recommendation:
             prose = (
-                prose + " The reason is the current balance of recovery markers and recent load. "
+                prose + " The reason is the current balance of sleep, readiness, and recent load. "
                 "I'd rather explain the trade-off than just hand you a number."
             )
         elif arch.directness > 0.35:

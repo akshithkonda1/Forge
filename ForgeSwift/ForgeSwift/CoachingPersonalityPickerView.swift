@@ -86,8 +86,8 @@ struct CoachingPersonalityPickerView: View {
                 }
             }
             .onAppear {
-                selected = store.userProfile.coachingPersonality.preset
-                freeText = store.userProfile.coachingPersonality.freeText
+                selected = store.profile.userProfile.coachingPersonality.preset
+                freeText = store.profile.userProfile.coachingPersonality.freeText
             }
         }
     }

@@ -43,8 +43,14 @@ def _dedupe_keep_order(values: list[str], *, cap: int | None = None) -> list[str
 
 
 def _slug(text: str) -> str:
-    """Deterministic id fragment from free text (stable across processes)."""
-    return hashlib.sha1(text.strip().lower().encode("utf-8")).hexdigest()[:16]
+    """Deterministic id fragment from free text (stable across processes).
+
+    SHA-1 here is a stable id, not a security control, and the flag says so.
+    Same digest as before, so existing ids don't change.
+    """
+    return hashlib.sha1(
+        text.strip().lower().encode("utf-8"), usedforsecurity=False
+    ).hexdigest()[:16]
 
 
 # The daily story rotates on a rolling window, not a calendar-day reset: due

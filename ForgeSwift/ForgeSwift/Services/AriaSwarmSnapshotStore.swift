@@ -8,11 +8,11 @@ extension AriaSwarmSnapshot {
     /// Local testing / Dummy snapshot from the on-device ledger.
     @MainActor
     static func from(store: AppStore) -> AriaSwarmSnapshot {
-        let night = SleepData.lastNight(in: store.sleepData)
+        let night = SleepData.lastNight(in: store.health.sleepData)
         let sleepHours = night?.totalHours ?? (
-            store.dailyMetrics.totalSleep > 0 ? Double(store.dailyMetrics.totalSleep) / 60.0 : nil
+            store.health.dailyMetrics.totalSleep > 0 ? Double(store.health.dailyMetrics.totalSleep) / 60.0 : nil
         )
-        let hrv = store.dailyMetrics.hrv > 0 ? Double(store.dailyMetrics.hrv) : nil
+        let hrv = store.health.dailyMetrics.hrv > 0 ? Double(store.health.dailyMetrics.hrv) : nil
         var samples: [AriaSwarmSample] = []
         if sleepHours != nil {
             samples.append(AriaSwarmSample(type: "sleep", source: "oura"))
@@ -20,18 +20,18 @@ extension AriaSwarmSnapshot {
         if hrv != nil {
             samples.append(AriaSwarmSample(type: "hrv", source: "whoop"))
         }
-        if store.dailyMetrics.steps > 0 {
+        if store.health.dailyMetrics.steps > 0 {
             samples.append(AriaSwarmSample(type: "steps", source: "apple-watch"))
         }
         return AriaSwarmSnapshot(
             sleepHours: sleepHours,
             hrvMs: hrv,
-            readiness: store.readiness.overall > 0 ? store.readiness.overall : nil,
-            workoutLogged: store.todayWorkout != nil,
-            daysSinceWorkout: store.todayWorkout != nil ? 0 : nil,
-            trainingStreak: store.currentStreak,
+            readiness: store.health.readiness.overall > 0 ? store.health.readiness.overall : nil,
+            workoutLogged: store.workout.todayWorkout != nil,
+            daysSinceWorkout: store.workout.todayWorkout != nil ? 0 : nil,
+            trainingStreak: store.health.currentStreak,
             samples: samples,
-            connected: store.metricSources
+            connected: store.health.metricSources
         )
     }
 }

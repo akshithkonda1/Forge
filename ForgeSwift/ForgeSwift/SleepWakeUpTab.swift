@@ -126,8 +126,8 @@ struct SleepWakeScreen: View {
 
     private var morningPrompt: String {
         SleepWakeCoach.morningPrompt(
-            sleepScore: SleepData.lastNight(in: store.sleepData)?.score,
-            lastNightHours: SleepData.lastNight(in: store.sleepData)?.totalHours
+            sleepScore: SleepData.lastNight(in: store.health.sleepData)?.score,
+            lastNightHours: SleepData.lastNight(in: store.health.sleepData)?.totalHours
         )
     }
 
@@ -223,7 +223,7 @@ struct SleepWakeScreen: View {
                 .forgeWrapping()
                 .padding(.top, FDS.Spacing.sm)
         }
-        if WakeScreenPreferences.showWorkout, let name = store.todayWorkout?.name {
+        if WakeScreenPreferences.showWorkout, let name = store.workout.todayWorkout?.name {
             Text(name)
                 .font(HomeType.label)
                 .foregroundColor(.white.opacity(0.8))
@@ -262,7 +262,7 @@ struct SleepWakeScreen: View {
                     .font(HomeType.label)
                     .monospacedDigit()
                     .foregroundColor(.white.opacity(0.78))
-                    .lineLimit(1)
+                    .forgeSingleLine()
             }
             .padding(.horizontal, FDS.Spacing.lg)
             .padding(.vertical, FDS.Spacing.md)
@@ -384,6 +384,7 @@ struct SleepWakeRing: View {
 
 struct HoldToWakeButton: View {
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var progress: CGFloat = 0
     @State private var holdTask: Task<Void, Never>?
 
@@ -417,7 +418,11 @@ struct HoldToWakeButton: View {
 
     private func beginHold() {
         guard holdTask == nil else { return }
-        withAnimation(.linear(duration: 1.2)) { progress = 1 }
+        if reduceMotion {
+            progress = 1
+        } else {
+            withAnimation(.linear(duration: 1.2)) { progress = 1 }
+        }
         holdTask = Task {
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard !Task.isCancelled else { return }
@@ -429,7 +434,11 @@ struct HoldToWakeButton: View {
     private func cancelHold() {
         holdTask?.cancel()
         holdTask = nil
-        withAnimation(.easeOut(duration: 0.18)) { progress = 0 }
+        if reduceMotion {
+            progress = 0
+        } else {
+            withAnimation(.easeOut(duration: 0.18)) { progress = 0 }
+        }
     }
 }
 
@@ -440,11 +449,32 @@ struct WakeUpTab: View {
     @State private var sunriseDuration = 20
     @State private var colorTemp = 0.5
 
+    private var tonightDecision: SleepTonightDecision {
+        let last = SleepData.lastNight(in: appStore.health.sleepData)
+        let feeling = last.flatMap { SleepFeelingStore.feeling(on: $0.date) }
+        let asleep = Array(appStore.health.sleepData.map(\.totalHours).reversed())
+        let stretch: Double = {
+            guard !asleep.isEmpty else { return 0 }
+            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+            let byDate = SleepDebtMeter.uniquedNightsByDate(appStore.health.sleepData.map { ($0.date, $0.totalHours) })
+            return SleepDebtMeter.make(
+                nightsByDate: byDate,
+                needHours: need,
+                asleepHoursOldestFirst: asleep
+            ).stretchHours
+        }()
+        return SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretch,
+            lowEnergyDay: appStore.health.readiness.overall < 60
+        )
+    }
+
     private var coach: SleepWakeCoach {
         SleepWakeCoach.make(
             alarms: store.alarms,
-            sleepScore: SleepData.lastNight(in: appStore.sleepData)?.score,
-            lastNightHours: SleepData.lastNight(in: appStore.sleepData)?.totalHours,
+            sleepScore: SleepData.lastNight(in: appStore.health.sleepData)?.score,
+            lastNightHours: SleepData.lastNight(in: appStore.health.sleepData)?.totalHours,
             smartWindowMinutes: store.next.map {
                 hkService.adaptiveSmartWakeMinutes(base: $0.smartWakeWindow, depth: store.sleeperDepth)
             }
@@ -453,7 +483,7 @@ struct WakeUpTab: View {
 
     var body: some View {
         VStack(spacing: ForgeLayout.sectionGap) {
-            NextWakePlanCard(coach: coach)
+            NextWakePlanCard(coach: coach, decision: tonightDecision)
 
             SleeperDepthCard(
                 depth: Binding(
@@ -526,6 +556,7 @@ struct WakeUpTab: View {
 /// The Wake tab's hero: the next alarm time, the cue and the one Ask ARIA entry point.
 struct NextWakePlanCard: View {
     let coach: SleepWakeCoach
+    var decision: SleepTonightDecision = SleepTonightDecision.make()
     @EnvironmentObject private var store: AppStore
 
     private var smartHardLine: String? {
@@ -543,6 +574,16 @@ struct NextWakePlanCard: View {
                 }
             }
             leadBlock
+            if decision.softerWake {
+                Text(decision.receiptLine)
+                    .font(HomeType.status)
+                    .foregroundStyle(Color.ember)
+                    .forgeWrapping()
+                Text("Softer wake window · same hard floor.")
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textTertiary)
+                    .forgeWrapping()
+            }
             Text(coach.cue)
                 .font(HomeType.body)
                 .foregroundStyle(Color.textSecondary)
@@ -583,11 +624,14 @@ struct NextWakePlanCard: View {
 
     private var askAriaButton: some View {
         Button {
-            store.openChat(with: coach.ariaPrompt, voice: false)
+            let prompt = decision.softerWake
+                ? "\(decision.receiptLine). \(coach.ariaPrompt)"
+                : coach.ariaPrompt
+            store.openChat(with: prompt, voice: false)
         } label: {
             HStack(spacing: FDS.Spacing.sm) {
                 ARIAIdentityMark(state: .idle, mood: .energized, size: 16, amplitude: 0.22)
-                Text("Ask ARIA about this morning")
+                Text(decision.softerWake ? "ARIA softens this wake" : "Ask ARIA about this morning")
                     .font(HomeType.label)
                     .foregroundStyle(Color.textPrimary)
                     .multilineTextAlignment(.leading)
@@ -932,7 +976,7 @@ struct WakeGreetingCard: View {
     @State private var showSleepScore = WakeScreenPreferences.showSleepScore
 
     private var firstName: String {
-        store.userProfile.name.components(separatedBy: " ").first ?? ""
+        store.profile.userProfile.name.components(separatedBy: " ").first ?? ""
     }
 
     /// The greeting this person would write for themselves, not the one the
@@ -998,7 +1042,7 @@ struct WakeGreetingCard: View {
                         .foregroundStyle(Color.amber)
                 }
                 if showWorkout {
-                    Label(store.todayWorkout?.name ?? "Rest day", systemImage: "dumbbell.fill")
+                    Label(store.workout.todayWorkout?.name ?? "Rest day", systemImage: "dumbbell.fill")
                         .foregroundStyle(Color.ember)
                 }
             }
@@ -1018,7 +1062,7 @@ struct WakeGreetingCard: View {
     }
 
     private var sleepScoreText: String {
-        SleepData.lastNight(in: store.sleepData).map { "Sleep \($0.score)" } ?? "Sleep"
+        SleepData.lastNight(in: store.health.sleepData).map { "Sleep \($0.score)" } ?? "Sleep"
     }
 }
 

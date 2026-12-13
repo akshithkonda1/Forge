@@ -21,6 +21,12 @@ public struct WatchSnapshot: Codable, Sendable, Equatable {
 
     public var sleepQualityScore: Int?
     public var sleepMinutes: Double?
+    /// Tonight's need (hours). Optional so older snapshots still decode.
+    public var sleepNeedHours: Double?
+    /// 14-night short stretch (hours). Optional so older snapshots still decode.
+    public var shortStretchHours: Double?
+    /// Energy window title (e.g. Morning peak). Optional so older snapshots decode.
+    public var sleepWindowTitle: String?
     /// Phone quiet-week flag. Optional so older snapshots still decode.
     public var sleepQuietWeek: Bool?
     /// Phone already scheduled tonight's wind-down. Watch is the fallback.
@@ -55,6 +61,12 @@ public struct WatchSnapshot: Codable, Sendable, Equatable {
     public var cycleDiscretion: String?
     /// Lock-safe line when discretion is `.kind`. Never a phase name.
     public var cycleLockSafeLine: String?
+    /// cycling | pregnant | postpartum | menopause. Optional so older snapshots decode.
+    public var cycleLifeStage: String?
+    /// none | thin | thick | wrist_temperature | skin_temperature | heart.
+    public var cyclePhysiologySignal: String?
+    /// Merged picture is thick enough for a load increase. Optional for old snapshots.
+    public var cycleStreamThick: Bool?
     public var bodyTemperatureF: Double?
     public var wristTemperatureDeviationC: Double?
     public var updatedAt: Date
@@ -72,6 +84,9 @@ public struct WatchSnapshot: Codable, Sendable, Equatable {
             && tomorrowPosture == other.tomorrowPosture
             && sleepQualityScore == other.sleepQualityScore
             && sleepMinutes == other.sleepMinutes
+            && sleepNeedHours == other.sleepNeedHours
+            && shortStretchHours == other.shortStretchHours
+            && sleepWindowTitle == other.sleepWindowTitle
             && sleepQuietWeek == other.sleepQuietWeek
             && phoneWindDownScheduled == other.phoneWindDownScheduled
             && phoneWindDownScheduledAt == other.phoneWindDownScheduledAt
@@ -89,6 +104,9 @@ public struct WatchSnapshot: Codable, Sendable, Equatable {
             && cycleNextPeriodDaysAway == other.cycleNextPeriodDaysAway
             && cycleDiscretion == other.cycleDiscretion
             && cycleLockSafeLine == other.cycleLockSafeLine
+            && cycleLifeStage == other.cycleLifeStage
+            && cyclePhysiologySignal == other.cyclePhysiologySignal
+            && cycleStreamThick == other.cycleStreamThick
             && bodyTemperatureF == other.bodyTemperatureF
             && wristTemperatureDeviationC == other.wristTemperatureDeviationC
     }
