@@ -20,6 +20,8 @@ struct SleepWidgetView: View {
                     .minimumScaleFactor(0.6)
                     .lineLimit(2)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetSpokenSummary.sleep(snap))
         case .accessoryRectangular, .accessoryInline:
             HStack(spacing: 6) {
                 Image(systemName: "moon.stars.fill")
@@ -28,6 +30,8 @@ struct SleepWidgetView: View {
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetSpokenSummary.sleep(snap))
         default:
             VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
                 WidgetChrome.eyebrow("Sleep", color: ForgePalette.aurora)
