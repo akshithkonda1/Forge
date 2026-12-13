@@ -25,7 +25,7 @@ def sealed_report(**extra):
         "keyBits": 256,
         "boxVersion": 1,
         "byteLength": len(blob),
-        "contentMd5": base64.b64encode(hashlib.md5(blob).digest()).decode(),
+        "contentMd5": base64.b64encode(hashlib.md5(blob, usedforsecurity=False).digest()).decode(),
     }
     payload.update(extra)
     return payload, blob
