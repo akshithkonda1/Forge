@@ -42,7 +42,6 @@ def main() -> None:
     acceptance = (ROOT / "ForgeSwift/ForgeSwift/Services/CloudKitShareAcceptance.swift").read_text()
     delete = (ROOT / "ForgeSwift/ForgeSwift/AppStore+Profile.swift").read_text()
     blocked = (ROOT / "ForgeSwift/ForgeSwift/OnboardingView.swift").read_text()
-    page = (ROOT / "src/app/privacy/page.tsx").read_text()
 
     for sentence in REQUIRED_SENTENCES:
         if sentence not in policy:
@@ -52,8 +51,6 @@ def main() -> None:
 
     if "https://akshithkonda1.github.io/Forge/privacy.html" not in policy:
         problems.append("privacy policy URL is not the public HTTPS page")
-    if "docs/privacy-policy.md" not in page:
-        problems.append("src/app/privacy/page.tsx does not render docs/privacy-policy.md")
     md = (ROOT / "docs/privacy-policy.md").read_text()
     for sentence in REQUIRED_SENTENCES:
         if sentence not in md:

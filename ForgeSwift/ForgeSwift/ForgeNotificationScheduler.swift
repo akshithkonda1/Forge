@@ -219,7 +219,7 @@ enum ForgeNotificationScheduler {
                 title: decision.primary == .caffeineCutoff ? "Wind Down" : decision.actionTitle,
                 body: decision.primary == .caffeineCutoff
                     ? SleepWindDownNotice.phoneBody(lowReadinessDay: lowEnergyDay)
-                    : "\(decision.because). \(SleepWindDownNotice.phoneBody(lowReadinessDay: lowEnergyDay))",
+                    : "\(decision.becauseSentence) \(SleepWindDownNotice.phoneBody(lowReadinessDay: lowEnergyDay))",
                 destination: "forge://sleep/night",
                 interruptionLevel: .passive
             )
@@ -232,7 +232,7 @@ enum ForgeNotificationScheduler {
                 minute: caffeine.minute,
                 title: decision.primary == .caffeineCutoff ? decision.actionTitle : "Last caffeine",
                 body: decision.primary == .caffeineCutoff
-                    ? "\(decision.because). \(SleepWindDownNotice.caffeineBody())"
+                    ? "\(decision.becauseSentence) \(SleepWindDownNotice.caffeineBody())"
                     : SleepWindDownNotice.caffeineBody(),
                 destination: "forge://sleep/night",
                 interruptionLevel: .passive

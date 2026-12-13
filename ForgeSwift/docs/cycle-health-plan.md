@@ -98,7 +98,7 @@ This is further along than the Support tab. The local engine in `MenstrualCycleE
 | No contraception *protocol* | Boolean `usesHormonalContraception` is not pill/IUD/implant/patch day tracking. |
 | No pregnancy / postpartum / amenorrhea modes | Best-in-market trackers cover the whole reproductive arc. |
 | One giant screen | Logging, predictions, ARIA, sexual health, sharing, and settings compete. |
-| Web / Android = zero | `src/` has no cycle surface. iOS is the product for this feature. |
+| Android = zero | No other client has a cycle surface. iOS is the product for this feature. |
 | Gendered support copy | `CycleStage.partnerLabel` says “her period.” That fails husbands/partners of people who don’t use she/her, and it fails sister/brother copy. |
 
 ### 2.2 Support tab

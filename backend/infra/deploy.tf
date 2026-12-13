@@ -51,6 +51,34 @@ locals {
     aws_cloudwatch_metric_alarm.standard["lambda_errors"].alarm_name,
     aws_cloudwatch_metric_alarm.standard["apigw_5xx"].alarm_name,
   ] : []
+
+  # Non-secret names for .github/workflows/lambda-rollout.yml. Not under
+  # /${name_prefix}/, where Cognito and webhook secrets live, so the rollout
+  # role can read this prefix and no other parameter. SSM rejects an empty
+  # string; "none" means the value is unset.
+  rollout_parameter_prefix = "/forge/rollout/${var.environment}"
+  rollout_parameters = {
+    backend_lambda_name              = aws_lambda_function.backend.function_name
+    backend_lambda_live_alias        = local.backend_live_alias.name
+    backend_lambda_published_version = aws_lambda_function.backend.version
+    codedeploy_app_name              = var.enable_staged_deploys ? aws_codedeploy_app.backend[0].name : "none"
+    codedeploy_deployment_group_name = var.enable_staged_deploys ? aws_codedeploy_deployment_group.backend[0].deployment_group_name : "none"
+  }
+}
+
+# Standard String, not SecureString: these are function and deployment names.
+# The rollout workflow reads them instead of Terraform state, which holds
+# identity-provider secrets.
+resource "aws_ssm_parameter" "rollout" {
+  for_each = local.rollout_parameters
+
+  name        = "${local.rollout_parameter_prefix}/${each.key}"
+  description = "Non-secret Lambda rollout target (${each.key}). The GitHub rollout role may read /forge/rollout/* and no other parameter."
+  type        = "String"
+  tier        = "Standard"
+  value       = each.value
+
+  tags = local.common_tags
 }
 
 data "aws_iam_policy_document" "codedeploy_assume_role" {
@@ -88,6 +116,8 @@ data "aws_iam_policy_document" "codedeploy_lambda" {
   statement {
     sid = "ReadRollbackAlarms"
 
+    # DescribeAlarms has no resource-level ARN. AWS requires "*". The action
+    # is read-only; scoping it would make CodeDeploy's alarm rollback fail.
     actions   = ["cloudwatch:DescribeAlarms"]
     resources = ["*"]
   }
