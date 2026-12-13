@@ -650,6 +650,9 @@ def _window(index, busy, total):
 
 
 class MainThreadPassRule(unittest.TestCase):
+    # Busy values that must count as hitches sit just above
+    # MAIN_THREAD_BLOCK_MAX_S (3.0 since 2026-12-12); a window exactly at the
+    # limit is not over it.
     def _judge(self, windows, first_frame_s):
         return lg.judge_main_thread(
             windows,
