@@ -53,8 +53,8 @@ public enum AriaReplyVariety: Sendable {
     ) -> Int {
         let key = normalizePrompt(prompt)
         guard !key.isEmpty else { return 0 }
-        let store = load(defaults)
-        let turn = store.turns[key] ?? Turn(count: 0, recent: [])
+        var store = load(defaults)
+        var turn = store.turns[key] ?? Turn(count: 0, recent: [])
         turn.count += 1
         store.turns[key] = turn
         touch(&store, key: key)
@@ -103,8 +103,8 @@ public enum AriaReplyVariety: Sendable {
         let grounded = AriaPromptCorrelation.grounded(prompt: prompt, draft: draft)
         guard !key.isEmpty else { return grounded }
 
-        var store = load(defaults)
-        var turn = store.turns[key] ?? Turn(count: 1, recent: [])
+        let store = load(defaults)
+        let turn = store.turns[key] ?? Turn(count: 1, recent: [])
         let recent = Set(turn.recent)
         let candidates = variants(
             draft: grounded,
@@ -140,8 +140,8 @@ public enum AriaReplyVariety: Sendable {
     ) {
         let key = normalizePrompt(prompt)
         guard !key.isEmpty else { return }
-        var store = load(defaults)
-        var turn = store.turns[key] ?? Turn(count: 1, recent: [])
+        let store = load(defaults)
+        let turn = store.turns[key] ?? Turn(count: 1, recent: [])
         turn.recent.append(normalizeReply(reply))
         if turn.recent.count > recentCap {
             turn.recent.removeFirst(turn.recent.count - recentCap)
