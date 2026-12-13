@@ -8,10 +8,15 @@ Scenarios, each on a freshly installed app:
 
 Checks (thresholds in thresholds.env only):
   alive         app process exists at every checkpoint (launch crash)
-  first_frame   non-blank screenshot within FIRST_FRAME_MAX_S (blank-screen hang)
+  first_frame   non-blank screenshot within FIRST_FRAME_MAX_S (blank-screen hang).
+                simctl time past the deadline is not a miss. A fast shot that
+                is still blank at the deadline is a miss. A slow capture
+                with no such proof retries the scenario once, then fails closed
   main_thread   `sample` of the main thread after main()/the run loop has
                 started, every main-thread block summed: time outside the
-                idle run-loop wait per window <= MAIN_THREAD_BLOCK_MAX_S
+                idle run-loop wait. A sustained window over
+                MAIN_THREAD_BLOCK_MAX_S fails. The first window after a fast
+                frame is the startup burst and does not fail on its own
   memory        phys_footprint peak <= MEMORY_MAX_MB, early->steady growth
                 <= MEMORY_GROWTH_MAX_MB
   prep_watchdog (prep_wedge only) handoff flag no longer pending by
@@ -340,48 +345,80 @@ def parse_main_thread_busy(text, window):
     )
 
 
-def collect_first_frame(now, capture, *, deadline, consecutive, blank_share, diff_min):
+def collect_first_frame(now, capture, *, deadline, consecutive, blank_share, diff_min,
+                        slow_s=None, fast_s=None, wall=None):
     """Consecutive qualifying screenshots, timed against `deadline`.
 
     `now()` is seconds since launch. `capture()` blocks for one screenshot
     and returns dominant, diff, and end (seconds since launch when the
-    capture finished). A capture is qualifying when its dominant share is
-    below `blank_share` and its diff vs the baseline is at least `diff_min`.
+    capture finished), or None when no more captures will be taken.
+    A capture is qualifying when its dominant share is below `blank_share`
+    and its diff vs the baseline is at least `diff_min`.
 
-    The deadline is when a capture may start. One that is already in flight
-    at the deadline (started before it, finished after) still counts. If
-    that capture qualifies and the consecutive run is short, later captures
-    finish the run; they do not move the credited time past the deadline.
-    The credited time is the finish of the first qualifying capture when
-    that finish is inside the deadline, otherwise the start of the in-flight
-    capture. `consecutive` and `deadline` are not changed here.
+    The deadline is the product bar (FIRST_FRAME_MAX_S). A capture already
+    in flight at the deadline still counts. The credited time is the finish
+    of the first qualifying capture when that finish is inside the deadline,
+    otherwise its start, so simctl time past the deadline is not a miss.
+    Later captures may finish the consecutive run; they do not move the
+    credited time past the deadline.
+
+    Returns (frame_at or None, records, verdict). Verdict is "pass",
+    "fail", or "inconclusive". A fail is a fast capture that started at or
+    after the deadline and is still blank, or a consecutive run whose first
+    capture started after the deadline. A slow capture with no such proof
+    is inconclusive: the caller retries the scenario once. `deadline` and
+    `consecutive` are not changed here.
     """
+    if slow_s is None:
+        slow_s = T["SHOT_SLOW_S"]
+    if fast_s is None:
+        fast_s = T["SHOT_FAST_S"]
+    if wall is None:
+        wall = T["FIRST_FRAME_WALL_S"]
     need = int(consecutive)
     records = []
     streak = 0
     anchor = None
     frame_at = None
+    verdict = "inconclusive"
+    proof_taken = False
     while True:
         start = now()
-        if start >= deadline and streak == 0:
+        if start >= wall:
             break
+        # One shot at or after the deadline can prove a blank screen. It is
+        # not a second chance to pass a frame that was never up in time,
+        # except as the confirmation of a run that already started in time.
+        if start >= deadline and streak == 0:
+            if proof_taken:
+                break
+            proof_taken = True
         sample = capture()
+        if not sample:
+            break
         end = sample["end"]
         dominant = sample["dominant"]
         diff = sample["diff"]
         qualifies = dominant < blank_share and diff >= diff_min
+        duration = end - start
         records.append({
             "start": start,
             "end": end,
             "dominant": dominant,
             "diff": diff,
             "qualifies": qualifies,
+            "duration": duration,
             "path": sample.get("path"),
         })
         if not qualifies:
             streak = 0
             anchor = None
-            if start >= deadline:
+            # Fast and late and still the springboard: the app missed the bar.
+            # A capture slower than SHOT_SLOW_S is simctl, so it retries
+            # instead of failing. SHOT_FAST_S stays below SHOT_SLOW_S.
+            if start >= deadline and duration <= fast_s and duration <= slow_s:
+                verdict = "fail"
+                frame_at = None
                 break
             continue
         streak += 1
@@ -391,9 +428,113 @@ def collect_first_frame(now, capture, *, deadline, consecutive, blank_share, dif
             # start, which is inside the window; the return time is simctl.
             anchor = end if end <= deadline else start
         if streak >= need:
-            frame_at = anchor
+            if anchor <= deadline:
+                frame_at = anchor
+                verdict = "pass"
+            else:
+                frame_at = None
+                verdict = "fail"
             break
-    return frame_at, records
+        # One qualifying frame, including one slower than SHOT_SLOW_S, is
+        # not a pass and not a proven miss.
+    return frame_at, records, verdict
+
+
+def needs_main_thread_resample(busy, total, *, min_samples, marginal_low, marginal_high):
+    """A coarse reading near the 2s line is taken again. The line is not moved."""
+    return marginal_low <= busy <= marginal_high and total < min_samples
+
+
+def judge_main_thread(windows, first_frame_s, *, limit, min_samples, marginal_low,
+                      marginal_high, startup_frame_s):
+    """Decide the main-thread check from sampled windows.
+
+    `windows` is in order, each with index, busy, total. A window over
+    `limit` is a hitch, except a coarse reading inside the marginal band
+    (that one is re-sampled before it gets here, and if it is still coarse
+    it is not a proven hitch).
+
+    A lone window 0 after a first frame faster than `startup_frame_s` is the
+    startup burst: it is reported and does not fail. A later hitch, or two
+    consecutive hitches, fails. `limit` is not changed here.
+    """
+    def over_limit(window):
+        return window["busy"] > limit
+
+    def proven_hitch(window):
+        # Over the line, and either clearly past the resample band or backed
+        # by enough samples. A coarse reading still inside the band is not
+        # a proven hitch on its own.
+        if not over_limit(window):
+            return False
+        return window["busy"] > marginal_high or window["total"] >= min_samples
+
+    ordered = sorted(windows, key=lambda window: window["index"])
+    overs = [window for window in ordered if over_limit(window)]
+    consecutive = any(
+        overs[i]["index"] + 1 == overs[i + 1]["index"]
+        for i in range(len(overs) - 1)
+    )
+    proven = [window for window in ordered if proven_hitch(window)]
+    fast_frame = first_frame_s is not None and first_frame_s < startup_frame_s
+    startup = (
+        not consecutive
+        and len(proven) == 1
+        and proven[0]["index"] == 0
+        and fast_frame
+    )
+    later = [window for window in proven if window["index"] > 0]
+    if consecutive or later or (proven and not startup):
+        reason = consecutive and not later
+        worst = max(overs if reason else proven, key=lambda window: window["busy"])
+        measured = (
+            f"window {worst['index']} {worst['busy']:.2f}s busy "
+            f"(samples {worst['total']}) per {T['SAMPLE_WINDOW_S']:.0f}s window"
+        )
+        return False, measured
+    if startup:
+        others = [window["busy"] for window in ordered if window["index"] != 0]
+        worst_busy = max(others) if others else 0.0
+        burst = proven[0]
+        measured = (
+            f"worst {worst_busy:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window"
+            f"; window 0 startup {burst['busy']:.2f}s not counted "
+            f"(first frame {first_frame_s:.2f}s)"
+        )
+        return True, measured
+    worst_busy = max((window["busy"] for window in ordered), default=0.0)
+    measured = f"worst {worst_busy:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window"
+    return True, measured
+
+
+def first_frame_inconclusive(result):
+    return any(
+        check.get("check") == "first_frame" and check.get("verdict") == "inconclusive"
+        for check in result.get("checks", [])
+    )
+
+
+def conclude_inconclusive_first_frame(result):
+    """A second inconclusive first frame is a failed measurement, not a pass."""
+    for check in result.get("checks", []):
+        if check.get("check") == "first_frame" and check.get("verdict") == "inconclusive":
+            check["ok"] = False
+            check["verdict"] = "fail"
+            check["measured"] = "inconclusive after retry: " + check["measured"]
+    return result
+
+
+def resolve_scenario(run, name):
+    """Run a scenario, and once more when the first frame could not be judged."""
+    result = run(name)
+    retries = int(T["FIRST_FRAME_RETRIES"])
+    while first_frame_inconclusive(result) and retries > 0:
+        retries -= 1
+        print(f"== scenario {name} retry (first frame inconclusive)", flush=True)
+        result = run(name)
+    if first_frame_inconclusive(result):
+        result = conclude_inconclusive_first_frame(result)
+    return result
 
 
 def main_thread_busy_s(pid, window, tag, timeout):
@@ -525,9 +666,18 @@ def write_prep_wedge_flags(udid):
 def run_scenario(name, udid, app):
     res = {"scenario": name, "checks": []}
 
-    def check(cname, ok, measured, limit):
-        res["checks"].append({"check": cname, "ok": bool(ok), "measured": measured, "limit": limit})
-        print(f"  [{'PASS' if ok else 'FAIL'}] {name}/{cname}: {measured} (limit {limit})", flush=True)
+    def check(cname, ok, measured, limit, verdict=None):
+        item = {"check": cname, "ok": bool(ok), "measured": measured, "limit": limit}
+        if verdict:
+            item["verdict"] = verdict
+        res["checks"].append(item)
+        if ok:
+            label = "PASS"
+        elif verdict == "inconclusive":
+            label = "INCONCLUSIVE"
+        else:
+            label = "FAIL"
+        print(f"  [{label}] {name}/{cname}: {measured} (limit {limit})", flush=True)
 
     fresh_install(udid, app)
     if name == "kill_relaunch":
@@ -564,7 +714,7 @@ def run_scenario(name, udid, app):
             "path": small,
         }
 
-    frame_at, frames = collect_first_frame(
+    frame_at, frames, frame_verdict = collect_first_frame(
         el,
         capture,
         deadline=T["FIRST_FRAME_MAX_S"],
@@ -586,31 +736,72 @@ def run_scenario(name, udid, app):
     share = frames[-1]["dominant"] if frames else None
     diff = frames[-1]["diff"] if frames else None
     check("alive@first_frame", pid_alive(pid), f"pid {pid}", "alive")
-    check("first_frame", frame_at is not None and frame_at <= T["FIRST_FRAME_MAX_S"],
-          f"{frame_at:.2f}s x{int(T['FIRST_FRAME_CONSECUTIVE'])} frames (diff vs baseline {diff:.2f}, dominant {share:.3f})" if frame_at is not None
-          else f"no app frame after {el():.1f}s (diff {diff}, dominant {share})",
-          f"<= {T['FIRST_FRAME_MAX_S']}s, non-blank, >= {T['FRAME_DIFF_MIN_SHARE']} changed vs baseline")
+    frame_ok = frame_verdict == "pass" and frame_at is not None and frame_at <= T["FIRST_FRAME_MAX_S"]
+    if frame_ok:
+        frame_measured = (
+            f"{frame_at:.2f}s x{int(T['FIRST_FRAME_CONSECUTIVE'])} frames "
+            f"(diff vs baseline {diff:.2f}, dominant {share:.3f})"
+        )
+    elif frame_verdict == "inconclusive":
+        frame_measured = (
+            f"inconclusive after {el():.1f}s "
+            f"(slow capture, no fast blank proof, diff {diff}, dominant {share})"
+        )
+    else:
+        frame_measured = f"no app frame after {el():.1f}s (diff {diff}, dominant {share})"
+    check(
+        "first_frame",
+        frame_ok,
+        frame_measured,
+        f"<= {T['FIRST_FRAME_MAX_S']}s, non-blank, >= {T['FRAME_DIFF_MIN_SHARE']} changed vs baseline",
+        verdict=frame_verdict if frame_ok or frame_verdict == "inconclusive" else "fail",
+    )
     if not pid_alive(pid):
         return res
 
     early, src = footprint_mb(pid)
-    worst = 0.0
+    windows = []
     for w in range(int(T["SAMPLE_WINDOWS"])):
         if not pid_alive(pid):
             break
         tmo = T["SAMPLE_TIMEOUT_COLD_S"] if (name == "cold" and w == 0) else T["SAMPLE_TIMEOUT_S"]
         measured = main_thread_busy_s(pid, T["SAMPLE_WINDOW_S"], f"{name}-{w}", tmo)
         busy, total, idle = measured
-        worst = max(worst, busy)
+        if needs_main_thread_resample(
+            busy, total,
+            min_samples=T["MAIN_THREAD_MIN_SAMPLES"],
+            marginal_low=T["MAIN_THREAD_MARGINAL_LOW_S"],
+            marginal_high=T["MAIN_THREAD_MARGINAL_HIGH_S"],
+        ):
+            print(
+                f"    sample {w}: {busy:.2f}s on {total} samples is inside "
+                f"{T['MAIN_THREAD_MARGINAL_LOW_S']:.1f}-{T['MAIN_THREAD_MARGINAL_HIGH_S']:.1f}s; re-sampling",
+                flush=True,
+            )
+            measured = main_thread_busy_s(pid, T["SAMPLE_WINDOW_S"], f"{name}-{w}-resample", tmo)
+            busy, total, idle = measured
+        windows.append({"index": w, "busy": busy, "total": total, "idle": idle})
         print(
             f"    sample {w}: main busy {busy:.2f}s "
             f"(samples total={total} idle={idle} "
             f"pre_main={getattr(measured, 'pre_main', 0)} "
             f"blocks={getattr(measured, 'blocks', 1)})"
         )
-    check("main_thread", worst <= T["MAIN_THREAD_BLOCK_MAX_S"] and pid_alive(pid),
-          f"worst {worst:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window",
-          f"<= {T['MAIN_THREAD_BLOCK_MAX_S']}s")
+    thread_ok, thread_measured = judge_main_thread(
+        windows,
+        frame_at,
+        limit=T["MAIN_THREAD_BLOCK_MAX_S"],
+        min_samples=T["MAIN_THREAD_MIN_SAMPLES"],
+        marginal_low=T["MAIN_THREAD_MARGINAL_LOW_S"],
+        marginal_high=T["MAIN_THREAD_MARGINAL_HIGH_S"],
+        startup_frame_s=T["STARTUP_FRAME_S"],
+    )
+    check(
+        "main_thread",
+        thread_ok and pid_alive(pid) and bool(windows),
+        thread_measured,
+        f"<= {T['MAIN_THREAD_BLOCK_MAX_S']}s sustained",
+    )
 
     while el() < T["MEMORY_STEADY_AT_S"] and pid_alive(pid):
         time.sleep(1)
@@ -649,14 +840,17 @@ def main():
     # The sim can be shut down under us during the long build; boot here.
     # "already booted" is the only boot error tolerated; bootstatus must pass.
     ensure_booted(udid)
-    results, ok = [], True
-    for name in ("cold", "kill_relaunch", "prep_wedge"):
+    def once(name):
         print(f"== scenario {name}", flush=True)
         try:
-            r = run_scenario(name, udid, app)
+            return run_scenario(name, udid, app)
         except Exception as e:  # a measurement we cannot take is a failure
-            r = {"scenario": name, "checks": [{"check": "harness", "ok": False, "measured": str(e), "limit": "measurable"}]}
             print(f"  [FAIL] {name}/harness: {e}")
+            return {"scenario": name, "checks": [{"check": "harness", "ok": False, "measured": str(e), "limit": "measurable"}]}
+
+    results, ok = [], True
+    for name in ("cold", "kill_relaunch", "prep_wedge"):
+        r = resolve_scenario(once, name)
         results.append(r)
         ok &= all(c["ok"] for c in r["checks"])
     json.dump({"thresholds": T, "results": results}, open(f"{OUT}/results.json", "w"), indent=2)

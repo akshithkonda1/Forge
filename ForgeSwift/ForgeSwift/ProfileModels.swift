@@ -63,10 +63,13 @@ enum DataLoadState: Equatable {
 enum ForgeDates {
     private static let isoFormatter = ISO8601DateFormatter()
 
+    /// Machine day key, not display text: Gregorian and POSIX so a Buddhist or
+    /// Japanese calendar, or a locale with non-Latin digits, still reads and
+    /// writes "2026-12-01".
     private static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.calendar = .current
-        formatter.locale = .current
+        formatter.calendar = Calendar.current.dayKeyCalendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
     }()

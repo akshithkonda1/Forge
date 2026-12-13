@@ -161,7 +161,7 @@ struct AccountDepartureView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-                    Text("The file includes ARIA’s learnings and your health data through the last day of membership. It is encrypted. A link, when the account service is on, lasts up to 30 days and ends on the first download. After you save the file, Forge deletes this account. Starting again means a new profile.")
+                    Text("The file includes ARIA’s learnings and your health data through the last day of membership, with a plain-language summary another AI model can read. It is encrypted. A link, when the account service is on, lasts up to 30 days and ends on the first download. After you save the file, Forge erases everything it keeps on this iPhone. A copy of the file stays here for 30 days, so you can restore it with the passphrase.")
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
@@ -254,6 +254,11 @@ struct AccountDepartureView: View {
             }
         }
         guard AccountExportDelivery.shouldEraseAccount(purpose: .departure, fileDelivered: true) else { return }
+        // Keep the sealed file on this iPhone for 30 days so it can be
+        // restored after the erase. It stays passphrase-protected.
+        if sealed.restorable, let data = try? Data(contentsOf: sealed.fileURL) {
+            try? ForgeLocalData.kept.save(data, createdAt: Date())
+        }
         store.deleteLocalAccount()
         dismiss()
     }
@@ -266,13 +271,17 @@ struct SealedAccountFile: Equatable {
     var remoteLink: URL?
     var exportId: String?
     var throughDay: String
+    /// The file carries a restore copy (`AccountExportArchive.isRestorable`).
+    var restorable: Bool = false
 
     static func make(
         purpose: AccountExportArchive.Purpose,
         store: AppStore,
         cycle: MenstrualHealthStore
     ) async throws -> SealedAccountFile {
-        let archive = AccountExportGather.archive(purpose: purpose, store: store, cycle: cycle)
+        var archive = AccountExportGather.archive(purpose: purpose, store: store, cycle: cycle)
+        archive.summary = AccountExportSummary.make(archive)
+        archive.restore = ForgeLocalData.restoreCopy(for: archive)
         let passphrase = AccountExportPassphrase.make()
         let sealed = try AccountExportCrypto.seal(archive, passphrase: passphrase)
         let url = FileManager.default.temporaryDirectory
@@ -306,7 +315,8 @@ struct SealedAccountFile: Equatable {
             fileURL: url,
             remoteLink: remote,
             exportId: exportId,
-            throughDay: archive.membershipThroughDay
+            throughDay: archive.membershipThroughDay,
+            restorable: archive.isRestorable
         )
     }
 }
