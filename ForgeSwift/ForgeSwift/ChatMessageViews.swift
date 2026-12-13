@@ -448,7 +448,7 @@ struct MessageBubbleView: View {
             ForgeHaptics.play(.selection)
         } label: {
             Text(r.emoji)
-                .font(.system(size: 20))
+                .forgeEmojiFont(size: 20)
                 .accessibilityHidden(true)
                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                 .background(isSelected ? mood.accentColor.opacity(0.2) : Color.clear, in: Circle())
