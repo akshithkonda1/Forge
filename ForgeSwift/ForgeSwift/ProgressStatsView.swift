@@ -732,7 +732,7 @@ struct ShareProgressView: View {
         var lines = ["My Forge progress 🔥"]
         let workouts = store.progressSummary?.workoutsCompleted ?? store.health.workoutHistory.count
         if workouts > 0 {
-            lines.append("• \(workouts) workouts this month")
+            lines.append("• \(ForgePlural.count(workouts, "workout")) this month")
         }
         if store.health.currentStreak > 0 {
             lines.append("• \(store.health.currentStreak)-day streak")

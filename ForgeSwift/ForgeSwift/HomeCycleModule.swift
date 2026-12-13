@@ -43,7 +43,7 @@ struct HomeCycleModule: View {
             return "\(cycleStore.snapshot.phase.label) · Day \(day)"
         }
         if cycleStore.consentedPeople.count > 1 {
-            return "Supporting \(cycleStore.consentedPeople.count) people"
+            return "Supporting \(ForgePlural.count(cycleStore.consentedPeople.count, "person", plural: "people"))"
         }
         if let person = cycleStore.selectedPerson ?? cycleStore.consentedPeople.first,
            person.settings.enabled, person.settings.consentAcknowledged {

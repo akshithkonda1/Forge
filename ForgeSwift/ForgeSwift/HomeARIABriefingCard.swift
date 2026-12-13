@@ -351,7 +351,7 @@ enum HomeARIABriefingBuilder {
             let who = person.displayName
             let phase = cycleStore.personSnapshots[person.id]?.phase ?? cycleStore.partnerSnapshot.phase
             let extra = cycleStore.consentedPeople.count > 1
-                ? " · \(cycleStore.consentedPeople.count) people"
+                ? " · \(ForgePlural.count(cycleStore.consentedPeople.count, "person", plural: "people"))"
                 : ""
             if phase == .menstruation || phase == .luteal {
                 beats.append(.init(

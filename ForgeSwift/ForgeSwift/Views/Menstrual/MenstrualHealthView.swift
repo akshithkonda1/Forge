@@ -1970,7 +1970,7 @@ struct MenstrualHealthView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Recent logs, \(cycleStore.logs.count) entries")
+            .accessibilityLabel("Recent logs, \(ForgePlural.count(cycleStore.logs.count, "entry", plural: "entries"))")
             .accessibilityHint(historyExpanded ? "Collapses the list" : "Expands the list")
 
             if historyExpanded {

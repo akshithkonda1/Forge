@@ -322,7 +322,7 @@ extension MenstrualHealthStore {
         settings = s
         persistSettings()
 
-        lastModelUpdateMessage = "Model updated · last error \(err >= 0 ? "+" : "")\(err) days"
+        lastModelUpdateMessage = "Model updated · last error \(err >= 0 ? "+" : "")\(ForgePlural.count(err, "day"))"
         let eval = CycleDataEvaluator.evaluate(
             snapshot: snapshot,
             settings: settings,

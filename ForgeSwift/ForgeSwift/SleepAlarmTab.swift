@@ -1039,7 +1039,7 @@ struct AlarmEditorSheet: View {
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
                         .forgeWrapping()
-                    Text("\(alarm.snoozeMinutes) minutes")
+                    Text(ForgePlural.count(alarm.snoozeMinutes, "minute"))
                         .font(HomeType.body)
                         .foregroundStyle(Color.textTertiary)
                         .monospacedDigit()
@@ -1048,7 +1048,7 @@ struct AlarmEditorSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Stepper("Snooze Duration", value: $alarm.snoozeMinutes, in: 1...30, step: 1)
                     .labelsHidden()
-                    .accessibilityValue("\(alarm.snoozeMinutes) minutes")
+                    .accessibilityValue(ForgePlural.count(alarm.snoozeMinutes, "minute"))
             }
         }
         .forgeContentCard()
