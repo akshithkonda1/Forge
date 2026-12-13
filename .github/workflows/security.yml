@@ -2,9 +2,18 @@
 # the merge queue, next to the test workflows. A weekly run catches a new
 # advisory against dependencies that haven't changed.
 #
-#   codeql             CodeQL (security-and-quality) for Python, JavaScript /
-#                      TypeScript and the workflows themselves. Findings
-#                      show up in the Security tab and as PR annotations.
+# Coverage map — every surface, one workflow:
+#   frontend (Swift)   codeql.yml Analyze (swift), security-and-quality
+#   backend (Python)   codeql + semgrep + python-sast + python-deps below
+#   infrastructure     infra job below (terraform fmt/validate + tfsec)
+#   workflows          codeql (actions) + workflows job below
+#   secrets            secrets job below (gitleaks)
+#   AI-written code    same scanners as human code, plus ai-audit review;
+#                      AI authorship is not a finding — behavior is.
+#
+#   codeql             CodeQL (security-and-quality) for Python and the
+#                      workflows themselves. Findings show up in the
+#                      Security tab and as PR annotations.
 #   dependency-review  Fails a PR that adds or upgrades a dependency with a
 #                      known high or critical advisory.
 #   python-deps        pip-audit over backend/requirements-dev.txt, which
@@ -20,13 +29,16 @@
 #   semgrep            Third-party SAST, independent of CodeQL. PRs fail
 #                      only on findings the change introduces (baseline);
 #                      main/schedule scan the whole tree.
+#   infra              Terraform fmt/validate + tfsec over backend/infra.
+#   ml                 Model artifacts + unsafe deserialization (pickle).
 #   ai-audit           Claude reviews the PR diff for security issues
 #                      pattern scanners miss, via the Claude Code action
 #                      on the subscription OAuth token
 #                      (CLAUDE_CODE_OAUTH_TOKEN); skips with a notice
 #                      until the secret exists.
 #
-# Swift is scanned by codeql.yml (macOS build); Terraform by tfsec.yml.
+# Swift is scanned by codeql.yml (macOS build) — the only scanner that
+# cannot run here, because it needs a Mac to build the app.
 #
 # Unlike the test workflows, this one does not call health-leak-gate.yml.
 # Nothing here deploys, reads user data, or writes anywhere except
@@ -64,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [python, javascript-typescript, actions]
+        language: [python, actions]  # JS/TS is only k6 load tests + api-contracts.ts; Semgrep still covers them
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -241,6 +253,97 @@ jobs:
             "$semgrep" scan "${configs[@]}" --metrics=off --error \
               --severity ERROR .
           fi
+
+  # Infrastructure: Terraform format/validate + tfsec over backend/infra.
+  # Always runs (required-check safe); steps skip when the PR touches no
+  # infra. Push/schedule always scan everything.
+  infra:
+    name: Infrastructure (Terraform + tfsec)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect infra changes
+        id: changes
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            infra:
+              - 'backend/infra/**'
+              - '.github/workflows/security.yml'
+
+      - name: Set up Terraform
+        if: github.event_name != 'pull_request' || steps.changes.outputs.infra == 'true'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform fmt + validate
+        if: github.event_name != 'pull_request' || steps.changes.outputs.infra == 'true'
+        working-directory: backend/infra
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+
+      # Scale guardrails: user count (5 -> 500 -> 50,000) must not change
+      # what this workflow checks. It verifies the mechanisms that make
+      # scale safe exist — alarms, concurrency caps — not their values.
+      # Tune values in Terraform; this step only fails if a mechanism
+      # disappears.
+      - name: Scale guardrails present
+        if: github.event_name != 'pull_request' || steps.changes.outputs.infra == 'true'
+        run: |
+          fail=0
+          grep -rq "aws_cloudwatch_metric_alarm" backend/infra/ || { echo "::error::no CloudWatch alarms in backend/infra"; fail=1; }
+          grep -rq "reserved_concurrent_executions" backend/infra/ || echo "::warning::no Lambda reserved concurrency caps found"
+          grep -rq "billing" backend/infra/alarms.tf || echo "::warning::no billing alarm in alarms.tf"
+          exit $fail
+
+      - name: tfsec
+        if: github.event_name != 'pull_request' || steps.changes.outputs.infra == 'true'
+        uses: aquasecurity/tfsec-sarif-action@21ded20e8ca120cd9d3d6ab04ef746477542a608
+        with:
+          sarif_file: tfsec.sarif
+          working_directory: backend/infra
+
+      - name: Upload tfsec SARIF
+        if: github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: tfsec.sarif
+          category: tfsec
+
+  # Machine learning surface: model files and unsafe deserialization.
+  # Pickle/torch.load execute arbitrary code from the file; a model swap
+  # (Kokoro -> anything) must not smuggle that in. Also inventories
+  # model artifacts so a new one is a visible, reviewed change.
+  ml:
+    name: ML surface (models + deserialization)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unsafe deserialization + model inventory
+        run: |
+          fail=0
+          if grep -rnE "pickle\.loads?\(|torch\.load\(|yaml\.load\([^)]*Loader\s*=\s*yaml\.Loader" backend --include='*.py' | grep -v "/tests/"; then
+            echo "::error::unsafe deserialization (pickle/torch.load/unsafe yaml) in backend"
+            fail=1
+          fi
+          echo "Model artifacts in tree:"
+          git ls-files '*.pkl' '*.pt' '*.pth' '*.onnx' '*.mlmodel' '*.mlpackage/**' '*.safetensors' '*.gguf' || true
+          exit $fail
 
   # AI auditor: Claude reviews the PR diff for security issues the
   # pattern scanners miss (auth logic, cross-user access, privacy leaks).

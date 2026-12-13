@@ -19,3 +19,14 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+
+  # Python deps: security fixes arrive as PRs instead of waiting for a
+  # human to notice a pip-audit failure. Grouped to one review.
+  - package-ecosystem: pip
+    directory: "/backend"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      python-deps:
+        patterns: ["*"]
