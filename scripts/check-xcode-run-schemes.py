@@ -36,6 +36,7 @@ LAUNCH_EXPECT = {
 }
 
 SUPPRESS_IDS = {
+    "1AKR010000000000000010",  # AriaKokoroRuntime (embedded framework, not a Run target)
     "1TEST00100000000000000A",  # ForgeSwiftTests
     "F0C100000000000000000002",  # ForgeWatchWidgets
     "F0C100000000000000000003",  # ForgeWidgetExtension
@@ -144,7 +145,7 @@ def main() -> int:
             print(f"✗ {path.relative_to(ROOT)} missing SuppressBuildableAutocreation for {missing}")
             status = 1
         else:
-            print(f"✓ {path.relative_to(ROOT)} suppresses test/extension autocreate")
+            print(f"✓ {path.relative_to(ROOT)} suppresses non-app scheme autocreate")
 
     for path in WORKSPACE_SETTINGS:
         if not path.is_file():

@@ -25,6 +25,11 @@ import ForgeCore
 @MainActor
 @Observable
 final class SessionStore {
+    /// Set once "Delete local data" has erased, or a restore is staged. Forge
+    /// then shows only the close-and-reopen screen until the next launch
+    /// finishes the job. In memory only: a fresh process starts without it.
+    var restartNotice: ForgeRestartNotice? = nil
+
     private var storedIsOnboarded = false
     var isOnboarded: Bool {
         get { storedIsOnboarded }

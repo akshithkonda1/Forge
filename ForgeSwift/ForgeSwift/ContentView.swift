@@ -58,6 +58,14 @@ struct ContentView: View {
                     .allowsHitTesting(splashBlocksHits)
             }
         }
+        .overlay {
+            // After an erase or a staged restore, nothing else may show: the
+            // next launch finishes the job before any store loads.
+            if let notice = store.session.restartNotice {
+                ForgeRestartNoticeView(notice: notice)
+                    .transition(.opacity)
+            }
+        }
         .sheet(isPresented: neuralPromptBinding) {
             if let neuralVoiceGate {
                 AriaNeuralVoiceSheet(gate: neuralVoiceGate)

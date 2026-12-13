@@ -31,11 +31,11 @@ public enum ForgePrivacyPolicy: Sendable {
         ),
         Section(
             title: "What can leave this iPhone",
-            body: "Speech stays on this phone. A cloud coach is off until you turn it on, and even then Forge sends computed facts such as a sleep band or a readiness band, not raw samples and not condition names. Cycle support for another person is a preview on this iPhone. Forge does not publish a cycle digest to iCloud. A departure copy is encrypted. Forge holds only that ciphertext for up to 30 days and deletes it when you download it. You create a new profile to start again."
+            body: "Speech stays on this phone. A cloud coach is off until you turn it on, and even then Forge sends computed facts such as a sleep band or a readiness band, not raw samples and not condition names. Cycle support for another person is a preview on this iPhone. Forge does not publish a cycle digest to iCloud. A departure copy is encrypted. Forge holds only that ciphertext for up to 30 days and deletes it when you download it. It includes a plain-language summary another AI model can read. A copy of the encrypted file also stays on this iPhone for 30 days, excluded from backups, so you can restore it with its passphrase. You can delete it sooner in Settings. Restoring replaces what Forge keeps on this iPhone with the file's contents. Departure files never include sign-in credentials. Without a restore, you create a new profile to start again."
         ),
         Section(
             title: "Account and deletion",
-            body: "You can use Forge with a profile that lives on this iPhone. Delete account and data on this iPhone removes the profile, chat, cycle logs, medicines, and people saved in Forge, then signs you out. Samples already in the Apple Health app stay there, because that app is Apple's, not Forge's."
+            body: "You can use Forge with a profile that lives on this iPhone. Delete account and data on this iPhone removes the profile, chat, cycle logs, medicines, and people saved in Forge, then signs you out. It also erases everything else Forge keeps on this iPhone, except the downloaded ARIA voice, which holds no personal data. Samples already in the Apple Health app stay there, because that app is Apple's, not Forge's."
         ),
         Section(
             title: "Contact",
