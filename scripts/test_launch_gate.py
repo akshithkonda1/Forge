@@ -60,16 +60,17 @@ class ThresholdPins(unittest.TestCase):
         self.assertIn("FIRST_FRAME_MAX_S=8\n", raw)
         self.assertIn("FIRST_FRAME_CONSECUTIVE=2\n", raw)
         self.assertIn("PREP_WATCHDOG_S=60\n", raw)
-        # 3.0, raised from 2.0 by owner decision 2026-12-12: the sample
-        # window includes pre-main dyld loading (kill_relaunch measured
-        # 2.06s busy with 41 pre_main samples; cold was 0.08s), so 2.0
-        # failed on loader time, not app hangs. Do not raise further
-        # without the same evidence.
-        self.assertIn("MAIN_THREAD_BLOCK_MAX_S=3.0\n", raw)
+        # 2.5 (owner decision 2026-12-13). 2.0 failed on pre-main dyld
+        # loading counted in the sample window (kill_relaunch measured
+        # 2.06s busy with 41 pre_main samples; cold was 0.08s). 3.0 was
+        # tried but equals SAMPLE_WINDOW_S, so no real reading could
+        # exceed it. Keep the limit below SAMPLE_WINDOW_S.
+        self.assertIn("MAIN_THREAD_BLOCK_MAX_S=2.5\n", raw)
         self.assertEqual(lg.T["FIRST_FRAME_MAX_S"], 8.0)
         self.assertEqual(lg.T["FIRST_FRAME_CONSECUTIVE"], 2.0)
         self.assertEqual(lg.T["PREP_WATCHDOG_S"], 60.0)
-        self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 3.0)
+        self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 2.5)
+        self.assertLess(lg.T["MAIN_THREAD_BLOCK_MAX_S"], lg.T["SAMPLE_WINDOW_S"])
 
     def test_fresh_install_hold_outlasts_prep_watchdog(self):
         raw = THRESHOLDS.read_text(encoding="utf-8")
