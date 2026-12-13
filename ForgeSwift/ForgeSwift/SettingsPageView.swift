@@ -1021,13 +1021,18 @@ struct SettingsPageView: View {
                 Button {
                     cycleStore.persistVault()
                 } label: {
-                    Text(err)
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.danger)
-                        .forgeWrapping()
-                        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
-                        .padding(.leading, SettingsMetrics.labelInset)
-                        .padding(.trailing, SettingsMetrics.rowInset)
+                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                        Text(err)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.danger)
+                            .forgeWrapping()
+                        Text("Try again")
+                            .font(HomeType.label)
+                            .foregroundStyle(Color.ember)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                    .padding(.leading, SettingsMetrics.labelInset)
+                    .padding(.trailing, SettingsMetrics.rowInset)
                 }
                 .buttonStyle(SettingsRowButtonStyle())
                 .accessibilityHint("Tries saving the vault again")
