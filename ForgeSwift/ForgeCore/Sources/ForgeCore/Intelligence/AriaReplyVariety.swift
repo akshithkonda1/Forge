@@ -53,8 +53,8 @@ public enum AriaReplyVariety: Sendable {
     ) -> Int {
         let key = normalizePrompt(prompt)
         guard !key.isEmpty else { return 0 }
-        var store = load(defaults)
-        var turn = store.turns[key] ?? Turn(count: 0, recent: [])
+        let store = load(defaults)
+        let turn = store.turns[key] ?? Turn(count: 0, recent: [])
         turn.count += 1
         store.turns[key] = turn
         touch(&store, key: key)

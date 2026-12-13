@@ -15,7 +15,7 @@ final class AriaVoiceCatalogTests: XCTestCase {
     func testSwitchingProfileChangesNextSpeakVoiceID() {
         let warm = AriaVoiceCatalog.recipe(id: "warm")!
         let ember = AriaVoiceCatalog.recipe(id: "ember")!
-        var selection = AriaVoiceCatalog.Selection()
+        let selection = AriaVoiceCatalog.Selection()
         selection = AriaVoiceCatalog.apply(selection: selection, to: warm)
         let first = AriaVoiceCatalog.speakBody(text: "I'm ARIA.", selection: selection)
         XCTAssertEqual(first["voice_id"] as? String, "af_heart")
