@@ -21,7 +21,11 @@ final class CalendarManager: ObservableObject {
 
     static let writesToPersonalCalendars = FakeCalendarPack.writesToPersonalCalendars
 
-    private let store = EKEventStore()
+    /// Built on first EventKit use, not in `init`. Home's header observes
+    /// `shared` only for `lastSeedError`, so an eager store put
+    /// `EKEventStore.init` (about 25 samples) inside the first Home render
+    /// on the main thread.
+    private lazy var store = EKEventStore()
     /// Last Test-Ready pack applied (EventKit year on a physical phone,
     /// in-memory week on Simulator). Persisted so a matching session seed
     /// does not rewrite.
