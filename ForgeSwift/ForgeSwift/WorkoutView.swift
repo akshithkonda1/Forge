@@ -159,6 +159,8 @@ struct WorkoutIdleView: View {
             }
             .forgeScreenInsets(top: FDS.Spacing.sm, bottom: ForgeLayout.rowGap)
         }
+        // Pull to refresh re-reads today's readiness, which sets the session.
+        .refreshable { await store.refreshDailyData(force: true) }
     }
 
     // MARK: - Dock (the Train exception: Start lives here)
