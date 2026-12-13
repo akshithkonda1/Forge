@@ -125,13 +125,13 @@ public struct OnDeviceDailyStory: Equatable, Sendable {
         if let trend = hrvTrend, abs(trend) >= hrvTrendNotable {
             if trend <= -hrvTrendNotable {
                 insights.append(Insight(
-                    text: "Your HRV has been trending down this week — recovery is asking for easier days, not harder ones.",
+                    text: "Your HRV has been trending down this week — your body is asking for easier days, not harder ones.",
                     domain: "readiness",
                     evidence: String(format: "HRV 7-day trend %+.1f", trend)
                 ))
             } else {
                 insights.append(Insight(
-                    text: "Your HRV has been trending up this week — recovery has room for you to push if you want it.",
+                    text: "Your HRV has been trending up this week — there's room for you to push if you want it.",
                     domain: "readiness",
                     evidence: String(format: "HRV 7-day trend %+.1f", trend)
                 ))
