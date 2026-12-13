@@ -14,7 +14,7 @@ from unittest.mock import patch
 import _bootstrap  # noqa: F401
 
 import security
-from responses import RouteError, error_response
+from http_responses import RouteError, error_response
 from security import (
     _rate_window,
     enforce_user_rate_limit,
@@ -112,15 +112,7 @@ def _pinned_rate_window(window: tuple[str, int]):
 
 
 def _moto_or_skip() -> object:
-    """Import moto without letting Lambda ``responses.py`` shadow PyPI ``responses``."""
-    import sys
-
-    local_responses = sys.modules.get("responses")
-    if local_responses is not None and hasattr(local_responses, "RouteError"):
-        sys.modules.pop("responses", None)
-    lambda_dirs = [p for p in list(sys.path) if p.rstrip("/").endswith("infra/lambda")]
-    for path in lambda_dirs:
-        sys.path.remove(path)
+    """``moto.mock_aws`` if moto is installed, else ``None`` (the tests skip)."""
     try:
         try:
             from moto import mock_aws  # type: ignore[import]
@@ -130,12 +122,6 @@ def _moto_or_skip() -> object:
             return mock_aws
     except Exception:
         return None
-    finally:
-        for path in reversed(lambda_dirs):
-            if path not in sys.path:
-                sys.path.insert(0, path)
-        if local_responses is not None:
-            sys.modules["responses"] = local_responses
 
 
 def _create_app_data_table(table_name: str) -> None:
@@ -179,6 +165,10 @@ class MotoRateLimitRaceTests(unittest.TestCase):
         real_get = dynamodb.get_item
         real_get_table = dynamodb._get_table
         moto_update_lock = threading.Lock()
+        # Start and end with no cached Table, so the wrapped one below is
+        # neither inherited from nor left behind for another test.
+        dynamodb.reset_table_cache()
+        self.addCleanup(dynamodb.reset_table_cache)
 
         def delayed_get(pk: str, sk: str):
             # Widens the race for a get-then-put limiter. Atomic reservation
@@ -192,6 +182,11 @@ class MotoRateLimitRaceTests(unittest.TestCase):
             # real Dynamo UpdateItem is. Serialize only UpdateItem so a
             # get-then-put regression still over-admits (put_item unlocked).
             table = real_get_table()
+            # _get_table caches the Table, so this runs on the same object many
+            # times. Wrap it once: wrapping the wrapper would take the
+            # non-reentrant lock twice on one call and never return.
+            if getattr(table, "_forge_update_serialized", False):
+                return table
             original_update = table.update_item
 
             def locked_update(**kwargs):
@@ -199,6 +194,7 @@ class MotoRateLimitRaceTests(unittest.TestCase):
                     return original_update(**kwargs)
 
             table.update_item = locked_update
+            table._forge_update_serialized = True
             return table
 
         def attempt(uid: str) -> int:

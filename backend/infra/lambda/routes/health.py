@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from services import normalization
 from storage import dynamodb, keys
 

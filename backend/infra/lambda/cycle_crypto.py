@@ -208,6 +208,16 @@ def _content_md5(raw: object) -> str:
     return raw.strip()
 
 
+def content_md5(blob: bytes) -> str:
+    """S3 Content-MD5 for the sealed box.
+
+    The header is the base64 MD5 of the object bytes. That is the checksum
+    S3 requires, not a password hash.
+    """
+    digest = hashlib.md5(blob, usedforsecurity=False).digest()
+    return base64.b64encode(digest).decode("ascii")
+
+
 def _decode_ciphertext(raw: object) -> bytes:
     if isinstance(raw, bytes):
         return raw

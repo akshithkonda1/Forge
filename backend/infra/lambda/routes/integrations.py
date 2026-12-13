@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from storage import dynamodb, keys
 
 _VALID_PROVIDERS = {"apple-health", "oura", "whoop", "garmin", "strava"}

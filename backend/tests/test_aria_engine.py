@@ -993,5 +993,25 @@ class SecurityDirectiveTests(unittest.TestCase):
         self.assertIn("SECURITY LAW (mandatory)", captured.get("system", ""))
 
 
+
+class StripSleepStagePctRedosTests(unittest.TestCase):
+    def test_behavior(self):
+        strip = aria_engine._strip_sleep_stage_pct
+        self.assertEqual(
+            strip("Deep sleep at 20% is in a healthy band, keep going."),
+            "keep going.",
+        )
+        self.assertEqual(strip("steady , calm ."), "steady, calm.")
+
+    def test_adversarial_whitespace_is_fast(self):
+        import time
+
+        strip = aria_engine._strip_sleep_stage_pct
+        for payload in (" " * 40000 + "is in a healthy ban", " " * 40000 + "x"):
+            start = time.perf_counter()
+            strip(payload)
+            self.assertLess(time.perf_counter() - start, 2.0)
+
+
 if __name__ == "__main__":
     unittest.main()

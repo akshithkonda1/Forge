@@ -67,6 +67,25 @@ final class AriaMemoryControlsTests: XCTestCase {
         XCTAssertTrue(AriaKnowledgeLedgerStore.load(defaults: defaults).facts.isEmpty)
     }
 
+    /// "Delete local data" erases every note, including ones the user wrote
+    /// and ones kept while memory is off.
+    func testEraseRemovesEveryNoteEvenWithMemoryOff() {
+        var controls = AriaMemoryControls.load(defaults: defaults)
+        XCTAssertNotNil(controls.addFact(
+            category: .goals,
+            summary: "I want earlier nights.",
+            defaults: defaults
+        ))
+        controls.setMemoryEnabled(false, defaults: defaults)
+        XCTAssertEqual(AriaKnowledgeLedgerStore.load(defaults: defaults).facts.count, 1)
+
+        AriaKnowledgeLedgerStore.erase(defaults: defaults)
+
+        XCTAssertNil(defaults.data(forKey: AriaKnowledgeLedgerStore.defaultsKey))
+        XCTAssertTrue(AriaKnowledgeLedgerStore.load(defaults: defaults).facts.isEmpty)
+        XCTAssertTrue(AriaMemoryControls.load(defaults: defaults).listedFacts(in: .goals).isEmpty)
+    }
+
     func testLegacyFactsShowUpInManagedFolders() {
         AriaKnowledgeLedgerStore.file(
             AriaKnowledgeFact(
@@ -238,6 +257,64 @@ final class AriaMemoryControlsTests: XCTestCase {
         controls.clearPersona(defaults: defaults)
         XCTAssertEqual(QualityOfLifeLivingStore.loadPersona(defaults: defaults), .balanced)
         XCTAssertFalse(QualityOfLifeLivingStore.hasCompletedInterview(defaults: defaults))
+    }
+
+    /// "Delete local data" clears what "Forget who I am" clears, plus the
+    /// QoL snapshot, whose coaching line quotes the persona.
+    func testEraseLivingProfileClearsPersonaInterviewAndSnapshot() {
+        var controls = AriaMemoryControls.load(defaults: defaults)
+        let persona = QualityOfLifePersona(
+            archetype: .homebody,
+            sleepNeedPreferenceHours: 7.5,
+            nutritionRelationship: "fuel",
+            movementPreference: .cardio,
+            hobbies: [.cooking]
+        )
+        controls.savePersona(persona, defaults: defaults)
+        QualityOfLifeLivingStore.publish(
+            QualityOfLifeCalculator.score(from: QualityOfLifeInputs(steps: 8_000)),
+            persona: persona,
+            defaults: defaults
+        )
+        XCTAssertTrue(QualityOfLifeLivingStore.hasCompletedInterview(defaults: defaults))
+        XCTAssertEqual(QualityOfLifeLivingStore.load(defaults: defaults)?.personaArchetype, "homebody")
+        XCTAssertTrue(QualityOfLifeLivingStore.load(defaults: defaults)?.coaching.contains("fuel") == true)
+
+        QualityOfLifeLivingStore.eraseLivingProfile(defaults: defaults)
+
+        XCTAssertNil(defaults.data(forKey: QualityOfLifeLivingStore.personaKey))
+        XCTAssertEqual(QualityOfLifeLivingStore.loadPersona(defaults: defaults), .balanced)
+        XCTAssertFalse(QualityOfLifeLivingStore.hasCompletedInterview(defaults: defaults))
+        XCTAssertNil(QualityOfLifeLivingStore.load(defaults: defaults))
+        let tags = QualityOfLifeLivingStore.livingTags(defaults: defaults)
+        XCTAssertFalse(tags.contains("living:archetype:homebody"))
+        XCTAssertFalse(tags.contains("living:eat:fuel"))
+    }
+
+    /// "Delete local data" puts every companion setting back to its default.
+    func testEraseCompanionPreferencesRestoresEveryDefault() {
+        var controls = AriaMemoryControls.load(defaults: defaults)
+        controls.setMemoryEnabled(false, defaults: defaults)
+        controls.setCategory(.goals, enabled: false, defaults: defaults)
+        controls.setPersonaEnabled(false, defaults: defaults)
+        controls.setTone(.peer, defaults: defaults)
+        controls.setCheckInCadence(.off, defaults: defaults)
+        controls.setTalkativeness(.quiet, defaults: defaults)
+        controls.setServerVoiceEnabled(true, defaults: defaults)
+        let changed = AriaCompanionPreferencesStore.load(defaults: defaults)
+        XCTAssertFalse(changed.memoryEnabled)
+        XCTAssertFalse(changed.disabledCategories.isEmpty)
+        XCTAssertFalse(changed.personaEnabled)
+        XCTAssertEqual(changed.tone, .peer)
+        XCTAssertEqual(changed.checkInCadence, .off)
+        XCTAssertEqual(changed.talkativeness, .quiet)
+        XCTAssertTrue(changed.serverVoiceEnabled)
+
+        AriaCompanionPreferencesStore.erase(defaults: defaults)
+
+        XCTAssertNil(defaults.data(forKey: AriaCompanionPreferencesStore.defaultsKey))
+        XCTAssertEqual(AriaCompanionPreferencesStore.load(defaults: defaults), .default)
+        XCTAssertEqual(AriaMemoryControls.load(defaults: defaults).prefs, .default)
     }
 
     func testToneAndCheckInPrefsPersist() {

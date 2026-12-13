@@ -766,7 +766,7 @@ enum WorkoutHistoryWindow {
         }
 
         let day = DateFormatter()
-        day.calendar = calendar
+        day.calendar = calendar.dayKeyCalendar
         day.timeZone = calendar.timeZone
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"

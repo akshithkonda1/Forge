@@ -1,3 +1,6 @@
 # Production Lambda is stdlib + lazy boto3 (AWS runtime already has boto3).
 # Install this only for local Bedrock / Dynamo work.
 boto3>=1.34.0
+# Scout keyless mode parses MedlinePlus/PubMed XML; defusedxml blocks
+# entity-expansion attacks stdlib ElementTree allows.
+defusedxml==0.7.1

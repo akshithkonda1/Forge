@@ -1,5 +1,4 @@
 import base64
-import hashlib
 import json
 import os
 import unittest
@@ -16,11 +15,12 @@ from cycle_crypto import (  # noqa: E402
     key_from_env,
     open_box,
     seal,
+    content_md5,
     upload_contract,
 )
 
 
-from responses import RouteError  # noqa: E402
+from http_responses import RouteError  # noqa: E402
 from routes import cycle as cycle_routes  # noqa: E402
 
 
@@ -33,7 +33,7 @@ def _metadata_body(blob: bytes | None = None):
         "keyBits": KEY_BITS,
         "boxVersion": 1,
         "byteLength": len(blob),
-        "contentMd5": base64.b64encode(hashlib.md5(blob).digest()).decode(),
+        "contentMd5": content_md5(blob),
     }, blob
 
 
@@ -114,7 +114,7 @@ class CycleCryptoTests(unittest.TestCase):
         self.assertEqual(fake.calls[0][1]["ServerSideEncryption"], "aws:kms")
         self.assertEqual(
             fake.calls[0][1]["ContentMD5"],
-            base64.b64encode(hashlib.md5(blob).digest()).decode(),
+            content_md5(blob),
         )
         os.environ["UPLOADS_BUCKET_NAME"] = "forge-uploads-test"
         with self.assertRaises(RouteError) as refused:
