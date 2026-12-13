@@ -34,7 +34,7 @@ public enum MindfulnessSuggestionEngine {
             return MindfulnessRecommendation(
                 practice: .bodyScan,
                 duration: 300,
-                reason: "A few minutes of body scan now helps the work you just did become recovery. Effort and ease belong in the same day.",
+                reason: "A few minutes of body scan now helps the work you just did turn into rest. Effort and ease belong in the same day.",
                 trigger: "post-workout-reset"
             )
         }
@@ -52,7 +52,7 @@ public enum MindfulnessSuggestionEngine {
             return MindfulnessRecommendation(
                 practice: .physiologicalSigh,
                 duration: 90,
-                reason: "Long focus block and your HRV looks like it's dipping. A 90-second physiological sigh helps your nervous system recover without breaking flow.",
+                reason: "Long focus block and your HRV looks like it's dipping. A 90-second physiological sigh helps your nervous system reset without breaking flow.",
                 trigger: "desk-block-hrv-dip"
             )
         }
@@ -103,7 +103,7 @@ public enum MindfulnessSuggestionEngine {
             return MindfulnessRecommendation(
                 practice: .bodyScan,
                 duration: 300,
-                reason: "Recovery-day readiness doesn't mean the day is lost — it means ease pays more than effort today. This scan is the easy win.",
+                reason: "Rest-day readiness doesn't mean the day is lost — it means ease pays more than effort today. This scan is the easy win.",
                 trigger: "low-readiness"
             )
         }

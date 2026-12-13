@@ -456,7 +456,7 @@ enum AriaCoachAgentRouter {
             case 55..<70: read = "workable, not sharp"
             default:      read = "you're clear to push"
             }
-            return "Recovery · \(read.prefix(1).uppercased() + read.dropFirst())."
+            return "Recharge · \(read.prefix(1).uppercased() + read.dropFirst())."
         case .sleep:
             guard let schedule = EnergySchedule.make(from: store.health.sleepData) else { return nil }
             let line = schedule.debtLevel == .clear

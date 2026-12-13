@@ -593,7 +593,7 @@ enum AriaPlanEngine {
                 intensity: .moderate,
                 workoutType: .strength,
                 moves: moves,
-                flavorLine: "The System scales the quest when the player is not fully recovered. Show up, complete, live to rank up tomorrow."
+                flavorLine: "The System scales the quest when the player is not fully recharged. Show up, complete, live to rank up tomorrow."
             )
 
         case .recover:
@@ -605,12 +605,12 @@ enum AriaPlanEngine {
                 Move(name: "Easy Shadow Walk", sets: 1, reps: "15-20 min", restSeconds: 0, note: "Mandatory light movement only"),
             ]
             return SessionBlueprint(
-                title: "Solo Leveling — Safe Zone Recovery",
+                title: "Solo Leveling — Safe Zone Reset",
                 duration: 25,
                 intensity: .low,
                 workoutType: .mobility,
                 moves: moves,
-                flavorLine: "Entering a gate under-recovered is how hunters die. Safe zone today — mobility, breath, light walk. Return stronger."
+                flavorLine: "Entering a gate under-recharged is how hunters die. Safe zone today — mobility, breath, light walk. Return stronger."
             )
         }
     }
@@ -638,7 +638,7 @@ enum AriaPlanEngine {
             )
         case .moderate, .recover:
             return SessionBlueprint(
-                title: "Breath Recovery — Soft Forms",
+                title: "Breath Reset — Soft Forms",
                 duration: 28,
                 intensity: .low,
                 workoutType: .mobility,
@@ -676,7 +676,7 @@ enum AriaPlanEngine {
             )
         default:
             return SessionBlueprint(
-                title: "Dockside Recovery",
+                title: "Dockside Reset",
                 duration: 25,
                 intensity: .low,
                 workoutType: .mobility,
@@ -723,7 +723,7 @@ enum AriaPlanEngine {
                     Move(name: "Light Shadow Movement", sets: 2, reps: "90 sec", restSeconds: 30, note: "Technique only"),
                     Move(name: "Easy Walk", sets: 1, reps: "10 min", restSeconds: 0, note: nil),
                 ],
-                flavorLine: "Champions protect joints. Soft skills and recovery today."
+                flavorLine: "Champions protect joints. Soft skills and rest today."
             )
         }
     }
@@ -750,7 +750,7 @@ enum AriaPlanEngine {
             )
         default:
             return SessionBlueprint(
-                title: "Admin Recovery",
+                title: "Admin Reset",
                 duration: 22,
                 intensity: .low,
                 workoutType: .mobility,
@@ -786,7 +786,7 @@ enum AriaPlanEngine {
             )
         default:
             return SessionBlueprint(
-                title: "Cave Recovery",
+                title: "Cave Reset",
                 duration: 24,
                 intensity: .low,
                 workoutType: .mobility,
@@ -795,7 +795,7 @@ enum AriaPlanEngine {
                     Move(name: "Light Band Work", sets: 2, reps: "15", restSeconds: 30, note: nil),
                     Move(name: "Night Walk", sets: 1, reps: "12 min", restSeconds: 0, note: nil),
                 ],
-                flavorLine: "Even heroes vanish into the cave. Recover so the next call-up counts."
+                flavorLine: "Even heroes vanish into the cave. Recharge so the next call-up counts."
             )
         }
     }
@@ -941,7 +941,7 @@ enum AriaPlanEngine {
             )
         case .recover:
             return SessionBlueprint(
-                title: "Recovery where you are",
+                title: "Reset where you are",
                 duration: 30,
                 intensity: .low,
                 workoutType: .mobility,
@@ -952,7 +952,7 @@ enum AriaPlanEngine {
                     Move(name: "Hip Bridges", sets: 2, reps: "10", restSeconds: 40, note: nil),
                     Move(name: "Easy Walk", sets: 1, reps: "12 min", restSeconds: 0, note: "Outside if you can"),
                 ],
-                flavorLine: "Recovery is training. Light movement, blood flow, no ego."
+                flavorLine: "Rest is training. Light movement, blood flow, no ego."
             )
         }
     }
@@ -1034,7 +1034,7 @@ enum AriaPlanEngine {
             actions.append("Try Solo Leveling style")
         }
         if band == .recover || guidanceOnly {
-            actions.append("Recovery checklist")
+            actions.append("Reset checklist")
         } else {
             actions.append("Plan the rest of my week")
         }

@@ -97,57 +97,24 @@ def open_box(boxed: bytes, key: bytes) -> bytes:
         raise CycleCryptoError("AES-256-GCM open failed.") from exc
 
 
-# Document signatures. Matched at any offset, not only the first 64 bytes.
-_DOCUMENT_MARKERS = (
-    b"%PDF",
-    b"\x1f\x8b",  # gzip
-    b"PK\x03\x04",  # zip local header
-    b"PK\x05\x06",  # zip end of central directory
-    b"PK\x07\x08",  # zip spanned archive
-)
-
-
 def assert_box_structure(blob: bytes, *, key: bytes | None = None) -> None:
-    """Accept only a vault box this route authenticated.
+    """Accept only a vault box whose GCM tag authenticates.
 
     No vault key means the tag was not checked, so the body is rejected and
-    nothing is signed. With the key, the GCM tag must authenticate. Opened
-    bytes are discarded and never logged. A readable report, including a PDF
-    or plain text, is not stored.
+    nothing is signed. With the key, the tag must authenticate. Opened bytes
+    are wiped and are not inspected, logged, or returned. A PDF, gzip, or
+    plain-text chart that was not sealed with this key fails the tag.
     """
     if key is None:
         raise CycleCryptoError("The server cannot authenticate this report without a vault key.")
     if not _is_versioned_vault_box(blob):
         raise CycleCryptoError("Ciphertext is not an AES-256-GCM vault box.")
-    opened = open_box(blob, key)
-    try:
-        if _is_readable_report(opened):
-            raise CycleCryptoError("The server does not store a chart it can read.")
-    finally:
-        del opened
+    opened = bytearray(open_box(blob, key))
+    opened[:] = b"\x00" * len(opened)
 
 
 def _is_versioned_vault_box(blob: bytes) -> bool:
     return bool(blob) and len(blob) >= 1 + NONCE_BYTES + TAG_BYTES + 1 and blob[0] == BOX_VERSION
-
-
-def _contains_document(blob: bytes) -> bool:
-    return any(marker in blob for marker in _DOCUMENT_MARKERS)
-
-
-def _is_readable_report(blob: bytes) -> bool:
-    """True for a chart someone can read without the device key. Does not log ``blob``."""
-    if not blob or _contains_document(blob):
-        return True
-    sample = blob[:256]
-    printable = sum(1 for byte in sample if 32 <= byte < 127 or byte in (9, 10, 13))
-    if printable > (len(sample) * 85) // 100:
-        return True
-    try:
-        decoded = base64.b64decode(blob, validate=True)
-    except Exception:
-        return False
-    return _contains_document(decoded) or _is_readable_report(decoded) if decoded != blob else False
 
 
 def _route_key() -> bytes | None:

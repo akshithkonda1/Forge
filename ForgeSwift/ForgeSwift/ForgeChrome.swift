@@ -236,10 +236,11 @@ struct ForgeToast: View {
     var title: String
     var message: String? = nil
     var energy: Color = .vitality
+    var icon: String = "checkmark.circle.fill"
 
     var body: some View {
         HStack(spacing: FDS.Spacing.md) {
-            Image(systemName: "checkmark.circle.fill")
+            Image(systemName: icon)
                 .font(.system(size: ForgeUX.icon, weight: .semibold))
                 .foregroundStyle(energy)
             VStack(alignment: .leading, spacing: 2) {
@@ -257,6 +258,56 @@ struct ForgeToast: View {
         }
         .forgeContentCard(tint: energy, padding: ForgeLayout.compactCardPadding)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Shows `HealthKitManager.healthWriteNotice` as a toast at the top of the
+/// screen it's attached to. The manager posts the VoiceOver announcement, so
+/// this only draws. It stays up while VoiceOver is running (the person may
+/// still be reading it) and otherwise dismisses itself after 8 seconds; a tap
+/// dismisses it either way.
+struct HealthWriteToastHost: ViewModifier {
+    @ObservedObject private var health = HealthKitManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverOn
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if let notice = health.healthWriteNotice {
+                    Button {
+                        health.healthWriteNotice = nil
+                    } label: {
+                        ForgeToast(
+                            title: notice.title,
+                            message: notice.message,
+                            energy: .amber,
+                            icon: "exclamationmark.triangle.fill"
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Dismisses this message")
+                    .padding(.horizontal, FDS.Spacing.md)
+                    .padding(.top, FDS.Spacing.sm)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .task(id: notice.id) {
+                        guard !voiceOverOn else { return }
+                        try? await Task.sleep(for: .seconds(8))
+                        if health.healthWriteNotice?.id == notice.id {
+                            health.healthWriteNotice = nil
+                        }
+                    }
+                }
+            }
+            .animation(reduceMotion ? nil : ForgeMotion.smooth, value: health.healthWriteNotice?.id)
+    }
+}
+
+extension View {
+    /// Attach once per full-screen surface (the tab shell and each cover that
+    /// writes to Apple Health) so the notice appears over what's on screen.
+    func forgeHealthWriteToast() -> some View {
+        modifier(HealthWriteToastHost())
     }
 }
 

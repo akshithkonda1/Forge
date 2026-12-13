@@ -940,7 +940,7 @@ struct AIInsightsModal: View {
             }
             if stats.hrv < 45 {
                 items.append(LifestyleInsight(
-                    title: "Recovery Priority",
+                    title: "Recharge Priority",
                     insight: "HRV at \(Int(stats.hrv))ms suggests elevated stress load. Favor mobility, hydration, and lower-intensity training today.",
                     action: "Adjust intensity",
                     color: .amber

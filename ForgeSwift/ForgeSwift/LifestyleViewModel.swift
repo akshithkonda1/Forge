@@ -365,7 +365,7 @@ final class LifestyleViewModel: ObservableObject {
             return "Today looks solid — keep the same small habits. Sleep, water, and a walk will compound."
         }
         if metrics.stressLevel == .high || (healthStats?.hrv ?? 100) < 40 {
-            return "Recovery is asking for less today. One easy win: water, a short walk, or an earlier night."
+            return "Your body is asking to recharge today. One easy win: water, a short walk, or an earlier night."
         }
         if metrics.sleepAverage < 7 {
             return "Sleep is the highest-leverage change right now. Protect bedtime — everything else gets easier."
@@ -519,7 +519,7 @@ final class LifestyleViewModel: ObservableObject {
                 duration: 30
             )
             suggestions.append(AIWorkoutSuggestion(
-                title: "Active Recovery",
+                title: "Easy Reset",
                 reason: "HRV is low (\(Int(hrv))ms) — prioritize mobility and light movement",
                 workout: recoveryWorkout
             ))
@@ -531,7 +531,7 @@ final class LifestyleViewModel: ObservableObject {
             )
             suggestions.append(AIWorkoutSuggestion(
                 title: "Strength Focus",
-                reason: "Recovery metrics are solid — time to push hard",
+                reason: "You're recharged — time to push hard",
                 workout: strengthWorkout
             ))
         }
@@ -733,7 +733,7 @@ final class LifestyleViewModel: ObservableObject {
             // HRV/Recovery recommendation
             if stats.hrv < 40 {
                 recommendations.append(AIRecommendation(
-                    title: "Priority: Recovery",
+                    title: "Priority: Recharge",
                     description: "HRV is \(Int(stats.hrv))ms (low). Consider mobility work, meditation, or a rest day.",
                     impact: .high,
                     category: .wellbeing
