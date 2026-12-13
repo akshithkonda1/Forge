@@ -61,6 +61,10 @@ public enum ForgePalette {
     public static let textSecondary = Color(forgeHex: ForgeDesignTokens.ColorHex.textSecondary)
     public static let textTertiary  = Color(forgeHex: ForgeDesignTokens.ColorHex.textTertiary)
     public static let textMuted     = Color(forgeHex: ForgeDesignTokens.ColorHex.textMuted)
+    /// Increase Contrast variants; the app picks them via `Color.forgeContrast`.
+    public static let textSecondaryHighContrast = Color(forgeHex: ForgeDesignTokens.ColorHex.textSecondaryHighContrast)
+    public static let textTertiaryHighContrast  = Color(forgeHex: ForgeDesignTokens.ColorHex.textTertiaryHighContrast)
+    public static let textMutedHighContrast     = Color(forgeHex: ForgeDesignTokens.ColorHex.textMutedHighContrast)
     public static let paper         = Color(forgeHex: ForgeDesignTokens.ColorHex.paper)
     public static let ink           = Color(forgeHex: ForgeDesignTokens.ColorHex.ink)
 

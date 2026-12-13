@@ -67,6 +67,7 @@ struct MusicControlBar: View {
                 switch phase {
                 case .success(let image):
                     image.resizable().scaledToFill()
+                        .accessibilityIgnoresInvertColors()
                 default:
                     LinearGradient.flat(accent)
                     .overlay(

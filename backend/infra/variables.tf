@@ -598,6 +598,13 @@ variable "scout_shared_key" {
   sensitive   = true
 }
 
+variable "scout_shared_key_previous" {
+  description = "Previous Scout shared key, accepted alongside scout_shared_key during rotation. Set the new key as scout_shared_key and the old one here, apply, confirm calls succeed, then clear this and apply again. Empty disables the overlap. Supply via TF_VAR_scout_shared_key_previous."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 variable "scout_domain" {
   description = "Hostname Caddy serves Scout's TLS certificate for. Empty uses <elastic-ip-with-dashes>.sslip.io (free, no DNS to manage)."
   type        = string

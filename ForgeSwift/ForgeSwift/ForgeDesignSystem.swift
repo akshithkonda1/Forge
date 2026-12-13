@@ -47,28 +47,28 @@ enum FDS {
     // MARK: - Type
 
     enum TypeScale {
-        static let display = ForgeType.display
-        static let title = ForgeType.title
-        static let headline = ForgeType.headline
-        static let body = ForgeType.body
-        static let caption = ForgeType.caption
-        static let metric = ForgeType.metric
-        static let pageTitle = ForgeType.pageTitle
-        static let heroScore = ForgeType.heroScore
-        static let micro = ForgeType.micro
+        static var display: Font { ForgeType.display }
+        static var title: Font { ForgeType.title }
+        static var headline: Font { ForgeType.headline }
+        static var body: Font { ForgeType.body }
+        static var caption: Font { ForgeType.caption }
+        static var metric: Font { ForgeType.metric }
+        static var pageTitle: Font { ForgeType.pageTitle }
+        static var heroScore: Font { ForgeType.heroScore }
+        static var micro: Font { ForgeType.micro }
 
         /// Dynamic Type–aware tokens. Same named scale as `ForgeType`.
         enum Dynamic {
-            static let pageTitle = ForgeType.pageTitle
-            static let display = ForgeType.display
-            static let title = ForgeType.title
-            static let headline = ForgeType.headline
-            static let body = ForgeType.body
-            static let label = ForgeType.caption
-            static let micro = ForgeType.micro
-            static let metric = ForgeType.metric
-            static let heroScore = ForgeType.heroScore
-            static let caption = ForgeType.caption
+            static var pageTitle: Font { ForgeType.pageTitle }
+            static var display: Font { ForgeType.display }
+            static var title: Font { ForgeType.title }
+            static var headline: Font { ForgeType.headline }
+            static var body: Font { ForgeType.body }
+            static var label: Font { ForgeType.caption }
+            static var micro: Font { ForgeType.micro }
+            static var metric: Font { ForgeType.metric }
+            static var heroScore: Font { ForgeType.heroScore }
+            static var caption: Font { ForgeType.caption }
         }
     }
     

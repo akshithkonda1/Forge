@@ -28,8 +28,10 @@ locals {
   scout_domain = local.scout_enabled ? (
     var.scout_domain != "" ? var.scout_domain : "${replace(aws_eip.scout[0].public_ip, ".", "-")}.sslip.io"
   ) : ""
-  scout_ssm_shared_key = "/${local.name_prefix}/scout/SHARED_KEY"
-  scout_route_key      = "POST /scout/research"
+  scout_ssm_shared_key          = "/${local.name_prefix}/scout/SHARED_KEY"
+  scout_ssm_shared_key_previous = "/${local.name_prefix}/scout/SHARED_KEY_PREVIOUS"
+  scout_log_group               = "/${local.name_prefix}/scout"
+  scout_route_key               = "POST /scout/research"
 }
 
 data "archive_file" "scout_bundle" {
@@ -69,6 +71,34 @@ resource "aws_ssm_parameter" "scout_shared_key" {
   tier        = "Standard"
   value       = var.scout_shared_key
   key_id      = "alias/aws/ssm"
+
+  tags = local.common_tags
+}
+
+# Rotation overlap: while set, Scout accepts this key alongside the current
+# one, so rotating never means a flag day or downtime. Clear it (and apply)
+# once callers are on the new key.
+resource "aws_ssm_parameter" "scout_shared_key_previous" {
+  count = local.scout_enabled && var.scout_shared_key_previous != "" ? 1 : 0
+
+  name        = local.scout_ssm_shared_key_previous
+  description = "Previous Scout shared key, accepted during rotation overlap only."
+  type        = "SecureString"
+  tier        = "Standard"
+  value       = var.scout_shared_key_previous
+  key_id      = "alias/aws/ssm"
+
+  tags = local.common_tags
+}
+
+# Scout + Caddy container logs ship here via the awslogs driver (see
+# docker-compose.awslogs.yml). Auth failures land here, where the metric
+# filter below can alarm on them — a key-guessing run must not be silent.
+resource "aws_cloudwatch_log_group" "scout" {
+  count = local.scout_count
+
+  name              = local.scout_log_group
+  retention_in_days = 30
 
   tags = local.common_tags
 }
@@ -116,9 +146,18 @@ data "aws_iam_policy_document" "scout" {
   }
 
   statement {
-    sid       = "ReadSharedKey"
-    actions   = ["ssm:GetParameter"]
-    resources = [aws_ssm_parameter.scout_shared_key[0].arn]
+    sid     = "ReadSharedKey"
+    actions = ["ssm:GetParameter"]
+    resources = concat(
+      [aws_ssm_parameter.scout_shared_key[0].arn],
+      aws_ssm_parameter.scout_shared_key_previous[*].arn,
+    )
+  }
+
+  statement {
+    sid       = "WriteOwnLogs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"]
+    resources = ["${aws_cloudwatch_log_group.scout[0].arn}:*"]
   }
 }
 
@@ -180,11 +219,42 @@ resource "aws_security_group" "scout" {
     ipv6_cidr_blocks = ["::/0"]
   }
 
+  # Egress is port-scoped, not open: web search + page reads (443/80),
+  # Bedrock/S3/SSM/CloudWatch (443), DNS (53). A compromised Scout must
+  # not become a general-purpose egress host (port scans, C2, exfil on
+  # arbitrary ports). Amazon DNS/NTP link-local traffic is not SG-filtered.
   egress {
-    description      = "Web search, page reads, Bedrock, S3, SSM"
-    from_port        = 0
-    to_port          = 0
-    protocol         = "-1"
+    description      = "HTTPS: search engines, page reads, Bedrock, S3, SSM, CloudWatch"
+    from_port        = 443
+    to_port          = 443
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+
+  egress {
+    description      = "HTTP: page reads that have no HTTPS"
+    from_port        = 80
+    to_port          = 80
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+
+  egress {
+    description      = "DNS"
+    from_port        = 53
+    to_port          = 53
+    protocol         = "udp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+
+  egress {
+    description      = "DNS over TCP (truncated answers)"
+    from_port        = 53
+    to_port          = 53
+    protocol         = "tcp"
     cidr_blocks      = ["0.0.0.0/0"]
     ipv6_cidr_blocks = ["::/0"]
   }
@@ -222,6 +292,8 @@ resource "aws_instance" "scout" {
     aws_region                 = var.aws_region
     bundle_uri                 = "s3://${aws_s3_bucket.uploads.bucket}/${aws_s3_object.scout_bundle[0].key}"
     shared_key_name            = aws_ssm_parameter.scout_shared_key[0].name
+    shared_key_previous_name   = var.scout_shared_key_previous != "" ? aws_ssm_parameter.scout_shared_key_previous[0].name : ""
+    scout_log_group            = aws_cloudwatch_log_group.scout[0].name
     scout_domain               = local.scout_domain
     scout_model_id             = var.scout_model_id
     searxng_image              = var.scout_searxng_image
@@ -237,6 +309,10 @@ resource "aws_instance" "scout" {
     precondition {
       condition     = var.skip_aws_provider_checks || length(var.scout_shared_key) >= 32
       error_message = "scout_shared_key must be at least 32 characters when enable_scout is true (e.g. openssl rand -hex 32). Pass it via TF_VAR_scout_shared_key, never a committed tfvars file."
+    }
+    precondition {
+      condition     = var.scout_shared_key_previous == "" || length(var.scout_shared_key_previous) >= 32
+      error_message = "scout_shared_key_previous, when set for rotation overlap, must be at least 32 characters. Pass it via TF_VAR_scout_shared_key_previous."
     }
   }
 
@@ -275,4 +351,42 @@ resource "aws_apigatewayv2_route" "scout" {
   target             = "integrations/${aws_apigatewayv2_integration.scout[0].id}"
   authorization_type = "JWT"
   authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+# --- Auth-failure alarm -----------------------------------------------------
+# Scout logs one "auth failure" line per refused key (server.py). Count them
+# and alarm through the same SNS topic as the other ops alarms (alarms.tf).
+# The per-IP throttle already makes guessing slow; this makes it visible.
+
+resource "aws_cloudwatch_log_metric_filter" "scout_auth_failures" {
+  count = local.scout_enabled && var.enable_alarms ? 1 : 0
+
+  name           = "${local.name_prefix}-scout-auth-failures"
+  log_group_name = aws_cloudwatch_log_group.scout[0].name
+  pattern        = "\"auth failure\""
+
+  metric_transformation {
+    name          = "${local.name_prefix}-scout-auth-failure-count"
+    namespace     = "Forge/${local.name_prefix}"
+    value         = "1"
+    default_value = "0"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "scout_auth_failures" {
+  count = local.scout_enabled && var.enable_alarms ? 1 : 0
+
+  alarm_name          = "${local.name_prefix}-scout-auth-failures"
+  alarm_description   = "Scout refused >= 20 shared-key attempts in 5 minutes. Possible key guessing against the public Scout box; check the Scout log group for source IPs."
+  namespace           = "Forge/${local.name_prefix}"
+  metric_name         = "${local.name_prefix}-scout-auth-failure-count"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 20
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.ops_alarms[0].arn]
+
+  tags = local.common_tags
 }

@@ -62,25 +62,25 @@ public enum ForgeDS {
 
 public enum ForgeType {
     /// Editorial display — greeting, hero headlines. Serif.
-    public static let display = font(.display)
-    public static let title = font(.title)
-    public static let headline = font(.headline)
-    public static let body = font(.body)
+    public static var display: Font { font(.display) }
+    public static var title: Font { font(.title) }
+    public static var headline: Font { font(.headline) }
+    public static var body: Font { font(.body) }
     /// Body with emphasis — replaces `body.weight(.medium)` (static faces).
-    public static let bodyMedium = font(.bodyMedium)
-    public static let bodyStrong = font(.bodyStrong)
-    public static let caption = font(.caption)
-    public static let metric = font(.metric)
+    public static var bodyMedium: Font { font(.bodyMedium) }
+    public static var bodyStrong: Font { font(.bodyStrong) }
+    public static var caption: Font { font(.caption) }
+    public static var metric: Font { font(.metric) }
     /// Screen titles. Serif, large, quiet.
-    public static let pageTitle = font(.pageTitle)
+    public static var pageTitle: Font { font(.pageTitle) }
     /// The one number a screen is about (readiness, sleep score). Light
     /// weight at size — confident without shouting.
-    public static let heroScore = font(.heroScore)
-    public static let micro = font(.micro)
+    public static var heroScore: Font { font(.heroScore) }
+    public static var micro: Font { font(.micro) }
     /// Uppercase section eyebrows (pair with `eyebrowTracking`).
-    public static let eyebrow = font(.eyebrow)
+    public static var eyebrow: Font { font(.eyebrow) }
     /// ARIA's voice line — what the coach says, set as text, not an orb.
-    public static let ariaVoice = font(.ariaVoice)
+    public static var ariaVoice: Font { font(.ariaVoice) }
 
     /// A role's font, built from `ForgeDesignTokens` (and so from
     /// `shared/design-tokens.json`). Scales with Dynamic Type.
@@ -147,16 +147,16 @@ public enum ForgeType {
     /// Watch / widget / complication sizes — same role names, smaller canvas.
     /// All sans: the serif is too delicate at wrist sizes.
     public enum Compact {
-        public static let display = compact(.display)
-        public static let title = compact(.title)
-        public static let headline = compact(.headline)
-        public static let body = compact(.body)
-        public static let caption = compact(.caption)
-        public static let metric = compact(.metric).monospacedDigit()
-        public static let micro = ForgeFont.sans(
+        public static var display: Font { compact(.display) }
+        public static var title: Font { compact(.title) }
+        public static var headline: Font { compact(.headline) }
+        public static var body: Font { compact(.body) }
+        public static var caption: Font { compact(.caption) }
+        public static var metric: Font { compact(.metric).monospacedDigit() }
+        public static var micro: Font { ForgeFont.sans(
             CGFloat(ForgeDesignTokens.TypeExtra.micro.compactSize ?? 9),
             weight: ForgeType.weight(named: ForgeDesignTokens.TypeExtra.micro.compactWeight ?? "medium")
-        )
+        ) }
 
         private static func compact(_ role: ForgeDesignTokens.TypeRole) -> Font {
             ForgeFont.sans(CGFloat(role.compactSize), weight: ForgeType.weight(named: role.compactWeight))

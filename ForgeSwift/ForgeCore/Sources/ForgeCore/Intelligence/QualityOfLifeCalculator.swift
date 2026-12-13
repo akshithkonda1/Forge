@@ -400,6 +400,15 @@ public enum QualityOfLifeLivingStore: Sendable {
         clearInterviewCompleted(defaults: defaults)
     }
 
+    /// "Delete local data": everything "Forget who I am" clears, plus the
+    /// published QoL snapshot. Its coaching line quotes the persona ("Graded
+    /// for a … life", "Food relationship on file: …") and ARIA reads it, so
+    /// leaving it would keep the profile alive until Lifestyle regrades.
+    public static func eraseLivingProfile(defaults: UserDefaults = .standard) {
+        clearPersona(defaults: defaults)
+        defaults.removeObject(forKey: defaultsKey)
+    }
+
     /// Persona ARIA may speak. Balanced when the living profile is off.
     public static func loadPersonaForCoaching(defaults: UserDefaults = .standard) -> QualityOfLifePersona {
         guard isPersonaEnabled(defaults: defaults) else { return .balanced }

@@ -110,6 +110,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Privacy URL, 13+ gate, no iCloud health store, real account deletion,
       # and an App Store Connect export plist. Text checks, so they run here
