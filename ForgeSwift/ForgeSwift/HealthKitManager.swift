@@ -292,6 +292,10 @@ class HealthKitManager: ObservableObject {
     let healthStore = HKHealthStore()
     @Published var isAuthorized = false
     @Published var authorizationErrorMessage: String?
+    /// A failed write to Apple Health the person should hear about. Shown by
+    /// `.forgeHealthWriteToast()`; cleared when it's dismissed or times out.
+    @Published var healthWriteNotice: HealthWriteNotice?
+    var healthWriteGate = HealthWriteFailureGate()
     
     private let authorizationRequestedKey = "HealthKitAuthorizationRequested"
     /// Overlapping live-status probes. A slower older authorization loop
