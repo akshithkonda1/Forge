@@ -374,6 +374,9 @@ extension View {
 enum ForgeLayout {
     /// Horizontal page inset.
     static let screenInset: CGFloat = HomeMetrics.inset
+    /// Widest a tab's content column gets (iPad). Wider than any iPhone, so
+    /// phones are unchanged.
+    static let readableContentWidth: CGFloat = 720
     /// Above the first child of a scroll page. `ForgePageHeader` applies it
     /// itself, so `ForgeScreenStack` defaults to 0. Pass it only on a page
     /// that has no `ForgePageHeader`.
@@ -1594,5 +1597,35 @@ private struct ForgePressBody: View {
             .forgeHaptic(.press, trigger: configuration.isPressed) { _, pressed in
                 pressHaptic && pressed
             }
+    }
+}
+
+
+// MARK: - Readable width
+
+/// On screens wider than `ForgeLayout.readableContentWidth` (iPad), pads the
+/// horizontal safe area so content sits in a centred, readable column.
+/// Backgrounds that ignore the safe area still fill the screen, and scroll
+/// views still scroll edge to edge. No effect on iPhone.
+struct ForgeReadableWidth: ViewModifier {
+    var maxWidth: CGFloat = ForgeLayout.readableContentWidth
+    @State private var inset: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaPadding(.horizontal, inset)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                inset = Self.inset(forWidth: width, maxWidth: maxWidth)
+            }
+    }
+
+    static func inset(forWidth width: CGFloat, maxWidth: CGFloat) -> CGFloat {
+        max(0, (width - maxWidth) / 2)
+    }
+}
+
+extension View {
+    func forgeReadableWidth() -> some View {
+        modifier(ForgeReadableWidth())
     }
 }

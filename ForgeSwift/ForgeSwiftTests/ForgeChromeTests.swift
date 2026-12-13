@@ -197,6 +197,18 @@ final class ForgeChromeTests: XCTestCase {
         let empty = try String(contentsOf: root.appendingPathComponent("ForgeSwift/ChatEmptyStateView.swift"), encoding: .utf8)
         XCTAssertFalse(empty.localizedCaseInsensitiveContains("recovery"))
     }
+
+    // MARK: Readable width (iPad)
+
+    /// iPhones are never wider than the readable column, so they get no extra
+    /// padding; wider screens centre a 720 pt column.
+    func testReadableWidthOnlyPadsWideScreens() {
+        let max = ForgeLayout.readableContentWidth
+        XCTAssertEqual(ForgeReadableWidth.inset(forWidth: 440, maxWidth: max), 0)  // largest iPhone
+        XCTAssertEqual(ForgeReadableWidth.inset(forWidth: 720, maxWidth: max), 0)
+        XCTAssertEqual(ForgeReadableWidth.inset(forWidth: 1024, maxWidth: max), 152)
+        XCTAssertEqual(ForgeReadableWidth.inset(forWidth: 1366, maxWidth: max), 323)
+    }
 }
 
 private extension FDS {
