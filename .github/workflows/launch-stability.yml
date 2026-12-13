@@ -88,18 +88,37 @@ jobs:
           set -euo pipefail
           UDID=$(python3 - <<'PY'
           import json, subprocess, sys
+          # Same pick as swift.yml: each phone is listed once per installed iOS
+          # runtime, so take the newest runtime rather than whatever UDID
+          # order the runner image gives.
           d = json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"], text=True))
-          devs = [(r["name"], r["udid"]) for rt, rows in d["devices"].items() if "iOS" in rt
-                  for r in rows if r.get("isAvailable") and "iPhone" in r["name"]]
+          devs = [(rt, r["udid"], r["name"], r.get("state") or "")
+                  for rt, rows in (d.get("devices") or {}).items() if "iOS" in rt
+                  for r in rows or [] if r.get("isAvailable") and "iPhone" in (r.get("name") or "")]
           if not devs:
               print("::error::No available iPhone simulator", file=sys.stderr); sys.exit(1)
-          rank = lambda n: (50 if "17e" in n else 0) + (30 if "Pro Max" in n else 10 if "Pro" in n else 0)
-          devs.sort(key=lambda x: (rank(x[0]), x[0]))
-          print(devs[0][1])
+          def runtime_version(rt):
+              # com.apple.CoreSimulator.SimRuntime.iOS-27-2 -> (27, 2, 0)
+              v = []
+              for part in rt.rsplit(".", 1)[-1].split("-")[1:]:
+                  if not part.isdigit():
+                      break
+                  v.append(int(part))
+              return tuple((v + [0, 0, 0])[:3])
+          def rank(dev):
+              rt, udid, name, state = dev
+              penalty = (50 if "17e" in name else 0) + (30 if "Pro Max" in name else 10 if "Pro" in name else 0)
+              if state == "Booted":
+                  penalty -= 5
+              return (penalty, tuple(-n for n in runtime_version(rt)), name, udid)
+          devs.sort(key=rank)
+          c = devs[0]
+          print(f"Using simulator {c[2]} ({c[1]}) on {c[0]} state={c[3] or 'Shutdown'}", file=sys.stderr)
+          print(c[1])
           PY
           )
           echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
+          xcrun simctl boot "$UDID" || true  # already booted is fine
           xcrun simctl bootstatus "$UDID" -b
 
       - name: Build ForgeSwift.app (Debug, simulator)
