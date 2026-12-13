@@ -12,7 +12,7 @@ from __future__ import annotations
 import plistlib
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml -- parses only this repo's own Xcode scheme files
 from pathlib import Path
 
 ROOT = Path(
@@ -55,7 +55,7 @@ WORKSPACE_SETTINGS = [
 
 
 def launch_product(scheme_path: Path) -> str | None:
-    tree = ET.parse(scheme_path)
+    tree = ET.parse(scheme_path)  # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse -- local trusted Xcode file
     root = tree.getroot()
     launch = root.find("LaunchAction")
     if launch is None:
@@ -67,7 +67,7 @@ def launch_product(scheme_path: Path) -> str | None:
 
 
 def first_build_product(scheme_path: Path) -> str | None:
-    tree = ET.parse(scheme_path)
+    tree = ET.parse(scheme_path)  # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse -- local trusted Xcode file
     root = tree.getroot()
     entry = root.find("./BuildAction/BuildActionEntries/BuildActionEntry/BuildableReference")
     if entry is None:
@@ -107,7 +107,7 @@ def main() -> int:
     else:
         print("✓ ForgeSwift.xcscheme builds ForgeSwift.app first")
 
-    tree = ET.parse(forge_swift)
+    tree = ET.parse(forge_swift)  # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse -- local trusted Xcode file
     test_build = None
     for entry in tree.getroot().findall("./BuildAction/BuildActionEntries/BuildActionEntry"):
         ref = entry.find("BuildableReference")

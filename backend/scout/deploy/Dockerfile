@@ -5,8 +5,9 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-# boto3 for Bedrock Converse (Grok). Everything else is stdlib.
-RUN pip install --no-cache-dir "boto3>=1.34" \
+# boto3 for Bedrock Converse (Grok); defusedxml for the MedlinePlus/
+# PubMed XML keyless mode parses. Everything else is stdlib.
+RUN pip install --no-cache-dir "boto3>=1.34" "defusedxml==0.7.1" \
     && useradd --system --uid 10001 scout
 
 WORKDIR /app

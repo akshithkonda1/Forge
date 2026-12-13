@@ -187,7 +187,7 @@ Keep route handlers thin. Put validation, scoring, and persistence behind servic
 3. Implement `GET /me`, `PUT /me/profile`, and `GET /dashboard/today`. ✅
 4. Add DynamoDB storage helpers with local fake storage for tests. ✅
 5. Move current client mock data into seed responses when a user has no persisted data. ✅
-6. Wire web client API client to the Phase 1 endpoints. ⬜ (frontend work)
+6. ~~Wire web client API client to the Phase 1 endpoints.~~ Dropped: the web client was removed.
 7. Wire iOS client API client to the same endpoints. ⬜ (frontend work)
 8. Add normalized ingestion APIs for HealthKit and manual workout logs. ✅
 9. Implement scoring services and persist readiness summaries. ✅ (compute path done; persistence to `READINESS#{date}` still pending)

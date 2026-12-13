@@ -2374,12 +2374,11 @@ _SPEAK_FALLBACK = "Fit training around the day you already have."
 def _strip_sleep_stage_pct(text: str) -> str:
     """Drop deep/REM/light sleep-at-N% dumps; keep the rest of the sentence."""
     cleaned = _SLEEP_STAGE_PCT.sub("", str(text or ""))
-    cleaned = re.sub(r"\s*is in a healthy band", "", cleaned, flags=re.I)
-    cleaned = re.sub(r"\bsleep:\s*;\s*", "", cleaned, flags=re.I)
-    cleaned = re.sub(r"\s{2,}", " ", cleaned)
-    cleaned = re.sub(r"\s+([,.;:])", r"\1", cleaned)
-    cleaned = re.sub(r"\s*[—–-]\s*([,.;])", r"\1", cleaned)
-    cleaned = re.sub(r"\s*[—–-]\s*$", "", cleaned)
+    cleaned = re.sub(r"(?:(?<=\s)|^)is in a healthy band", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"\bsleep:[ \t]*;[ \t]*", "", cleaned, flags=re.I)
+    cleaned = " ".join(cleaned.split())
+    cleaned = re.sub(r" ([ ,.;:])", r"\1", cleaned)
+    cleaned = re.sub(r" ?[—–-] ?([,.;])", r"\1", cleaned)
     return cleaned.strip(" ,;:—–-")
 
 
