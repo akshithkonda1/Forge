@@ -30,6 +30,7 @@
 #                      only on findings the change introduces (baseline);
 #                      main/schedule scan the whole tree.
 #   infra              Terraform fmt/validate + tfsec over backend/infra.
+#   ml                 Model artifacts + unsafe deserialization (pickle).
 #   ai-audit           Claude reviews the PR diff for security issues
 #                      pattern scanners miss, via the Claude Code action
 #                      on the subscription OAuth token
@@ -318,6 +319,31 @@ jobs:
         with:
           sarif_file: tfsec.sarif
           category: tfsec
+
+  # Machine learning surface: model files and unsafe deserialization.
+  # Pickle/torch.load execute arbitrary code from the file; a model swap
+  # (Kokoro -> anything) must not smuggle that in. Also inventories
+  # model artifacts so a new one is a visible, reviewed change.
+  ml:
+    name: ML surface (models + deserialization)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unsafe deserialization + model inventory
+        run: |
+          fail=0
+          if grep -rnE "pickle\.loads?\(|torch\.load\(|yaml\.load\([^)]*Loader\s*=\s*yaml\.Loader" backend --include='*.py' | grep -v "/tests/"; then
+            echo "::error::unsafe deserialization (pickle/torch.load/unsafe yaml) in backend"
+            fail=1
+          fi
+          echo "Model artifacts in tree:"
+          git ls-files '*.pkl' '*.pt' '*.pth' '*.onnx' '*.mlmodel' '*.mlpackage/**' '*.safetensors' '*.gguf' || true
+          exit $fail
 
   # AI auditor: Claude reviews the PR diff for security issues the
   # pattern scanners miss (auth logic, cross-user access, privacy leaks).
