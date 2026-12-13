@@ -8,6 +8,7 @@ struct BreakdownCardView: View {
     let inverted: Bool
     let index: Int
     @State private var appeared = false
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
 
     private var display: Int? { value.map { inverted ? 100 - $0 : $0 } }
     private var dot: Color { display.map { HomeReadiness.color($0) } ?? .textTertiary }
@@ -19,7 +20,8 @@ struct BreakdownCardView: View {
                 Text(label)
                     .font(HomeType.micro)
                     .foregroundColor(.textTertiary)
-                Text(display.map { "\($0)" } ?? "—")
+                // The dot's band colour, in words, under Differentiate Without Color.
+                Text(display.map { withoutColor ? "\($0) · \(HomeReadiness.label($0))" : "\($0)" } ?? "—")
                     .font(HomeType.metric)
                     .foregroundColor(.textPrimary)
             }
