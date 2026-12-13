@@ -120,12 +120,26 @@ extension AppStore {
     }
 
     func deleteLocalAccount() {
+        // Erase this account's ARIA transcript, XP and durable anchors while
+        // the storage key still names the account. signOut() re-keys to a
+        // fresh local id, and it used to save the transcript first, so
+        // signing back in to the same account brought the whole chat back.
         clearChatHistory()
         MedicationPharmacy.wipeSaved()
         PeopleDirectoryStore.forget()
         _ = MessageContextStore.shared.forgetAll()
         MenstrualHealthStore.shared.eraseForAccountDeletion()
+        // ARIA's memory: context, insights, dream journal, context-memory
+        // file and knowledge notes. After the chat clear, because erasing
+        // resets the ARIA user id that the chat storage key is built from.
         AriaContextStore.shared.eraseForAccountDeletion()
+        // The living profile: the who-you-are persona, the interview flag and
+        // the QoL snapshot that quotes the persona.
+        QualityOfLifeLivingStore.eraseLivingProfile()
+        // ARIA's companion settings, back to their defaults: memory and folder
+        // switches, living-profile switch, tone, check-ins, talkativeness and
+        // server voice.
+        AriaCompanionPreferencesStore.erase()
         PartnerCycleSharing.shared.discardRemoteSharing()
         PartnerInviteHandoff.clear()
         PartnerSupportGlanceStore.clear()
@@ -135,6 +149,9 @@ extension AppStore {
         signOut(persistChat: false)
     }
 
+    /// `persistChat`: an ordinary sign-out saves the transcript under this
+    /// account so it is there on the next sign-in. Delete passes false so
+    /// nothing is written back after `clearChatHistory()`.
     func signOut(persistChat: Bool = true) {
         if persistChat {
             persistChatSession()

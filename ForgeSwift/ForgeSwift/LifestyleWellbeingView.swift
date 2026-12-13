@@ -1215,7 +1215,7 @@ struct HobbyPathCard: View {
 
     private static func todayISO() -> String {
         let f = DateFormatter()
-        f.calendar = Calendar.current
+        f.calendar = Calendar.current.dayKeyCalendar
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: Date())
@@ -1223,7 +1223,7 @@ struct HobbyPathCard: View {
 
     private static func isoDaysFromNow(_ days: Int) -> String {
         let f = DateFormatter()
-        f.calendar = Calendar.current
+        f.calendar = Calendar.current.dayKeyCalendar
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
         let date = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()

@@ -198,6 +198,7 @@ let package = Package(
                 "Utils/HomeWidgetSnapshot.swift",
                 "Utils/HomeWidgetSleepDisplay.swift",
                 "Utils/PartnerSupportGlance.swift",
+                "Utils/DayKeyCalendar.swift",
                 "Cloud/ForgeCloudContracts.swift",
             ]
             // No `resources:` on purpose. A package resource bundle becomes a
@@ -220,6 +221,7 @@ let package = Package(
                 "CircadianRhythmTests.swift",
                 "CyclePictureTests.swift",
                 "CycleVaultTests.swift",
+                "DayKeyCalendarTests.swift",
                 "CompanionConfigTests.swift",
                 "PhoneDependencyTests.swift",
                 "ContextRulesTests.swift",
