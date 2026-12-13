@@ -1,17 +1,27 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
+# tfsec over the Terraform in backend/infra. Third-party IaC auditor,
+# independent of CodeQL: flags public ingress/egress, unencrypted storage,
+# over-broad IAM, and the rest of the AWS misconfiguration class.
+# Findings land in the Security tab via SARIF and annotate PRs.
+# Added from the GitHub template 2026-12-12, then pinned to full-length
+# SHAs like every other workflow here (repo policy rejects tag-pinned
+# actions at startup).
 
 name: tfsec
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main]
   pull_request:
-    branches: [ "main" ]
+    branches: [main]
   schedule:
-    - cron: '16 18 * * 1'
+    - cron: "16 18 * * 1" # Mondays 18:16 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tfsec-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tfsec:
@@ -21,10 +31,11 @@ jobs:
       actions: read
       contents: read
       security-events: write
-
     steps:
       - name: Clone repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Run tfsec
         uses: aquasecurity/tfsec-sarif-action@21ded20e8ca120cd9d3d6ab04ef746477542a608
@@ -32,7 +43,6 @@ jobs:
           sarif_file: tfsec.sarif
 
       - name: Upload SARIF file
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
-          # Path to SARIF file relative to the root of the repository
           sarif_file: tfsec.sarif

@@ -504,13 +504,25 @@ def main(argv: list[str]) -> int:
     if problems:
         print("generate_client_config: refusing this configuration:", file=sys.stderr)
         for problem in problems:
-            print(f"  - {problem}", file=sys.stderr)
+            # Problem strings can embed the offending config values
+            # (that is what the hygiene check caught), so never print
+            # them. Report a static category only.
+            text = str(problem).lower()
+            if "credential" in text or "secret" in text:
+                category = "credential-like value in client config"
+            elif "arn" in text or "access key" in text:
+                category = "provider ARN / access key in client config"
+            elif "dummy-offline" in text or "forgeawslive" in text:
+                category = "Dummy-offline roadmap flag must stay off"
+            elif "environment" in text:
+                category = "unknown FORGEEnvironment"
+            else:
+                category = "configuration problem"
+            print(f"  - {category} [details redacted]", file=sys.stderr)
         return 1
 
     if args.check:
-        env = values["FORGEEnvironment"] or "(unset)"
-        api = values["FORGEAPIBaseURL"] or "(unset)"
-        print(f"generate_client_config: {PLIST.name} consistent (environment={env}, api={api})")
+        print(f"generate_client_config: {PLIST.name} consistent")
         return 0
 
     updated = write_plist_values(text, values)
