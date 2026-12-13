@@ -24,7 +24,7 @@ Forge asks before it reads any of this, and only for coaching:
 
 ## Account, chat, and optional cloud coaching
 
-Using Forge on this iPhone does not require an account. Profile, medicine, people, and session data live on the phone. Delete account and data on this iPhone removes the profile, chat, cycle logs, medicines, and people saved in Forge, then signs you out. A local account has no remote chart for Forge to erase.
+Using Forge on this iPhone does not require an account. Profile, medicine, people, and session data live on the phone. Delete account and data on this iPhone removes the profile, chat, cycle logs, medicines, and people saved in Forge, then signs you out. It also erases everything else Forge keeps on this iPhone, except the downloaded ARIA voice, which holds no personal data. A local account has no remote chart for Forge to erase.
 
 If you sign in, Forge keeps the account email and user id to operate that account. That is the email and user id listed in the privacy manifest. They are linked to you and used for app functionality, not for tracking.
 
@@ -32,7 +32,7 @@ Chat, habits, meals, and notes you type stay on this iPhone. If you turn on clou
 
 ## Leaving Forge
 
-A departure copy is encrypted. Forge holds only that ciphertext for up to 30 days and deletes it when you download it.
+A departure copy is encrypted. Forge holds only that ciphertext for up to 30 days and deletes it when you download it. It includes a plain-language summary another AI model can read. A copy of the encrypted file also stays on this iPhone for 30 days, excluded from backups, so you can restore it with its passphrase. You can delete it sooner in Settings. Restoring replaces what Forge keeps on this iPhone with the file's contents. Departure files never include sign-in credentials.
 
 ## Children
 

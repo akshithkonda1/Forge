@@ -314,6 +314,7 @@ struct ProfileEditorView: View {
                 .scaledToFill()
                 .frame(width: size, height: size)
                 .clipShape(Circle())
+                .accessibilityIgnoresInvertColors()
         } else {
             ProfileAvatarView(
                 fileName: currentAvatarFileName,

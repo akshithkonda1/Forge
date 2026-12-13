@@ -22,6 +22,10 @@ struct ForgeSwiftApp: App {
     @UIApplicationDelegateAdaptor(ForgeAppDelegate.self) private var appDelegate
 
     init() {
+        // Finish an erase or a restore the last session started (Delete
+        // local data, restoring a departure export) before any store reads
+        // its data.
+        ForgeLocalData.finishPendingAtLaunch()
         AriaForgePrep.markProcessStart()
         // One launch interval for the synchronous start work; AppStore's
         // init carries its own span. Durations only — see ForgePerf.

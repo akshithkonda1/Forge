@@ -40,10 +40,10 @@ _WHY_CUE = re.compile(
 )
 _USER_METRIC = re.compile(
     r"(?i)(?:"
-    r"\b(?:hrv|readiness|slept|sleep(?:ed)?)\b[^.!?]{0,28}(\d+(?:\.\d+)?)"
-    r"|(\d+(?:\.\d+)?)\s*(?:hours?|hrs)\s+(?:of\s+)?sleep"
-    r"|(\d+(?:\.\d+)?)\s?(?:ms|bpm)"
-    r"|(?:readiness|recovery)\s+(?:score\s+)?(?:is\s+|of\s+)?(\d+(?:\.\d+)?)"
+    r"\b(?:hrv|readiness|slept|sleep(?:ed)?)\b[^.!?\d]{0,28}(\d{1,12}(?:\.\d{1,6})?)"
+    r"|\b(\d{1,12}(?:\.\d{1,6})?)\s*(?:hours?|hrs)\s+(?:of\s+)?sleep"
+    r"|\b(\d{1,12}(?:\.\d{1,6})?)\s?(?:ms|bpm)"
+    r"|(?:readiness|recovery)\s+(?:score\s+)?(?:is\s+|of\s+)?(\d{1,12}(?:\.\d{1,6})?)"
     r")"
 )
 _INVENTED_SLEEP_HRS = re.compile(

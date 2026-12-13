@@ -44,6 +44,7 @@ struct SettingsPageView: View {
     @State private var confirmSignOut = false
     @State private var showMyData = false
     @State private var showDeparture = false
+    @State private var showRestore = false
     @State private var backendURLDraft = AriaService.shared.baseURL.absoluteString
     @State private var briefSettings: BriefNotificationSettings
     @ObservedObject private var weeklyReview = WeeklyAriaReviewStore.shared
@@ -195,6 +196,10 @@ struct SettingsPageView: View {
         }
         .sheet(isPresented: $showDeparture) {
             AccountDepartureView()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showRestore) {
+            AccountRestoreSheet()
                 .environmentObject(store)
         }
         .onChange(of: briefSettings) { _, updated in
@@ -649,6 +654,14 @@ struct SettingsPageView: View {
                     trailingText: "ARIA + health",
                     hint: "Opens ARIA's learnings and health data without deleting the account"
                 ) { showMyData = true }
+
+                SettingsHairline()
+                settingsLink(
+                    icon: "arrow.counterclockwise",
+                    iconColor: .ember,
+                    label: "Restore from an export",
+                    footnote: "Bring back the export you made when you left, or delete the copy kept here."
+                ) { showRestore = true }
 
                 SettingsHairline()
                 settingsLink(
