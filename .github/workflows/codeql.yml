@@ -1,0 +1,49 @@
+# CodeQL for Swift only. Python, JavaScript/TypeScript, and Actions are
+# already scanned by security.yml (security-and-quality); this workflow exists
+# because Swift needs a macOS build, which the Linux security workflow
+# cannot do. Added from the GitHub template 2026-12-12, then trimmed to
+# Swift and pinned to full-length SHAs like every other workflow here
+# (repo policy rejects tag-pinned actions at startup).
+
+name: CodeQL (Swift)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "45 22 * * 4" # Thursdays 22:45 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-swift-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (swift)
+    runs-on: macos-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: swift
+          build-mode: autobuild
+          queries: security-and-quality
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:swift

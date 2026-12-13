@@ -1,6 +1,6 @@
 # Forge Terraform
 
-Shared AWS backend for the Next.js app, the Swift app, and Kotlin.
+Shared AWS backend for the Swift app now and an Android app later.
 **Dummy-offline (TestFlight / Device Hub) does not need this stack** — empty
 Cognito / API in `Info-Add.plist` (`scripts/generate_client_config.py
 --dummy-offline`, PR #278) is $0 AWS. Keep `aria_bedrock_enabled = false`.

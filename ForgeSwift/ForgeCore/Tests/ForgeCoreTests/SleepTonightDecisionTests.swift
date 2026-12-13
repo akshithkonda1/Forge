@@ -90,10 +90,32 @@ final class SleepTonightDecisionTests: XCTestCase {
         XCTAssertNil(SleepCoachCopy.containsBannedPhrase(d.ariaLine), d.ariaLine)
     }
 
-    func testAriaLineIsDecisiveCoachPrompt() {
+    func testAriaLineIsThePersonsOwnOneplanAsk() {
+        // openChat auto-sends this as the person's message, so it must read as
+        // something they would say — never a system-style instruction to ARIA.
         let d = SleepTonightDecision.make(feeling: .groggy)
-        XCTAssertTrue(d.ariaLine.localizedCaseInsensitiveContains("decisive"), d.ariaLine)
-        XCTAssertTrue(d.ariaLine.localizedCaseInsensitiveContains("do not offer three options"), d.ariaLine)
+        XCTAssertTrue(d.ariaLine.contains(d.receiptLine), d.ariaLine)
+        XCTAssertTrue(d.ariaLine.localizedCaseInsensitiveContains("one plan"), d.ariaLine)
+        XCTAssertTrue(d.ariaLine.contains("Soften my wake"), d.ariaLine)
+        XCTAssertFalse(d.ariaLine.localizedCaseInsensitiveContains("You are ARIA"), d.ariaLine)
+        XCTAssertFalse(d.ariaLine.localizedCaseInsensitiveContains("do not"), d.ariaLine)
         XCTAssertTrue(d.morningAction.localizedCaseInsensitiveContains("wind-down"), d.morningAction)
+
+        let rested = SleepTonightDecision.make(feeling: .rested)
+        XCTAssertFalse(rested.ariaLine.contains("Soften my wake"), rested.ariaLine)
+    }
+
+    func testCaffeineCutoffCannotReadAsHaveCaffeineNow() {
+        let d = SleepTonightDecision.make(factors: [.lateCaffeine])
+        XCTAssertEqual(d.actionTitle, "No more caffeine today")
+        XCTAssertTrue(d.glanceLine.hasPrefix("No more caffeine"), d.glanceLine)
+        XCTAssertFalse(d.receiptLine.localizedCaseInsensitiveContains("caffeine now"), d.receiptLine)
+    }
+
+    func testBecauseSentenceIsCapitalisedForNotificationBodies() {
+        let d = SleepTonightDecision.make(feeling: .groggy)
+        XCTAssertEqual(d.becauseSentence, "Because you felt groggy.")
+        let stretch = SleepTonightDecision.make(shortStretchHours: 1.2)
+        XCTAssertEqual(stretch.because, "because of a 1.2h short stretch")
     }
 }

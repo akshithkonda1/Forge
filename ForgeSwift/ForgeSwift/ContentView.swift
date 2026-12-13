@@ -457,7 +457,10 @@ struct MainTabView: View {
                     .zIndex(30)
             }
         }
-        .onChange(of: store.navigation.activeTab) { _, tab in
+        .onChange(of: store.navigation.activeTab) { old, tab in
+            // A dismissed weekly review may auto-pop again only after the user
+            // leaves the Chat tab (Akshith). Here, not in ChatView.onDisappear.
+            WeeklyAriaReviewShownRecord.chatTab.activeTabChanged(wasChat: old == .chat, isChat: tab == .chat)
             switch tab {
             case .home: store.recordTutorial(.openedHome)
             case .sleep: store.recordTutorial(.openedSleep)
