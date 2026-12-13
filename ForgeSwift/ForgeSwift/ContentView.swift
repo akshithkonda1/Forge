@@ -457,7 +457,10 @@ struct MainTabView: View {
                     .zIndex(30)
             }
         }
-        .onChange(of: store.navigation.activeTab) { _, tab in
+        .onChange(of: store.navigation.activeTab) { old, tab in
+            // A dismissed weekly review may auto-pop again only after the user
+            // leaves the Chat tab (Akshith). Here, not in ChatView.onDisappear.
+            WeeklyAriaReviewShownRecord.chatTab.activeTabChanged(wasChat: old == .chat, isChat: tab == .chat)
             switch tab {
             case .home: store.recordTutorial(.openedHome)
             case .sleep: store.recordTutorial(.openedSleep)
@@ -593,7 +596,7 @@ private struct ShellCoverCloseButton: View {
 /// tab-bar exception, with the Large Content Viewer standing in for scaling),
 /// one inactive color, ember selection with no glow.
 private enum ShellTabStyle {
-    static let labelFont = ForgeFont.sans(10, weight: .semibold)
+    static var labelFont: Font { ForgeFont.sans(10, weight: .semibold) }
     static let labelTracking: CGFloat = 0.2
     static let rowHeight: CGFloat = 48
     static let iconSlotHeight: CGFloat = 26
@@ -640,7 +643,7 @@ struct ForgeBottomNav: View {
 
     private var barBackground: some View {
         ZStack(alignment: .top) {
-            barShape.fill(.ultraThinMaterial)
+            ForgeMaterialFill(solid: .background).clipShape(barShape)
             barShape.fill(Color.background.opacity(0.62))
             Rectangle()
                 .fill(Color.borderHairline)

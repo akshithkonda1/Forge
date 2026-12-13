@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from security import (
     MAX_CHAT_MESSAGE_CHARS,
     enforce_user_rate_limit,

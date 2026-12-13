@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from security import enforce_user_rate_limit
 from services import watch_debrief
 

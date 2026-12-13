@@ -104,6 +104,21 @@ jobs:
           persist-credentials: false
         if: needs.changes.outputs.relevant == 'true'
 
+      # Same cache as launch-stability: package checkouts + module cache +
+      # ForgeCore build dir, keyed on the resolved pins. Cold resolves
+      # were the 23-minute builds; the app binary itself is never cached.
+      - name: Cache Swift packages
+        if: needs.changes.outputs.relevant == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ForgeSwift/SourcePackages
+            ~/Library/Developer/Xcode/DerivedData/ModuleCache.noindex
+            ForgeSwift/ForgeCore/.build
+          key: launch-spm-${{ runner.os }}-${{ hashFiles('Forge.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'ForgeSwift/ForgeSwift.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            launch-spm-${{ runner.os }}-
+
       - name: Show Xcode / platforms
         if: needs.changes.outputs.relevant == 'true'
         run: |

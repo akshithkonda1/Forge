@@ -103,6 +103,14 @@ enum ForgeAPI {
         if let header {
             request.setValue(header, forHTTPHeaderField: "Authorization")
         }
+        // "Today" on the server is the user's day, not UTC's: without this an
+        // evening request in the Americas is answered with tomorrow's plan.
+        // Only the offset is sent. It is enough to place the day, and says
+        // less about where someone is than a zone name would.
+        request.setValue(
+            String(TimeZone.current.secondsFromGMT() / 60),
+            forHTTPHeaderField: "X-Forge-UTC-Offset-Minutes"
+        )
 
         let data: Data
         let response: URLResponse

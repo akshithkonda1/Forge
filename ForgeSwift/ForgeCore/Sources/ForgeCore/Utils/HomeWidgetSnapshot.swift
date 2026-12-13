@@ -26,6 +26,8 @@ public struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
     public var sleepNeedHours: Double?
     /// 14-night short-stretch hours. Optional so older App Group payloads still decode.
     public var shortStretchHours: Double?
+    /// Same decisive next action as in-app Tonight (Action · because…, glance-sized).
+    public var tonightNextAction: String?
     public var hydrationMl: Double
     public var hydrationTargetMl: Double
     public var cyclePhase: String?
@@ -44,6 +46,7 @@ public struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
         tonightWindDown: Date? = nil,
         sleepNeedHours: Double? = nil,
         shortStretchHours: Double? = nil,
+        tonightNextAction: String? = nil,
         hydrationMl: Double = 0,
         hydrationTargetMl: Double = HydrationEngine.targetMilliliters(weightKilograms: nil),
         cyclePhase: String? = nil,
@@ -61,6 +64,7 @@ public struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
         self.tonightWindDown = tonightWindDown
         self.sleepNeedHours = sleepNeedHours
         self.shortStretchHours = shortStretchHours
+        self.tonightNextAction = tonightNextAction
         self.hydrationMl = hydrationMl
         self.hydrationTargetMl = hydrationTargetMl
         self.cyclePhase = cyclePhase
@@ -107,6 +111,7 @@ public struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
             && tonightWindDown == other.tonightWindDown
             && sleepNeedHours == other.sleepNeedHours
             && shortStretchHours == other.shortStretchHours
+            && tonightNextAction == other.tonightNextAction
             && hydrationMl == other.hydrationMl
             && hydrationTargetMl == other.hydrationTargetMl
             && cyclePhase == other.cyclePhase

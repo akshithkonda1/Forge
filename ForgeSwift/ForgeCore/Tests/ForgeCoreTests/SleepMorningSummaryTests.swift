@@ -153,4 +153,40 @@ final class SleepMorningSummaryTests: XCTestCase {
         XCTAssertEqual(SleepFeelingStore.feeling(on: "2026-10-14", defaults: defaults), .groggy)
         XCTAssertEqual(SleepFeeling.allCases.count, 3)
     }
+
+    func testFeelingTonightReceiptAndSofterWake() {
+        XCTAssertTrue(SleepFeeling.groggy.tonightReceipt.localizedCaseInsensitiveContains("earlier wind-down"))
+        XCTAssertTrue(SleepFeeling.groggy.tonightReceipt.localizedCaseInsensitiveContains("groggy"))
+        XCTAssertTrue(SleepFeeling.groggy.tonightReceipt.contains("·"))
+        XCTAssertFalse(SleepFeeling.groggy.tonightReceipt.localizedCaseInsensitiveContains("recovery"))
+        XCTAssertEqual(SleepFeeling.groggy.windDownEarlierMinutes, 15)
+        XCTAssertTrue(SleepFeeling.groggy.prefersSofterWake)
+        XCTAssertFalse(SleepFeeling.rested.prefersSofterWake)
+    }
+
+    func testPublishedScoreIsHeroWeights() {
+        let breakdown = SleepPublishedScore.breakdown(
+            asleepHours: 8,
+            needHours: 8,
+            consistency: 100,
+            awakeMinutes: 0
+        )
+        XCTAssertEqual(breakdown.total, 100)
+        XCTAssertEqual(breakdown.duration, 100)
+        XCTAssertEqual(breakdown.consistency, 100)
+        XCTAssertEqual(breakdown.interruptions, 100)
+    }
+
+    func testSleepCognitiveLoadReadsSharedMode() {
+        let suite = "forge.cognitive.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertFalse(SleepCognitiveLoad.isHighDay(defaults: defaults))
+        defaults.set(LifestyleMode.deepFocus.rawValue, forKey: SleepCognitiveLoad.modeKey)
+        defaults.set(Date().addingTimeInterval(-4 * 3600), forKey: SleepCognitiveLoad.modeStartKey)
+        XCTAssertTrue(SleepCognitiveLoad.isHighDay(defaults: defaults))
+        defaults.set(Date().addingTimeInterval(-30 * 60), forKey: SleepCognitiveLoad.modeStartKey)
+        XCTAssertFalse(SleepCognitiveLoad.isHighDay(defaults: defaults))
+    }
 }
