@@ -163,9 +163,10 @@ def main() -> int:
         ):
             findings.append(f"AriaKokoroEngine.swift forbidden import: {stripped}")
         if any(
-            (urlparse(m.group(0)).hostname or "").lower() in {"github.com", "www.github.com"}
+            (urlparse(m.group(0) if "://" in m.group(0) else "https://" + m.group(0)).hostname or "").lower()
+            in {"github.com", "www.github.com"}
             and any(token in m.group(0) for token in FORBIDDEN_URLS)
-            for m in re.finditer(r"https?://[^\s\"'<>]+", stripped)
+            for m in re.finditer(r"(?:https?://)?(?:www\.)?github\.com/[^\s\"'<>]+", stripped)
         ):
             findings.append(f"AriaKokoroEngine.swift forbidden package: {stripped}")
     if "KokoroTTS" not in engine:

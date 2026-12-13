@@ -318,6 +318,7 @@ struct AISleepEnvironmentView: View {
                     .resizable().scaledToFill()
                     .frame(height: 120).frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous))
+                    .accessibilityIgnoresInvertColors()
                     .accessibilityLabel("Photo of your room")
             }
 

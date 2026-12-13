@@ -32,15 +32,15 @@ enum HomeMetrics {
 
 /// Home typography — Dynamic Type text styles, not raw point sizes.
 enum HomeType {
-    static let greeting = FDS.TypeScale.Dynamic.display
-    static let heroScore = FDS.TypeScale.Dynamic.heroScore
-    static let sessionTitle = FDS.TypeScale.Dynamic.title
-    static let status = ForgeType.bodyMedium
-    static let body = FDS.TypeScale.Dynamic.body
-    static let label = FDS.TypeScale.Dynamic.label
-    static let micro = FDS.TypeScale.Dynamic.micro
-    static let cta = FDS.TypeScale.Dynamic.headline
-    static let metric = FDS.TypeScale.Dynamic.metric
+    static var greeting: Font { FDS.TypeScale.Dynamic.display }
+    static var heroScore: Font { FDS.TypeScale.Dynamic.heroScore }
+    static var sessionTitle: Font { FDS.TypeScale.Dynamic.title }
+    static var status: Font { ForgeType.bodyMedium }
+    static var body: Font { FDS.TypeScale.Dynamic.body }
+    static var label: Font { FDS.TypeScale.Dynamic.label }
+    static var micro: Font { FDS.TypeScale.Dynamic.micro }
+    static var cta: Font { FDS.TypeScale.Dynamic.headline }
+    static var metric: Font { FDS.TypeScale.Dynamic.metric }
 }
 
 /// `MainTabView` sets `.id(store.navigation.activeTab)` (ContentView.swift), so `HomeView`

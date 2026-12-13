@@ -639,7 +639,11 @@ def session_path(session_id: str, log_dir: Path | None = None) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", Path(str(session_id or "session")).name).strip(".") or "session"
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", safe_id):
-        raise ValueError("Invalid session_id")
+        # Payload-shaped id (overlong/hostile): map deterministically
+        # instead of raising into the chat path. set_feedback resolves
+        # through here too, so both sides land on the same file.
+        digest = hashlib.sha256(str(session_id).encode("utf-8")).hexdigest()[:16]
+        safe_id = f"sess-{digest}"
     candidate = os.path.normpath(os.path.join(str(directory), f"{safe_id}.jsonl"))
     if not candidate.startswith(str(directory) + os.sep):
         raise ValueError("Invalid session_id path")
@@ -670,6 +674,7 @@ def append_record(record: dict[str, Any], *, log_dir: Path | None = None) -> Pat
     safe_record = _redact_sensitive_keys(record)
     line = json.dumps(safe_record, ensure_ascii=False) + "\n"
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    os.fchmod(fd, 0o600)  # tighten pre-existing files too, not just new ones
     with os.fdopen(fd, "a", encoding="utf-8") as handle:
         handle.write(line)
     return path
@@ -689,7 +694,7 @@ def set_feedback(
     if not directory.exists():
         return None
     if session_id:
-        paths = [directory / f"{session_id}.jsonl"]
+        paths = [session_path(session_id, directory)]
     else:
         paths = sorted(directory.glob("*.jsonl"))
     rating_norm = None
