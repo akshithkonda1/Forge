@@ -140,8 +140,8 @@ public enum AriaReplyVariety: Sendable {
     ) {
         let key = normalizePrompt(prompt)
         guard !key.isEmpty else { return }
-        let store = load(defaults)
-        let turn = store.turns[key] ?? Turn(count: 1, recent: [])
+        var store = load(defaults)
+        var turn = store.turns[key] ?? Turn(count: 1, recent: [])
         turn.recent.append(normalizeReply(reply))
         if turn.recent.count > recentCap {
             turn.recent.removeFirst(turn.recent.count - recentCap)
