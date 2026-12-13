@@ -193,7 +193,7 @@ final class DataExportSurfaceTests: XCTestCase {
         XCTAssertFalse(blob.localizedCaseInsensitiveContains("http"))
     }
 
-    func testSurfaceOpensFromSettingsAndKeepsTheRepoPrivacyURL() throws {
+    func testSurfaceOpensFromSettingsAndKeepsTheHostedPrivacyURL() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
