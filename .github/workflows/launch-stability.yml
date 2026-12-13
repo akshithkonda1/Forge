@@ -145,21 +145,21 @@ jobs:
 
       # Xcode "Sign to Run Locally" (CODE_SIGN_IDENTITY=-) signs every nested
       # bundle inside-out and embeds ForgeSwift.entitlements, exactly like a
-      # local simulator run. Without the entitlements CKContainer(identifier:)
-      # traps at launch. Verify; never re-sign here.
+      # local simulator run. The container stays so an upgrade can delete a
+      # cycle card an older build already stored. Without the entitlement,
+      # CKContainer(identifier:) traps at launch. The container is delete-only:
+      # scripts/check-app-store-review.py rejects a new saved record.
       - name: Verify ad-hoc signature + entitlements
         run: |
           set -euo pipefail
           APP=/tmp/dd-launch/Build/Products/Debug-iphonesimulator/ForgeSwift.app
           codesign --verify --deep --strict --verbose=2 "$APP"
-          # Simulator builds carry entitlements in the signature or in the
-          # __TEXT,__entitlements section; either must name the container.
           if codesign -d --entitlements - "$APP" 2>/dev/null | grep -q "iCloud.com.forge.ForgeSwift"; then
             echo "entitlements: in signature"
           elif LC_ALL=C grep -aq "iCloud.com.forge.ForgeSwift" "$APP/ForgeSwift"; then
             echo "entitlements: in __entitlements section"
           else
-            echo "::error::entitlements not embedded; CloudKit init would trap"; exit 1
+            echo "::error::entitlements not embedded; legacy zone delete would trap"; exit 1
           fi
 
       - name: Launch gate (cold / kill-relaunch / AriaForgePrep wedge)

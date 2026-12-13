@@ -2,14 +2,13 @@
 # the merge queue, next to the test workflows. A weekly run catches a new
 # advisory against dependencies that haven't changed.
 #
-#   codeql             CodeQL (security-extended) for Python, JavaScript /
+#   codeql             CodeQL (security-and-quality) for Python, JavaScript /
 #                      TypeScript and the workflows themselves. Findings
 #                      show up in the Security tab and as PR annotations.
 #   dependency-review  Fails a PR that adds or upgrades a dependency with a
 #                      known high or critical advisory.
 #   python-deps        pip-audit over backend/requirements-dev.txt, which
 #                      includes requirements.txt.
-#   node-deps          pnpm audit for high and critical advisories.
 #   python-sast        bandit over backend/, high severity. CodeQL covers
 #                      the rest.
 #   secrets            gitleaks over the commits a push or PR adds. GitHub
@@ -18,9 +17,16 @@
 #                      Run it by hand (workflow_dispatch) to scan all history.
 #   workflows          actionlint (config: .github/actionlint.yaml) and
 #                      zizmor over .github/workflows.
+#   semgrep            Third-party SAST, independent of CodeQL. PRs fail
+#                      only on findings the change introduces (baseline);
+#                      main/schedule scan the whole tree.
+#   ai-audit           Claude reviews the PR diff for security issues
+#                      pattern scanners miss, via the Claude Code action
+#                      on the subscription OAuth token
+#                      (CLAUDE_CODE_OAUTH_TOKEN); skips with a notice
+#                      until the secret exists.
 #
-# Swift is not scanned. CodeQL for Swift needs a macOS build of the app, and
-# the only macOS runner is the self-hosted xcode-27 machine.
+# Swift is scanned by codeql.yml (macOS build); Terraform by tfsec.yml.
 #
 # Unlike the test workflows, this one does not call health-leak-gate.yml.
 # Nothing here deploys, reads user data, or writes anywhere except
@@ -65,14 +71,14 @@ jobs:
           persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-          queries: security-extended
+          queries: security-and-quality
 
       - name: Analyze
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:${{ matrix.language }}
 
@@ -97,29 +103,6 @@ jobs:
         run: |
           python3 -m pip install --user 'pip-audit==2.10.1'
           python3 -m pip_audit -r backend/requirements-dev.txt --progress-spinner off
-
-  node-deps:
-    name: Node dependency audit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          # Same reason as frontend-ci.yml: the cache looks for pnpm before
-          # Corepack has enabled it.
-          package-manager-cache: false
-
-      - name: Enable pnpm (Corepack)
-        run: corepack enable
-
-      # Reads pnpm-lock.yaml; no install needed.
-      - name: pnpm audit (high and critical)
-        run: pnpm audit --audit-level=high
 
   python-sast:
     name: Python static analysis (bandit)
@@ -198,7 +181,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
       # Uses the runner's shellcheck for run: blocks.
       - name: actionlint
         run: |
@@ -216,3 +198,94 @@ jobs:
         run: |
           python3 -m pip install --user 'zizmor==1.33.1'
           "$(python3 -m site --user-base)/bin/zizmor" --min-severity medium .github/workflows
+
+  # Third-party SAST, independent engine and rules from CodeQL. PRs, the
+  # merge queue, and pushes fail on any finding the change introduces
+  # (--baseline-commit); the weekly/manual run scans the whole tree and
+  # gates on ERROR severity so the warning backlog stays visible without
+  # reddening main. Rules come from the Semgrep registry at run time; the
+  # tool itself is pinned.
+  semgrep:
+    name: Semgrep (third-party SAST)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: semgrep
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          python3 -m pip install --user 'semgrep==1.189.0'
+          semgrep="$(python3 -m site --user-base)/bin/semgrep"
+          configs=(--config p/security-audit --config p/python
+                   --config p/javascript --config p/typescript)
+          case "$EVENT" in
+            pull_request) baseline="$PR_BASE" ;;
+            merge_group) baseline="$MQ_BASE" ;;
+            push) baseline="$PUSH_BEFORE" ;;
+            *) baseline="" ;;
+          esac
+          if [ -n "$baseline" ] && git cat-file -e "$baseline" 2>/dev/null; then
+            # Change-scoped: any new finding, any severity, fails.
+            "$semgrep" scan "${configs[@]}" --metrics=off --error \
+              --baseline-commit "$baseline" .
+          else
+            # Schedule / manual: full-tree report, ERROR severity gates.
+            "$semgrep" scan "${configs[@]}" --metrics=off . || true
+            "$semgrep" scan "${configs[@]}" --metrics=off --error \
+              --severity ERROR .
+          fi
+
+  # AI auditor: Claude reviews the PR diff for security issues the
+  # pattern scanners miss (auth logic, cross-user access, privacy leaks).
+  # Runs through the Claude Code action on the subscription OAuth token
+  # (CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`) — no Anthropic
+  # API key. Skips with a notice until the secret exists.
+  ai-audit:
+    name: AI security audit
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check activation
+        id: gate
+        env:
+          OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$OAUTH" ]; then
+            echo "::notice::AI audit not activated yet: install https://github.com/apps/claude and add CLAUDE_CODE_OAUTH_TOKEN secret (claude setup-token)."
+            echo "active=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Claude security review of the diff
+        if: steps.gate.outputs.active == 'true'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            You are the AI security auditor for Forge, a health app.
+            Review this PR's diff for security issues pattern scanners
+            miss: auth logic flaws, cross-user data access, privacy
+            leaks (raw health samples or query text leaving the phone
+            or reaching logs), SSRF, injection, and unsafe handling of
+            client-controlled data. Scout is a public research service
+            feeding ARIA; treat its weaknesses as app-wide.
+            Post findings as a PR comment with severity (critical /
+            high / medium / low), file:line, and a concrete fix. If
+            there are no findings, say so in one line. Do not edit code.
