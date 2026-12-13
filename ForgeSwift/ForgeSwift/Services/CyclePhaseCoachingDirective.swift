@@ -17,14 +17,47 @@ enum CyclePhaseCoachingDirective {
         for phase: MenstrualPhase,
         domain: CoachingDomain,
         confidence: Double = 0.45,
-        ovulationMethod: String? = nil
+        ovulationMethod: String? = nil,
+        lifeStage: CycleLifeStage = .cycling,
+        physiologySignal: String = "none"
     ) -> String {
+        if lifeStage != .cycling {
+            return lifeStageDirective(lifeStage, domain: domain)
+        }
+        let low = isLowConfidenceCalendarEstimate(confidence: confidence, ovulationMethod: ovulationMethod)
+            || physiologySignal == "thin"
         switch domain {
-        case .workout:   return workoutDirective(for: phase, confidence: confidence, ovulationMethod: ovulationMethod)
-        case .nutrition: return nutritionDirective(for: phase)
-        case .sleep:     return sleepDirective(for: phase)
-        case .stress:    return stressDirective(for: phase)
-        case .general:   return generalDirective(for: phase)
+        case .workout:
+            return workoutDirective(for: phase, confidence: confidence, ovulationMethod: ovulationMethod, physiologySignal: physiologySignal)
+        case .nutrition:
+            return soften(nutritionDirective(for: phase), lowConfidence: low)
+        case .sleep:
+            return soften(sleepDirective(for: phase), lowConfidence: low)
+        case .stress:
+            return soften(stressDirective(for: phase), lowConfidence: low)
+        case .general:
+            return soften(generalDirective(for: phase), lowConfidence: low)
+        }
+    }
+
+    private static func soften(_ text: String, lowConfidence: Bool) -> String {
+        guard lowConfidence, !text.isEmpty else { return text }
+        return "This phase read is uncertain, so treat the note as optional. Readiness leads. \(text)"
+    }
+
+    private static func lifeStageDirective(_ stage: CycleLifeStage, domain: CoachingDomain) -> String {
+        let rail = "Lifestyle tracking, not medical advice. Do not diagnose. Do not give a due date, a menopause stage, or a birth-control effectiveness number. Readiness leads. Do not push max efforts."
+        switch (stage, domain) {
+        case (.pregnant, .workout):
+            return "The user is tracking a pregnancy. Keep sessions easier and stop if they feel unwell. \(rail)"
+        case (.postpartum, .workout):
+            return "The user is tracking postpartum. Bleeding they log is real. Do not predict a fertile window or add load from a cycle phase. \(rail)"
+        case (.menopause, .workout):
+            return "The user is tracking menopause. Symptoms they log matter. Do not invent a cycle phase or add load from one. \(rail)"
+        case (.pregnant, _), (.postpartum, _), (.menopause, _):
+            return "The user set a \(stage.label.lowercased()) tracking state. Follow how they feel. \(rail)"
+        case (.cycling, _):
+            return ""
         }
     }
 
@@ -57,13 +90,19 @@ enum CyclePhaseCoachingDirective {
     private static func workoutDirective(
         for phase: MenstrualPhase,
         confidence: Double,
-        ovulationMethod: String?
+        ovulationMethod: String?,
+        physiologySignal: String
     ) -> String {
         let lowConfidence = isLowConfidenceCalendarEstimate(
             confidence: confidence,
             ovulationMethod: ovulationMethod
-        )
-        let rail = workoutRail(lowConfidence: lowConfidence)
+        ) || physiologySignal == "thin"
+        var rail = workoutRail(lowConfidence: lowConfidence)
+        if physiologySignal == "thin" {
+            rail += " Wrist temperature, skin temperature, resting heart rate, and HRV are too sparse to make this session harder."
+        } else if physiologySignal == "wrist_temperature" || physiologySignal == "skin_temperature" {
+            rail += " A temperature stream informed the timing. It is not birth control, and it does not by itself clear a max effort."
+        }
         switch phase {
         case .menstruation:
             return "The user appears to be menstruating. Many people notice cramping and that hard efforts feel heavier. Suggest lower-intensity options they already like — walking, yoga, easy swimming — and treat rest as a valid choice if that is what they need. Skip max-effort sessions unless readiness is clearly high. \(rail)"

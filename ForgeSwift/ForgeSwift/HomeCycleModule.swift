@@ -43,7 +43,7 @@ struct HomeCycleModule: View {
             return "\(cycleStore.snapshot.phase.label) · Day \(day)"
         }
         if cycleStore.consentedPeople.count > 1 {
-            return "Supporting \(cycleStore.consentedPeople.count) people"
+            return "Supporting \(ForgePlural.count(cycleStore.consentedPeople.count, "person", plural: "people"))"
         }
         if let person = cycleStore.selectedPerson ?? cycleStore.consentedPeople.first,
            person.settings.enabled, person.settings.consentAcknowledged {
@@ -78,14 +78,8 @@ struct HomeCycleModule: View {
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: FDS.Spacing.md) {
-                HStack {
-                    Text("CYCLE")
-                        .forgeSectionLabel()
-                    Spacer()
-                    Text("Open")
-                        .font(FDS.TypeScale.Dynamic.caption)
-                        .foregroundStyle(accent)
-                }
+                Text("CYCLE")
+                    .forgeSectionLabel()
 
                 HStack(spacing: FDS.Spacing.md) {
                     ZStack {
@@ -106,11 +100,12 @@ struct HomeCycleModule: View {
                         Text(title)
                             .font(FDS.TypeScale.Dynamic.title)
                             .foregroundColor(.textPrimary)
-                            .lineLimit(1)
+                            .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
                         Text(subtitle)
                             .font(FDS.TypeScale.Dynamic.caption)
                             .foregroundColor(.textTertiary)
-                            .lineLimit(2)
+                            // Discreet mode shows the full privacy line, departure-copy exception included.
+                            .lineLimit(4)
                     }
 
                     Spacer(minLength: 4)
@@ -120,33 +115,15 @@ struct HomeCycleModule: View {
                         .foregroundColor(.textTertiary)
                 }
 
-                // Mini chips
-                HStack(spacing: FDS.Spacing.sm) {
-                    if stealthHome {
-                        miniChip("Private", Color.vitality)
-                    } else if kindHome {
-                        miniChip("Take it easy", Color.indigo)
-                        miniChip("Private", Color.vitality)
-                    } else if cycleStore.settings.enabled {
-                        miniChip("\(Int(cycleStore.snapshot.confidence * 100))% conf", accent)
-                        if let next = cycleStore.snapshot.nextPeriod {
-                            miniChip("Next \(shortDate(next.medianDayKey))", Color.alert)
+                // Facts only. Privacy is the lock line below, so no "Private" chip.
+                let chips = factChips
+                if !chips.isEmpty {
+                    HStack(spacing: FDS.Spacing.sm) {
+                        ForEach(chips.indices, id: \.self) { i in
+                            miniChip(chips[i].text, chips[i].color)
                         }
-                        miniChip("Private", Color.vitality)
-                    } else if !cycleStore.consentedPeople.isEmpty {
-                        ForEach(cycleStore.consentedPeople.prefix(3)) { person in
-                            miniChip(person.role.shortLabel, Color.indigo)
-                        }
-                        if let snap = cycleStore.mostTimelyPerson.flatMap({ cycleStore.personSnapshots[$0.id] }) {
-                            miniChip(snap.phase.shortLabel, accent)
-                        }
-                        miniChip("Private", Color.vitality)
-                    } else {
-                        miniChip("My cycle", Color.alert)
-                        miniChip("Support", Color.indigo)
-                        miniChip("Private", Color.vitality)
+                        Spacer(minLength: 0)
                     }
-                    Spacer()
                 }
 
                 HStack(spacing: FDS.Spacing.xs) {
@@ -156,7 +133,8 @@ struct HomeCycleModule: View {
                     Text(CyclePrivacy.shortPromise)
                         .font(FDS.TypeScale.Dynamic.caption)
                         .foregroundColor(.textTertiary)
-                        .lineLimit(2)
+                        // The privacy line now carries the departure-copy exception; don't cut it off.
+                        .lineLimit(4)
                 }
             }
             .forgeContentCard()
@@ -182,6 +160,30 @@ struct HomeCycleModule: View {
         return min(0.95, CGFloat(day) / CGFloat(len))
     }
 
+    private var factChips: [(text: String, color: Color)] {
+        if stealthHome { return [] }
+        if kindHome { return [("Take it easy", Color.indigo)] }
+        if cycleStore.settings.enabled {
+            var chips: [(text: String, color: Color)] = [
+                ("\(Int(cycleStore.snapshot.confidence * 100))% confidence", accent)
+            ]
+            if let next = cycleStore.snapshot.nextPeriod {
+                chips.append(("Next \(shortDate(next.medianDayKey))", Color.alert))
+            }
+            return chips
+        }
+        if !cycleStore.consentedPeople.isEmpty {
+            var chips: [(text: String, color: Color)] = cycleStore.consentedPeople.prefix(3).map {
+                ($0.role.shortLabel, Color.indigo)
+            }
+            if let snap = cycleStore.mostTimelyPerson.flatMap({ cycleStore.personSnapshots[$0.id] }) {
+                chips.append((snap.phase.shortLabel, accent))
+            }
+            return chips
+        }
+        return [("My cycle", Color.alert), ("Support", Color.indigo)]
+    }
+
     private func miniChip(_ text: String, _ color: Color) -> some View {
         Text(text)
             .font(FDS.TypeScale.Dynamic.micro)
@@ -197,7 +199,8 @@ struct HomeCycleModule: View {
         let f = DateFormatter()
         f.locale = .autoupdatingCurrent
         f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "MMM d"
+        // "Dec 13" in the US, "13 Dec" in the UK.
+        f.setLocalizedDateFormatFromTemplate("MMMd")
         return f
     }()
 
@@ -253,7 +256,8 @@ struct HomeSupportPulseCard: View {
                     Text(pulseBriefLine)
                         .font(ForgeFont.sans(12, relativeTo: .caption))
                         .foregroundColor(.textTertiary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")

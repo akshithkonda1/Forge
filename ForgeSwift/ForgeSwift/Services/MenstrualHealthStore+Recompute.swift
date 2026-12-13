@@ -4,18 +4,40 @@ import HealthKit
 import ActivityKit
 import ForgeCore
 
+struct CycleRefreshComputation {
+    var snapshot: MenstrualCycleSnapshot
+    var report: CycleAccuracyReport
+    /// HRV inputs this snapshot was scored with. `installSnapshot` keeps the
+    /// non-nil ones, so a later `recompute()` (a log edit, a physiology
+    /// refresh) scores with them instead of none.
+    var readinessHRV: Int? = nil
+    var baselineHRV: Int? = nil
+    var restingHR: Int? = nil
+}
+
 extension MenstrualHealthStore {
 
-    func recompute(readinessHRV: Int? = nil, baselineHRV: Int? = nil, restingHR: Int? = nil) {
+    /// Engine + accuracy report. No store writes, so the daily refresh can
+    /// run it off the main actor.
+    nonisolated static func makeSnapshot(
+        logs: [CycleDayLog],
+        settings: MenstrualTrackingSettings,
+        feedback: [CyclePredictionFeedback],
+        readinessHRV: Int? = nil,
+        baselineHRV: Int? = nil,
+        restingHR: Int? = nil,
+        physiology: [CyclePhysiologySample] = []
+    ) -> CycleRefreshComputation {
         var snap = MenstrualCycleEngine.evaluate(
             logs: logs,
             settings: settings,
             recentHRV: readinessHRV,
             baselineHRV: baselineHRV,
-            restingHR: restingHR
+            restingHR: restingHR,
+            physiology: physiology
         )
         let report = CycleAccuracyReport.compute(
-            from: predictionFeedback,
+            from: feedback,
             calibrationOffset: settings.calibrationOffsetDays
         )
         snap.accuracyMAE = report.maeDays
@@ -28,7 +50,6 @@ extension MenstrualHealthStore {
                 at: 0
             )
         }
-        // TTC mode: attach goal + two-week wait progress to the snapshot.
         snap.cycleGoal = settings.cycleGoal
         snap.extraCareRequested = settings.extraCareIsActive(asOf: snap.asOfDayKey)
         if snap.phase == .luteal,
@@ -40,12 +61,60 @@ extension MenstrualHealthStore {
                 snap.twwDaysElapsed = elapsed
             }
         }
+        return CycleRefreshComputation(
+            snapshot: snap,
+            report: report,
+            readinessHRV: readinessHRV,
+            baselineHRV: baselineHRV,
+            restingHR: restingHR
+        )
+    }
 
+    func recompute(readinessHRV: Int? = nil, baselineHRV: Int? = nil, restingHR: Int? = nil) {
+        if readinessHRV != nil { lastReadinessHRV = readinessHRV }
+        if baselineHRV != nil { lastBaselineHRV = baselineHRV }
+        if restingHR != nil { lastRestingHR = restingHR }
+        let made = Self.makeSnapshot(
+            logs: logs,
+            settings: settings,
+            feedback: predictionFeedback,
+            readinessHRV: lastReadinessHRV,
+            baselineHRV: lastBaselineHRV,
+            restingHR: lastRestingHR,
+            physiology: physiologySamples
+        )
         // Defer @Published mutations to avoid publishing during a view update.
         Task { @MainActor in
-            accuracyReport = report
-            snapshot = snap
-            archiveOpenForecastIfNeeded(from: snap)
+            await self.publishMadeSnapshot(made)
+        }
+    }
+
+    /// Store the engine snapshot before any deferred side effects. The home
+    /// widget reads `snapshot` as soon as the daily refresh returns.
+    /// Returns the generation those side effects must still own.
+    @discardableResult
+    func installSnapshot(_ made: CycleRefreshComputation) -> UInt64 {
+        cyclePublishGeneration &+= 1
+        if made.readinessHRV != nil { lastReadinessHRV = made.readinessHRV }
+        if made.baselineHRV != nil { lastBaselineHRV = made.baselineHRV }
+        if made.restingHR != nil { lastRestingHR = made.restingHR }
+        accuracyReport = made.report
+        snapshot = made.snapshot
+        return cyclePublishGeneration
+    }
+
+    func publishMadeSnapshot(_ made: CycleRefreshComputation) async {
+        let generation = installSnapshot(made)
+        await publishCycleSideEffects(made, generation: generation)
+    }
+
+    /// Notifications, partner digest, Watch, and Live Activity. Does not
+    /// write `snapshot` or `accuracyReport`. A newer `installSnapshot` makes
+    /// this return without those writes.
+    func publishCycleSideEffects(_ made: CycleRefreshComputation, generation: UInt64) async {
+        guard generation == cyclePublishGeneration else { return }
+        let snap = made.snapshot
+        archiveOpenForecastIfNeeded(from: snap)
             lastEvaluation = CycleDataEvaluator.evaluate(
                 snapshot: snap,
                 settings: settings,
@@ -80,6 +149,7 @@ extension MenstrualHealthStore {
             // recompute that changes nothing a supporter can see — is one
             // equality check.
             await PartnerCycleSharing.shared.publishIfChanged(supporterDigest)
+            guard generation == cyclePublishGeneration else { return }
 
             // Sync cycle data to WatchSnapshot (drives complications + lockscreen widget).
             if snap.trackingEnabled {
@@ -100,6 +170,9 @@ extension MenstrualHealthStore {
                     ws.cycleNextPeriodDaysAway = fields.daysUntilNext
                     ws.cycleDiscretion = settings.discretionMode.rawValue
                     ws.cycleLockSafeLine = fields.lockLine
+                    ws.cycleLifeStage = settings.lifeStage.rawValue
+                    ws.cyclePhysiologySignal = snap.physiologySignal
+                    ws.cycleStreamThick = snap.combinedStreamThick
                 }
             } else {
                 WatchSnapshotStore.update(reloadWidgets: false) { ws in
@@ -114,9 +187,12 @@ extension MenstrualHealthStore {
             // Manage cycle Live Activity for the fertile window (ActivityContent API —
             // matches WorkoutActivityCoordinator; avoids deprecated contentState:).
             if #available(iOS 16.2, *) {
-                let isInFertileWindow = snap.phase == .fertileWindow || snap.phase == .ovulation
-                let allowLive = settings.discretionMode == .clinical
-                if isInFertileWindow && snap.trackingEnabled && allowLive {
+                let allowLive = CycleSurfacePolicy.allowsLiveActivity(
+                    discretion: settings.discretionMode.rawValue,
+                    lifeStage: settings.lifeStage.rawValue,
+                    phase: snap.phase.rawValue
+                )
+                if snap.trackingEnabled && allowLive {
                     let state = CycleLiveActivityAttributes.ContentState(
                         phase: snap.phase.rawValue,
                         dayInCycle: snap.dayInCycle,
@@ -144,7 +220,6 @@ extension MenstrualHealthStore {
                     }
                 }
             }
-        }
     }
 
     /// Freeze one open forecast per anchor period start (honest MAE source).
@@ -247,7 +322,7 @@ extension MenstrualHealthStore {
         settings = s
         persistSettings()
 
-        lastModelUpdateMessage = "Model updated · last error \(err >= 0 ? "+" : "")\(err) days"
+        lastModelUpdateMessage = "Model updated · last error \(err >= 0 ? "+" : "")\(ForgePlural.count(err, "day"))"
         let eval = CycleDataEvaluator.evaluate(
             snapshot: snapshot,
             settings: settings,
@@ -293,6 +368,22 @@ extension MenstrualHealthStore {
         )
         recomputePartner()
         pushAriaTags()
+        Task { await refreshPhysiologyFromHealth() }
+    }
+
+    /// Pulls wrist/skin temperature, resting heart rate, and HRV already in Health.
+    /// The samples stay in memory. They are not written into the vault.
+    func refreshPhysiologyFromHealth() async {
+        guard settings.enabled else { return }
+        let samples = await ForgeHealthQueries.recentCyclePhysiology(
+            store: HealthKitManager.shared.healthStore
+        )
+        physiologySamples = samples
+        recompute(
+            readinessHRV: lastReadinessHRV,
+            baselineHRV: lastBaselineHRV,
+            restingHR: lastRestingHR
+        )
     }
 
     // MARK: HealthKit

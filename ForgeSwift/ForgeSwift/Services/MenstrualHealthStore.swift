@@ -6,8 +6,7 @@ import ForgeCore
 
 /// Persists cycle logs, syncs HealthKit menstrual signals, exposes engine snapshot.
 /// Also holds **people you support** (partner, daughter, family) — never written
-/// to the user's HealthKit. Incoming CloudKit shares bind to these rows by
-/// owner id, not by “whatever is first.”
+/// to the user's HealthKit and never written to iCloud.
 @MainActor
 final class MenstrualHealthStore: ObservableObject {
     static let shared = MenstrualHealthStore()
@@ -15,6 +14,9 @@ final class MenstrualHealthStore: ObservableObject {
     @Published var settings: MenstrualTrackingSettings
     @Published var logs: [CycleDayLog]
     @Published var snapshot: MenstrualCycleSnapshot
+    /// Bumped by `installSnapshot`. Deferred side effects write only while
+    /// they still own this generation.
+    var cyclePublishGeneration: UInt64 = 0
 
     /// Every person this user supports. First-class — partner and daughter
     /// are separate rows, not a costume on one slot.
@@ -54,6 +56,17 @@ final class MenstrualHealthStore: ObservableObject {
     @Published var cycleUnlockedThisSession: Bool = false
     var vaultPersistTask: Task<Void, Never>?
     var lastWrittenVaultState: CycleVaultLiveState?
+    /// HealthKit physiology for the current process. Not written to the vault.
+    var physiologySamples: [CyclePhysiologySample] = []
+
+    /// On-device workout scaling. Off until the owner shares cycle with ARIA.
+    var trainingSnapshot: MenstrualCycleSnapshot? {
+        guard settings.enabled, settings.shareWithAria, snapshot.trackingEnabled else { return nil }
+        return snapshot
+    }
+    var lastReadinessHRV: Int?
+    var lastBaselineHRV: Int?
+    var lastRestingHR: Int?
 
     /// ~24 months of daily logs.
     static let maxRetainedLogs = 800
@@ -124,6 +137,18 @@ final class MenstrualHealthStore: ObservableObject {
     func persistPeriodEndFeedback() { persistVault() }
 
     func persistCoachingPrefs() { persistVault() }
+
+    /// Account deletion. Removes logs, people you support, and the encrypted vault.
+    func eraseForAccountDeletion() {
+        supportedPeople = []
+        selectedPersonId = nil
+        partnerLogs = []
+        partnerSettings = .default
+        wipeSelfCycleData(includingSettings: true)
+        wipeVaultArchives()
+        clearLegacyUserDefaults()
+        syncSelectedProjection()
+    }
 
     func syncSelectedProjection() {
         if let person = selectedPerson {

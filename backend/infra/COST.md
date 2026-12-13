@@ -18,7 +18,7 @@ fail-paused), or when the per-user daily cap is exhausted.
 | `POST /ai/router` | `AIRouter.route` | Shared rails + per-tier role + isolated question. Package previews capped at **6k chars** / **1kB**. | **512** default and hard cap (was 800) | Complexity ladder. One model on T1–T3. T4 is three drafts + Sonnet synthesis. Timeout/self-assess may add **one** extra Converse, never a jump to ensemble. |
 | `/coach/*` | `_safe_route` → `AIRouter` | Same as router + coach context block | same | Pause-gated at the handler. Falls back if Bedrock is off. |
 | `POST /workouts/form-check` `mode=briefing` | `generate_coach_text` | `live_system_prompt` + briefing task + snapshot ≤4k chars | 512 | **Not** handler-gated (degraded path stays up). Gateway + `is_aria_paused()` still block Converse. |
-| `POST /sleep/environment-check` | `generate_coach_vision` | Sleep specialist + image | 512 | Same: no Converse while paused. |
+| `POST /sleep/environment-check` | none | Refuses the photo with 451 | — | Bedroom photos stay on the phone. No Converse. |
 | `POST /ai/voice/speak` | Kokoro on-device TTS | Not an AWS spend. Bedrock stays off. | — | HTTP stays up. Leftover ElevenLabs / Fish SSM params are not created. |
 | `POST /ai/archetype` | simrunner `bedrock_client` when live | Short JSON instruction | 700 (simrunner only) | Lambda wraps and falls back locally. |
 | Scout `GrokBrain` | `plan` + `synthesize` | Plan ~200 tok out; synth 512 | 200 / **512** (was 700) | **Off** unless `enable_scout` and `aria_bedrock_enabled`. User-data no longer hardcodes Bedrock on. |

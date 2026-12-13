@@ -38,6 +38,11 @@ public enum ForgeDesignTokens: Sendable {
         public static let textSecondary = "A1A1AA"
         public static let textTertiary = "84848D"
         public static let textMuted = "52525B"
+        /// The same three under Settings › Accessibility › Increase Contrast
+        /// (`Color.forgeContrast` in the app swaps them in live).
+        public static let textSecondaryHighContrast = "C8C8D0"
+        public static let textTertiaryHighContrast = "AEAEB7"
+        public static let textMutedHighContrast = "8C8C95"
         /// Warm white: the wordmark and the Day-0 primary button fill.
         public static let paper = "F7F4F0"
         /// Text on `paper`.
@@ -60,6 +65,9 @@ public enum ForgeDesignTokens: Sendable {
             "aurora": aurora, "vitality": vitality, "indigo": indigo, "amber": amber, "alert": alert,
             "textPrimary": textPrimary, "textSecondary": textSecondary,
             "textTertiary": textTertiary, "textMuted": textMuted,
+            "textSecondaryHighContrast": textSecondaryHighContrast,
+            "textTertiaryHighContrast": textTertiaryHighContrast,
+            "textMutedHighContrast": textMutedHighContrast,
             "paper": paper, "ink": ink,
             "success": success, "warning": warning, "danger": danger,
             "teal": teal, "plate": plate, "miss": miss,

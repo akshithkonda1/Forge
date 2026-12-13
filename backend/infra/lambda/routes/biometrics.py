@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from aria_core import aria_engine
 from aria_core import fusion as fusion_mod
 from aria_core import health_privacy

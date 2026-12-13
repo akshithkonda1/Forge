@@ -3,8 +3,10 @@ import UIKit
 import ForgeCore
 
 private enum ForgeLegalConfig {
-    /// Public policy in this repo. Live once the file is on main.
-    static let privacyPolicyURLString = "https://github.com/akshithkonda1/Forge/blob/main/docs/privacy-policy.md"
+    /// Public page. GitHub Pages serves `docs/privacy.html` after the
+    /// privacy-pages workflow is the Pages source. Settings shows the
+    /// in-app sections from ForgePrivacyPolicy on the phone.
+    static let privacyPolicyURLString = "https://akshithkonda1.github.io/Forge/privacy.html"
     static var privacyPolicyURL: URL? { URL(string: privacyPolicyURLString) }
 }
 
@@ -13,6 +15,8 @@ struct SettingsPageView: View {
     @Environment(\.openURL) private var openURL
     @ObservedObject private var health = HealthKitManager.shared
 
+    @State private var ariaRunPreference: AriaRunPreference = AriaOfflineStore.shared.state.preference
+    @State private var offlineWindow: AriaOfflineWindow? = AriaOfflineStore.shared.state.window
     @State private var showDevicesSheet = false
     @State private var showStandBySheet = false
     @State private var catalogRevision = 0
@@ -36,8 +40,11 @@ struct SettingsPageView: View {
     @State private var showShareSheet = false
     @State private var showAbout = false
     @State private var showLocalPrivacy = false
+    @State private var showDataExport = false
     @State private var confirmSignOut = false
-    @State private var confirmDeleteAccount = false
+    @State private var showMyData = false
+    @State private var showDeparture = false
+    @State private var showRestore = false
     @State private var backendURLDraft = AriaService.shared.baseURL.absoluteString
     @State private var briefSettings: BriefNotificationSettings
     @ObservedObject private var weeklyReview = WeeklyAriaReviewStore.shared
@@ -151,6 +158,10 @@ struct SettingsPageView: View {
             DataPermissionsView()
                 .environmentObject(store)
         }
+        .sheet(isPresented: $showDataExport) {
+            DataExportView()
+                .environmentObject(store)
+        }
         .sheet(isPresented: $showGoalsEditor) {
             FitnessGoalsEditorView()
                 .environmentObject(store)
@@ -179,14 +190,17 @@ struct SettingsPageView: View {
         }         message: {
             Text(ForgePrivacyCopy.healthStaysOnDevice)
         }
-        .confirmationDialog("Delete data on this iPhone?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
-            Button("Delete local data", role: .destructive) {
-                ForgeHaptics.play(.warning)
-                store.deleteLocalAccount()
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("This erases profile, medicine, people, and session data on this iPhone and signs you out. Forge has no remote account chart to erase.")
+        .sheet(isPresented: $showMyData) {
+            AccountDataView()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showDeparture) {
+            AccountDepartureView()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showRestore) {
+            AccountRestoreSheet()
+                .environmentObject(store)
         }
         .onChange(of: briefSettings) { _, updated in
             ForgePersistence.saveBriefNotificationSettings(updated)
@@ -206,18 +220,26 @@ struct SettingsPageView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-                    Text(ForgePrivacyCopy.healthStaysOnDevice)
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .forgeWrapping()
-                    Text("Personal patterns and ARIA memory stay on this phone too. Claude and Grok get computed facts only: sleep band, readiness band, gym, and whether a safety rule changed the plan. Never samples. Never condition names.")
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .forgeWrapping()
-                    Text("Forge does not sell health data and does not advertise on it. There is no ad SDK and no analytics on health screens. Speech stays on this phone. Server voice is off until you turn it on.")
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .forgeWrapping()
+                    ForEach(Array(ForgePrivacyPolicy.sections.enumerated()), id: \.offset) { _, section in
+                        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                            Text(section.title)
+                                .font(HomeType.status)
+                                .foregroundStyle(Color.textPrimary)
+                                .forgeWrapping()
+                            Text(section.body)
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.textSecondary)
+                                .forgeWrapping()
+                        }
+                    }
+                    if let privacyPolicyURL = ForgeLegalConfig.privacyPolicyURL {
+                        Link(destination: privacyPolicyURL) {
+                            Text("Public policy")
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.ember)
+                        }
+                        .accessibilityHint("Opens the public privacy policy")
+                    }
                     ForgeTextLink(title: "What left your phone today", accent: .ember) {
                         showLocalPrivacy = false
                         showPrivacyLog = true
@@ -461,6 +483,8 @@ struct SettingsPageView: View {
                 "ARIA spawns as many specialists as the question needs — one live call, the rest in parallel on this phone. Pin one to lead, or leave Auto."
             )
 
+            ariaRunBlock
+
             debugCoachModeBlock
 
             ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
@@ -480,6 +504,70 @@ struct SettingsPageView: View {
             .padding(.horizontal, SettingsMetrics.rowInset)
             .padding(.bottom, ForgeLayout.rowGap)
             .accessibilityElement(children: .contain)
+        }
+    }
+
+    /// Where ARIA thinks: Auto, On this phone, or Cloud, plus any planned
+    /// offline stretch. Shipped in every build; safety stays on this phone
+    /// whichever is picked.
+    private var ariaRunBlock: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            Text("Where ARIA thinks")
+                .font(HomeType.label)
+                .foregroundStyle(Color.textSecondary)
+            ForEach(AriaRunPreference.allCases) { choice in
+                Button {
+                    AriaOfflineStore.shared.update { $0.preference = choice }
+                    ariaRunPreference = choice
+                    AriaOperatingMode.refresh()
+                } label: {
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(choice.label)
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.textPrimary)
+                            Text(choice.detail)
+                                .font(HomeType.micro)
+                                .foregroundStyle(Color.textSecondary)
+                        }
+                        Spacer()
+                        if ariaRunPreference == choice {
+                            Image(systemName: "checkmark")
+                                .font(ForgeType.caption)
+                                .foregroundStyle(Color.paper)
+                        }
+                    }
+                    .frame(minHeight: ForgeUX.minTap)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(ariaRunPreference == choice ? .isSelected : [])
+            }
+            if let window = offlineWindow {
+                Text("Offline \(window.spokenSpan)\(window.reason.map { " · \($0)" } ?? "")")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textSecondary)
+                Button("End offline stretch now") {
+                    AriaOfflineStore.shared.update { $0.closeWindow() }
+                    offlineWindow = nil
+                    AriaOperatingMode.refresh()
+                    Task { await AriaService.shared.sendOfflineRecapIfDue() }
+                }
+                .font(HomeType.label)
+                .foregroundStyle(Color.textSecondary)
+                .frame(minHeight: ForgeUX.minTap)
+            } else {
+                Text("Going somewhere without signal? Tell ARIA the dates in chat and she'll plan those days before you go.")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textSecondary)
+            }
+        }
+        .padding(.horizontal, SettingsMetrics.rowInset)
+        .padding(.vertical, FDS.Spacing.sm)
+        .onAppear {
+            let state = AriaOfflineStore.shared.update { $0.closeWindowIfOver(today: AriaOfflineDay.string(Date())) }
+            ariaRunPreference = state.preference
+            offlineWindow = state.window
         }
     }
 
@@ -559,31 +647,41 @@ struct SettingsPageView: View {
                 ) { showDataPermissions = true }
 
                 SettingsHairline()
-                ShareLink(item: store.exportUserDataJSON()) {
-                    SettingsRow(
-                        icon: "square.and.arrow.up",
-                        iconColor: .ember,
-                        label: "Export my data",
-                        trailingText: "JSON",
-                        showChevron: true
-                    )
-                }
-                .buttonStyle(SettingsRowButtonStyle())
+                settingsLink(
+                    icon: "list.bullet.rectangle",
+                    iconColor: .ember,
+                    label: "See my data",
+                    trailingText: "ARIA + health",
+                    hint: "Opens ARIA's learnings and health data without deleting the account"
+                ) { showMyData = true }
+
+                SettingsHairline()
+                settingsLink(
+                    icon: "arrow.counterclockwise",
+                    iconColor: .ember,
+                    label: "Restore from an export",
+                    footnote: "Bring back the export you made when you left, or delete the copy kept here."
+                ) { showRestore = true }
+
+                SettingsHairline()
+                settingsLink(
+                    icon: "square.and.arrow.up",
+                    iconColor: .ember,
+                    label: "Export my data",
+                    trailingText: "JSON",
+                    hint: "Opens your data file"
+                ) { showDataExport = true }
 
                 SettingsHairline()
                 settingsLink(
                     icon: "doc.text.fill",
                     iconColor: .textSecondary,
                     label: "Privacy Policy",
-                    trailingText: ForgeLegalConfig.privacyPolicyURL == nil ? "On this iPhone" : nil,
-                    showChevron: ForgeLegalConfig.privacyPolicyURL != nil,
+                    trailingText: "On this iPhone",
+                    showChevron: true,
                     hint: "Opens the privacy policy"
                 ) {
-                    if let privacyPolicyURL = ForgeLegalConfig.privacyPolicyURL {
-                        openURL(privacyPolicyURL)
-                    } else {
-                        showLocalPrivacy = true
-                    }
+                    showLocalPrivacy = true
                 }
             }
             ingestErrorBanner
@@ -692,6 +790,7 @@ struct SettingsPageView: View {
                     label: "Quiet week",
                     isOn: notificationBinding(\.sleepQuietWeek)
                 )
+                rowFootnote("Mutes sleep nudge urgency. Still shows one tonight move — never more than two nudges a day.")
 
                 SettingsHairline()
                 unitsBlock
@@ -922,13 +1021,18 @@ struct SettingsPageView: View {
                 Button {
                     cycleStore.persistVault()
                 } label: {
-                    Text(err)
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.danger)
-                        .forgeWrapping()
-                        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
-                        .padding(.leading, SettingsMetrics.labelInset)
-                        .padding(.trailing, SettingsMetrics.rowInset)
+                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                        Text(err)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.danger)
+                            .forgeWrapping()
+                        Text("Try again")
+                            .font(HomeType.label)
+                            .foregroundStyle(Color.ember)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                    .padding(.leading, SettingsMetrics.labelInset)
+                    .padding(.trailing, SettingsMetrics.rowInset)
                 }
                 .buttonStyle(SettingsRowButtonStyle())
                 .accessibilityHint("Tries saving the vault again")
@@ -1004,40 +1108,6 @@ struct SettingsPageView: View {
         }
     }
 
-    private var dataPrivacyGroup: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader("Data & Privacy")
-            SectionCard {
-                settingsLink(
-                    icon: "lock.shield.fill",
-                    iconColor: .steel,
-                    label: "ARIA Data Permissions",
-                    trailingText: "Manage"
-                ) { showDataPermissions = true }
-
-                SettingsHairline()
-                settingsLink(
-                    icon: "iphone.and.arrow.forward",
-                    iconColor: .steel,
-                    label: "What left your phone today",
-                    footnote: "Computed facts only. Health stays here."
-                ) { showPrivacyLog = true }
-
-                SettingsHairline()
-                ShareLink(item: store.exportUserDataJSON()) {
-                    SettingsRow(
-                        icon: "square.and.arrow.up",
-                        iconColor: .ember,
-                        label: "Export my data",
-                        trailingText: "JSON",
-                        showChevron: true
-                    )
-                }
-                .buttonStyle(SettingsRowButtonStyle())
-            }
-        }
-    }
-
     private var accountKind: String {
         if store.session.authProvider == LocalDeviceAccount.provider { return "On this iPhone" }
         return store.session.authProvider.isEmpty ? "Session" : store.session.authProvider.capitalized
@@ -1064,7 +1134,7 @@ struct SettingsPageView: View {
                 staticRow(
                     icon: "clock.arrow.circlepath",
                     iconColor: .steel,
-                    label: "Last sync",
+                    label: cloudLive ? "Last sync" : "Last Health refresh",
                     trailingText: lastSyncText
                 )
                 SettingsHairline()
@@ -1115,19 +1185,36 @@ struct SettingsPageView: View {
                     label: "Replay Health tutorial",
                     hint: "Unused Health → personal indexes → ARIA → mosaic win"
                 ) { store.replayMosaicTutorial() }
-                SettingsHairline()
-                settingsLink(
-                    icon: "server.rack",
-                    iconColor: .steel,
-                    label: "ARIA backend URL",
-                    trailingText: "Bedrock"
-                ) { showBackendURL = true }
+                if showsBackendURL {
+                    SettingsHairline()
+                    settingsLink(
+                        icon: "server.rack",
+                        iconColor: .steel,
+                        label: "ARIA backend URL",
+                        trailingText: "Bedrock"
+                    ) { showBackendURL = true }
+                }
             }
         }
     }
 
+    private var cloudLive: Bool {
+        ForgeAuthClient.shared.config.awsLiveEnabled
+    }
+
+    private var showsBackendURL: Bool {
+        #if DEBUG
+        true
+        #else
+        cloudLive
+        #endif
+    }
+
     private var lastSyncText: String {
-        if let at = store.health.lastCloudSyncAt ?? store.health.lastMetricsRefresh {
+        let at = cloudLive
+            ? (store.health.lastCloudSyncAt ?? store.health.lastMetricsRefresh)
+            : store.health.lastMetricsRefresh
+        if let at {
             return at.formatted(date: .omitted, time: .shortened)
         }
         return "Not yet"
@@ -1148,13 +1235,13 @@ struct SettingsPageView: View {
 
     private var deleteAccountButton: some View {
         ForgeSecondaryButton(
-            title: "Delete local data",
+            title: "Export and delete account",
             icon: "trash",
             accent: Color.danger
         ) {
-            confirmDeleteAccount = true
+            showDeparture = true
         }
-        .accessibilityHint("Asks you to confirm before erasing data on this iPhone")
+        .accessibilityHint("Opens the encrypted export. The account is deleted after you save the file.")
         .padding(.top, ForgeLayout.rowGap)
     }
 

@@ -1,7 +1,9 @@
 name: 'Terraform'
 
 # pull_request is unfiltered so required checks always report.
-# Push keeps a path filter.
+# Push runs only on main, with a path filter: a push to a PR branch is
+# already planned by the pull_request run. Before this, every PR push queued
+# a second, non-cancelling Terraform run.
 # Apply runs only on workflow_dispatch when run_apply is true
 # (plan-only dispatch stays plan-only). It never runs on push,
 # pull_request, or merge_group, so a push to main cannot apply
@@ -12,6 +14,7 @@ name: 'Terraform'
 # and never uses continue-on-error.
 on:
   push:
+    branches: [main]
     paths:
       - '.github/workflows/terraform.yml'
       - 'backend/infra/**'
@@ -53,6 +56,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name != 'workflow_dispatch'
         with:
+          persist-credentials: false
           fetch-depth: 2
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         if: github.event_name != 'workflow_dispatch'
@@ -91,6 +95,8 @@ jobs:
       - name: Checkout
         if: needs.changes.outputs.relevant == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Terraform
         if: needs.changes.outputs.relevant == 'true'
@@ -197,6 +203,8 @@ jobs:
       - name: Checkout
         if: needs.changes.outputs.relevant == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Terraform
         if: needs.changes.outputs.relevant == 'true'
@@ -246,6 +254,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Refuse apply when the only backend would be local state on this runner.
       # Ephemeral runner disks are discarded after the job, so the next apply
@@ -316,7 +326,7 @@ jobs:
       - name: Terraform Init (deploy)
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-        run: terraform init -input=false -no-color -backend-config=backend/dev.s3.tfbackend -backend-config=bucket=${TF_STATE_BUCKET}
+        run: terraform init -input=false -no-color -backend-config=backend/dev.s3.tfbackend -backend-config="bucket=${TF_STATE_BUCKET}"
 
       - name: Terraform Apply (deploy)
         env:

@@ -215,6 +215,7 @@ struct ActiveWorkoutView: View {
                 exercise: exercise, definition: currentDef, currentSet: store.workout.currentSet,
                 recommendation: recommendation,
                 proposedReps: $loggedReps, proposedWeight: $currentWeight, proposedRPE: $loggedRPE,
+                units: units,
                 onConfirm: { confirmSet(exercise: exercise) },
                 onCancel: { withMotion { showSetLogger = false } }
             )
@@ -243,15 +244,15 @@ struct ActiveWorkoutView: View {
     // MARK: Session header
 
     private var sessionHeader: some View {
-        ForgeAdaptiveStack(spacing: FDS.Spacing.md) {
-            HStack(spacing: FDS.Spacing.md) {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            HStack(alignment: .center, spacing: FDS.Spacing.md) {
+                elapsedTime
+                Spacer(minLength: FDS.Spacing.sm)
+                endButton
+            }
+            HStack(alignment: .top, spacing: FDS.Spacing.md) {
                 zoneAccentBar
                 headerTitleBlock
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: FDS.Spacing.md) {
-                elapsedTime
-                endButton
             }
         }
         .padding(.horizontal, ForgeLayout.screenInset)
@@ -267,34 +268,46 @@ struct ActiveWorkoutView: View {
             .accessibilityHidden(true)
     }
 
-    private var headerSubtitle: String {
-        let type = store.workout.todayWorkout?.type.label ?? ""
-        let intensity = store.workout.todayWorkout?.intensity.label ?? ""
-        return "\(type) · \(intensity)"
-    }
-
     private var headerTitleBlock: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
             Text(store.workout.todayWorkout?.name ?? "")
                 .font(HomeType.status)
                 .foregroundStyle(Color.textPrimary)
                 .lineLimit(2)
-            Text(headerSubtitle)
-                .font(HomeType.micro)
-                .foregroundStyle(Color.textTertiary)
-                .lineLimit(1)
+            HStack(spacing: FDS.Spacing.sm) {
+                if let type = store.workout.todayWorkout?.type.label, !type.isEmpty {
+                    Text(type)
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+                }
+                if let intensity = store.workout.todayWorkout?.intensity {
+                    ForgeVibeChip(
+                        label: intensity.label,
+                        energy: TrainIntensityChrome.tone(intensity)
+                    )
+                }
+            }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(sessionTitleLabel)
     }
 
-    /// Plain metric text. The colon is stable, so numericText animates once a second.
+    private var sessionTitleLabel: String {
+        let name = store.workout.todayWorkout?.name ?? "Session"
+        let type = store.workout.todayWorkout?.type.label ?? ""
+        let intensity = store.workout.todayWorkout?.intensity.label ?? ""
+        return [name, type, intensity].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The clock is the live glance. Reduce Motion keeps the digits still between seconds.
     private var elapsedTime: some View {
         Text(formatTime(elapsedSecs, flashColon: true))
-            .font(HomeType.metric)
+            .font(dynamicTypeSize.isAccessibilitySize ? HomeType.metric : HomeType.heroScore)
             .monospacedDigit()
             .foregroundStyle(Color.textPrimary)
             .forgeSingleLine()
-            .contentTransition(.numericText())
+            .contentTransition(reduceMotion ? .identity : .numericText())
             .layoutPriority(1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Elapsed time")
@@ -389,10 +402,12 @@ struct ActiveWorkoutView: View {
             .accessibilityValue("\(Int(estimatedCals)) calories")
     }
 
+    private var units: MeasurementSystem { store.profile.userProfile.measurementSystem }
+
     private var volumeTile: some View {
-        ForgeStatTile(label: "Volume", value: "\(totalVolume.formattedVolume)", unit: "lb", energy: Color.steel)
+        ForgeStatTile(label: "Volume", value: TrainingWeight.volume(totalVolume, units), unit: TrainingWeight.unit(units), energy: Color.steel)
             .accessibilityLabel("Session volume")
-            .accessibilityValue("\(totalVolume) pounds")
+            .accessibilityValue("\(TrainingWeight.volume(totalVolume, units)) \(TrainingWeight.spokenUnit(units))")
     }
 
     // MARK: Main Content
@@ -525,19 +540,19 @@ struct ActiveWorkoutView: View {
     private func loadBlock(exercise: Exercise) -> some View {
         VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
             HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
-                heroNumeral("\(currentWeight)")
+                heroNumeral(TrainingWeight.value(currentWeight, units))
                     .animation(motionSnap, value: currentWeight)
-                Text("LBS")
+                Text(TrainingWeight.unit(units).uppercased())
                     .forgeSectionLabel(tint: Color.ember)
                     .lineLimit(1)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Working weight")
-            .accessibilityValue("\(currentWeight) pounds")
+            .accessibilityValue(TrainingWeight.spoken(currentWeight, units))
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: currentWeight += 5
-                case .decrement: currentWeight = max(0, currentWeight - 5)
+                case .increment: currentWeight = TrainingWeight.stepped(currentWeight, up: true, units)
+                case .decrement: currentWeight = TrainingWeight.stepped(currentWeight, up: false, units)
                 @unknown default: break
                 }
             }
@@ -564,18 +579,17 @@ struct ActiveWorkoutView: View {
 
     private var weightStepperRow: some View {
         HStack(spacing: ForgeLayout.tileGap) {
-            weightStepButton(delta: -5)
-            weightStepButton(delta: 5)
+            weightStepButton(up: false)
+            weightStepButton(up: true)
         }
     }
 
-    private func weightStepButton(delta: Int) -> some View {
-        let isPlus = delta > 0
+    private func weightStepButton(up isPlus: Bool) -> some View {
         let tint: Color = isPlus ? Color.ember : Color.textPrimary
         let fill: Color = isPlus ? Color.ember.opacity(0.14) : Color.white.opacity(0.08)
         let edge: Color = isPlus ? Color.ember.opacity(0.32) : Color.white.opacity(0.12)
         return Button {
-            currentWeight = max(0, currentWeight + delta)
+            currentWeight = TrainingWeight.stepped(currentWeight, up: isPlus, units)
         } label: {
             Image(systemName: isPlus ? "plus" : "minus")
                 .font(.system(size: 20, weight: .bold))
@@ -589,7 +603,7 @@ struct ActiveWorkoutView: View {
                 )
         }
         .buttonStyle(ForgePressStyle())
-        .accessibilityLabel(isPlus ? "Increase weight by 5 pounds" : "Decrease weight by 5 pounds")
+        .accessibilityLabel("\(isPlus ? "Increase" : "Decrease") weight by \(units == .metric ? "2.5 kilograms" : "5 pounds")")
     }
 
     // MARK: Coaching card
@@ -636,7 +650,7 @@ struct ActiveWorkoutView: View {
             if !prevSets.isEmpty {
                 ledgerBlock(entries: prevSets)
             }
-            AutoRegStrip(recommendation: recommendation)
+            AutoRegStrip(recommendation: recommendation, units: units)
         }
     }
 

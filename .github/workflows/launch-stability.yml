@@ -64,41 +64,88 @@ jobs:
   launch-gate:
     name: launch-stability
     runs-on: xcode-27
-    timeout-minutes: 60
+    # Recent successful executions: 22-31m (queue excluded). 40m fails a
+    # hung simulator/build fast and frees the scarce xcode-27 runner
+    # without squeezing a legitimate cold run.
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: ForgeSwift
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Thresholds
         run: |
           { echo "### Launch gate thresholds"; echo '```'; grep -v '^#' Scripts/launch-gate/thresholds.env | sed '/^$/d'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           cat Scripts/launch-gate/thresholds.env
 
-      - name: Duplicate-data launch fixtures (HobbyFit / SleepDebtMeter)
-        run: |
-          cd ForgeCore
-          swift test --filter LaunchStabilityFixtureTests
+      # Cache package checkouts + module cache ONLY. Never Build/Products:
+      # the gate must install and launch a binary built from this exact
+      # checkout, and a restored .app could mask a launch regression.
+      # SourcePackages/module cache are inputs xcodebuild revalidates
+      # against Package.resolved + project settings on every build.
+      - name: Cache SPM checkouts + module cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /tmp/dd-launch/SourcePackages
+            ~/Library/Developer/Xcode/DerivedData/ModuleCache.noindex
+            ForgeSwift/ForgeCore/.build
+          key: launch-spm-${{ runner.os }}-${{ hashFiles('Forge.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'ForgeSwift/ForgeSwift.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            launch-spm-${{ runner.os }}-
 
-      - name: Pick + boot iPhone simulator
+      # Boot overlaps the fixture tests + build below (destination only
+      # needs the UDID, not a booted device). bootstatus -b runs right
+      # before the launch gate, so the gate still waits for full boot.
+      - name: Pick + boot iPhone simulator (async)
         run: |
           set -euo pipefail
           UDID=$(python3 - <<'PY'
           import json, subprocess, sys
+          # Same pick as swift.yml: each phone is listed once per installed iOS
+          # runtime, so take the newest runtime rather than whatever UDID
+          # order the runner image gives.
           d = json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"], text=True))
-          devs = [(r["name"], r["udid"]) for rt, rows in d["devices"].items() if "iOS" in rt
-                  for r in rows if r.get("isAvailable") and "iPhone" in r["name"]]
+          devs = [(rt, r["udid"], r["name"], r.get("state") or "")
+                  for rt, rows in (d.get("devices") or {}).items() if "iOS" in rt
+                  for r in rows or [] if r.get("isAvailable") and "iPhone" in (r.get("name") or "")]
           if not devs:
               print("::error::No available iPhone simulator", file=sys.stderr); sys.exit(1)
-          rank = lambda n: (50 if "17e" in n else 0) + (30 if "Pro Max" in n else 10 if "Pro" in n else 0)
-          devs.sort(key=lambda x: (rank(x[0]), x[0]))
-          print(devs[0][1])
+          def runtime_version(rt):
+              # com.apple.CoreSimulator.SimRuntime.iOS-27-2 -> (27, 2, 0)
+              v = []
+              for part in rt.rsplit(".", 1)[-1].split("-")[1:]:
+                  if not part.isdigit():
+                      break
+                  v.append(int(part))
+              return tuple((v + [0, 0, 0])[:3])
+          def rank(dev):
+              rt, udid, name, state = dev
+              penalty = (50 if "17e" in name else 0) + (30 if "Pro Max" in name else 10 if "Pro" in name else 0)
+              if state == "Booted":
+                  penalty -= 5
+              return (penalty, tuple(-n for n in runtime_version(rt)), name, udid)
+          devs.sort(key=rank)
+          c = devs[0]
+          print(f"Using simulator {c[2]} ({c[1]}) on {c[0]} state={c[3] or 'Shutdown'}", file=sys.stderr)
+          print(c[1])
           PY
           )
           echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
+          # Retry once: simctl boot flakes are infrastructure, not a gate
+          # verdict. The gate itself is never retried.
+          # The picker can choose a device that is already booted; boot only otherwise.
+          if ! xcrun simctl list devices | grep -F "$UDID" | grep -q "(Booted)"; then
+            xcrun simctl boot "$UDID" || { echo "simctl boot flaked; retrying once"; sleep 5; xcrun simctl boot "$UDID"; }
+          fi
+
+      - name: Duplicate-data launch fixtures (HobbyFit / SleepDebtMeter)
+        run: |
+          cd ForgeCore
+          swift test --filter LaunchStabilityFixtureTests
 
       - name: Build ForgeSwift.app (Debug, simulator)
         run: |
@@ -143,31 +190,34 @@ jobs:
 
       # Xcode "Sign to Run Locally" (CODE_SIGN_IDENTITY=-) signs every nested
       # bundle inside-out and embeds ForgeSwift.entitlements, exactly like a
-      # local simulator run. Without the entitlements CKContainer(identifier:)
-      # traps at launch. Verify; never re-sign here.
+      # local simulator run. The container stays so an upgrade can delete a
+      # cycle card an older build already stored. Without the entitlement,
+      # CKContainer(identifier:) traps at launch. The container is delete-only:
+      # scripts/check-app-store-review.py rejects a new saved record.
       - name: Verify ad-hoc signature + entitlements
         run: |
           set -euo pipefail
           APP=/tmp/dd-launch/Build/Products/Debug-iphonesimulator/ForgeSwift.app
           codesign --verify --deep --strict --verbose=2 "$APP"
-          # Simulator builds carry entitlements in the signature or in the
-          # __TEXT,__entitlements section; either must name the container.
           if codesign -d --entitlements - "$APP" 2>/dev/null | grep -q "iCloud.com.forge.ForgeSwift"; then
             echo "entitlements: in signature"
           elif LC_ALL=C grep -aq "iCloud.com.forge.ForgeSwift" "$APP/ForgeSwift"; then
             echo "entitlements: in __entitlements section"
           else
-            echo "::error::entitlements not embedded; CloudKit init would trap"; exit 1
+            echo "::error::entitlements not embedded; legacy zone delete would trap"; exit 1
           fi
 
       - name: Launch gate (cold / kill-relaunch / AriaForgePrep wedge)
         run: |
           set -euo pipefail
+          xcrun simctl bootstatus "$UDID" -b
           python3 Scripts/launch-gate/launch_gate.py "$UDID" /tmp/dd-launch/Build/Products/Debug-iphonesimulator/ForgeSwift.app
 
       - name: Crash reports
         if: failure()
         run: |
+          # ls -t sorts by mtime, which find can't do on its own; report names have no spaces.
+          # shellcheck disable=SC2012
           ls -t ~/Library/Logs/DiagnosticReports/ForgeSwift* 2>/dev/null | head -3 | while read -r f; do echo "::group::$f"; head -120 "$f"; echo "::endgroup::"; done
           echo "(listing done)"
 
@@ -176,5 +226,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: launch-gate-evidence
-          path: /tmp/launch-gate
+          # Gate evidence + build log, kept so a module-level break can
+          # be diagnosed from the run without reproducing it locally.
+          path: |
+            /tmp/launch-gate
+            /tmp/launch-build.log
+          retention-days: 30
           if-no-files-found: warn

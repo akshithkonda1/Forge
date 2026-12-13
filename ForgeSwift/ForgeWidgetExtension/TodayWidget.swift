@@ -51,6 +51,8 @@ struct TodayWidgetView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(readinessTint)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(WidgetSpokenSummary.readiness(snap))
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: ForgeDS.Spacing.sm) {
                     row(icon: "moon.stars.fill", tint: ForgePalette.aurora,
@@ -95,11 +97,13 @@ struct TodayWidgetView: View {
                 .lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func row(icon: String, tint: Color, title: String, detail: String?) -> some View {
         HStack(spacing: ForgeDS.Spacing.sm) {
             Image(systemName: icon).foregroundStyle(tint).frame(width: 16)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.caption.weight(.semibold)).foregroundStyle(ForgePalette.textPrimary)
                 if let detail {

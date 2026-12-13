@@ -18,9 +18,6 @@
  "ForgeSwift/ForgeSwift/AuthWelcomeView.swift": {
   "rgb": 1
  },
- "ForgeSwift/ForgeSwift/ChatInputAreaView.swift": {
-  "font": 1
- },
  "ForgeSwift/ForgeSwift/ChatMessageViews.swift": {
   "font": 2
  },
@@ -58,7 +55,7 @@
   "font": 3
  },
  "ForgeSwift/ForgeSwift/HomeCards.swift": {
-  "font": 8
+  "font": 7
  },
  "ForgeSwift/ForgeSwift/HomeCycleModule.swift": {
   "font": 5
@@ -76,8 +73,7 @@
   "hex": 1
  },
  "ForgeSwift/ForgeSwift/LifestyleOptimizationView.swift": {
-  "font": 1,
-  "hex": 4
+  "font": 1
  },
  "ForgeSwift/ForgeSwift/LifestyleRestaurantViews.swift": {
   "font": 3
@@ -117,7 +113,6 @@
   "font": 1
  },
  "ForgeSwift/ForgeSwift/Views/Home/HomeWidgetBoard.swift": {
-  "font": 1,
   "hex": 1
  },
  "ForgeSwift/ForgeSwift/Views/HomeCookingView.swift": {
@@ -182,160 +177,5 @@
  },
  "ForgeSwift/MusicControllerFactory.swift": {
   "hex": 1
- },
- "src/app/layout.tsx": {
-  "hex": 1
- },
- "src/app/onboarding/page.tsx": {
-  "hex": 3
- },
- "src/app/page.tsx": {
-  "hex": 2,
-  "px": 1
- },
- "src/app/preview/layout.tsx": {
-  "hex": 2
- },
- "src/app/preview/page.tsx": {
-  "hex": 1
- },
- "src/components/brand/aria-intro.tsx": {
-  "hex": 2,
-  "px": 2
- },
- "src/components/brand/premium-atmosphere.tsx": {
-  "hex": 7,
-  "px": 2,
-  "rgb": 13
- },
- "src/components/chat/data-insight-card.tsx": {
-  "hex": 1
- },
- "src/components/chat/workout-card.tsx": {
-  "px": 1
- },
- "src/components/home/ai-greeting.tsx": {
-  "rgb": 1
- },
- "src/components/home/home-page.tsx": {
-  "hex": 2
- },
- "src/components/onboarding/coaching-style.tsx": {
-  "hex": 2
- },
- "src/components/onboarding/device-connection.tsx": {
-  "hex": 2
- },
- "src/components/onboarding/profile-setup.tsx": {
-  "hex": 2,
-  "px": 1
- },
- "src/components/onboarding/welcome-screen.tsx": {
-  "hex": 8,
-  "px": 7
- },
- "src/components/preview/chrome.tsx": {
-  "px": 3
- },
- "src/components/preview/copy.ts": {
-  "hex": 1
- },
- "src/components/preview/primitives.tsx": {
-  "px": 1
- },
- "src/components/preview/screens/chat.tsx": {
-  "px": 2
- },
- "src/components/preview/screens/home.tsx": {
-  "px": 5
- },
- "src/components/preview/screens/lifestyle.tsx": {
-  "px": 3
- },
- "src/components/preview/screens/memory.tsx": {
-  "px": 6
- },
- "src/components/preview/screens/onboarding-health.tsx": {
-  "px": 2
- },
- "src/components/preview/screens/onboarding-meet.tsx": {
-  "px": 1
- },
- "src/components/preview/screens/sleep.tsx": {
-  "px": 3
- },
- "src/components/preview/screens/train.tsx": {
-  "px": 2
- },
- "src/components/progress/behavioral-insight.tsx": {
-  "px": 1
- },
- "src/components/progress/calendar-heatmap.tsx": {
-  "hex": 4,
-  "px": 2,
-  "rgb": 4
- },
- "src/components/progress/monthly-summary.tsx": {
-  "px": 1
- },
- "src/components/progress/workout-history-list.tsx": {
-  "hex": 5
- },
- "src/components/settings/aria-companion-controls.tsx": {
-  "px": 1
- },
- "src/components/settings/aria-voice-picker.tsx": {
-  "px": 1
- },
- "src/components/settings/settings-page.tsx": {
-  "hex": 2
- },
- "src/components/shared/bottom-nav.tsx": {
-  "px": 3
- },
- "src/components/shared/metric-pill.tsx": {
-  "hex": 2
- },
- "src/components/shared/readiness-ring.tsx": {
-  "hex": 1
- },
- "src/components/sleep/recovery-trends.tsx": {
-  "hex": 7
- },
- "src/components/sleep/sleep-breakdown.tsx": {
-  "hex": 8
- },
- "src/components/sleep/sleep-page.tsx": {
-  "hex": 2
- },
- "src/components/sleep/sleep-score-ring.tsx": {
-  "hex": 4,
-  "rgb": 1
- },
- "src/components/sleep/sleep-timeline.tsx": {
-  "hex": 4
- },
- "src/components/ui/sheet.tsx": {
-  "px": 1
- },
- "src/components/workout/active-workout-view.tsx": {
-  "hex": 7,
-  "px": 11,
-  "rgb": 1
- },
- "src/components/workout/exercise-nav.tsx": {
-  "px": 3
- },
- "src/components/workout/workout-page.tsx": {
-  "hex": 2
- },
- "src/lib/aria-coach.ts": {
-  "hex": 2
- },
- "src/lib/aria-mark.ts": {
-  "hex": 18
- },
- "src/lib/aria-nest.ts": {
-  "rgb": 1
  }
 }

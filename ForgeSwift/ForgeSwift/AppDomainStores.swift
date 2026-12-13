@@ -25,6 +25,11 @@ import ForgeCore
 @MainActor
 @Observable
 final class SessionStore {
+    /// Set once "Delete local data" has erased, or a restore is staged. Forge
+    /// then shows only the close-and-reopen screen until the next launch
+    /// finishes the job. In memory only: a fresh process starts without it.
+    var restartNotice: ForgeRestartNotice? = nil
+
     private var storedIsOnboarded = false
     var isOnboarded: Bool {
         get { storedIsOnboarded }
@@ -170,6 +175,10 @@ final class ProfileStore {
 final class HealthDataStore {
     // Readiness & Metrics — empty until Apple Health (or a log) writes something real.
     var readiness: ReadinessData = emptyReadiness
+    /// Response vs this person's own 30-day baseline. Nil until the first
+    /// off-main pass finishes. Effort is inside the picture and is not part
+    /// of the score.
+    var baselinePicture: BaselinePicture?
     var dailyMetrics: DailyMetrics = emptyMetrics
 
     var sleepData: [SleepData] = []

@@ -87,8 +87,24 @@ enum TrainDayCall: Equatable {
 
 enum AdaptiveEngine {
 
-    // ── Pre-workout: scale the whole session to recovery ──────────────────────
-    static func scaling(readiness: ReadinessData, experience: ExperienceLevel) -> PlanScaling {
+    // ── Pre-workout: scale the whole session to readiness, then cycle confidence ─
+    static func scaling(
+        readiness: ReadinessData,
+        experience: ExperienceLevel,
+        cycle: MenstrualCycleSnapshot? = nil
+    ) -> PlanScaling {
+        var plan = readinessScaling(readiness: readiness, experience: experience)
+        guard let cycle, cycle.trackingEnabled else { return plan }
+        let scale = MenstrualCycleEngine.coachingScale(for: cycle)
+        plan.volumeMultiplier *= scale.volumeMultiplier
+        plan.intensityMultiplier *= scale.intensityMultiplier
+        if !scale.boardNote.isEmpty {
+            plan.detail += " " + scale.boardNote
+        }
+        return plan
+    }
+
+    private static func readinessScaling(readiness: ReadinessData, experience: ExperienceLevel) -> PlanScaling {
         let r = readiness.overall
         switch r {
         case 85...:
@@ -114,11 +130,15 @@ enum AdaptiveEngine {
         }
     }
 
-    /// Apply today's recovery scaling to every movement. Call this when the
-    /// plan is written, not behind an extra tap — ARIA thrives when the
-    /// board already matches the body. Users can still add a set in Train.
-    static func apply(to workout: WorkoutPlan, readiness: ReadinessData, experience: ExperienceLevel) -> WorkoutPlan {
-        let scaling = Self.scaling(readiness: readiness, experience: experience)
+    /// Apply today's readiness scaling, and the cycle scale when the caller has one.
+    /// Call this when the plan is written, not behind an extra tap.
+    static func apply(
+        to workout: WorkoutPlan,
+        readiness: ReadinessData,
+        experience: ExperienceLevel,
+        cycle: MenstrualCycleSnapshot? = nil
+    ) -> WorkoutPlan {
+        let scaling = Self.scaling(readiness: readiness, experience: experience, cycle: cycle)
         var next = workout
         next.scaleHeadline = scaling.headline
         guard scaling.isModified else {

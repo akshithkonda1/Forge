@@ -323,6 +323,48 @@ final class HomeTodayProgressTests: XCTestCase {
         XCTAssertFalse(HomeReadinessTokens.foreignBandLabels.contains("Peak"))
     }
 
+    func testHomeReadinessHeroIsTheRingField() throws {
+        XCTAssertGreaterThanOrEqual(HomeMetrics.heroFieldSize, AriaRingFieldGeometry.heroMinimumSize)
+        XCTAssertEqual(
+            AriaRingFieldGeometry.visibleRingIndices(size: HomeMetrics.heroFieldSize).count,
+            AriaRingFieldGeometry.ellipseCount
+        )
+        XCTAssertEqual(AriaRingFieldHeroClock.tickHz, 2, accuracy: 0.0001)
+        XCTAssertLessThan(AriaRingFieldHeroClock.tickHz, 8)
+        XCTAssertLessThanOrEqual(AriaRingFieldHeroClock.tickHz, AriaNestGeometry.paintHz)
+        XCTAssertLessThanOrEqual(AriaRingFieldHeroClock.tickHz, 12)
+        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: true, minimalAnimation: false, sceneActive: true))
+        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: true, sceneActive: true))
+        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: false, sceneActive: false))
+        XCTAssertFalse(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: false, sceneActive: true))
+        XCTAssertEqual(
+            AriaRingFieldHeroClock.paintTime(now: 9, frozen: true),
+            AriaRingFieldGeometry.stillPose
+        )
+        XCTAssertEqual(AriaRingFieldHeroClock.paintTime(now: 9, frozen: false), 9)
+
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let hero = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/HomeHeroCards.swift"),
+            encoding: .utf8
+        )
+        let field = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/HomeReadinessViews.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(hero.contains("AriaRingFieldHero"))
+        XCTAssertFalse(hero.contains("ForgeProgressRing"))
+        XCTAssertFalse(hero.contains("AriaLogo"))
+        XCTAssertFalse(hero.localizedCaseInsensitiveContains("recovery week"))
+        XCTAssertTrue(field.contains("AriaRingFieldGeometry.visibleRingIndices"))
+        XCTAssertTrue(field.contains("HomeMetrics.heroFieldSize"))
+        XCTAssertTrue(field.contains("accessibilityReduceMotion"))
+        XCTAssertFalse(field.contains("AriaLogo"))
+        XCTAssertFalse(field.localizedCaseInsensitiveContains("recovery week"))
+    }
+
     func testEventGlowStaysOffUntilAClose() {
         XCTAssertFalse(
             HomeReadinessTokens.shouldRunClock(
@@ -331,5 +373,29 @@ final class HomeTodayProgressTests: XCTestCase {
         )
         XCTAssertTrue(HomeReadinessTokens.eventGlowOnly)
         XCTAssertEqual(ForgeProgressChrome.glowRadius, CGFloat(HomeReadinessTokens.glowRadius), accuracy: 0.0001)
+    }
+
+    // MARK: WorkoutHistoryDate
+
+    func testWorkoutHistoryDateReadsInstantsAndDayKeys() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let instant = WorkoutHistoryDate.parse("2026-12-13T09:30:00Z", calendar: utc)
+        XCTAssertEqual(instant, Date(timeIntervalSince1970: 1_797_154_200))
+        let day = WorkoutHistoryDate.parse("2026-12-13", calendar: utc)
+        XCTAssertEqual(day, Date(timeIntervalSince1970: 1_797_120_000))
+        XCTAssertNil(WorkoutHistoryDate.parse("soon", calendar: utc))
+    }
+
+    /// The day-key parser is cached per time zone: the same key lands on
+    /// that zone's midnight, not the first zone's.
+    func testWorkoutHistoryDayKeyFollowsTheCalendarsTimeZone() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        var tokyo = utc
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let inUTC = WorkoutHistoryDate.dayKey("2026-12-13", calendar: utc)
+        let inTokyo = WorkoutHistoryDate.dayKey("2026-12-13", calendar: tokyo)
+        XCTAssertEqual(inUTC.map { $0.timeIntervalSince(inTokyo!) }, 9 * 3600)
     }
 }

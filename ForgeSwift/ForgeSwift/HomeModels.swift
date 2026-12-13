@@ -22,25 +22,25 @@ enum HomeMetrics {
     static let scrollBottomClearance: CGFloat = FDS.Spacing.xxl
     /// How far a section rises as it fades in.
     static let entranceRise: CGFloat = 12
-    /// Hero progress-ring size. Compact 3-ring nest is Watch-only.
+    /// Home readiness ring-field. Five ellipses once this is at least 90.
     static let heroFieldSize: CGFloat = 132
     /// Solid plate radius — Today / Tomorrow share this so they hand-in-hand.
     static let cardRadius: CGFloat = FDS.Radius.xl
-    /// Stack gap inside the Today hero (ring → vibe → tracks → CTA).
+    /// Stack gap inside the Today hero (field → vitals → tracks → CTA).
     static let heroStackGap: CGFloat = FDS.Spacing.lg
 }
 
 /// Home typography — Dynamic Type text styles, not raw point sizes.
 enum HomeType {
-    static let greeting = FDS.TypeScale.Dynamic.display
-    static let heroScore = FDS.TypeScale.Dynamic.heroScore
-    static let sessionTitle = FDS.TypeScale.Dynamic.title
-    static let status = ForgeType.bodyMedium
-    static let body = FDS.TypeScale.Dynamic.body
-    static let label = FDS.TypeScale.Dynamic.label
-    static let micro = FDS.TypeScale.Dynamic.micro
-    static let cta = FDS.TypeScale.Dynamic.headline
-    static let metric = FDS.TypeScale.Dynamic.metric
+    static var greeting: Font { FDS.TypeScale.Dynamic.display }
+    static var heroScore: Font { FDS.TypeScale.Dynamic.heroScore }
+    static var sessionTitle: Font { FDS.TypeScale.Dynamic.title }
+    static var status: Font { ForgeType.bodyMedium }
+    static var body: Font { FDS.TypeScale.Dynamic.body }
+    static var label: Font { FDS.TypeScale.Dynamic.label }
+    static var micro: Font { FDS.TypeScale.Dynamic.micro }
+    static var cta: Font { FDS.TypeScale.Dynamic.headline }
+    static var metric: Font { FDS.TypeScale.Dynamic.metric }
 }
 
 /// `MainTabView` sets `.id(store.navigation.activeTab)` (ContentView.swift), so `HomeView`

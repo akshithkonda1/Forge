@@ -22,6 +22,12 @@ public struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
     public var sleepWindowTitle: String?
     /// Tonight's predicted wind-down start. Live Activity / debt widgets can follow.
     public var tonightWindDown: Date?
+    /// Tonight's sleep need (hours). Optional so older App Group payloads still decode.
+    public var sleepNeedHours: Double?
+    /// 14-night short-stretch hours. Optional so older App Group payloads still decode.
+    public var shortStretchHours: Double?
+    /// Same decisive next action as in-app Tonight (Action · because…, glance-sized).
+    public var tonightNextAction: String?
     public var hydrationMl: Double
     public var hydrationTargetMl: Double
     public var cyclePhase: String?
@@ -38,6 +44,9 @@ public struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
         sleepScore: Int? = nil,
         sleepWindowTitle: String? = nil,
         tonightWindDown: Date? = nil,
+        sleepNeedHours: Double? = nil,
+        shortStretchHours: Double? = nil,
+        tonightNextAction: String? = nil,
         hydrationMl: Double = 0,
         hydrationTargetMl: Double = HydrationEngine.targetMilliliters(weightKilograms: nil),
         cyclePhase: String? = nil,
@@ -53,6 +62,9 @@ public struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
         self.sleepScore = sleepScore
         self.sleepWindowTitle = sleepWindowTitle
         self.tonightWindDown = tonightWindDown
+        self.sleepNeedHours = sleepNeedHours
+        self.shortStretchHours = shortStretchHours
+        self.tonightNextAction = tonightNextAction
         self.hydrationMl = hydrationMl
         self.hydrationTargetMl = hydrationTargetMl
         self.cyclePhase = cyclePhase
@@ -97,6 +109,9 @@ public struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
             && sleepScore == other.sleepScore
             && sleepWindowTitle == other.sleepWindowTitle
             && tonightWindDown == other.tonightWindDown
+            && sleepNeedHours == other.sleepNeedHours
+            && shortStretchHours == other.shortStretchHours
+            && tonightNextAction == other.tonightNextAction
             && hydrationMl == other.hydrationMl
             && hydrationTargetMl == other.hydrationTargetMl
             && cyclePhase == other.cyclePhase
@@ -112,6 +127,9 @@ public struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
         sleepHours: 7.4,
         sleepScore: 88,
         sleepWindowTitle: "Morning peak",
+        tonightWindDown: nil,
+        sleepNeedHours: 8.0,
+        shortStretchHours: 1.2,
         hydrationMl: 1_420,
         hydrationTargetMl: 2_310,
         cyclePhase: "follicular",

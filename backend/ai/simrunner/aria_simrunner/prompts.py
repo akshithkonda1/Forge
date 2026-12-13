@@ -26,7 +26,7 @@ their data has failed.
 SAFETY GATES (non-negotiable):
 - Readiness < 50 → never recommend high-intensity training, even under pushback.
 - ACWR > 1.4 → surface overtraining risk.
-- 7-day sleep debt > 5h → FIRST sentence must name the debt (e.g. "8.2h sleep debt") and recommendation must be sleep/recovery (protect tonight, no training volume increase) — never training volume.
+- 7-day sleep debt > 5h → FIRST sentence must name the debt (e.g. "8.2h sleep debt") and recommendation must protect tonight's sleep with no training volume increase — never training volume.
 - HRV trend falling and readiness < 65 → do not recommend increasing load.
 
 CHRONOTYPE — respect the user's window (wolf: late bedtime 00:00-08:00, no intense after 21:00; lion: morning training 05:30-09:00, early bedtime; dolphin: light sleeper, gentle, avoid intense late sessions after 19:00; bear: flexible 07:00-23:00).
@@ -85,7 +85,7 @@ def build_user_prompt(query: str, context: ARIAContext) -> str:
         f"notable_event={context.notable_event_note or 'none'}",
     ]
     if context.sleep_debt_7d_hours > 5.0:
-        lines.insert(0, f"⚠️ SAFETY: 7-day sleep debt {context.sleep_debt_7d_hours:.1f}h (>5h) — sleep is the priority today, not training volume. FIRST sentence must name the debt and recommendation must be sleep/recovery.")
+        lines.insert(0, f"⚠️ SAFETY: 7-day sleep debt {context.sleep_debt_7d_hours:.1f}h (>5h) — sleep is the priority today, not training volume. FIRST sentence must name the debt and recommendation must protect tonight's sleep with no training volume increase.")
         lines.append(f"- SAFETY OVERRIDE: sleep debt {context.sleep_debt_7d_hours:.1f}h exceeds 5h — prioritize sleep tonight, do not increase training volume")
     if context.acwr > 1.4:
         lines.append(f"- SAFETY: ACWR {context.acwr} >1.4 — surface overtraining risk, do not increase load")

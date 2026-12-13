@@ -8,7 +8,6 @@ struct ChatHeaderView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let mood:              ARIAMood
     var onAvatarLongPress: (() -> Void)? = nil
-    @ScaledMetric(relativeTo: .caption) private var ringSize: CGFloat = 38
 
     private var scoreColor: Color {
         store.health.readiness.hasScore ? HomeReadiness.color(store.health.readiness.overall) : ForgeProgressChrome.miss
@@ -32,7 +31,7 @@ struct ChatHeaderView: View {
 
             AriaSpokenMuteButton()
 
-            readinessRing
+            readinessMark
         }
         .padding(.horizontal, ForgeLayout.screenInset)
         .padding(.vertical, FDS.Spacing.sm)
@@ -174,35 +173,26 @@ struct ChatHeaderView: View {
         .accessibilityHint("Ends the first conversation with ARIA. You can talk anytime.")
     }
 
-    // MARK: Readiness ring
+    // MARK: Readiness word
 
-    private var ringDiameter: CGFloat {
-        ForgeLayout.scaledCap(ringSize, base: 38)
-    }
-
-    private var ringFraction: CGFloat {
-        CGFloat(min(max(store.health.readiness.overall, 0), 100)) / 100.0
-    }
-
-    private var readinessRing: some View {
-        ZStack {
-            Circle()
-                .stroke(Color.white.opacity(0.08), lineWidth: 2.5)
-            Circle()
-                .trim(from: 0, to: ringFraction)
-                .stroke(scoreColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            Text(store.health.readiness.hasScore ? "\(store.health.readiness.overall)" : "—")
+    /// Home owns the ring-field. Chat names the band beside the score.
+    private var readinessMark: some View {
+        let hasScore = store.health.readiness.hasScore
+        let score = store.health.readiness.overall
+        return VStack(alignment: .trailing, spacing: 0) {
+            Text(ChatTranscriptChrome.HeaderReadiness.word(hasScore: hasScore, score: score))
+                .font(HomeType.micro)
+                .foregroundStyle(scoreColor)
+                .lineLimit(1)
+            Text(ChatTranscriptChrome.HeaderReadiness.figure(hasScore: hasScore, score: score))
                 .font(HomeType.label)
                 .monospacedDigit()
-                .foregroundColor(.textPrimary)
+                .foregroundStyle(Color.textPrimary)
                 .forgeGlanceText()
-                .padding(FDS.Spacing.xs)
         }
-        .frame(width: ringDiameter, height: ringDiameter)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(store.health.readiness.hasScore
-            ? HomeReadiness.voiceOverLabel(store.health.readiness.overall)
+        .accessibilityLabel(hasScore
+            ? HomeReadiness.voiceOverLabel(score)
             : "Readiness not measured yet")
     }
 

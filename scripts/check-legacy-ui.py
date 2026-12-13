@@ -79,8 +79,6 @@ SWIFT_BANNED = [
 
 SCAN_GLOBS = [
     "ForgeSwift/**/*.swift",
-    "src/**/*.ts",
-    "src/**/*.tsx",
 ]
 
 SELF = ROOT / "scripts" / "check-legacy-ui.py"

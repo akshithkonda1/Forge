@@ -110,21 +110,25 @@ struct WorkoutSummaryView: View {
     // MARK: - Stats
 
     private var statsBlock: some View {
-        VStack(spacing: ForgeLayout.tileGap) {
-            ForgeStatGrid(columns: 4) {
+        VStack(spacing: ForgeLayout.sectionGap) {
+            ForgeStatGrid(columns: 3) {
                 ForgeStatTile(label: "Duration", value: formatDuration(data.duration), energy: .ember, icon: "clock.fill")
                 ForgeStatTile(label: "Volume", value: data.totalVolume.formattedVolume, energy: .steel, icon: "scalemass.fill")
                 ForgeStatTile(label: "Sets", value: "\(data.totalSets)", energy: .vitality, icon: "repeat")
-                ForgeStatTile(label: "Avg HR", value: measured(data.avgHR), unit: data.avgHR > 0 ? "bpm" : nil, energy: .steel, icon: "waveform.path.ecg")
             }
-            ForgeStatGrid(columns: 3) {
-                ForgeStatTile(label: "Kcal", value: "\(data.caloriesBurned)", energy: .ember, icon: "flame.fill")
-                ForgeStatTile(label: "Reps", value: "\(data.totalReps)", energy: .amber, icon: "hand.raised.fill")
-                ForgeStatTile(label: "Peak HR", value: measured(data.peakHR), unit: data.peakHR > 0 ? "bpm" : nil, energy: .ember, icon: "heart.fill")
-                ForgeStatTile(label: "Min O₂", value: measured(data.minO2, suffix: "%"), energy: o2Color, icon: "lungs.fill")
-                ForgeStatTile(label: "Avg RPE", value: data.avgRPE > 0 ? String(format: "%.1f", data.avgRPE) : "—", energy: rpeColor(data.avgRPE), icon: "bolt.fill")
-                ForgeStatTile(label: "Exercises", value: "\(data.exercisesCompleted)", energy: .ember, icon: "dumbbell.fill")
+            VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                ForgeCardHeader("Also logged")
+                ForgeStatGrid(columns: 3) {
+                    ForgeStatTile(label: "Avg HR", value: measured(data.avgHR), unit: data.avgHR > 0 ? "bpm" : nil, energy: .steel, icon: "waveform.path.ecg")
+                    ForgeStatTile(label: "Peak HR", value: measured(data.peakHR), unit: data.peakHR > 0 ? "bpm" : nil, energy: .ember, icon: "heart.fill")
+                    ForgeStatTile(label: "Kcal", value: "\(data.caloriesBurned)", energy: .ember, icon: "flame.fill")
+                    ForgeStatTile(label: "Reps", value: "\(data.totalReps)", energy: .amber, icon: "hand.raised.fill")
+                    ForgeStatTile(label: "Min O₂", value: measured(data.minO2, suffix: "%"), energy: o2Color, icon: "lungs.fill")
+                    ForgeStatTile(label: "Avg RPE", value: data.avgRPE > 0 ? String(format: "%.1f", data.avgRPE) : "—", energy: rpeColor(data.avgRPE), icon: "bolt.fill")
+                    ForgeStatTile(label: "Exercises", value: "\(data.exercisesCompleted)", energy: .ember, icon: "dumbbell.fill")
+                }
             }
+            .forgeContentCard()
         }
     }
 

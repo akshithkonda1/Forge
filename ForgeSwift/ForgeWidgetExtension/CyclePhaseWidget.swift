@@ -34,29 +34,21 @@ struct CyclePhaseWidgetView: View {
     @Environment(\.widgetFamily) var family
 
     private var mode: CycleDiscretionMode {
-        CycleDiscretionMode(rawValue: entry.snapshot?.cycleDiscretion ?? "") ?? .clinical
+        CycleDiscretionMode(rawValue: CycleSurfacePolicy.discretion(raw: entry.snapshot?.cycleDiscretion)) ?? .kind
     }
 
     private var phaseIcon: String {
-        switch entry.snapshot?.cyclePhase {
-        case "menstruation":  return "drop.fill"
-        case "follicular":    return "leaf.fill"
-        case "fertileWindow": return "waveform.path.ecg"
-        case "ovulation":     return "circle.circle"
-        case "luteal":        return "moon.fill"
-        default:              return "circle.dashed"
-        }
+        CycleSurfacePolicy.phaseIcon(entry.snapshot?.cyclePhase)
     }
 
     private var phaseLabel: String {
-        switch entry.snapshot?.cyclePhase {
-        case "menstruation":  return "Period"
-        case "follicular":    return "Follicular"
-        case "fertileWindow": return "Fertile"
-        case "ovulation":     return "Ovulation"
-        case "luteal":        return "Luteal"
-        default:              return "—"
-        }
+        CycleSurfacePolicy.presentation(
+            discretion: "clinical",
+            phase: entry.snapshot?.cyclePhase,
+            daysUntilPeriod: nil,
+            lifeStage: entry.snapshot?.cycleLifeStage,
+            lockSafeLine: nil
+        ).title
     }
 
     var body: some View {
@@ -105,8 +97,24 @@ struct CyclePhaseWidgetView: View {
         .accessibilityLabel(line)
     }
 
-    @ViewBuilder
+    /// Phase and day are the one cycle detail a stranger could read off a
+    /// locked phone, so they're privacy-sensitive: iOS hides them while
+    /// locked. VoiceOver reads one line instead of the phase symbol's name.
     private var clinical: some View {
+        clinicalContent
+            .privacySensitive()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(clinicalSpoken)
+    }
+
+    private var clinicalSpoken: String {
+        guard let snap = entry.snapshot, snap.cyclePhase != nil else { return "Cycle, nothing to show yet" }
+        if let day = snap.cycleDayInCycle { return "Cycle, \(phaseLabel), day \(day)" }
+        return "Cycle, \(phaseLabel)"
+    }
+
+    @ViewBuilder
+    private var clinicalContent: some View {
         if let snap = entry.snapshot, snap.cyclePhase != nil {
             switch family {
             case .accessoryCircular:

@@ -565,7 +565,7 @@ struct PersonalRecordsBoardView: View {
                 Text(pr.unit)
                     .font(HomeType.label)
                     .foregroundStyle(Color.amber)
-                    .lineLimit(1)
+                    .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
             }
             .layoutPriority(1)
         }

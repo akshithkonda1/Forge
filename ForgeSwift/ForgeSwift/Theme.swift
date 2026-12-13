@@ -24,7 +24,8 @@ extension Color {
     // Borders — hairline luminance
     static let borderColor = ForgePalette.border
     static let borderLight = ForgePalette.borderLight
-    static let borderHairline = Color.white.opacity(0.08)
+    /// Brightens under Increase Contrast so card edges stay visible.
+    static let borderHairline = Color.forgeContrast(Color.white.opacity(0.08), high: Color.white.opacity(0.24))
     /// The one separator: a 0.5–1 pt line at this opacity.
     static let forgeSeparator = Color.white.opacity(0.07)
     static let borderEmber = Color.ember.opacity(0.35)
@@ -65,16 +66,34 @@ extension Color {
     /// Text on `paper`.
     static let ink = ForgePalette.ink
     static let textPrimary   = ForgePalette.textPrimary
-    static let textSecondary = ForgePalette.textSecondary
-    /// Smallest text that carries meaning: at least 4.5:1 on every surface.
-    static let textTertiary  = ForgePalette.textTertiary
-    /// Decoration only: chevrons, disabled glyphs. Too faint for text.
-    static let textMuted     = ForgePalette.textMuted
+    // Secondary text tokens brighten under Increase Contrast (Settings →
+    // Accessibility → Display & Text Size), resolved from the trait collection
+    // like system colours, so the change applies live, with no view code.
+    static let textSecondary = Color.forgeContrast(ForgePalette.textSecondary, high: ForgePalette.textSecondaryHighContrast)
+    /// Smallest text that carries meaning: at least 4.5:1 on every surface
+    /// (8.0+ with Increase Contrast).
+    static let textTertiary  = Color.forgeContrast(ForgePalette.textTertiary, high: ForgePalette.textTertiaryHighContrast)
+    /// Decoration only: chevrons, disabled glyphs. Too faint for text;
+    /// 5.3:1+ with Increase Contrast, where chevrons must read.
+    static let textMuted     = Color.forgeContrast(ForgePalette.textMuted, high: ForgePalette.textMutedHighContrast)
 
     // Status
     static let success = ForgePalette.success
     static let warning = ForgePalette.warning
     static let danger  = ForgePalette.danger
+
+    /// `normal`, or `high` when the user turns on Increase Contrast.
+    static func forgeContrast(_ normal: Color, high: Color) -> Color {
+        #if os(iOS)
+        let normalColor = UIColor(normal)
+        let highColor = UIColor(high)
+        return Color(UIColor { traits in
+            traits.accessibilityContrast == .high ? highColor : normalColor
+        })
+        #else
+        return normal
+        #endif
+    }
 
     // Hex initializer
     init(hex: String) {

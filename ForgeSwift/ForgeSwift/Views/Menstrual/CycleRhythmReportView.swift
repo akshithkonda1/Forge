@@ -286,7 +286,7 @@ struct CycleRhythmReportView: View {
         do {
             let envelope = try CycleReportCrypto.encrypt(data)
             let ticket = try await CycleReportUploadClient.requestTicket(
-                byteLength: envelope.ciphertext.count,
+                ciphertext: envelope.ciphertext,
                 windowMonths: window.rawValue
             )
             linkURL = try await CycleReportUploadClient.upload(envelope: envelope, ticket: ticket)

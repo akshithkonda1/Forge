@@ -32,6 +32,36 @@ enum AriaOnDeviceHealthPolicy {
             || v.hasPrefix("scout_gap:")
     }
 
+    /// Drops pregnancy, postpartum, and menopause tracking lines before a cloud request.
+    /// The owner's own words that do not carry that tracking copy are left in place.
+    static func withoutLifeStageStatus(_ text: String) -> String {
+        let lines = text.components(separatedBy: "\n").compactMap { line -> String? in
+            let kept = line.components(separatedBy: " | ").filter { !isLifeStageStatus($0) }
+            let joined = kept.joined(separator: " | ")
+            return joined.isEmpty ? nil : joined
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    static func isLifeStageStatus(_ text: String) -> Bool {
+        let value = text.lowercased()
+        if value.contains("pregnancy tracking") || value.contains("postpartum tracking")
+            || value.contains("menopause tracking") {
+            return true
+        }
+        if value.contains("tracking a pregnancy") || value.contains("tracking postpartum")
+            || value.contains("tracking menopause") {
+            return true
+        }
+        if value.contains("not prenatal") {
+            return true
+        }
+        if value.contains("cycle:") && (value.contains("pregnan") || value.contains("postpartum") || value.contains("menopause")) {
+            return true
+        }
+        return false
+    }
+
     static func isHealthLedgerTag(_ tag: String) -> Bool {
         let t = tag.lowercased()
         if t.hasPrefix("cycle:") || t.hasPrefix("cycle_phase:") || t.hasPrefix("cycle_day:")
@@ -68,6 +98,19 @@ enum AriaOnDeviceHealthPolicy {
             out.medicationLayer = layer.isEmpty ? nil : layer
         }
         out.lifestyle.cyclePhaseDirective = nil
+        if var conversation = out.conversation {
+            if let summary = conversation.summary {
+                let stripped = Self.withoutLifeStageStatus(summary)
+                conversation.summary = stripped.isEmpty ? nil : stripped
+            }
+            conversation.recentTurns = conversation.recentTurns.map { turn in
+                ARIAContextPayload.ConversationDomain.Turn(
+                    role: turn.role,
+                    content: withoutLifeStageStatus(turn.content)
+                )
+            }
+            out.conversation = conversation
+        }
         out.lifestyle.tags = out.lifestyle.tags
             .filter { !isHealthLedgerTag($0) && !$0.hasPrefix("med_onfile:") && !isOnDeviceOnlyLifeContext($0) }
             .map { tag in

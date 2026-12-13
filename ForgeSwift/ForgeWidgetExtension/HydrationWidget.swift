@@ -20,12 +20,16 @@ struct HydrationWidgetView: View {
                     .font(ForgeFont.sans(.caption2, weight: .bold))
             }
             .gaugeStyle(.accessoryCircularCapacity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetSpokenSummary.hydration(snap))
         case .accessoryRectangular, .accessoryInline:
             HStack(spacing: 6) {
                 Image(systemName: "drop.fill")
                 Text("\(Int(snap.hydrationMl.rounded())) ml")
                     .font(.caption.weight(.semibold))
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetSpokenSummary.hydration(snap))
         case .systemMedium:
             medium
         default:
@@ -84,6 +88,7 @@ struct HydrationWidgetView: View {
                 }
                 .tint(tint)
                 .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Log a glass")
             }
         }
         .padding(ForgeDS.Spacing.lg)

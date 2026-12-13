@@ -255,7 +255,7 @@ extension MenstrualHealthStore {
         if let predicted = snap.nextPeriod?.medianDayKey,
            let err = CycleDayKey.daysBetween(predicted, dayKey),
            abs(err) <= 21 {
-            lastModelUpdateMessage = "Support model updated · error \(err >= 0 ? "+" : "")\(err) days"
+            lastModelUpdateMessage = "Support model updated · error \(err >= 0 ? "+" : "")\(ForgePlural.count(err, "day"))"
         }
         if let id, let idx = supportedPeople.firstIndex(where: { $0.id == id }),
            supportedPeople[idx].settings.confirmedPeriodEndDayKey != nil {

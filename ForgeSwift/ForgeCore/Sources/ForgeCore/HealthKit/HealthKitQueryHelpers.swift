@@ -500,6 +500,84 @@ public enum ForgeHealthQueries {
     }
 #endif
 
+    /// Wrist temperature, body/skin temperature, resting heart rate, and HRV
+    /// grouped by local day. Values are not logged.
+    public static func recentCyclePhysiology(store: HKHealthStore, days: Int = 45) async -> [CyclePhysiologySample] {
+        let start = Calendar.current.date(byAdding: .day, value: -max(1, days), to: Date()) ?? Date()
+        async let body = quantitySamples(
+            store: store,
+            type: HKQuantityType(.bodyTemperature),
+            start: start,
+            limit: HKObjectQueryNoLimit,
+            ascending: true
+        )
+        async let rhr = quantitySamples(
+            store: store,
+            type: HKQuantityType(.restingHeartRate),
+            start: start,
+            limit: HKObjectQueryNoLimit,
+            ascending: true
+        )
+        async let hrv = quantitySamples(
+            store: store,
+            type: HealthKitHRVQuantity.sdnnType,
+            start: start,
+            limit: HKObjectQueryNoLimit,
+            ascending: true
+        )
+        #if os(iOS) || os(watchOS)
+        async let wrist = quantitySamples(
+            store: store,
+            type: HKQuantityType(.appleSleepingWristTemperature),
+            start: start,
+            limit: HKObjectQueryNoLimit,
+            ascending: true
+        )
+        let wristSamples = await wrist
+        #else
+        let wristSamples: [HKQuantitySample] = []
+        #endif
+        let bodySamples = await body
+        let rhrSamples = await rhr
+        let hrvSamples = await hrv
+
+        var byDay: [String: CyclePhysiologySample] = [:]
+        func bucket(_ key: String) -> CyclePhysiologySample {
+            byDay[key] ?? CyclePhysiologySample(dayKey: key)
+        }
+        for sample in wristSamples {
+            let key = physiologyDayKey(sample.startDate)
+            var row = bucket(key)
+            row.wristTemperatureDeltaC = sample.quantity.doubleValue(for: .degreeCelsius())
+            byDay[key] = row
+        }
+        for sample in bodySamples {
+            let key = physiologyDayKey(sample.startDate)
+            var row = bucket(key)
+            row.bodyTemperatureC = sample.quantity.doubleValue(for: .degreeCelsius())
+            byDay[key] = row
+        }
+        for sample in rhrSamples {
+            let key = physiologyDayKey(sample.startDate)
+            var row = bucket(key)
+            row.restingHeartRate = sample.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
+            byDay[key] = row
+        }
+        let milli = HKUnit.secondUnit(with: .milli)
+        for sample in hrvSamples {
+            let key = physiologyDayKey(sample.startDate)
+            var row = bucket(key)
+            row.hrvMilliseconds = sample.quantity.doubleValue(for: milli)
+            byDay[key] = row
+        }
+        return byDay.values.filter(\.hasAnySignal).sorted { $0.dayKey < $1.dayKey }
+    }
+
+    private static func physiologyDayKey(_ date: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
     // MARK: Internals
 
     private static func latestHRVQuantity(

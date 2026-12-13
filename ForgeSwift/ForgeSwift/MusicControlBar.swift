@@ -67,6 +67,7 @@ struct MusicControlBar: View {
                 switch phase {
                 case .success(let image):
                     image.resizable().scaledToFill()
+                        .accessibilityIgnoresInvertColors()
                 default:
                     LinearGradient.flat(accent)
                     .overlay(
@@ -259,14 +260,14 @@ struct MusicControlBar: View {
                     icon: controller.service.iconName,
                     iconColor: accent,
                     title: "Connect \(controller.service.rawValue)",
-                    subtitle: "Tap to authorize",
+                    subtitle: "Play and skip without leaving your session",
                     showChevron: true
                 )
                 .forgeContentCard(padding: ForgeLayout.compactCardPadding)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Connect \(controller.service.rawValue)")
-            .accessibilityHint("Tap to authorize")
+            .accessibilityHint("Asks for access so you can control music from your session")
         }
     }
 }

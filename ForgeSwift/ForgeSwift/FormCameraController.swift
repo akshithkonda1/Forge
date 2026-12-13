@@ -107,6 +107,8 @@ struct CameraPreview: UIViewRepresentable {
     let session: AVCaptureSession
     func makeUIView(context: Context) -> PreviewView {
         let v = PreviewView()
+        // Live camera feed: Smart Invert would show a photo negative.
+        v.accessibilityIgnoresInvertColors = true
         v.videoPreviewLayer.session = session
         v.videoPreviewLayer.videoGravity = .resizeAspectFill
         return v

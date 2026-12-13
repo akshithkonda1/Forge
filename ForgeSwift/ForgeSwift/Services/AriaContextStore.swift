@@ -15,8 +15,12 @@ final class AriaContextStore: ObservableObject {
     @Published private(set) var memory: AriaContextMemory.Snapshot
 
     private let defaults = UserDefaults.standard
-    private let storageKey = "forge.aria.userContext"
+    private let storageKey = "forge.aria.userContext" // gitleaks:allow — UserDefaults key name, not a credential
     private let userIdKey = "forge.aria.userId"
+    private let continuityKey = "forge.health.continuity.v1"
+    /// Serial, so memory-file writes land in the order they were queued and
+    /// `eraseForAccountDeletion()` can wait for every earlier write before deleting.
+    private let memoryWriteQueue = DispatchQueue(label: "forge.aria.contextMemory.write", qos: .utility)
 
     private init() {
         if let data = defaults.data(forKey: storageKey),
@@ -46,6 +50,29 @@ final class AriaContextStore: ObservableObject {
             return String(format: "%02d:%02d", (h + 1) % 24, 0)
         }
         return String(format: "%02d:%02d", h, m)
+    }
+
+    /// "Delete local data": erases what ARIA has learned on this phone. That
+    /// is the saved context (tags, goals, constraints, patterns, insights,
+    /// relationship level, habits), the dream journal, the context-memory
+    /// file, the knowledge notes, the health-continuity copy and the last
+    /// observed payloads. The memory file is deleted on the write queue after
+    /// every save already queued, so none of them can write the old memory back.
+    func eraseForAccountDeletion() {
+        defaults.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: userIdKey)
+        defaults.removeObject(forKey: continuityKey)
+        defaults.removeObject(forKey: AriaDreamJournal.storageKey)
+        AriaKnowledgeLedgerStore.erase()
+        context = AriaContext(userId: UUID().uuidString)
+        memory = AriaContextMemory.Snapshot()
+        lastProactiveInsight = nil
+        lastObservedContext = nil
+        lastDailyStory = nil
+        lastHealthScout = nil
+        memoryWriteQueue.sync {
+            AriaContextMemoryStore.erase()
+        }
     }
 
     func configure(userId: String? = nil) {
@@ -119,6 +146,29 @@ final class AriaContextStore: ObservableObject {
 
         let workouts30d = WorkoutHistoryWindow.completedCount(in: store.health.workoutHistory)
 
+        let feeling = lastSleep.flatMap { SleepFeelingStore.feeling(on: $0.date) }
+        let asleepOldestFirst = Array(store.health.sleepData.map(\.totalHours).reversed())
+        let stretchHours: Double = {
+            guard !asleepOldestFirst.isEmpty else { return 0 }
+            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleepOldestFirst)
+            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+            return SleepDebtMeter.make(
+                nightsByDate: byDate,
+                needHours: need,
+                asleepHoursOldestFirst: asleepOldestFirst
+            ).stretchHours
+        }()
+        let tonight = SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretchHours,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
+        context.lifestyleTags.removeAll { $0.hasPrefix("sleep_tonight:") }
+        context.lifestyleTags.append(tonight.lifestyleTag)
+        if tonight.softerWake, !context.lifestyleTags.contains("sleep_tonight:softer_wake") {
+            context.lifestyleTags.append("sleep_tonight:softer_wake")
+        }
+
         let sleepDomain = ARIAContextPayload.SleepDomain(
             durationMinutes: lastSleep.map { $0.totalHours * 60 },
             efficiency: lastSleep.map { min(1.0, Double($0.score) / 100.0) },
@@ -126,7 +176,12 @@ final class AriaContextStore: ObservableObject {
             deepMinutes: lastSleep.map { Double($0.deepMinutes) },
             hrv: store.health.dailyMetrics.hrv > 0 ? Double(store.health.dailyMetrics.hrv) : nil,
             restingHR: store.health.dailyMetrics.restingHR > 0 ? Double(store.health.dailyMetrics.restingHR) : nil,
-            nightsAvailable: nights > 0 ? nights : nil
+            nightsAvailable: nights > 0 ? nights : nil,
+            tonightPrimary: tonight.primary.rawValue,
+            tonightAction: tonight.actionTitle,
+            tonightBecause: tonight.because,
+            tonightReceipt: tonight.receiptLine,
+            softerWake: tonight.softerWake
         )
         let readinessDomain = ARIAContextPayload.ReadinessDomain(
             hrv7DayTrend: hrvTrend,
@@ -218,13 +273,24 @@ final class AriaContextStore: ObservableObject {
             recoveryConsistencyDelta: nil
         )
         let cyclePhaseDirective: String? = {
+            let domain = CyclePhaseCoachingDirective.classifyDomain(from: query ?? "")
+            let snap = MenstrualHealthStore.shared.snapshot
+            if snap.trackingEnabled, snap.lifeStage != .cycling {
+                let text = CyclePhaseCoachingDirective.directive(
+                    for: snap.phase,
+                    domain: domain,
+                    confidence: snap.confidence,
+                    ovulationMethod: nil,
+                    lifeStage: snap.lifeStage,
+                    physiologySignal: snap.physiologySignal
+                )
+                return text.isEmpty ? nil : text
+            }
             guard let phaseTag = context.lifestyleTags.first(where: { $0.hasPrefix("cycle_phase:") }) else {
                 return nil
             }
             let phaseRaw = String(phaseTag.dropFirst("cycle_phase:".count))
             guard let phase = MenstrualPhase(rawValue: phaseRaw), phase != .unknown else { return nil }
-            let domain = CyclePhaseCoachingDirective.classifyDomain(from: query ?? "")
-            let snap = MenstrualHealthStore.shared.snapshot
             let confidence: Double = {
                 if snap.trackingEnabled, snap.phase == phase, snap.confidence > 0 {
                     return snap.confidence
@@ -240,7 +306,9 @@ final class AriaContextStore: ObservableObject {
                 for: phase,
                 domain: domain,
                 confidence: confidence,
-                ovulationMethod: method
+                ovulationMethod: method,
+                lifeStage: snap.lifeStage,
+                physiologySignal: snap.physiologySignal
             )
             return text.isEmpty ? nil : text
         }()
@@ -409,7 +477,7 @@ final class AriaContextStore: ObservableObject {
     func persistContinuity(learner: HealthIngestLearner, scout: HealthScoutReport) {
         let envelope = HealthContinuityEnvelope.make(learner: learner, scout: scout)
         if let data = try? JSONEncoder().encode(envelope) {
-            defaults.set(data, forKey: "forge.health.continuity.v1")
+            defaults.set(data, forKey: continuityKey)
         }
         HealthContinuityCloud.save(envelope)
     }
@@ -1243,22 +1311,16 @@ final class AriaContextStore: ObservableObject {
 
     private func persistMemory() {
         let snap = memory
-        DispatchQueue.global(qos: .utility).async {
+        memoryWriteQueue.async {
             let compacted = AriaContextMemory.compact(snap)
             _ = AriaContextMemoryStore.save(compacted)
         }
     }
 }
 
-/// CloudKit private database only. Never Forge's API.
+/// On-device only. Health continuity is not written to CloudKit or any server.
 enum HealthContinuityCloud {
     static func save(_ envelope: HealthContinuityEnvelope) {
-        #if canImport(CloudKit)
-        // XCTest / missing entitlement: skip. A new phone reads this after iCloud login.
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         _ = envelope
-        #else
-        _ = envelope
-        #endif
     }
 }

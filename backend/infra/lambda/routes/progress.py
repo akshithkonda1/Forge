@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from responses import ok
+from http_responses import ok
 from security import demo_data_enabled
 from seed_data import default_personal_records, default_sleep, default_workout_history
 from services import scoring
