@@ -7,6 +7,17 @@ import ForgeCore
 enum ForgeNotificationScheduler {
     private static let center = UNUserNotificationCenter.current()
 
+    /// Cycle reminders. With previews hidden (iOS's default while locked) the
+    /// title is hidden too and this neutral placeholder shows instead.
+    static let cycleCategory = "forge.cycle"
+    static let cycleNotificationCategory = UNNotificationCategory(
+        identifier: cycleCategory,
+        actions: [],
+        intentIdentifiers: [],
+        hiddenPreviewsBodyPlaceholder: "A Cycle Health update",
+        options: []
+    )
+
     enum ID {
         static let workout = "forge.notification.workout"
         static let recovery = "forge.notification.recovery"
@@ -90,8 +101,8 @@ enum ForgeNotificationScheduler {
             await scheduleDaily(
                 id: ID.recovery,
                 hour: 9, minute: 30,
-                title: "Recovery Check",
-                body: "Review your HRV and sleep before deciding on intensity today."
+                title: "Sleep check-in",
+                body: "Look at last night's sleep and HRV before you pick today's intensity."
             )
         }
 
@@ -109,22 +120,22 @@ enum ForgeNotificationScheduler {
             await scheduleInterval(
                 id: ID.lifestyleHydration,
                 hours: 2,
-                title: "Hydration Check",
-                body: "Time for water — stay on track with your lifestyle goals.",
+                title: "Water",
+                body: "A glass of water is a good idea about now.",
                 destination: "forge://hydration"
             )
             await scheduleDaily(
                 id: ID.lifestyleLunch,
                 hour: 12, minute: 0,
-                title: "Lunch Reminder",
-                body: "Log your meal to keep protein and calories accurate.",
+                title: "Lunch",
+                body: "When you eat, log it so today's protein and calories stay accurate.",
                 destination: "forge://lifestyle/nutrition"
             )
             await scheduleDaily(
                 id: ID.lifestyleDinner,
                 hour: 18, minute: 30,
-                title: "Dinner Reminder",
-                body: "Plan a protein-forward dinner to close your macro gap.",
+                title: "Dinner",
+                body: "When you eat, log it so tomorrow's plan has the whole day.",
                 destination: "forge://lifestyle/nutrition"
             )
             await scheduleSleepNudges(
@@ -293,6 +304,7 @@ enum ForgeNotificationScheduler {
         if settings.discretionMode == .stealth { return }
 
         let kind = settings.discretionMode == .kind
+        ForgeNotificationCategories.add(cycleNotificationCategory)
 
         // 1. Daily BBT reminder at user-configured hour
         if settings.bbtReminderEnabled {
@@ -300,10 +312,11 @@ enum ForgeNotificationScheduler {
                 id: ID.cycleBBTReminder,
                 hour: settings.bbtReminderHour,
                 minute: 0,
-                title: kind ? "Morning log" : "Log your BBT",
+                title: kind ? "Morning log" : "Cycle Health",
                 body: kind
                     ? "A quiet morning reading when you have a moment."
-                    : "Take your temperature before getting up — consistency improves your cycle accuracy."
+                    : "Log your BBT: take your temperature before getting up. A steady time keeps your estimates accurate.",
+                category: cycleCategory
             )
         }
 
@@ -316,8 +329,9 @@ enum ForgeNotificationScheduler {
                 await scheduleOnce(
                     id: ID.cycleOPKWindow,
                     date: opkStart,
-                    title: "Ovulation test window open",
-                    body: "Your predicted ovulation is in ~3 days. Start LH testing now for best results."
+                    title: "Cycle Health",
+                    body: "Ovulation test window open. Predicted ovulation is in about 3 days, so LH tests now give the clearest read.",
+                    category: cycleCategory
                 )
             }
         }
@@ -333,8 +347,9 @@ enum ForgeNotificationScheduler {
                 await scheduleOnce(
                     id: ID.cycleFertileWindow,
                     date: alertDate,
-                    title: "Fertile window opening soon",
-                    body: "Your fertile window is predicted to open in ~2 days."
+                    title: "Cycle Health",
+                    body: "Your fertile window is predicted to open in about 2 days.",
+                    category: cycleCategory
                 )
             }
         }
@@ -348,10 +363,11 @@ enum ForgeNotificationScheduler {
                 await scheduleOnce(
                     id: ID.cyclePeriodReminder,
                     date: reminderDate,
-                    title: kind ? "Take it easy tomorrow" : "Period predicted tomorrow",
+                    title: kind ? "Take it easy tomorrow" : "Cycle Health",
                     body: kind
                         ? "A little extra care may land well. Open Forge for the rest."
-                        : "Your period is expected to start around tomorrow (\(nextPeriod.earliestDayKey) – \(nextPeriod.latestDayKey))."
+                        : "Period predicted tomorrow (\(nextPeriod.earliestDayKey) – \(nextPeriod.latestDayKey)).",
+                    category: cycleCategory
                 )
             }
         }
@@ -418,7 +434,8 @@ enum ForgeNotificationScheduler {
         title: String,
         body: String,
         destination: String? = nil,
-        interruptionLevel: UNNotificationInterruptionLevel = .active
+        interruptionLevel: UNNotificationInterruptionLevel = .active,
+        category: String? = nil
     ) async {
         var components = DateComponents()
         components.hour = hour
@@ -426,6 +443,7 @@ enum ForgeNotificationScheduler {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
+        if let category { content.categoryIdentifier = category }
         if interruptionLevel != .passive {
             content.sound = .default
         }
@@ -463,12 +481,19 @@ enum ForgeNotificationScheduler {
         try? await center.add(request)
     }
 
-    private static func scheduleOnce(id: String, date: Date, title: String, body: String) async {
+    private static func scheduleOnce(
+        id: String,
+        date: Date,
+        title: String,
+        body: String,
+        category: String? = nil
+    ) async {
         guard date > Date() else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
+        if let category { content.categoryIdentifier = category }
         let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
         let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
@@ -492,5 +517,19 @@ enum ForgeNotificationScheduler {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(hours * 3600), repeats: true)
         let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
         try? await center.add(request)
+    }
+}
+
+/// `setNotificationCategories` replaces the whole set, so two features each
+/// registering their own category erased each other (the wake alarm's
+/// Snooze / I'm up actions, the cycle placeholder). This adds or replaces one.
+enum ForgeNotificationCategories {
+    static func add(_ category: UNNotificationCategory) {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationCategories { existing in
+            var merged = existing.filter { $0.identifier != category.identifier }
+            merged.insert(category)
+            center.setNotificationCategories(merged)
+        }
     }
 }

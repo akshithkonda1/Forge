@@ -171,7 +171,8 @@ enum SleepAlarmScheduler {
             intentIdentifiers: [],
             options: [.customDismissAction]
         )
-        center.setNotificationCategories([category])
+        // Add, don't replace: other features register categories too.
+        ForgeNotificationCategories.add(category)
     }
 
     static func sync(_ alarms: [ForgeAlarm], promptIfUndetermined: Bool = false) async {
