@@ -242,6 +242,58 @@ jobs:
               --severity ERROR .
           fi
 
+  # Infrastructure: Terraform format/validate + tfsec over backend/infra.
+  # Always runs (required-check safe); steps skip when the PR touches no
+  # infra. Push/schedule always scan everything.
+  infra:
+    name: Infrastructure (Terraform + tfsec)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect infra changes
+        id: changes
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            infra:
+              - 'backend/infra/**'
+              - '.github/workflows/security.yml'
+
+      - name: Set up Terraform
+        if: github.event_name != 'pull_request' || steps.changes.outputs.infra == 'true'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform fmt + validate
+        if: github.event_name != 'pull_request' || steps.changes.outputs.infra == 'true'
+        working-directory: backend/infra
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - name: tfsec
+        if: github.event_name != 'pull_request' || steps.changes.outputs.infra == 'true'
+        uses: aquasecurity/tfsec-sarif-action@21ded20e8ca120cd9d3d6ab04ef746477542a608
+        with:
+          sarif_file: tfsec.sarif
+          working_directory: backend/infra
+
+      - name: Upload tfsec SARIF
+        if: github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: tfsec.sarif
+          category: tfsec
+
   # AI auditor: Claude reviews the PR diff for security issues the
   # pattern scanners miss (auth logic, cross-user access, privacy leaks).
   # Runs through the Claude Code action on the subscription OAuth token
