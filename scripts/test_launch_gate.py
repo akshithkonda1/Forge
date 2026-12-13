@@ -641,6 +641,9 @@ def _window(index, busy, total):
 
 
 class MainThreadPassRule(unittest.TestCase):
+    # Busy values that must count as hitches sit just above
+    # MAIN_THREAD_BLOCK_MAX_S (3.0 since 2026-12-12); a window exactly at the
+    # limit is not over it.
     def _judge(self, windows, first_frame_s):
         return lg.judge_main_thread(
             windows,
@@ -663,7 +666,7 @@ class MainThreadPassRule(unittest.TestCase):
 
     def test_window_zero_after_a_fast_frame_is_startup(self):
         ok, measured = self._judge([
-            _window(0, 3.0, 25000),
+            _window(0, 3.5, 25000),
             _window(1, 0.0, 2000),
             _window(2, 0.1, 2000),
             _window(3, 0.0, 2000),
@@ -673,32 +676,32 @@ class MainThreadPassRule(unittest.TestCase):
         self.assertIn("not counted", measured)
 
     def test_window_zero_after_a_slow_frame_still_fails(self):
-        ok, measured = self._judge([_window(0, 3.0, 2000)], 5.0)
+        ok, measured = self._judge([_window(0, 3.5, 2000)], 5.0)
         self.assertFalse(ok)
         self.assertIn("window 0", measured)
 
     def test_window_zero_with_no_frame_still_fails(self):
-        ok, _measured = self._judge([_window(0, 3.0, 2000)], None)
+        ok, _measured = self._judge([_window(0, 3.5, 2000)], None)
         self.assertFalse(ok)
 
     def test_two_consecutive_windows_fail_even_after_a_fast_frame(self):
         ok, _measured = self._judge([
-            _window(0, 3.0, 2000),
-            _window(1, 2.5, 2000),
+            _window(0, 3.5, 2000),
+            _window(1, 3.2, 2000),
         ], 1.4)
         self.assertFalse(ok)
 
     def test_two_consecutive_knife_edge_windows_fail(self):
         ok, _measured = self._judge([
-            _window(1, 2.05, 200),
-            _window(2, 2.05, 200),
+            _window(1, 3.05, 200),
+            _window(2, 3.05, 200),
         ], 1.4)
         self.assertFalse(ok)
 
     def test_later_window_clearly_over_fails_with_a_coarse_sample(self):
         ok, _measured = self._judge([
             _window(0, 0.1, 2000),
-            _window(2, 2.88, 468),
+            _window(2, 3.88, 468),
         ], 4.0)
         self.assertFalse(ok)
 
@@ -712,7 +715,7 @@ class MainThreadPassRule(unittest.TestCase):
     def test_later_knife_edge_with_enough_samples_fails(self):
         ok, _measured = self._judge([
             _window(0, 0.0, 2000),
-            _window(3, 2.05, 900),
+            _window(3, 3.05, 900),
         ], 5.0)
         self.assertFalse(ok)
 
