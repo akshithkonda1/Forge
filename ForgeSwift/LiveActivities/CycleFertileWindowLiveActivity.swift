@@ -7,7 +7,9 @@ import ActivityKit
 //
 // Lock Screen banner + Dynamic Island for cycle fertile window tracking.
 // Active during fertileWindow and ovulation phases; shows phase, day,
-// fertile score, and ovulation countdown.
+// fertile score, and ovulation countdown. Only runs in a Discretion Mode
+// that allows it, and the cycle details are `.privacySensitive()` so iOS
+// hides them while the phone is locked.
 
 struct CycleFertileWindowLiveActivity: Widget {
     var body: some WidgetConfiguration {
@@ -28,6 +30,7 @@ struct CycleFertileWindowLiveActivity: Widget {
                         Text("Day \(day)")
                             .font(ForgeFont.sans(15, weight: .bold))
                             .foregroundStyle(.white)
+                            .privacySensitive()
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -44,19 +47,23 @@ struct CycleFertileWindowLiveActivity: Widget {
                         }
                         Spacer()
                     }
+                    .privacySensitive()
                 }
             } compactLeading: {
                 Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
                     .foregroundStyle(Color.orange)
             } compactTrailing: {
-                if let days = state.daysUntilOvulation {
-                    Text("\(days)d")
-                        .font(ForgeFont.sans(12, weight: .semibold))
-                } else if state.isActiveFertileWindow {
-                    Text("Fertile")
-                        .font(ForgeFont.sans(12, weight: .semibold))
-                        .foregroundStyle(Color.orange)
+                Group {
+                    if let days = state.daysUntilOvulation {
+                        Text("\(days)d")
+                            .font(ForgeFont.sans(12, weight: .semibold))
+                    } else if state.isActiveFertileWindow {
+                        Text("Fertile")
+                            .font(ForgeFont.sans(12, weight: .semibold))
+                            .foregroundStyle(Color.orange)
+                    }
                 }
+                .privacySensitive()
             } minimal: {
                 Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
                     .foregroundStyle(Color.orange)
@@ -73,6 +80,7 @@ private struct LockScreenCycleView: View {
             Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
                 .font(.system(size: ForgeDS.Icon.xl, weight: .semibold))
                 .foregroundStyle(Color.orange)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
                 Text(CycleSurfacePolicy.phaseLabel(state.phase))
@@ -105,5 +113,7 @@ private struct LockScreenCycleView: View {
             }
         }
         .padding(14)
+        .privacySensitive()
+        .accessibilityElement(children: .combine)
     }
 }

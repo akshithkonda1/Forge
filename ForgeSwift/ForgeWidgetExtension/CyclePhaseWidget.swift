@@ -97,8 +97,24 @@ struct CyclePhaseWidgetView: View {
         .accessibilityLabel(line)
     }
 
-    @ViewBuilder
+    /// Phase and day are the one cycle detail a stranger could read off a
+    /// locked phone, so they're privacy-sensitive: iOS hides them while
+    /// locked. VoiceOver reads one line instead of the phase symbol's name.
     private var clinical: some View {
+        clinicalContent
+            .privacySensitive()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(clinicalSpoken)
+    }
+
+    private var clinicalSpoken: String {
+        guard let snap = entry.snapshot, snap.cyclePhase != nil else { return "Cycle, nothing to show yet" }
+        if let day = snap.cycleDayInCycle { return "Cycle, \(phaseLabel), day \(day)" }
+        return "Cycle, \(phaseLabel)"
+    }
+
+    @ViewBuilder
+    private var clinicalContent: some View {
         if let snap = entry.snapshot, snap.cyclePhase != nil {
             switch family {
             case .accessoryCircular:
