@@ -220,9 +220,9 @@ struct AINutritionCoachCard: View {
             generated.append(("drop.fill", .steel, "Hydration is on track", "\(Int(stats.water)) glasses today, including anything Apple Health already had."))
         }
         if stats.sleepHours < 7 {
-            generated.append(("moon.stars.fill", Color.aurora, "Sleep is limiting recovery", "Last night: \(String(format: "%.1f", stats.sleepHours))h. Better sleep improves nutrient partitioning."))
+            generated.append(("moon.stars.fill", Color.aurora, "Sleep is cutting into your rest", "Last night: \(String(format: "%.1f", stats.sleepHours))h. Better sleep improves nutrient partitioning."))
         } else {
-            generated.append(("moon.stars.fill", Color.aurora, "Recovery window is strong", "Sleep and activity are aligned — great day to push training intensity."))
+            generated.append(("moon.stars.fill", Color.aurora, "Rest window is strong", "Sleep and activity are aligned — great day to push training intensity."))
         }
         return generated
     }
@@ -368,7 +368,7 @@ struct AIMealSuggestionsCard: View {
 
         if pool.isEmpty {
             return [
-                AIMealSuggestion(name: "Grilled Chicken + Rice", cal: 480, protein: 42, carbs: 52, fat: 8, reason: "High-protein recovery meal"),
+                AIMealSuggestion(name: "Grilled Chicken + Rice", cal: 480, protein: 42, carbs: 52, fat: 8, reason: "High-protein recharge meal"),
                 AIMealSuggestion(name: "Greek Yogurt Parfait", cal: 320, protein: 28, carbs: 38, fat: 6, reason: "Light protein boost"),
             ]
         }

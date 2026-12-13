@@ -681,7 +681,7 @@ enum ExerciseLibrary {
             case .calisthenics: return "Your body is the gym. I'll walk you through every skill."
             case .sports: return "Court, field, water, trail — tell me you played, and I'll log it as training."
             case .weights: return "Barbells, dumbbells, machines — load you can progress."
-            case .conditioning: return "Heart and lungs. Work you can recover from."
+            case .conditioning: return "Heart and lungs. Work you can recharge from."
             case .mobility: return "Range, reset, and the work that keeps you training."
             case .tools: return "Bands, rings, sleds, and the kit around the floor."
             }

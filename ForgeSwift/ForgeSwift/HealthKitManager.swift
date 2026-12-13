@@ -296,6 +296,10 @@ class HealthKitManager: ObservableObject {
     /// The system error goes to ReliabilityLog, not the screen.
     static let healthAccessFailedMessage =
         "Couldn't connect Apple Health. Check Forge's access in Settings › Health › Data Access & Devices."
+    /// A failed write to Apple Health the person should hear about. Shown by
+    /// `.forgeHealthWriteToast()`; cleared when it's dismissed or times out.
+    @Published var healthWriteNotice: HealthWriteNotice?
+    var healthWriteGate = HealthWriteFailureGate()
     
     private let authorizationRequestedKey = "HealthKitAuthorizationRequested"
     /// Overlapping live-status probes. A slower older authorization loop

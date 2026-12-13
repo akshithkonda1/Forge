@@ -15,7 +15,7 @@ public struct ForgeHRZone: Equatable, Sendable {
     /// Effort is framed as information, never as a demand.
     public var coachingLine: String {
         switch zone {
-        case 1: return "Easy does it — this pace is pure recovery."
+        case 1: return "Easy does it — this pace is a pure reset."
         case 2: return "Perfect Zone 2 — this is what building your base feels like."
         case 3: return "Strong steady work. Breathing hard but in control is the spot."
         case 4: return "High effort — great in doses. Listen for when it's enough."
