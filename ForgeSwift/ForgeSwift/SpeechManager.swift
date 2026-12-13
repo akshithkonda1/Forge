@@ -197,6 +197,14 @@ final class SpeechManager: ObservableObject {
         guard recognitionGeneration == generation else { return }
         recognitionAttempts += 1
 
+        // Refuse before the record session exists. A later failure must not
+        // leave the microphone hot, and audio must not leave the phone.
+        guard let recognizer = speechRecognizer, recognizer.supportsOnDeviceRecognition else {
+            voiceState = .error("On-device speech isn't available")
+            hardStop(clearText: true)
+            return
+        }
+
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(
@@ -208,6 +216,7 @@ final class SpeechManager: ObservableObject {
         } catch {
             guard recognitionGeneration == generation else { return }
             voiceState = .error("Microphone error")
+            hardStop(clearText: true)
             return
         }
         guard recognitionGeneration == generation else {
@@ -218,9 +227,9 @@ final class SpeechManager: ObservableObject {
         }
 
         recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
-        guard let recognitionRequest else { return }
-        guard let recognizer = speechRecognizer, recognizer.supportsOnDeviceRecognition else {
-            voiceState = .error("On-device speech isn't available")
+        guard let recognitionRequest else {
+            voiceState = .error("Microphone error")
+            hardStop(clearText: true)
             return
         }
         recognitionRequest.shouldReportPartialResults = true
@@ -234,6 +243,7 @@ final class SpeechManager: ObservableObject {
         let format = inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
             voiceState = .error("No microphone input")
+            hardStop(clearText: true)
             return
         }
 

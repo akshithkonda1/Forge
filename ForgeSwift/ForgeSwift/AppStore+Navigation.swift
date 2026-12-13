@@ -81,10 +81,7 @@ extension AppStore {
             }()
         )
 
-        let windDown = WindDownPredictor.plan(
-            recentOnsets: health.sleepData.compactMap(\.onset),
-            recentSleepMinutes: health.sleepData.map { $0.totalHours * 60 }
-        )
+        let feeling = SleepData.lastNight(in: health.sleepData).flatMap { SleepFeelingStore.feeling(on: $0.date) }
         let asleepOldestFirst = Array(health.sleepData.map(\.totalHours).reversed())
         let needHours = HealthKitSleepService.shared.estimatedSleepNeed(from: health.sleepData)
         let byDate = SleepDebtMeter.uniquedNightsByDate(health.sleepData.map { ($0.date, $0.totalHours) })
@@ -93,6 +90,16 @@ extension AppStore {
             needHours: needHours,
             asleepHoursOldestFirst: asleepOldestFirst
         ).stretchHours
+        let decision = SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: asleepOldestFirst.isEmpty ? 0 : stretch,
+            lowEnergyDay: health.readiness.overall < 60
+        )
+        let windDownBase = WindDownPredictor.plan(
+            recentOnsets: health.sleepData.compactMap(\.onset),
+            recentSleepMinutes: health.sleepData.map { $0.totalHours * 60 }
+        )
+        let windDown = windDownBase.map { WindDownPredictor.applyingDecision($0, decision: decision) }
         let snapshot = HomeWidgetSnapshot(
             readiness: health.readiness.overall,
             readinessLabel: health.readiness.hasScore ? ReadinessBand(score: health.readiness.overall).label : "—",
@@ -102,6 +109,7 @@ extension AppStore {
             tonightWindDown: windDown?.windDownStart,
             sleepNeedHours: asleepOldestFirst.isEmpty ? nil : needHours,
             shortStretchHours: asleepOldestFirst.isEmpty ? nil : stretch,
+            tonightNextAction: decision.glanceLine,
             hydrationMl: waterMl,
             hydrationTargetMl: waterTarget,
             cyclePhase: cycle.settings.enabled ? cycle.snapshot.phase.rawValue : nil,

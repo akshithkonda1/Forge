@@ -1,4 +1,5 @@
 import CoreText
+import SwiftUI
 import XCTest
 @testable import ForgeCore
 
@@ -81,6 +82,19 @@ final class ForgeFontTests: XCTestCase {
             default:
                 XCTAssertTrue(face.rawValue.hasPrefix("Geist"))
             }
+        }
+    }
+
+    /// Bold Text steps each Geist face one weight heavier, like system fonts;
+    /// the single-weight serif stays as it is.
+    func testBoldTextStepsFacesHeavier() {
+        XCTAssertEqual(ForgeFont.face(for: .light, boldText: true), .medium)
+        XCTAssertEqual(ForgeFont.face(for: .regular, boldText: true), .semibold)
+        XCTAssertEqual(ForgeFont.face(for: .medium, boldText: true), .bold)
+        XCTAssertEqual(ForgeFont.face(for: .semibold, boldText: true), .bold)
+        XCTAssertEqual(ForgeFont.face(for: .bold, boldText: true), .bold)
+        for weight: Font.Weight in [.light, .regular, .medium, .semibold, .bold] {
+            XCTAssertEqual(ForgeFont.face(for: weight, boldText: false), ForgeFont.face(for: weight))
         }
     }
 }

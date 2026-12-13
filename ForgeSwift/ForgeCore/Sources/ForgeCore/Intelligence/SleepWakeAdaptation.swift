@@ -39,6 +39,15 @@ public enum SleeperDepth: String, Sendable, Codable, CaseIterable {
         case .superDeep: return "Super-deep"
         }
     }
+
+    /// One step heavier for a rough morning — widens the smart-wake lead without a new UI control.
+    public var softer: SleeperDepth {
+        switch self {
+        case .standard: return .deep
+        case .deep: return .superDeep
+        case .superDeep: return .superDeep
+        }
+    }
 }
 
 public enum SmartAlarmWindow: Sendable {
@@ -91,7 +100,7 @@ public enum WakeStruggleStore: Sendable {
     }
 
     public static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let parts = calendar.dayKeyCalendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 

@@ -27,6 +27,8 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
         override func viewDidLoad() {
             super.viewDidLoad()
             view.backgroundColor = .black
+            // Live camera feed: Smart Invert would show a photo negative.
+            view.accessibilityIgnoresInvertColors = true
 
             guard let device = AVCaptureDevice.default(for: .video),
                   let input = try? AVCaptureDeviceInput(device: device),

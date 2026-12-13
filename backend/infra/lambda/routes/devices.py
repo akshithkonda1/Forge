@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from storage import dynamodb, keys
 
 _CATALOG_PATH = Path(__file__).resolve().parent.parent / "data" / "health_device_catalog.json"
