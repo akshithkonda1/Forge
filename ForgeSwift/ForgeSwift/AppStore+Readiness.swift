@@ -196,7 +196,14 @@ extension AppStore {
         if let cycle = computed.cycle {
             let generation = MenstrualHealthStore.shared.installSnapshot(cycle)
             Task { @MainActor in
-                await MenstrualHealthStore.shared.publishCycleSideEffects(cycle, generation: generation)
+                let store = MenstrualHealthStore.shared
+                await store.publishCycleSideEffects(cycle, generation: generation)
+                // What refresh(from:) did after its recompute, before this path
+                // replaced it: partner digest, ARIA tags, and a fresh read of
+                // temperature, resting HR and HRV from Health (#602).
+                store.recomputePartner()
+                store.pushAriaTags()
+                await store.refreshPhysiologyFromHealth()
             }
         }
         learnFromFirstHealthConnectIfNeeded()
