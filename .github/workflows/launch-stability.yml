@@ -204,5 +204,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: launch-gate-evidence
-          path: /tmp/launch-gate
+          # Gate evidence + build log, kept so a module-level break can
+          # be diagnosed from the run without reproducing it locally.
+          path: |
+            /tmp/launch-gate
+            /tmp/launch-build.log
+          retention-days: 30
           if-no-files-found: warn
