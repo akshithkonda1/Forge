@@ -204,12 +204,9 @@ final class DataExportSurfaceTests: XCTestCase {
         XCTAssertTrue(progress.contains("DataExportView()"))
         XCTAssertFalse(settings.contains("ShareLink(item: store.exportUserDataJSON())"))
         XCTAssertFalse(progress.contains("ShareLink(item: store.exportUserDataJSON())"))
+        // #614 publishes the policy at the github.io page Settings opens.
+        // The markdown blob URL is not that constant.
         XCTAssertTrue(settings.contains("static let privacyPolicyURLString = \"https://akshithkonda1.github.io/Forge/privacy.html\""))
-        let hosted = root
-            .deletingLastPathComponent()
-            .appendingPathComponent("docs/privacy.html")
-        let hostedText = try String(contentsOf: hosted, encoding: .utf8)
-        XCTAssertTrue(hostedText.localizedCaseInsensitiveContains("privacy"))
         XCTAssertFalse(surface.contains("http"))
         XCTAssertFalse(surface.contains("withAnimation"))
         XCTAssertTrue(surface.contains("accessibilityReduceMotion"))

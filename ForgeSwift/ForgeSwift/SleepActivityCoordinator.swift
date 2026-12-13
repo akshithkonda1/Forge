@@ -25,7 +25,8 @@ enum SleepActivityCoordinator {
             sleepNeedHours: snapshot.sleepNeedHours,
             shortStretchHours: snapshot.shortStretchHours,
             energyWindowTitle: snapshot.sleepWindowTitle,
-            tonightWindDown: snapshot.tonightWindDown
+            tonightWindDown: snapshot.tonightWindDown,
+            tonightNextAction: snapshot.tonightNextAction
         )
 
         if shouldShow {
@@ -51,13 +52,23 @@ enum SleepActivityCoordinator {
     }
 
     static func shouldPresent(snapshot: HomeWidgetSnapshot, now: Date = Date()) -> Bool {
-        SleepActivityPublishPolicy.shouldPresent(
-            hasDebtNeedGlance: HomeWidgetSleepDisplay.debtNeedLine(snapshot) != nil,
-            hasEnergyGlance: HomeWidgetSleepDisplay.energyGlanceLine(snapshot) != nil,
-            tonightWindDown: snapshot.tonightWindDown,
-            shortStretchHours: snapshot.shortStretchHours,
-            now: now
-        )
+        let hasGlance = HomeWidgetSleepDisplay.debtNeedLine(snapshot) != nil
+            || HomeWidgetSleepDisplay.energyGlanceLine(snapshot) != nil
+            || HomeWidgetSleepDisplay.tonightActionLine(snapshot) != nil
+        guard hasGlance else { return false }
+
+        if let wind = snapshot.tonightWindDown {
+            let start = wind.addingTimeInterval(-leadSeconds)
+            let end = wind.addingTimeInterval(trailSeconds)
+            if now >= start && now <= end { return true }
+        }
+
+        // Daytime energy glance when short stretch is present.
+        let hour = Calendar.current.component(.hour, from: now)
+        if let stretch = snapshot.shortStretchHours, stretch > 0.05, (6...21).contains(hour) {
+            return true
+        }
+        return false
     }
 
     private static func endAll() async {

@@ -1,5 +1,8 @@
 import SwiftUI
 import CoreText
+#if canImport(UIKit) && !os(watchOS)
+import UIKit
+#endif
 
 // MARK: - Forge typefaces
 //
@@ -81,6 +84,31 @@ public enum ForgeFont {
         return .regular
     }
 
+    // MARK: Bold Text
+
+    /// The system's Bold Text setting. System fonts follow it on their own;
+    /// `Font.custom` does not, so Geist would stay regular without this.
+    public static var boldTextEnabled: Bool {
+        #if canImport(UIKit) && !os(watchOS)
+        return UIAccessibility.isBoldTextEnabled
+        #else
+        return false
+        #endif
+    }
+
+    /// The face for `weight`, one step heavier under Bold Text, the way system
+    /// fonts respond: light → medium, regular → semibold, medium and up → bold.
+    public static func face(for weight: Font.Weight, boldText: Bool) -> Face {
+        let base = face(for: weight)
+        guard boldText else { return base }
+        switch base {
+        case .light: return .medium
+        case .regular: return .semibold
+        case .medium, .semibold, .bold: return .bold
+        case .serif, .serifItalic: return base
+        }
+    }
+
     /// Default point size of each text style at the standard (Large) setting.
     public static func defaultSize(for style: Font.TextStyle) -> CGFloat {
         switch style {
@@ -109,7 +137,7 @@ public enum ForgeFont {
         relativeTo style: Font.TextStyle? = nil
     ) -> Font {
         registerIfNeeded()
-        let name = face(for: weight).rawValue
+        let name = face(for: weight, boldText: boldTextEnabled).rawValue
         if let style {
             return .custom(name, size: size, relativeTo: style)
         }

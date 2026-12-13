@@ -7,10 +7,6 @@
 	     keys that cannot be expressed as an INFOPLIST_KEY_* build setting live
 	     here — an array of dictionaries cannot. -->
 
-	<!-- Lets iOS hand a CloudKit share straight to Forge when a supporter accepts
-	     an invite, landing in userDidAcceptCloudKitShareWith. Without it the
-	     share URL opens in Safari and stops there, which is the whole accept
-	     path for partner sharing. -->
 	<!-- Health usage strings also live as INFOPLIST_KEY_* build settings.
 	     Duplicating them here means a missing build-setting merge cannot
 	     ship an app that aborts on the first Allow tap. -->
@@ -32,8 +28,9 @@
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Forge counts your open reminders — overdue, due today, high priority — so ARIA can fit training around your workload. Titles and notes stay on this iPhone and are never stored or uploaded.</string>
 
-	<key>CKSharingSupported</key>
-	<true/>
+	<!-- Standard HTTPS and on-device encryption only. Exempt from export paperwork. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 
 	<!-- Distinct from SpringBoard and not a solid generated field — the
 	     launch-stability first_frame check rejects a uniform screenshot. -->

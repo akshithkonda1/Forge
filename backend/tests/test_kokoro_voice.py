@@ -11,7 +11,7 @@ from unittest.mock import patch
 import _bootstrap  # noqa: F401
 
 from handler import handler  # noqa: E402
-from responses import RouteError  # noqa: E402
+from http_responses import RouteError  # noqa: E402
 from security import PAID_AI_ROUTES  # noqa: E402
 from services import kokoro_voice  # noqa: E402
 from services import voice_provider  # noqa: E402

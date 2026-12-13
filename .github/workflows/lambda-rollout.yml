@@ -1,0 +1,127 @@
+name: 'Lambda Rollout'
+
+# Staged Lambda rollouts. With enable_staged_deploys = true, `terraform apply`
+# publishes a new Lambda version but leaves the "live" alias where it was.
+# This workflow then shifts traffic to the new version through CodeDeploy
+# (canary, automatic rollback on the Lambda-errors / API-5xx alarms) with
+# backend/tools/deploy_lambda.py. With the flag off the tool finds no
+# CodeDeploy application and exits green: apply already moved the alias.
+#
+# It runs after a successful Terraform workflow on a push to main, or by hand
+# from main to roll out the newest version or to roll back to an older one.
+# It is a separate file so the apply job in terraform.yml stays as it is.
+#
+# Credentials are OIDC only, and only the forge-github-rollout role
+# (bootstrap output github_rollout_role_arn, secret AWS_ROLLOUT_ROLE_ARN).
+# This workflow does not assume the apply role and does not accept static
+# access keys. It reads five non-secret names from SSM (/forge/rollout/) and
+# does not download Terraform state. A missing role or parameter fails closed.
+#
+# Same approval gate as apply: GitHub Environment terraform-prod.
+on:
+  # workflow_run is the trigger zizmor calls dangerous: a fork PR can start
+  # it. That fork can't get past the job's `if:`, which requires the
+  # triggering run to be a push (forks only produce pull_request runs) from
+  # this repository, and then the terraform-prod environment's approval.
+  # AssumeRole also requires this workflow file on main.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ['Terraform']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback_to:
+        description: Move the live alias straight to this version (no traffic shifting). Empty rolls out the newest version.
+        type: string
+        default: ''
+      dry_run:
+        description: Print what would happen and change nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One rollout at a time, and never cancel one in progress: a cancelled run
+# would leave a CodeDeploy deployment shifting traffic with nobody watching.
+concurrency:
+  group: lambda-rollout
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  # Same value the apply job uses. var.environment has no default; naming it
+  # here is what selects /forge/rollout/<env>/.
+  TF_VAR_environment: dev
+
+jobs:
+  rollout:
+    name: 'Lambda Rollout (dev, approval-gated)'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    environment: terraform-prod
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit Terraform ran, not whatever main is now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Require the rollout role
+        env:
+          AWS_ROLLOUT_ROLE_ARN: ${{ secrets.AWS_ROLLOUT_ROLE_ARN }}
+        run: |
+          if [ -z "${AWS_ROLLOUT_ROLE_ARN}" ]; then
+            echo '::error::AWS_ROLLOUT_ROLE_ARN is empty. Set it to the forge-github-rollout role (bootstrap output github_rollout_role_arn). This workflow does not use AWS_ROLE_ARN or static access keys.'
+            exit 1
+          fi
+
+      - name: Configure AWS credentials
+        id: aws-creds
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ secrets.AWS_ROLLOUT_ROLE_ARN }}
+          role-session-name: forge-lambda-rollout
+
+      - name: Install boto3
+        run: python3 -m pip install --user -r backend/requirements.txt
+
+      # Names only. A missing parameter fails the step. "none" means staged
+      # deploys are off and deploy_lambda exits 0.
+      - name: Roll out
+        env:
+          ROLLBACK_TO: ${{ inputs.rollback_to }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ROLLOUT_ENV: ${{ env.TF_VAR_environment }}
+        run: |
+          prefix="/forge/rollout/${ROLLOUT_ENV}"
+          read_param() {
+            aws ssm get-parameter --name "${prefix}/$1" --query Parameter.Value --output text
+          }
+          # Assign, then export. Combining them hides a failed get-parameter.
+          FORGE_LAMBDA_NAME="$(read_param backend_lambda_name)"
+          FORGE_LAMBDA_ALIAS="$(read_param backend_lambda_live_alias)"
+          FORGE_LAMBDA_VERSION="$(read_param backend_lambda_published_version)"
+          FORGE_CODEDEPLOY_APP="$(read_param codedeploy_app_name)"
+          FORGE_CODEDEPLOY_GROUP="$(read_param codedeploy_deployment_group_name)"
+          export FORGE_LAMBDA_NAME FORGE_LAMBDA_ALIAS FORGE_LAMBDA_VERSION FORGE_CODEDEPLOY_APP FORGE_CODEDEPLOY_GROUP
+          args=(--from-env --region "${AWS_REGION}")
+          if [ -n "${ROLLBACK_TO}" ]; then
+            args+=(--rollback-to "${ROLLBACK_TO}")
+          else
+            args+=(--skip-if-unstaged)
+          fi
+          if [ "${DRY_RUN}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python3 backend/tools/deploy_lambda.py "${args[@]}"

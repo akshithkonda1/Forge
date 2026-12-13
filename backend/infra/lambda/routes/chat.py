@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from responses import RouteError, ok
+from http_responses import RouteError, ok
 from security import MAX_CHAT_MESSAGE_CHARS, demo_data_enabled, sanitize_user_text
 from seed_data import default_chat_messages, default_sleep, default_workout, today_iso
 from services import scoring
@@ -14,21 +15,80 @@ from storage import dynamodb, keys
 _PROGRESS_INTENT = re.compile(r"(?i)(?:\bprogress\b|\bprs?\b|\bpersonal\s+records?\b)")
 
 
+# Newest messages first, a page at a time. The thread used to be read whole on
+# every GET; a long-running account paid for its entire history each time the
+# chat tab opened.
+DEFAULT_PAGE_SIZE = 50
+MAX_PAGE_SIZE = 200
+
+# An ISO timestamp, which is what the message sort key ends with.
+_CURSOR = re.compile(r"[0-9T:.+\-Z]{10,40}")
+
+
 def _strip_keys(item: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in item.items() if k not in ("pk", "sk")}
+    return keys.strip_reserved(item)
 
 
-def _load_thread_messages(user_id: str, thread_id: str) -> list[dict[str, Any]]:
-    items = dynamodb.query_prefix(keys.user_pk(user_id), f"CHAT#{thread_id}#MSG#")
-    if items:
-        return [_strip_keys(i) for i in items]
-    return default_chat_messages() if demo_data_enabled() else []
+def chat_retention_days() -> int:
+    """Days a chat message is kept. ``0`` (the default) keeps it indefinitely.
+
+    Set ``CHAT_RETENTION_DAYS`` to have DynamoDB expire older messages through
+    the table TTL. Off by default: deleting a user's history is a product
+    decision, not a storage optimisation.
+    """
+    try:
+        return max(0, int((os.getenv("CHAT_RETENTION_DAYS") or "0").strip()))
+    except ValueError:
+        return 0
+
+
+def _message_ttl(now: datetime) -> int | None:
+    days = chat_retention_days()
+    if days <= 0:
+        return None
+    return int((now + timedelta(days=days)).timestamp())
+
+
+def _thread_prefix(thread_id: str) -> str:
+    return f"CHAT#{thread_id}#MSG#"
+
+
+def _page_size(query: dict[str, Any] | None) -> int:
+    try:
+        size = int((query or {}).get("limit", DEFAULT_PAGE_SIZE))
+    except (TypeError, ValueError):
+        return DEFAULT_PAGE_SIZE
+    return max(1, min(MAX_PAGE_SIZE, size))
+
+
+def _load_thread_page(
+    user_id: str,
+    thread_id: str,
+    *,
+    limit: int,
+    before: str | None,
+) -> tuple[list[dict[str, Any]], str | None]:
+    """The newest ``limit`` messages older than ``before``, oldest first.
+
+    Returns the page and the ``before`` value for the next (older) page, or
+    ``None`` when this page reaches the start of the thread.
+    """
+    prefix = _thread_prefix(thread_id)
+    cursor = f"{prefix}{before}" if before else None
+    items, next_sk = dynamodb.query_page(
+        keys.user_pk(user_id), prefix, limit=limit, descending=True, cursor=cursor
+    )
+    messages = [_strip_keys(i) for i in reversed(items)]
+    next_before = next_sk[len(prefix):] if next_sk else None
+    return messages, next_before
 
 
 def _persist_message(user_id: str, thread_id: str, msg: dict) -> None:
     created_at = msg["timestamp"]
-    item = {**keys.chat_message_key(user_id, thread_id, created_at), **msg}
-    dynamodb.put_item(item)
+    ttl = _message_ttl(datetime.now(timezone.utc))
+    dynamodb.put_item(
+        keys.owned_item(keys.chat_message_key(user_id, thread_id, created_at), msg, ttl=ttl)
+    )
 
 
 def _recent_sleep(user_id: str) -> list[dict[str, Any]]:
@@ -188,10 +248,30 @@ def _trainer_response(user_id: str, content: str) -> dict[str, Any]:
     }
 
 
-def handle_get_chat_thread(user_id: str) -> dict:
+def handle_get_chat_thread(user_id: str, query: dict[str, Any] | None = None) -> dict:
+    """``GET /chat/threads/current?limit=50&before=<cursor>``.
+
+    Without ``before`` this is the newest page. ``nextCursor`` is the value to
+    pass as ``before`` for the page of older messages; it is ``null`` once the
+    start of the thread has been reached.
+    """
     thread_id = "current"
-    messages = _load_thread_messages(user_id, thread_id)
-    return ok({"threadId": thread_id, "messages": messages})
+    limit = _page_size(query)
+    before = str((query or {}).get("before") or "").strip() or None
+    if before is not None and not _CURSOR.fullmatch(before):
+        raise RouteError(400, "'before' is not a valid cursor.", code="validation_error")
+
+    messages, next_cursor = _load_thread_page(user_id, thread_id, limit=limit, before=before)
+    if not messages and before is None and demo_data_enabled():
+        messages = default_chat_messages()
+    return ok(
+        {
+            "threadId": thread_id,
+            "messages": messages,
+            "nextCursor": next_cursor,
+            "hasMore": next_cursor is not None,
+        }
+    )
 
 
 def handle_post_chat_message(user_id: str, body: dict) -> dict:

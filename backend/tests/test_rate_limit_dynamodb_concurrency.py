@@ -33,35 +33,8 @@ os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
 os.environ["ARIA_BEDROCK_ENABLED"] = "false"
 os.environ["ARIA_VOICE_ENABLED"] = "false"
 
-def _import_moto_mock_aws():
-    """Load moto without letting Lambda ``responses.py`` shadow PyPI ``responses``.
-
-    ``_bootstrap`` puts ``backend/infra/lambda`` on ``sys.path``. That folder
-    ships a local ``responses`` module (HTTP helpers). moto imports the PyPI
-    package of the same name; if the Lambda path is first, moto crashes.
-    """
-    import sys
-    from pathlib import Path
-
-    lambda_dir = str((Path(__file__).resolve().parents[1] / "infra" / "lambda").resolve())
-    saved_path = sys.path[:]
-    sys.path = [p for p in sys.path if str(Path(p).resolve()) != lambda_dir]
-    prior_responses = sys.modules.get("responses")
-    sys.modules.pop("responses", None)
-    try:
-        from moto import mock_aws as _mock_aws
-
-        return _mock_aws
-    finally:
-        sys.path[:] = saved_path
-        # Evict PyPI ``responses`` so later Lambda imports keep the local module.
-        sys.modules.pop("responses", None)
-        if prior_responses is not None:
-            sys.modules["responses"] = prior_responses
-
-
 try:
-    mock_aws = _import_moto_mock_aws()
+    from moto import mock_aws
 except ImportError:  # pragma: no cover - CI installs backend/requirements-dev.txt
     mock_aws = None  # type: ignore[misc, assignment]
 
