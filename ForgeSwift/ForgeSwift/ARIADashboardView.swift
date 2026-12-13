@@ -74,8 +74,8 @@ struct ARIADashboardView: View {
         ForgeStatGrid(columns: 3) {
             ForgeStatTile(
                 label: "Volume",
-                value: snapshot.totalVolume.formattedVolume,
-                unit: "lb",
+                value: TrainingWeight.volume(snapshot.totalVolume, store.profile.userProfile.measurementSystem),
+                unit: TrainingWeight.unit(store.profile.userProfile.measurementSystem),
                 energy: .steel
             )
             ForgeStatTile(

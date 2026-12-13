@@ -1,0 +1,29 @@
+# EC2-only override: ship Scout and Caddy logs to CloudWatch so auth
+# failures are visible off-box and the metric filter/alarm in scout.tf
+# can fire. Layered by user_data:
+#   docker compose -f docker-compose.yml -f docker-compose.awslogs.yml up -d
+# Local runs never load this file (no AWS credentials, no log group).
+# SCOUT_LOG_GROUP and AWS_REGION come from the boot-written .env; the
+# instance role may write only to that group (see scout.tf).
+services:
+  scout:
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:-us-east-1}
+        awslogs-group: ${SCOUT_LOG_GROUP:?SCOUT_LOG_GROUP is required}
+        awslogs-stream: scout
+        awslogs-create-group: "false"
+        mode: non-blocking
+        max-buffer-size: "4m"
+
+  caddy:
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:-us-east-1}
+        awslogs-group: ${SCOUT_LOG_GROUP:?SCOUT_LOG_GROUP is required}
+        awslogs-stream: caddy
+        awslogs-create-group: "false"
+        mode: non-blocking
+        max-buffer-size: "4m"
