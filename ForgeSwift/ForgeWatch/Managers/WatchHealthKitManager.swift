@@ -401,6 +401,22 @@ final class WatchHealthKitManager {
         context.sessionsCompletedToday = sessionsCompletedToday
         context.sleepFactors = sleepFactors.isEmpty ? nil : sleepFactors
         context.tonightWindDown = windDownPlan?.windDownStart
+        let feelingKey: String? = {
+            guard let start = sleepSummary?.start else { return nil }
+            let calendar = Calendar.current
+            let day = calendar.startOfDay(for: start.addingTimeInterval(-12 * 3600))
+            let parts = calendar.dateComponents([.year, .month, .day], from: day)
+            return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        }()
+        let feeling = feelingKey.flatMap { SleepFeelingStore.feeling(on: $0) }
+        let decision = SleepTonightDecision.make(
+            feeling: feeling,
+            factors: sleepFactors,
+            highCognitiveLoad: (minutesInMode ?? 0) >= SleepCognitiveLoad.thresholdMinutes
+                && (mode == .deskCoding || mode == .deepFocus),
+            quietWeek: SleepNudgePolicy.isQuietWeek()
+        )
+        context.tonightNextAction = decision.glanceLine
         context.bodyTemperatureF = bodyTemperatureF
         context.wristTemperatureDeviationC = wristTemperatureDeviationC
         return context

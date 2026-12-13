@@ -17,7 +17,6 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[1]
 PATHS = [
     ROOT / "shared" / "brand" / "aria-mark.png",
-    ROOT / "public" / "aria-mark.png",
     ROOT / "ForgeSwift" / "ForgeSwift" / "Assets.xcassets" / "AriaLogo.imageset" / "AriaLogo.png",
 ]
 

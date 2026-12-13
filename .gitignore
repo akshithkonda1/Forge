@@ -48,6 +48,7 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 backend/infra/build/*.zip
+backend/infra/build/package/
 infra/terraform/build/*.zip
 
 # xcode

@@ -827,6 +827,11 @@ public enum AriaContextMemoryStore: Sendable {
             .appendingPathComponent(directoryName, isDirectory: true)
     }
 
+    public static func erase(from directory: URL? = nil) {
+        let root = directory ?? defaultDirectory()
+        try? FileManager.default.removeItem(at: root)
+    }
+
     public static func load(from directory: URL? = nil) -> AriaContextMemory.Snapshot {
         let root = directory ?? defaultDirectory()
         let url = root.appendingPathComponent(fileName)

@@ -39,6 +39,15 @@ public enum SleeperDepth: String, Sendable, Codable, CaseIterable {
         case .superDeep: return "Super-deep"
         }
     }
+
+    /// One step heavier for a rough morning — widens the smart-wake lead without a new UI control.
+    public var softer: SleeperDepth {
+        switch self {
+        case .standard: return .deep
+        case .deep: return .superDeep
+        case .superDeep: return .superDeep
+        }
+    }
 }
 
 public enum SmartAlarmWindow: Sendable {
