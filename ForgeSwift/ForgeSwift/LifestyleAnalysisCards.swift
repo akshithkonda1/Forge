@@ -193,7 +193,7 @@ struct AILifeAnalysisCard: View {
                     .foregroundStyle(Color.textSecondary)
                     .forgeWrapping()
             } else {
-                Text("Connect ARIA to unlock a personalized breakdown of how your sleep, food, hydration, training, recovery and stress are interacting today.")
+                Text("Connect ARIA to unlock a personalized breakdown of how your sleep, food, hydration, training, rest and stress are interacting today.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textTertiary)
                     .forgeWrapping()

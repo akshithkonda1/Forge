@@ -161,7 +161,7 @@ enum PeriodCoachingTopic: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .rest: return "Rest / recovery"
+        case .rest: return "Rest / restore"
         case .lighterTraining: return "Lighter training"
         case .heat: return "Heat / comfort"
         case .hydration: return "Hydration"

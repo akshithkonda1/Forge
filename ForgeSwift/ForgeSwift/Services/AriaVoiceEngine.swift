@@ -437,7 +437,7 @@ enum AriaVoiceEngine {
             beats.append("Plan: **\(title)** — light, useful, done.")
         } else {
             beats.append(rng.pick([
-                "Recovery flow: mobility, blood flow, no ego.",
+                "Reset flow: mobility, blood flow, no ego.",
                 "Think maintenance, not training.",
             ]))
         }
@@ -476,7 +476,7 @@ enum AriaVoiceEngine {
         switch facts.sleepBand {
         case .strong:
             beats.append(rng.pick([
-                "You actually rebuilt last night. That's recovery currency in the bank.",
+                "You actually rebuilt last night. That's rest in the bank.",
                 "Sleep did its job — you've got room to spend today.",
                 profile.register == .clinical
                     ? "Deep-sleep contribution sits in a high band. Continuity looks protected."
@@ -500,7 +500,7 @@ enum AriaVoiceEngine {
                 "Sleep came up short where it counts. Today wants less than you think.",
                 profile.register == .clinical
                     ? "Deep-sleep contribution undershot. Treat today's load as provisional."
-                    : "You slept, but you didn't recover. Those aren't the same thing.",
+                    : "You slept, but you didn't restore. Those aren't the same thing.",
             ]))
             if citesNumber, let deep {
                 beats.append(rng.pick([
@@ -644,7 +644,7 @@ enum AriaVoiceEngine {
 
     private static func fallbackBeats(profile: AriaVoiceProfile, rng: inout AriaSeededRNG) -> [String] {
         [rng.pick([
-            "I want a real answer — give me a cleaner ask. Training, recovery, sleep, or something else?",
+            "I want a real answer — give me a cleaner ask. Training, rest, sleep, or something else?",
             "Lost the thread for a second. Rephrase? Workout, readiness, or life logistics?",
             "Say it straight: what do you need from me right now?",
             profile.humor != .none
@@ -828,7 +828,7 @@ enum AriaVoiceEngine {
             }
             return rng.pick([
                 "Body's asking for care more than glory right now.",
-                "Recovery looks thin. Checking in before we load anything.",
+                "Your recharge looks thin. Checking in before we load anything.",
                 "Something's still owed from the last few days — how do you actually feel?",
             ])
         }
@@ -860,13 +860,13 @@ enum AriaVoiceEngine {
     ) -> String {
         if context.readiness.overall >= AriaPlanEngine.peakFloor {
             return rng.pick([
-                "Why hard today: recovery debt is low enough to express force safely.",
+                "Why hard today: you're recharged enough to express force safely.",
                 "Capacity is there — intensity is the scarce resource we spend now.",
             ])
         }
         if context.readiness.overall < 55 {
             return rng.pick([
-                "Why easy today: nervous system load is elevated; stimulus without recovery is just damage.",
+                "Why easy today: nervous system load is elevated; stimulus without rest is just damage.",
                 "We're buying back capacity, not proving toughness.",
             ])
         }
@@ -934,14 +934,14 @@ enum AriaVoiceEngine {
         case .peer:
             return ["What do you need?", "How are we using this check-in?", "I'm here — what's on your mind?", "Where should we start?"]
         case .pro:
-            return ["How can I help this block?", "What are we optimizing today?", "Ready when you are — training, recovery, or plan?"]
+            return ["How can I help this block?", "What are we optimizing today?", "Ready when you are — training, rest, or plan?"]
         case .clinical:
             return ["State the objective.", "What variable are we adjusting?", "Ready for inputs — session, sleep, or load?"]
         case .mythic:
             return [
                 lexiconStatic(profile.theme, key: "invite"),
                 "What quest are we clearing?",
-                "Report in — training or recovery?",
+                "Report in — training or rest?",
             ]
         }
     }
@@ -1067,7 +1067,7 @@ enum AriaVoiceEngine {
             return "Daily quests, rank windows from readiness, no fake gates when you're cooked."
 
         case (.demonSlayer, "invite"):
-            return "Breath first — what do you need?||Forms or recovery?"
+            return "Breath first — what do you need?||Forms or rest?"
         case (.demonSlayer, "lensOn"):
             return "Total concentration framing on.||Corps training cadence."
         case (.demonSlayer, "status"):
@@ -1106,7 +1106,7 @@ enum AriaVoiceEngine {
             return "Strength, agility, presence — hero work without reckless damage."
 
         case (.athlete, "invite"):
-            return "What's the performance question?||Session or recovery?"
+            return "What's the performance question?||Session or rest?"
         case (.athlete, "themePromise"):
             return "Power, speed, and regeneration — program like a season."
 

@@ -32,7 +32,7 @@ public enum WorkoutSuggestionEngine {
             return WorkoutSuggestion(
                 type: .cardio,
                 targetZone: 2,
-                reason: "I don't have enough data yet to read your recovery, so easy Zone 2 is the honest call. Move how you feel - we'll calibrate as I learn you.",
+                reason: "I don't have enough data yet to read how you recharge, so easy Zone 2 is the honest call. Move how you feel - we'll calibrate as I learn you.",
                 trigger: "low-confidence-default"
             )
         }
@@ -234,7 +234,7 @@ public enum QualityOfLifeTrainingPolicy: Sendable {
                 keepLight: true,
                 reduceVolume: true,
                 maxDuration: 30,
-                reason: "Lifestyle QoL \(clamped)/100 (depleted) — recovery-first session, keep it light."
+                reason: "Lifestyle QoL \(clamped)/100 (depleted) — rest-first session, keep it light."
             )
         case .strained:
             let weakMind = (mindScore ?? 100) < 55
@@ -248,7 +248,7 @@ public enum QualityOfLifeTrainingPolicy: Sendable {
                 maxDuration: keepLight ? 35 : 40,
                 reason: keepLight
                     ? "Lifestyle QoL \(clamped)/100 (strained) — mind/sleep asking for ease, lighter volume."
-                    : "Lifestyle QoL \(clamped)/100 (strained) — trim volume, protect recovery."
+                    : "Lifestyle QoL \(clamped)/100 (strained) — trim volume, protect rest."
             )
         case .steady, .thriving:
             return nil

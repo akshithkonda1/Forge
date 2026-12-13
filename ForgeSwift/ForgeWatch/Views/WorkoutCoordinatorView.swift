@@ -475,7 +475,7 @@ private struct WorkoutSummaryView: View {
                         systemImage: "figure.mind.and.body",
                         tint: ForgePalette.violet,
                         haptic: .start,
-                        accessibilityHint: "Starts a short recovery reset. Skipping is completely fine too."
+                        accessibilityHint: "Starts a short reset. Skipping is completely fine too."
                     ) {
                         mindfulness.start(practice: .bodyScan, duration: 180, health: health)
                         workout.dismissSummary()

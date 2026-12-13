@@ -308,7 +308,7 @@ private func agentCopy(source: String, domain: String, note: String, present: Bo
             stance = "go"
             readLine = "\(label) has the night."
             evaluate = "Sleep has been catching up — there is something to spend."
-            write = "One honest session is on the table if recovery agrees."
+            write = "One honest session is on the table if your recharge agrees."
         default:
             stance = "info"
             readLine = "\(label) has the night."
@@ -319,18 +319,18 @@ private func agentCopy(source: String, domain: String, note: String, present: Bo
         switch note {
         case "asking":
             stance = "caution"
-            readLine = "\(label) has recovery."
+            readLine = "\(label) has the recharge read."
             evaluate = "The body is asking for care, not a lecture."
             write = "Keep today kind."
         case "ready":
             stance = "go"
-            readLine = "\(label) has recovery."
-            evaluate = "Recovery is steady enough for real work."
+            readLine = "\(label) has the recharge read."
+            evaluate = "You're recharged enough for real work."
             write = "Train inside what the day already holds."
         default:
             stance = "info"
-            readLine = "\(label) has recovery."
-            evaluate = "Recovery is workable, not sharp."
+            readLine = "\(label) has the recharge read."
+            evaluate = "Recharge is workable, not sharp."
             write = "Don't pick a fight with the day."
         }
     } else {

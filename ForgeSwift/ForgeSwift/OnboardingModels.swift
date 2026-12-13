@@ -124,7 +124,7 @@ enum OnboardingCoachingStyle: String, Codable, CaseIterable, Identifiable {
         case .balanced:   return "Science-backed intensity with room to breathe."
         case .supportive: return "Patient coaching that celebrates every win."
         case .scientist:  return "Data-first — explain the why."
-        case .elite:      return "Performance system: readiness, output, recovery."
+        case .elite:      return "Performance system: readiness, output, recharge."
         }
     }
     var icon: String {
