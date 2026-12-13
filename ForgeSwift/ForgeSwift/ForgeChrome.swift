@@ -260,29 +260,6 @@ struct ForgeToast: View {
     }
 }
 
-/// Decorative emoji (cuisine, restaurant logo, reactions) that grow with
-/// Dynamic Type like the text beside them. Capped at 1.6x so a large hero
-/// emoji can't crowd that text out at accessibility sizes.
-struct ForgeEmojiFont: ViewModifier {
-    private let base: CGFloat
-    @ScaledMetric private var scaled: CGFloat
-
-    init(size: CGFloat) {
-        base = size
-        _scaled = ScaledMetric(wrappedValue: size, relativeTo: .body)
-    }
-
-    func body(content: Content) -> some View {
-        content.font(.system(size: min(scaled, base * 1.6)))
-    }
-}
-
-extension View {
-    func forgeEmojiFont(size: CGFloat) -> some View {
-        modifier(ForgeEmojiFont(size: size))
-    }
-}
-
 /// Permission / opt-in card. Same Allow + Skip pattern everywhere.
 struct ForgePermissionPrompt: View {
     var title: String
@@ -1606,5 +1583,30 @@ private struct ForgePressBody: View {
             .forgeHaptic(.press, trigger: configuration.isPressed) { _, pressed in
                 pressHaptic && pressed
             }
+    }
+}
+
+// MARK: - Emoji
+
+/// Decorative emoji (cuisine, restaurant logo, reactions) that grow with
+/// Dynamic Type like the text beside them. Capped at 1.6x so a large hero
+/// emoji can't crowd that text out at accessibility sizes.
+struct ForgeEmojiFont: ViewModifier {
+    private let base: CGFloat
+    @ScaledMetric private var scaled: CGFloat
+
+    init(size: CGFloat) {
+        base = size
+        _scaled = ScaledMetric(wrappedValue: size, relativeTo: .body)
+    }
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: min(scaled, base * 1.6)))
+    }
+}
+
+extension View {
+    func forgeEmojiFont(size: CGFloat) -> some View {
+        modifier(ForgeEmojiFont(size: size))
     }
 }
