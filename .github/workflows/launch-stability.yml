@@ -64,7 +64,10 @@ jobs:
   launch-gate:
     name: launch-stability
     runs-on: xcode-27
-    timeout-minutes: 60
+    # Recent successful executions: 22-31m (queue excluded). 40m fails a
+    # hung simulator/build fast and frees the scarce xcode-27 runner
+    # without squeezing a legitimate cold run.
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: ForgeSwift
@@ -78,12 +81,26 @@ jobs:
           { echo "### Launch gate thresholds"; echo '```'; grep -v '^#' Scripts/launch-gate/thresholds.env | sed '/^$/d'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           cat Scripts/launch-gate/thresholds.env
 
-      - name: Duplicate-data launch fixtures (HobbyFit / SleepDebtMeter)
-        run: |
-          cd ForgeCore
-          swift test --filter LaunchStabilityFixtureTests
+      # Cache package checkouts + module cache ONLY. Never Build/Products:
+      # the gate must install and launch a binary built from this exact
+      # checkout, and a restored .app could mask a launch regression.
+      # SourcePackages/module cache are inputs xcodebuild revalidates
+      # against Package.resolved + project settings on every build.
+      - name: Cache SPM checkouts + module cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /tmp/dd-launch/SourcePackages
+            ~/Library/Developer/Xcode/DerivedData/ModuleCache.noindex
+            ForgeSwift/ForgeCore/.build
+          key: launch-spm-${{ runner.os }}-${{ hashFiles('Forge.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'ForgeSwift/ForgeSwift.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            launch-spm-${{ runner.os }}-
 
-      - name: Pick + boot iPhone simulator
+      # Boot overlaps the fixture tests + build below (destination only
+      # needs the UDID, not a booted device). bootstatus -b runs right
+      # before the launch gate, so the gate still waits for full boot.
+      - name: Pick + boot iPhone simulator (async)
         run: |
           set -euo pipefail
           UDID=$(python3 - <<'PY'
@@ -99,8 +116,14 @@ jobs:
           PY
           )
           echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
+          # Retry once: simctl boot flakes are infrastructure, not a gate
+          # verdict. The gate itself is never retried.
+          xcrun simctl boot "$UDID" || { echo "simctl boot flaked; retrying once"; sleep 5; xcrun simctl boot "$UDID"; }
+
+      - name: Duplicate-data launch fixtures (HobbyFit / SleepDebtMeter)
+        run: |
+          cd ForgeCore
+          swift test --filter LaunchStabilityFixtureTests
 
       - name: Build ForgeSwift.app (Debug, simulator)
         run: |
@@ -165,6 +188,7 @@ jobs:
       - name: Launch gate (cold / kill-relaunch / AriaForgePrep wedge)
         run: |
           set -euo pipefail
+          xcrun simctl bootstatus "$UDID" -b
           python3 Scripts/launch-gate/launch_gate.py "$UDID" /tmp/dd-launch/Build/Products/Debug-iphonesimulator/ForgeSwift.app
 
       - name: Crash reports
