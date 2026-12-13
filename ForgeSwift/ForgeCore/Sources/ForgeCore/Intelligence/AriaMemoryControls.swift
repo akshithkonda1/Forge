@@ -177,6 +177,13 @@ public enum AriaCompanionPreferencesStore: Sendable {
             defaults.set(data, forKey: defaultsKey)
         }
     }
+
+    /// "Delete local data": back to `.default`. Memory on, every folder on,
+    /// living profile on, check-in tone, weekly check-ins, balanced
+    /// talkativeness, server voice off.
+    public static func erase(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: defaultsKey)
+    }
 }
 
 /// Calendar titles, attendees, and places never belong in ARIA memory —

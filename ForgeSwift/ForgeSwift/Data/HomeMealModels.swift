@@ -48,15 +48,19 @@ enum MealCuisine: String, CaseIterable, Identifiable, Codable, Hashable {
 }
 
 enum MealCourse: String, CaseIterable, Identifiable, Codable, Hashable {
-    case breakfast, lunch, dinner
+    case breakfast, lunch, dinner, dessert
 
     var id: String { rawValue }
+
+    /// The courses Cooking browses. Desserts live in Treats.
+    static let mains: [MealCourse] = [.breakfast, .lunch, .dinner]
 
     var label: String {
         switch self {
         case .breakfast: return "Breakfast"
         case .lunch: return "Lunch"
         case .dinner: return "Dinner"
+        case .dessert: return "Dessert"
         }
     }
 
@@ -65,6 +69,7 @@ enum MealCourse: String, CaseIterable, Identifiable, Codable, Hashable {
         case .breakfast: return "sunrise.fill"
         case .lunch: return "sun.max.fill"
         case .dinner: return "moon.stars.fill"
+        case .dessert: return "birthday.cake.fill"
         }
     }
 }
@@ -74,6 +79,7 @@ enum CookMethod: String, CaseIterable, Identifiable, Codable, Hashable {
     case sheetPan, stirFry, curry, skillet, grill, braise, soup, salad
     case bowl, taco, pasta, chili, airFryer, slowCooker, noodleBowl
     case hash, frittata, porridge, bake, wrap, congee, poke, skewers
+    case noBake
 
     var id: String { rawValue }
 
@@ -102,6 +108,7 @@ enum CookMethod: String, CaseIterable, Identifiable, Codable, Hashable {
         case .congee: return "Congee"
         case .poke: return "Poke Bowl"
         case .skewers: return "Skewers"
+        case .noBake: return "No-Bake"
         }
     }
 
@@ -114,6 +121,7 @@ enum CookMethod: String, CaseIterable, Identifiable, Codable, Hashable {
         case .pasta, .noodleBowl: return "fork.knife"
         case .grill, .skewers: return "flame.fill"
         case .porridge: return "cup.and.saucer.fill"
+        case .noBake: return "snowflake"
         }
     }
 

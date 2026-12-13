@@ -73,7 +73,7 @@ public final class CycleVault {
     // MARK: Monthly archive
 
     public static func monthKey(for date: Date = Date(), calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month], from: date)
+        let c = calendar.dayKeyCalendar.dateComponents([.year, .month], from: date)
         return String(format: "%04d-%02d", c.year ?? 0, c.month ?? 0)
     }
 
@@ -190,6 +190,16 @@ public final class CycleVault {
     private func ensureDirectories() throws {
         try fileManager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: monthsDirectory, withIntermediateDirectories: true)
+        // Cycle ciphertext is health information. Keep it out of iCloud backup.
+        excludeFromBackup(rootDirectory)
+        excludeFromBackup(monthsDirectory)
+    }
+
+    private func excludeFromBackup(_ url: URL) {
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var copy = url
+        try? copy.setResourceValues(values)
     }
 
     private func writeProtected(_ data: Data, to url: URL) throws {

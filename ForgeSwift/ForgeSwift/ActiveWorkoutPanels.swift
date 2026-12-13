@@ -78,6 +78,7 @@ private struct WorkoutBottomPanel<Content: View>: View {
 
 struct AutoRegStrip: View {
     let recommendation: SetRecommendation
+    var units: MeasurementSystem = .imperial
 
     /// Status map applied locally: met is vitality, on track steel, a
     /// moderate pull-back amber, a stop or swap the miss steel.
@@ -91,8 +92,7 @@ struct AutoRegStrip: View {
     }
 
     private var deltaLabel: String {
-        let delta = recommendation.weightDelta
-        return "\(delta > 0 ? "+" : "")\(delta) lb"
+        TrainingWeight.delta(recommendation.weightDelta, units)
     }
 
     var body: some View {
@@ -178,6 +178,8 @@ struct SetLoggerPanel: View {
     @Binding var proposedReps: Int
     @Binding var proposedWeight: Int
     @Binding var proposedRPE: Int
+    /// The user's units; weights are stored in pounds either way.
+    var units: MeasurementSystem = .imperial
     let onConfirm: () -> Void
     let onCancel:  () -> Void
 
@@ -228,21 +230,24 @@ struct SetLoggerPanel: View {
     private var weightBlock: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
             LoggerStepper(
-                title: "WEIGHT (LBS)",
-                spokenName: "Weight in pounds",
+                title: "WEIGHT (\(TrainingWeight.unit(units).uppercased()))",
+                spokenName: "Weight in \(TrainingWeight.spokenUnit(units))",
                 value: proposedWeight,
-                onMinus: { proposedWeight = max(0, proposedWeight - 1) },
-                onPlus: { proposedWeight += 1 }
+                display: TrainingWeight.value(proposedWeight, units),
+                onMinus: { proposedWeight = TrainingWeight.adjusted(proposedWeight, by: -TrainingWeight.fineStep(units), units) },
+                onPlus: { proposedWeight = TrainingWeight.adjusted(proposedWeight, by: TrainingWeight.fineStep(units), units) }
             )
             ForgeEqualColumnsLayout(columns: 4, spacing: FDS.Spacing.sm) {
-                ForEach([-10, -5, 5, 10], id: \.self) { delta in
+                ForEach(TrainingWeight.jumps(units), id: \.self) { jump in
+                    let text = jump == jump.rounded() ? "\(Int(abs(jump)))" : String(format: "%.1f", abs(jump))
                     ForgeChipButton(
-                        label: delta > 0 ? "+\(delta)" : "\(delta)",
+                        label: jump > 0 ? "+\(text)" : "−\(text)",
                         energy: .ember,
                         fillsWidth: true
                     ) {
-                        proposedWeight = max(0, proposedWeight + delta)
+                        proposedWeight = TrainingWeight.adjusted(proposedWeight, by: jump, units)
                     }
+                    .accessibilityLabel("\(jump > 0 ? "Add" : "Remove") \(text) \(TrainingWeight.spokenUnit(units))")
                 }
             }
         }
@@ -303,6 +308,8 @@ private struct LoggerStepper: View {
     let title: String
     let spokenName: String
     let value: Int
+    /// What to show and speak; defaults to the raw value.
+    var display: String? = nil
     let onMinus: () -> Void
     let onPlus: () -> Void
 
@@ -322,7 +329,7 @@ private struct LoggerStepper: View {
                     tinted: false,
                     action: onMinus
                 )
-                Text("\(value)")
+                Text(display ?? "\(value)")
                     .font(ForgeFont.sans(ForgeLayout.scaledCap(numeralSize, base: 64), weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Color.textPrimary)
@@ -332,7 +339,7 @@ private struct LoggerStepper: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(spokenName)
-                    .accessibilityValue("\(value)")
+                    .accessibilityValue(display ?? "\(value)")
                     .accessibilityAdjustableAction { direction in
                         switch direction {
                         case .increment: onPlus()

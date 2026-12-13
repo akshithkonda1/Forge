@@ -525,7 +525,7 @@ private struct ForgeBarChrome: ViewModifier {
             .background {
                 if visible {
                     Color.background.opacity(0.94)
-                        .background(.ultraThinMaterial)
+                        .background { ForgeMaterialFill(solid: .background) }
                         .ignoresSafeArea(edges: edge == .top ? Edge.Set.top : Edge.Set.bottom)
                 }
             }
@@ -663,14 +663,25 @@ struct ForgeCardHeader<Trailing: View>: View {
     var tint: Color = .textTertiary
     @ViewBuilder var trailing: () -> Trailing
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// At accessibility text sizes the eyebrow and its meta or link stack, so
+    /// neither shrinks to fit beside the other. Cards used to hand-roll this.
+    private var stacks: Bool { dynamicTypeSize >= .accessibility3 }
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
+        let layout = stacks
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: FDS.Spacing.sm))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm))
+        layout {
             Text(title)
                 .forgeSectionLabel(tint: tint)
                 .lineLimit(1)
                 .minimumScaleFactor(ForgeLayout.labelMinScale)
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: FDS.Spacing.sm)
+            if !stacks {
+                Spacer(minLength: FDS.Spacing.sm)
+            }
             trailing()
         }
     }
@@ -731,6 +742,25 @@ struct ForgeTextLink: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityValue(stateDescription)
+    }
+}
+
+// MARK: - Material
+
+/// The app's one blurred surface. Under Reduce Transparency it is an opaque
+/// `solid` instead, the way system bars and sheets respond.
+struct ForgeMaterialFill: View {
+    var material: Material = .ultraThinMaterial
+    var solid: Color = .surfaceElevated
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        if reduceTransparency {
+            solid
+        } else {
+            Rectangle().fill(material)
+        }
     }
 }
 

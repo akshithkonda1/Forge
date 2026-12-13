@@ -108,7 +108,8 @@ enum LifestyleDeepLink {
     static func segment(from raw: String) -> LifestyleSegment? {
         switch raw.lowercased() {
         case "nutrition": return .nutrition
-        case "restaurants", "meals", "food", "places", "map": return .restaurants
+        case "restaurants", "meals", "food", "places", "map", "eatingout", "eating-out", "takeout": return .restaurants
+        case "treats", "treat", "dessert", "desserts", "sweettooth", "sweet-tooth": return .treats
         case "wellbeing", "wellness": return .wellbeing
         case "ai", "aioptimization", "optimize": return .aiOptimization
         case "lifetime", "aging", "heart", "cardio", "metabolic", "glucose", "stelo":

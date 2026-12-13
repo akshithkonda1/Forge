@@ -286,6 +286,12 @@ public enum AriaKnowledgeLedgerStore: Sendable {
         ledger.remove(id: id)
         save(ledger, defaults: defaults)
     }
+
+    /// Removes every saved note, user-written ones included. Used by
+    /// "Delete local data"; the memory settings do not hold it back.
+    public static func erase(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: defaultsKey)
+    }
 }
 
 /// Partner/cycle prefixes must never land in vault notes / user-add.

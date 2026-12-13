@@ -27,6 +27,8 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
         override func viewDidLoad() {
             super.viewDidLoad()
             view.backgroundColor = .black
+            // Live camera feed: Smart Invert would show a photo negative.
+            view.accessibilityIgnoresInvertColors = true
 
             guard let device = AVCaptureDevice.default(for: .video),
                   let input = try? AVCaptureDeviceInput(device: device),
@@ -557,7 +559,7 @@ struct AIPickCard: View {
                     Text(pick.restaurant)
                         .font(HomeType.micro)
                         .foregroundStyle(Color.textTertiary)
-                        .lineLimit(1)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
                     Text(pick.item)
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)

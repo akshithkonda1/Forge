@@ -34,33 +34,38 @@ variable "state_bucket_deploy_role_arn" {
 }
 
 variable "github_repository" {
-  description = "GitHub org/repo allowed to assume the deploy role via OIDC (e.g. akshithkonda1/Forge)."
+  description = "GitHub org/repo allowed to assume the OIDC roles. Pinned to akshithkonda1/Forge so trust cannot be pointed at another repo."
   type        = string
   default     = "akshithkonda1/Forge"
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repository))
-    error_message = "github_repository must be org/repo."
+    condition     = var.github_repository == "akshithkonda1/Forge"
+    error_message = "github_repository is pinned to akshithkonda1/Forge."
   }
 }
 
 variable "github_oidc_allowed_subs" {
   description = <<-EOT
-    token.actions.githubusercontent.com:sub values allowed to assume the
-    deploy role. Empty (default) derives repo:var.github_repository locked
-    to main plus the terraform-prod and dev GitHub Environments used by
-    the approval-gated apply job. Set this only to add extra branches or
-    environments.
+    Lock for the three pinned token.actions.githubusercontent.com:sub values.
+    Empty (default) uses all three, each on its own role:
+    environment:terraform-prod (apply), pull_request (plan), and
+    ref:refs/heads/main (model-ids). A non-empty list must be exactly that
+    set. It cannot add a repo, a wildcard, another branch, or another
+    GitHub Environment.
   EOT
   type        = list(string)
   default     = []
 
   validation {
-    condition = alltrue([
-      for sub in var.github_oidc_allowed_subs :
-      can(regex("^repo:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:", sub))
-    ])
-    error_message = "github_oidc_allowed_subs entries must be repo:org/repo:… claims."
+    condition = (
+      length(var.github_oidc_allowed_subs) == 0 ||
+      toset(var.github_oidc_allowed_subs) == toset([
+        "repo:${var.github_repository}:environment:terraform-prod",
+        "repo:${var.github_repository}:pull_request",
+        "repo:${var.github_repository}:ref:refs/heads/main",
+      ])
+    )
+    error_message = "github_oidc_allowed_subs must be empty or exactly the three pinned akshithkonda1/Forge subjects. No wildcards and no other repos or environments."
   }
 }
 

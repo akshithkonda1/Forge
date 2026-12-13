@@ -62,7 +62,7 @@ enum HomeLifeSentence {
     }
 }
 
-/// One card: today's progress ring, readiness vibe, the session, the one thing to do.
+/// One card: readiness ring-field, supporting vitals, then how the day is filling in.
 struct HomeTodayHero: View {
     @EnvironmentObject var store: AppStore
     /// Observed so today's stats (water) redraw when Health refreshes.
@@ -74,12 +74,8 @@ struct HomeTodayHero: View {
     let action: HomePrimaryAction
     var onDayClosed: () -> Void = {}
     @State private var showScore = false
-    @State private var eventGlow = false
     @State private var pulseTrackID: String?
-
-    private var showInArcMeta: Bool {
-        HomeReadinessTokens.showsInArcMeta(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
-    }
+    @State private var selectedTrackID: String?
 
     private var aging: AgingSnapshot {
         AgingBridge.snapshot(store: store)
@@ -95,71 +91,13 @@ struct HomeTodayHero: View {
         let snap = progress
         let energy = ForgeProgressChrome.energy(for: snap.vibeScore)
         VStack(alignment: .leading, spacing: HomeMetrics.heroStackGap) {
-            if dynamicTypeSize >= .accessibility3 {
-                VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-                    Text(TodayProgress.headerTitle)
-                        .forgeSectionLabel()
-                        .foregroundStyle(ForgeProgressChrome.plate)
-                    ForgeVibeChip(label: snap.vibeLabel, energy: energy)
-                }
-            } else {
-                HStack {
-                    Text(TodayProgress.headerTitle)
-                        .forgeSectionLabel()
-                        .foregroundStyle(ForgeProgressChrome.plate)
-                    Spacer()
-                    ForgeVibeChip(label: snap.vibeLabel, energy: energy)
-                }
+            AriaRingFieldHero(score: store.health.readiness.hasScore ? store.health.readiness.overall : nil)
+
+            ForgeCardHeader(title: TodayProgress.headerTitle, tint: ForgeProgressChrome.plate) {
+                ForgeVibeChip(label: snap.vibeLabel, energy: energy)
             }
 
-            TodayTrackRow(
-                tracks: snap.tracks,
-                closingTrackID: snap.closingTrackID,
-                pulseTrackID: pulseTrackID,
-                energy: energy
-            )
-
-            ForgeProgressRing(
-                progress: snap.percent,
-                energy: energy,
-                almostThere: snap.almostThere,
-                eventGlow: eventGlow
-            ) {
-                VStack(spacing: 2) {
-                    Text("\(snap.percent)")
-                        .font(HomeType.heroScore)
-                        .foregroundStyle(Color.textPrimary)
-                        .forgeGlanceText()
-                        .contentTransition(.numericText(value: Double(snap.percent)))
-                        .forgeAnimation(ForgeMotion.smooth, value: snap.percent)
-                    if showInArcMeta {
-                        Text(snap.vibeLabel.uppercased())
-                            .font(HomeType.micro)
-                            .foregroundColor(energy)
-                            .tracking(1.6)
-                            .forgeGlanceText()
-                        Text("\(snap.completed)/\(snap.total)")
-                            .font(HomeType.micro)
-                            .foregroundColor(ForgeProgressChrome.plate.opacity(0.72))
-                            .forgeGlanceText()
-                    }
-                }
-                .accessibilityHidden(true)
-            }
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(snap.voiceOverLabel)
-
-            if !showInArcMeta {
-                Text("\(snap.vibeLabel) · \(snap.completed)/\(snap.total)")
-                    .font(HomeType.micro)
-                    .foregroundColor(energy)
-                    .forgeGlanceText()
-                    .frame(maxWidth: .infinity)
-                    .accessibilityHidden(true)
-            }
-
-            Text(snap.vibeLine)
+            Text(homeStatusLine(store: store))
                 .font(HomeType.status)
                 .foregroundColor(.textSecondary)
                 .multilineTextAlignment(.center)
@@ -168,13 +106,54 @@ struct HomeTodayHero: View {
 
             if store.hasMeaningfulLifeSignal || store.health.readiness.overall > 0 {
                 HomeVitalsRow(
-                    sleep: store.health.readiness.sleepQuality,
+                    sleep: lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil,
                     recovery: store.health.readiness.recoveryScore,
                     load: store.health.readiness.stressLevel
                 ) {
                     withForgeMotion(ForgeMotion.smooth) { showScore.toggle() }
                 }
             }
+
+            HomeDayProgressHeader(percent: snap.percent, stacked: dynamicTypeSize >= .accessibility3)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(progressSummary(snap))
+
+            TodayTrackRow(
+                tracks: snap.tracks,
+                closingTrackID: snap.closingTrackID,
+                pulseTrackID: pulseTrackID,
+                energy: energy,
+                selectedID: selectedTrackID,
+                onSelect: { track in
+                    ForgeHaptics.play(.selection)
+                    withForgeMotion(ForgeMotion.smooth) {
+                        selectedTrackID = selectedTrackID == track.id ? nil : track.id
+                    }
+                }
+            )
+
+            if let selectedTrackID,
+               let track = snap.tracks.first(where: { $0.id == selectedTrackID }) {
+                let beat = SurfaceTalk.dayTrack(id: track.id, detail: track.detail, done: track.done)
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(beat.line)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForgeTextLink(title: beat.openTitle, accent: energy) {
+                        store.openSurface(beat.place, ask: beat.ask)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+            }
+
+            Text(snap.vibeLine)
+                .font(HomeType.status)
+                .foregroundColor(.textSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .fixedSize(horizontal: false, vertical: true)
 
             HomeLifeChipRow(chips: HomeLifeSentence.chips(store: store))
 
@@ -209,12 +188,16 @@ struct HomeTodayHero: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(aging.oneBreathLine)
-                .accessibilityHint("Opens Lifestyle Lifetime for the age comparison")
+                .accessibilityHint("Opens Lifetime in Life for the age comparison")
             }
 
             if showScore {
                 HomeReadinessDetailStrip()
                     .forgeTransition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            if let picture = store.health.baselinePicture {
+                WhyTodayCard(picture: picture)
             }
 
             HomePrimaryCTA(action: action)
@@ -228,7 +211,6 @@ struct HomeTodayHero: View {
         }
         .onChange(of: snap.completed) { old, new in
             guard new > old else { return }
-            eventGlow = true
             if let justLit = snap.tracks.last(where: { $0.done }) {
                 pulseTrackID = justLit.id
             }
@@ -236,10 +218,54 @@ struct HomeTodayHero: View {
                 onDayClosed()
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-                eventGlow = false
                 pulseTrackID = nil
             }
         }
+    }
+
+    /// Readiness is spoken by the ring-field. This line is only the day.
+    private func progressSummary(_ snap: TodayProgress.Snapshot) -> String {
+        if snap.empty {
+            return "Today's progress 0 out of 100. Nothing logged yet."
+        }
+        if snap.almostThere, let next = snap.nextOpenTrack {
+            return "Today's progress \(snap.percent) out of 100. \(snap.completed) of \(snap.total) tracks done. One left: \(next.title)."
+        }
+        return "Today's progress \(snap.percent) out of 100. \(snap.completed) of \(snap.total) tracks done."
+    }
+}
+
+private struct HomeDayProgressHeader: View {
+    let percent: Int
+    var stacked: Bool
+
+    var body: some View {
+        if stacked {
+            VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                title
+                percentText
+            }
+        } else {
+            HStack {
+                title
+                Spacer(minLength: FDS.Spacing.sm)
+                percentText
+            }
+        }
+    }
+
+    private var title: some View {
+        Text(TodayProgress.headerTitle)
+            .forgeSectionLabel()
+            .foregroundStyle(ForgeProgressChrome.plate)
+    }
+
+    private var percentText: some View {
+        Text("\(percent)%")
+            .font(HomeType.metric)
+            .foregroundStyle(Color.textPrimary)
+            .monospacedDigit()
+            .contentTransition(.numericText(value: Double(percent)))
     }
 }
 
@@ -248,35 +274,45 @@ private struct TodayTrackRow: View {
     var closingTrackID: String? = nil
     var pulseTrackID: String? = nil
     var energy: Color = .ember
+    var selectedID: String? = nil
+    var onSelect: ((TodayProgress.Track) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: ForgeLayout.tileGap) {
             ForEach(tracks) { track in
                 let closing = track.id == closingTrackID
-                VStack(spacing: FDS.Spacing.xs) {
-                    ForgeTessera(
-                        lit: track.done,
-                        energy: energy,
-                        closing: closing,
-                        pulsing: track.id == pulseTrackID,
-                        size: 32,
-                        systemImage: track.done ? "checkmark" : track.icon
-                    )
-                    Text(track.title)
-                        .font(HomeType.micro)
-                        .foregroundColor(
-                            track.done || closing ? .textPrimary : .textTertiary
+                let selected = track.id == selectedID
+                Button {
+                    onSelect?(track)
+                } label: {
+                    VStack(spacing: FDS.Spacing.xs) {
+                        ForgeTessera(
+                            lit: track.done,
+                            energy: energy,
+                            closing: closing,
+                            pulsing: track.id == pulseTrackID,
+                            size: 32,
+                            systemImage: track.done ? "checkmark" : track.icon
                         )
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        Text(track.title)
+                            .font(HomeType.micro)
+                            .foregroundColor(
+                                selected || track.done || closing ? .textPrimary : .textTertiary
+                            )
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
+                .buttonStyle(.plain)
                 .accessibilityLabel(
                     closing
                         ? "\(track.title), \(track.detail). One left — close the picture."
                         : "\(track.title), \(track.detail)"
                 )
+                .accessibilityHint("Shows what this part of today means")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }
@@ -319,17 +355,105 @@ private struct HomeReadinessDetailStrip: View {
     }
 }
 
+/// Top two response signals versus this person's own baseline.
+/// Training load is named as separate, and it is not one of the rows.
+private struct WhyTodayCard: View {
+    let picture: BaselinePicture
+
+    private var accent: Color {
+        if let score = picture.readiness.score {
+            return HomeReadiness.color(score)
+        }
+        return .textSecondary
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            HStack(spacing: FDS.Spacing.sm) {
+                Text("Why today")
+                    .font(HomeType.label)
+                    .foregroundColor(.textPrimary)
+                if let stance = picture.readiness.stance {
+                    Text(stance.label)
+                        .font(HomeType.micro)
+                        .foregroundColor(accent)
+                }
+            }
+            Text(picture.readiness.headline)
+                .font(HomeType.body)
+                .foregroundColor(.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(picture.readiness.contributors, id: \.signal) { contributor in
+                ReadinessInsightRow(
+                    icon: icon(for: contributor.signal),
+                    title: contributor.signal.displayName,
+                    value: contributor.sizeText,
+                    color: accent
+                )
+            }
+            if !picture.habit.forming {
+                Text(picture.habit.sentence)
+                    .font(HomeType.body)
+                    .foregroundColor(.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !picture.timeSlot.forming {
+                Text(picture.timeSlot.sentence)
+                    .font(HomeType.body)
+                    .foregroundColor(.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if picture.readiness.effort.todayMinutes != nil || picture.readiness.effort.historyDays > 0 {
+                Text("Training load is tracked separately.")
+                    .font(HomeType.micro)
+                    .foregroundColor(.textTertiary)
+            }
+        }
+        .forgeWell()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func icon(for signal: BaselineReadiness.Signal) -> String {
+        switch signal {
+        case .heartRateVariability: return "waveform.path.ecg"
+        case .restingHeartRate: return "heart"
+        case .sleepDuration: return "moon"
+        case .sleepTiming: return "clock"
+        }
+    }
+}
+
 private struct HomeLifeChipRow: View {
+    @EnvironmentObject private var store: AppStore
     let chips: [HomeLifeSentence.Chip]
 
     var body: some View {
-        ForgeFlowLayout(spacing: ForgeLayout.chipGap) {
+        ForgeFlowLayout(
+            spacing: ForgeLayout.chipGap,
+            lineSpacing: ForgeLayout.interactiveChipLineGap
+        ) {
             ForEach(chips) { chip in
-                ForgeChip(label: chip.label, icon: chip.icon, energy: .ember)
+                ForgeChipButton(label: chip.label, icon: chip.icon, energy: .ember) {
+                    switch chip.id {
+                    case "sleep":
+                        store.openSurface(.sleep)
+                    case "cycle":
+                        store.openCycleHealth()
+                    default:
+                        store.openDestination(.profile)
+                    }
+                }
+                .accessibilityHint(chipHint(chip.id))
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(chips.map(\.label).joined(separator: ", "))
+    }
+
+    private func chipHint(_ id: String) -> String {
+        switch id {
+        case "sleep": return "Opens Sleep"
+        case "cycle": return "Opens cycle"
+        default: return "Opens You, where your gear lives"
+        }
     }
 }
 
@@ -395,8 +519,8 @@ private struct HomePrimaryCTA: View {
                     )
                 } label: {
                     HStack(spacing: FDS.Spacing.xs) {
-                        // One live mark per screen: Today chrome is the progress
-                        // ring, so this 14pt Nest mark stays still.
+                        // One live nest per screen: Today chrome is the readiness
+                        // field, so this 14pt Nest mark stays still.
                         ARIAIdentityMark(state: .idle, mood: .energized, size: 14, amplitude: 0.22)
                             .environment(\.forgeMinimalAnimation, true)
                         Text("Why this session")

@@ -24,14 +24,11 @@ struct CycleSharingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var role: CycleSupportRole = .romantic
-    @State private var displayName = ""
-    @State private var isMinting = false
     @State private var showPreview = false
     @State private var confirmRevoke = false
     @State private var showInviteRules = false
     /// Non-nil while confirming removal of one specific supporter.
     @State private var revokeTarget: PartnerCycleSharing.ShareHandle?
-    @State private var showSupportIntro = false
 
     private var digest: PartnerCycleDigest { cycleStore.supporterDigest }
     private var lens: PartnerSupportLens {
@@ -48,8 +45,6 @@ struct CycleSharingView: View {
                         intro
                         rolePicker
                         tierPicker
-                        nameField
-                        createButton
                     }
                     previewCard
                     if let error = sharing.lastPublishError {
@@ -58,7 +53,7 @@ struct CycleSharingView: View {
                 }
             }
             .forgeScreenBackground(accent: .indigo)
-            .navigationTitle("Invite to support me")
+            .navigationTitle("Support on this iPhone")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -67,9 +62,6 @@ struct CycleSharingView: View {
             }
             .sheet(isPresented: $showPreview) {
                 previewSheet
-            }
-            .sheet(isPresented: $showSupportIntro) {
-                supportIntroSheet
             }
             .confirmationDialog(
                 revokeTarget.map { "Stop sharing with \($0.name)?" } ?? "Stop sharing?",
@@ -87,12 +79,7 @@ struct CycleSharingView: View {
                 Text("They stop receiving updates. Anyone else you've invited is unaffected.")
             }
             .task {
-                await sharing.refreshParticipants()
-                if sharing.currentInvite != nil {
-                    sharing.stageSupportUpdateForMessages()
-                    sharing.publishSupportSurfaces()
-                }
-                _ = await sharing.fetchSharedDigest()
+                sharing.discardRemoteSharing()
             }
         }
     }
@@ -105,7 +92,7 @@ struct CycleSharingView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeAdaptiveStack(spacing: ForgeLayout.rowGap) {
                 ForgeIconWell(systemImage: "person.2.badge.key.fill", tint: .indigo, diameter: 44)
-                Text("Invite someone to support me")
+                Text("Support stays on this iPhone")
                     .font(HomeType.sessionTitle)
                     .foregroundStyle(Color.textPrimary)
                     .forgeWrapping()
@@ -113,7 +100,7 @@ struct CycleSharingView: View {
             }
 
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                Text("Send them a short iMessage from Forge in Messages. They must have an iPhone.")
+                Text("Cycle information stays on this iPhone. Forge does not store it in iCloud or send a cycle digest to another phone.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textSecondary)
                     .forgeWrapping()
@@ -126,7 +113,7 @@ struct CycleSharingView: View {
                 }
             }
 
-            Text("They see how to help. They never see your log. ARIA only sees cycle context if you turn on share with ARIA — this invite is separate, per person. If they use Forge, a Watch glance and a morning reminder stay lock-safe. You can stop at any time.")
+            Text("The preview below is what a supporter card would say. It is not uploaded. ARIA only sees cycle context if you turn on share with ARIA, and that stays on this iPhone too.")
                 .font(HomeType.body)
                 .foregroundStyle(Color.vitality)
                 .forgeWrapping()
@@ -197,43 +184,6 @@ struct CycleSharingView: View {
         }
     }
 
-    private var nameField: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("HOW THEY'LL SEE YOUR NAME")
-            TextField("First name", text: $displayName)
-                .textFieldStyle(.plain)
-                .font(HomeType.body)
-                .foregroundStyle(Color.textPrimary)
-                .frame(minHeight: ForgeUX.minTap)
-                .forgeWell()
-                .accessibilityLabel("First name")
-                .accessibilityValue(displayName.isEmpty ? "Blank" : displayName)
-            // A first name is enough, and an iMessage bubble is read on lock
-            // screens by people who were not the intended audience.
-            Text("A first name is plenty. This shows in the message they receive.")
-                .font(HomeType.body)
-                .foregroundStyle(Color.textTertiary)
-                .forgeWrapping()
-        }
-        .forgeContentCard(tint: .indigo)
-    }
-
-    private var createButton: some View {
-        let unavailable = resolvedName.isEmpty || isMinting
-        return ForgePrimaryButton(
-            title: isMinting ? "Creating…" : "Create iMessage invite",
-            icon: "link.badge.plus"
-        ) {
-            if cycleStore.settings.supportIntroSeen {
-                Task { await createInvite() }
-            } else {
-                showSupportIntro = true
-            }
-        }
-        .disabled(unavailable)
-        .opacity(unavailable ? 0.45 : 1)
-    }
-
     // ------------------------------------------------------------
     // MARK: Already sharing
     // ------------------------------------------------------------
@@ -301,11 +251,11 @@ struct CycleSharingView: View {
         HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
             ForgeIconWell(systemImage: "message.fill", tint: .indigo)
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                Text("Ready for iMessage")
+                Text("iCloud sharing is off")
                     .font(HomeType.status)
                     .foregroundStyle(Color.textPrimary)
                     .forgeWrapping()
-                Text("Open Messages, tap the app drawer, choose Forge, and send. SMS is not valid access.")
+                Text("Stop sharing deletes the old card in iCloud. Until that delete finishes, someone on an older Forge can still open the last one. This phone does not save a new card.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textTertiary)
                     .forgeWrapping()
@@ -316,8 +266,8 @@ struct CycleSharingView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .forgeWell()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Ready for iMessage")
-        .accessibilityValue("Open Messages, tap the app drawer, choose Forge, and send. SMS is not valid access.")
+        .accessibilityLabel("iCloud sharing is off")
+        .accessibilityValue("Stop sharing deletes the old card. This phone does not save a new one.")
     }
 
     private var stopSharingButton: some View {
@@ -332,7 +282,7 @@ struct CycleSharingView: View {
         } message: {
             // Says what revoking actually does, including the part people
             // most want to know: the copy on their device stops refreshing.
-            Text("They stop receiving updates immediately, and the copy on their device has nothing left to refresh from.")
+            Text("This deletes the old card. Someone on an older Forge loses it when that delete finishes. This phone does not save a new one.")
         }
     }
 
@@ -497,70 +447,9 @@ struct CycleSharingView: View {
     // ------------------------------------------------------------
 
     private var resolvedName: String {
-        let typed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !typed.isEmpty { return typed }
-        return store.profile.userProfile.name.split(separator: " ").first.map(String.init) ?? ""
+        store.profile.userProfile.name.split(separator: " ").first.map(String.init) ?? ""
     }
 
-    private var supportIntroSheet: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-                    Text(CycleVoice.supporterAskTitle)
-                        .font(HomeType.sessionTitle)
-                        .forgeWrapping()
-                    Text(CycleVoice.supporterLine(for: role))
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .forgeWrapping()
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("They will see")
-                            .font(ForgeType.bodyStrong)
-                        Text(digest.phase.label)
-                            .font(HomeType.body)
-                        Text(CycleVoice.supporterWillSee)
-                            .font(HomeType.body)
-                            .foregroundStyle(Color.textSecondary)
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Stays on this iPhone")
-                            .font(ForgeType.bodyStrong)
-                        Text(CycleVoice.supporterStaysHere)
-                            .font(HomeType.body)
-                            .foregroundStyle(Color.textSecondary)
-                    }
-                    Button(CycleVoice.supporterConfirm) {
-                        cycleStore.updateSettings { $0.supportIntroSeen = true }
-                        showSupportIntro = false
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(ForgeLayout.screenInset)
-            }
-            .navigationTitle("Before you invite")
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private func createInvite() async {
-        guard cycleStore.settings.supportIntroSeen else {
-            showSupportIntro = true
-            return
-        }
-        isMinting = true
-        defer { isMinting = false }
-        // The digest is published as part of minting, so a supporter who accepts
-        // immediately has something to read rather than an empty zone.
-        _ = try? await sharing.makeInvite(
-            role: role,
-            fromDisplayName: resolvedName,
-            digest: digest
-        )
-        sharing.stageSupportUpdateForMessages()
-        sharing.publishSupportSurfaces()
-    }
 }
 
 // ============================================================

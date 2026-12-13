@@ -21,6 +21,12 @@ public struct WatchSnapshot: Codable, Sendable, Equatable {
 
     public var sleepQualityScore: Int?
     public var sleepMinutes: Double?
+    /// Tonight's need (hours). Optional so older snapshots still decode.
+    public var sleepNeedHours: Double?
+    /// 14-night short stretch (hours). Optional so older snapshots still decode.
+    public var shortStretchHours: Double?
+    /// Energy window title (e.g. Morning peak). Optional so older snapshots decode.
+    public var sleepWindowTitle: String?
     /// Phone quiet-week flag. Optional so older snapshots still decode.
     public var sleepQuietWeek: Bool?
     /// Phone already scheduled tonight's wind-down. Watch is the fallback.
@@ -82,6 +88,9 @@ public struct WatchSnapshot: Codable, Sendable, Equatable {
             && tomorrowPosture == other.tomorrowPosture
             && sleepQualityScore == other.sleepQualityScore
             && sleepMinutes == other.sleepMinutes
+            && sleepNeedHours == other.sleepNeedHours
+            && shortStretchHours == other.shortStretchHours
+            && sleepWindowTitle == other.sleepWindowTitle
             && sleepQuietWeek == other.sleepQuietWeek
             && phoneWindDownScheduled == other.phoneWindDownScheduled
             && phoneWindDownScheduledAt == other.phoneWindDownScheduledAt

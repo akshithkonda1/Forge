@@ -1,5 +1,8 @@
 # Keeps dependencies and GitHub Actions current. The github-actions ecosystem
 # also surfaces/updates floating action versions toward pinned SHAs.
+#
+# Actions bumps are grouped: one PR, one review. (The npm ecosystem went with
+# the Next.js web client.)
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -7,23 +10,23 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
-
-  - package-ecosystem: npm
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 10
-    # One production PR and one development PR per week, instead of a stack
-    # of single-package PRs that merge-conflict inside pnpm-lock.yaml and
-    # duplicate mapping keys (#552 / #554 / #555, then #558).
     groups:
-      npm-production:
-        dependency-type: production
-      npm-development:
-        dependency-type: development
+      github-actions:
+        patterns: ["*"]
 
   - package-ecosystem: terraform
     directory: "/backend/infra"
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+
+  # Python deps: security fixes arrive as PRs instead of waiting for a
+  # human to notice a pip-audit failure. Grouped to one review.
+  - package-ecosystem: pip
+    directory: "/backend"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      python-deps:
+        patterns: ["*"]

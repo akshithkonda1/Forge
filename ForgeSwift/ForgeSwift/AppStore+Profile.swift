@@ -21,7 +21,7 @@ extension AppStore {
             return date >= monthStart && date <= now
         }
         let recoveryDelta = Double(self.health.readiness.recoveryScore - self.health.readiness.sleepQuality)
-        let summary = "You completed \(monthlyWorkouts.count) workouts this month with \(monthlyRecords.count) new PRs. Recovery is \(self.health.readiness.recoveryScore >= self.health.readiness.sleepQuality ? "trending up" : "asking for more attention")."
+        let summary = "You completed \(monthlyWorkouts.count) workouts this month with \(monthlyRecords.count) new PRs. \(self.health.readiness.recoveryScore >= self.health.readiness.sleepQuality ? "Today your readiness is at or above your sleep score." : "Today your readiness is below your sleep score.")"
 
         return ProgressSummary(
             workoutsCompleted: monthlyWorkouts.count,
@@ -37,20 +37,20 @@ extension AppStore {
         switch readinessTrend {
         case .improving:
             return TrainingInsight(
-                title: "Recovery Trend Improving",
+                title: "Readiness Ahead of Sleep",
                 observation: "Your readiness is running above your recent sleep-score baseline.",
                 recommendation: "This is a good window for progressive overload if soreness is manageable."
             )
         case .declining:
             return TrainingInsight(
-                title: "Recovery Needs Attention",
+                title: "Sleep Needs Attention",
                 observation: "Your readiness is trailing your recent sleep-score baseline.",
                 recommendation: "Keep intensity controlled and prioritize sleep before the next hard session."
             )
         case .stable:
             return TrainingInsight(
                 title: "Consistency Pattern",
-                observation: "Your training and recovery signals are holding steady.",
+                observation: "Your training and sleep signals are holding steady.",
                 recommendation: "Maintain the current rhythm and look for small weekly volume increases."
             )
         }
@@ -120,14 +120,50 @@ extension AppStore {
     }
 
     func deleteLocalAccount() {
+        // Erase this account's ARIA transcript, XP and durable anchors while
+        // the storage key still names the account. signOut() re-keys to a
+        // fresh local id, and it used to save the transcript first, so
+        // signing back in to the same account brought the whole chat back.
+        clearChatHistory()
         MedicationPharmacy.wipeSaved()
         PeopleDirectoryStore.forget()
+        _ = MessageContextStore.shared.forgetAll()
+        MenstrualHealthStore.shared.eraseForAccountDeletion()
+        // ARIA's memory: context, insights, dream journal, context-memory
+        // file and knowledge notes. After the chat clear, because erasing
+        // resets the ARIA user id that the chat storage key is built from.
+        AriaContextStore.shared.eraseForAccountDeletion()
+        // The living profile: the who-you-are persona, the interview flag and
+        // the QoL snapshot that quotes the persona.
+        QualityOfLifeLivingStore.eraseLivingProfile()
+        // ARIA's companion settings, back to their defaults: memory and folder
+        // switches, living-profile switch, tone, check-ins, talkativeness and
+        // server voice.
+        AriaCompanionPreferencesStore.erase()
+        PartnerCycleSharing.shared.discardRemoteSharing()
+        PartnerInviteHandoff.clear()
+        PartnerSupportGlanceStore.clear()
         self.profile.userProfile = emptyProfile
-        signOut()
+        self.health.workoutHistory = []
+        ForgeAuthClient.shared.eraseLocalIdentity()
+        signOut(persistChat: false)
+        // Then everything else Forge keeps on this iPhone: every setting,
+        // Keychain item and file, scheduled notifications and web caches.
+        // Only the kept departure copy and the voice-model download stay.
+        // The next launch sweeps again before any store loads, so nothing
+        // still held in memory can show or save back what was erased; until
+        // then Forge shows only the close-and-reopen screen.
+        ForgeLocalData.eraseEverything()
+        self.session.restartNotice = .erased
     }
 
-    func signOut() {
-        persistChatSession()
+    /// `persistChat`: an ordinary sign-out saves the transcript under this
+    /// account so it is there on the next sign-in. Delete passes false so
+    /// nothing is written back after `clearChatHistory()`.
+    func signOut(persistChat: Bool = true) {
+        if persistChat {
+            persistChatSession()
+        }
         HealthKitManager.shared.stopBidirectionalSync()
         ForgeAuthClient.shared.signOut()
         AriaContextStore.shared.configure(userId: "local-\(UUID().uuidString)")
@@ -151,33 +187,33 @@ extension AppStore {
         self.session.onboardingStep = 0
     }
 
-    func exportUserDataJSON() -> String {
-        let payload: [String: Any] = [
-            "exportedAt": ISO8601DateFormatter().string(from: Date()),
-            "userId": persistenceUserId(),
-            "profileName": self.profile.userProfile.name,
-            "readiness": self.health.readiness.overall,
-            "dailyMetrics": [
-                "steps": self.health.dailyMetrics.steps,
-                "activeCalories": self.health.dailyMetrics.activeCalories,
-                "hrv": self.health.dailyMetrics.hrv,
-                "restingHR": self.health.dailyMetrics.restingHR,
-                "totalSleepMinutes": self.health.dailyMetrics.totalSleep,
-            ],
-            "sources": self.health.metricSources,
-            "workouts": self.health.workoutHistory.map {
-                ["id": $0.id, "date": $0.date, "name": $0.name, "duration": $0.duration]
+    func dataExportSnapshot(now: Date = Date()) -> ForgeDataExport.Snapshot {
+        ForgeDataExport.Snapshot(
+            exportedAt: now,
+            profileName: profile.userProfile.name,
+            readinessOverall: health.readiness.overall,
+            steps: health.dailyMetrics.steps,
+            activeCalories: health.dailyMetrics.activeCalories,
+            hrv: health.dailyMetrics.hrv,
+            restingHR: health.dailyMetrics.restingHR,
+            totalSleepMinutes: health.dailyMetrics.totalSleep,
+            sources: health.metricSources,
+            workouts: health.workoutHistory.map {
+                ForgeDataExport.WorkoutLine(id: $0.id, date: $0.date, name: $0.name, duration: $0.duration)
             },
-            "personalRecords": self.health.personalRecords.map {
-                ["exercise": $0.exercise, "value": $0.value, "unit": $0.unit, "date": $0.date]
-            },
-        ]
-        guard JSONSerialization.isValidJSONObject(payload),
-              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: data, encoding: .utf8) else {
+            personalRecords: health.personalRecords.map {
+                ForgeDataExport.RecordLine(exercise: $0.exercise, value: $0.value, unit: $0.unit, date: $0.date)
+            }
+        )
+    }
+
+    func exportUserDataJSON(now: Date = Date()) -> String {
+        switch ForgeDataExport.document(from: dataExportSnapshot(now: now)) {
+        case .success(let document):
+            return document.json
+        case .failure:
             return "{}"
         }
-        return text
     }
 
     /// Force HealthKit reconnect from Settings / Home offline pill.
@@ -185,9 +221,13 @@ extension AppStore {
     /// Does not wait on `refreshDailyData` before returning — flip status first.
     func reconnectHealthKit() async {
         let hk = HealthKitManager.shared
+        // `await` cannot sit on the right of `||` (autoclosure), so evaluate
+        // the probe first, preserving the short-circuit: skip the XPC loop
+        // entirely when HealthKit is already live.
+        let canWrite = self.health.healthKitLive ? true : await hk.canWriteAnyRequestedType()
         let action = HealthKitLiveEvidence.reconnectAction(
-            isLive: self.health.healthKitLive || hk.canWriteAnyRequestedType,
-            canPresentSheet: hk.canPresentAuthorizationSheet
+            isLive: self.health.healthKitLive || canWrite,
+            canPresentSheet: await hk.canPresentAuthorizationSheet()
         )
         switch action {
         case .resync:
