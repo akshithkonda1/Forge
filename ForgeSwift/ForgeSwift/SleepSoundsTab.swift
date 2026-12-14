@@ -51,6 +51,8 @@ struct SleepSoundsTab: View {
 
                 SleepAppleMusicCard(music: music, player: player, minutes: sleepTimer)
 
+                SleepMusicPickCard(minutes: sleepTimer)
+
                 if !playlists.isEmpty {
                     playlistsCard
                 }
