@@ -22,6 +22,8 @@ struct DailyRefreshInput {
     var cycleSettings: MenstrualTrackingSettings
     var cycleFeedback: [CyclePredictionFeedback]
     var cyclePhysiology: [CyclePhysiologySample]
+    /// Read on the main actor so the off-main plan gets the cycle scale.
+    var cycleTraining: MenstrualCycleSnapshot? = nil
     var hrv: Int
     var restingHR: Int
     var ingest: PreparedHealthIngest?
@@ -256,6 +258,7 @@ extension AppStore {
             cycleSettings: cycle.settings,
             cycleFeedback: cycle.predictionFeedback,
             cyclePhysiology: cycle.physiologySamples,
+            cycleTraining: cycle.trainingSnapshot,
             hrv: health.dailyMetrics.hrv,
             restingHR: health.dailyMetrics.restingHR,
             ingest: prepared
@@ -341,10 +344,11 @@ extension AppStore {
                 formatter.locale = Locale(identifier: "en_US_POSIX")
                 formatter.dateFormat = "yyyy-MM-dd"
                 workout.id = "life-\(formatter.string(from: input.now))-\(workout.name)"
-                plan = AdaptiveEngine.apply(
-                    to: workout,
+                plan = AppStore.scaledWorkout(
+                    workout,
                     readiness: input.readiness,
-                    experience: input.experience
+                    experience: input.experience,
+                    cycle: input.cycleTraining
                 )
             }
             let cycle: CycleRefreshComputation? = input.cycleEnabled

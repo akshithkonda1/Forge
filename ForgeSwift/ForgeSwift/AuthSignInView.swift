@@ -48,6 +48,7 @@ struct AuthSignInView: View {
                     .padding(.top, ForgeLayout.screenTop)
                     .padding(.bottom, ForgeLayout.scrollBottomClearance)
                 }
+                .scrollDismissesKeyboard(.interactively)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -116,13 +117,15 @@ struct AuthSignInView: View {
 
     private var primaryGroup: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
-            PremiumPrimaryButton(
+            ForgePrimaryButton(
                 title: isBusy ? "Signing in…" : "Sign in",
-                enabled: canSubmit,
-                busy: isBusy
+                icon: "arrow.right",
+                variant: .paper,
+                isLoading: isBusy
             ) {
                 submitEmail()
             }
+            .disabled(!canSubmit)
 
             Text("Apple and Google sign-in will appear here when connected for this build.")
                 .font(ForgeFont.sans(.footnote))

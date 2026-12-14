@@ -87,7 +87,10 @@ struct MessageListView: View {
                 onReaction:      onReaction,
                 onReactionBurst: onReactionBurst,
                 displayedContent: store.visibleContent(for: msg),
-                isLastInRun:     position.isLast
+                isLastInRun:     position.isLast,
+                onRetry:         msg.retryPrompt == nil ? nil : {
+                    Task { await store.retryFailedReply(id: msg.id) }
+                }
             )
             .padding(.top, bubbleTopGap(index: index, position: position))
         }
@@ -143,7 +146,9 @@ struct DateSeparatorView: View {
 
     private static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.dateFormat = "EEE, MMM d"
+        formatter.locale = .autoupdatingCurrent
+        // Same fields, in the reader's regional order ("Sat 13 Dec" in the UK).
+        formatter.setLocalizedDateFormatFromTemplate("EEEMMMd")
         return formatter
     }()
 
@@ -189,6 +194,8 @@ struct MessageBubbleView: View {
     var displayedContent: String? = nil
     /// Last bubble of a same-speaker run: carries the avatar and the tail.
     var isLastInRun:      Bool = true
+    /// Set for a failed ARIA reply: shows "Try again" under the bubble.
+    var onRetry:          (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -301,6 +308,11 @@ struct MessageBubbleView: View {
         VStack(alignment: isTrainer ? .leading : .trailing, spacing: FDS.Spacing.xs) {
             swipeableBubble
 
+            if let onRetry {
+                ForgeTextLink(title: "Try again", action: onRetry)
+                    .accessibilityHint("Sends your last question to ARIA again")
+            }
+
             if hasProvenance {
                 ChatProvenanceFooter(
                     memory: message.memoryReference,
@@ -375,7 +387,7 @@ struct MessageBubbleView: View {
         ZStack(alignment: isTrainer ? .trailing : .leading) {
             // Reply icon revealed on swipe
             Image(systemName: "arrowshape.turn.up.left.fill")
-                .font(.system(size: 14))
+                .font(.system(size: FDS.Icon.sm))
                 .foregroundStyle(mood.accentColor.opacity(min(1.0, abs(dragOffset) / 44.0)))
                 .scaleEffect(min(1.2, abs(dragOffset) / 36.0))
                 .offset(x: isTrainer ? 8 : -8)
@@ -448,7 +460,7 @@ struct MessageBubbleView: View {
             ForgeHaptics.play(.selection)
         } label: {
             Text(r.emoji)
-                .font(.system(size: 20))
+                .forgeEmojiFont(size: 20)
                 .accessibilityHidden(true)
                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                 .background(isSelected ? mood.accentColor.opacity(0.2) : Color.clear, in: Circle())
@@ -578,7 +590,7 @@ struct ReplyPreviewBar: View {
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 18))
+                    .font(.system(size: FDS.Icon.lg))
                     .foregroundStyle(Color.textTertiary)
                     .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                     .contentShape(Rectangle())

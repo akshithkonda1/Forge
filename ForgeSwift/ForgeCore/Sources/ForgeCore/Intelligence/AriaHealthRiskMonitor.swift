@@ -146,7 +146,7 @@ public enum AriaHealthRiskMonitor {
                         : "Overnight wrist temperature is about \(rounded)°C above your baseline. A small rise happens; if you feel unwell, treat a clinician as the source of truth.",
                     chatOpener: "My Apple Watch wrist temperature is \(rounded)°C above baseline. What does that mean for today?",
                     coachLine: concern
-                        ? "Your Watch sleeping wrist temperature is \(rounded)°C above your usual overnight baseline. That's a sensor hint, not a diagnosis. I'd make today recovery-shaped and check in with a clinician if you feel sick."
+                        ? "Your Watch sleeping wrist temperature is \(rounded)°C above your usual overnight baseline. That's a sensor hint, not a diagnosis. I'd make today rest-shaped and check in with a clinician if you feel sick."
                         : "Watch says overnight wrist temperature is \(rounded)°C above your baseline. Small drifts happen. If you feel fine, note it; if you don't, a clinician beats my guess."
                 )
             )
@@ -180,7 +180,7 @@ public enum AriaHealthRiskMonitor {
                         kind: .hrvDrop,
                         severity: concern ? .concern : .watch,
                         title: "HRV looks low",
-                        body: "HRV is \(Int(hrv.rounded())) ms versus a usual \(Int(base.rounded())) ms. That's a recovery hint, not a diagnosis.",
+                        body: "HRV is \(Int(hrv.rounded())) ms versus a usual \(Int(base.rounded())) ms. That's a rest hint, not a diagnosis.",
                         chatOpener: "My HRV dropped to \(Int(hrv.rounded())) ms from about \(Int(base.rounded())) ms. What should today look like?",
                         coachLine: concern
                             ? "HRV is well below your baseline (\(Int(hrv.rounded())) vs \(Int(base.rounded())) ms). I'd treat today as restore: walk, food, earlier night — not a PR."

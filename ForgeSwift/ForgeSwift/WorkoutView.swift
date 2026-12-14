@@ -159,6 +159,8 @@ struct WorkoutIdleView: View {
             }
             .forgeScreenInsets(top: FDS.Spacing.sm, bottom: ForgeLayout.rowGap)
         }
+        // Pull to refresh re-reads today's readiness, which sets the session.
+        .refreshable { await store.refreshDailyData(force: true) }
     }
 
     // MARK: - Dock (the Train exception: Start lives here)
@@ -199,7 +201,7 @@ struct WorkoutIdleView: View {
         } label: {
             VStack(spacing: ForgeLayout.pairGap) {
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: FDS.Icon.md, weight: .semibold))
                     .accessibilityHidden(true)
                 Text(title)
                     .font(HomeType.micro)
@@ -391,7 +393,7 @@ private struct AdaptiveScalingCard: View {
             }
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(Color.steel)
                     .accessibilityHidden(true)
                 Text(appliedLine)
@@ -543,7 +545,7 @@ struct WorkoutExerciseRow: View {
 
     private var metaLine: String {
         var parts: [String] = ["\(exercise.sets) × \(exercise.reps)"]
-        if let w = exercise.weight { parts.append("\(w) lb") }
+        if let w = exercise.weight { parts.append(TrainingWeight.label(w, store.profile.userProfile.measurementSystem)) }
         if let muscle = def?.primary.first?.label, !muscle.isEmpty { parts.append(muscle) }
         return parts.joined(separator: " · ")
     }
@@ -591,7 +593,7 @@ struct WorkoutExerciseRow: View {
             .layoutPriority(1)
             Spacer(minLength: FDS.Spacing.xs)
             Image(systemName: "chevron.down")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .foregroundStyle(Color.textMuted)
                 .rotationEffect(.degrees(isExpanded ? 180 : 0))
                 .accessibilityHidden(true)
@@ -671,7 +673,7 @@ struct WorkoutExerciseRow: View {
     private var restLine: some View {
         HStack(spacing: FDS.Spacing.sm) {
             Image(systemName: "clock.fill")
-                .font(.system(size: 12))
+                .font(.system(size: FDS.Icon.xs))
                 .foregroundStyle(Color.textTertiary)
                 .accessibilityHidden(true)
             Text("\(exercise.restSeconds)s rest between sets")

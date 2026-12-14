@@ -221,7 +221,7 @@ final class BaselineReadinessTests: XCTestCase {
         XCTAssertNil(result.speechLine)
         XCTAssertTrue(result.followUpLines.isEmpty)
         XCTAssertFalse(result.contributors.contains(where: \.crossed))
-        var state = BaselineSpeakState()
+        let state = BaselineSpeakState()
         let (next, line) = state.next(result: result, solicited: false)
         XCTAssertNil(line)
         XCTAssertEqual(next, state)

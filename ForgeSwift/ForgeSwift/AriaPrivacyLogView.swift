@@ -15,7 +15,7 @@ struct AriaPrivacyLogView: View {
                     .forgeWrapping()
 
                 if events.isEmpty {
-                    ForgeEmptyState(
+                    ForgeEmptyStateCard(
                         icon: "lock.shield",
                         title: "Nothing left this phone today",
                         message: "Chat facts, server voice, and account calls show up here when they happen."

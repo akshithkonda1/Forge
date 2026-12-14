@@ -74,8 +74,8 @@ struct ARIADashboardView: View {
         ForgeStatGrid(columns: 3) {
             ForgeStatTile(
                 label: "Volume",
-                value: snapshot.totalVolume.formattedVolume,
-                unit: "lb",
+                value: TrainingWeight.volume(snapshot.totalVolume, store.profile.userProfile.measurementSystem),
+                unit: TrainingWeight.unit(store.profile.userProfile.measurementSystem),
                 energy: .steel
             )
             ForgeStatTile(
@@ -220,7 +220,7 @@ struct ARIADashboardView: View {
             r.append("Add a \(weak.0.rawValue) movement next session to even out weekly volume.")
         }
         if snapshot.avgRPE > 0 && snapshot.avgRPE < 6 { r.append("Average RPE was low — there's room to add load or reps and drive progression.") }
-        if snapshot.avgRPE >= 9 { r.append("Effort ran very high — schedule a deload-leaning session to bank recovery.") }
+        if snapshot.avgRPE >= 9 { r.append("Effort ran very high — schedule a deload-leaning session to bank some recharge.") }
         if snapshot.minO2 < 95 && !isPreWorkout { r.append("O₂ dipped under 95% — build aerobic base with 1–2 easy Zone-2 sessions weekly.") }
         if !snapshot.painFlags.isEmpty { r.append("Pain flagged at \(snapshot.painFlags.joined(separator: ", ")) — ARIA will pre-screen loads next time.") }
         if snapshot.readiness >= 85 && isPreWorkout { r.append("Readiness is elite — attack your first compound for a rep PR.") }

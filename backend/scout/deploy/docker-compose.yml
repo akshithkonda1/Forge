@@ -1,12 +1,31 @@
 # ARIA Scout stack: Caddy (TLS, only public port) → Scout → SearXNG.
-# Secrets come from scout.env written at boot (never committed):
-#   SCOUT_SHARED_KEY, SEARXNG_SECRET, SCOUT_DOMAIN, AWS_REGION, SCOUT_MODEL_ID
+# Secrets come from .env written at boot (never committed):
+#   SCOUT_SHARED_KEYS (label:key,... — rotation overlap), SEARXNG_SECRET,
+#   SCOUT_DOMAIN, AWS_REGION, SCOUT_MODEL_ID
+#
+# Every service: no extra capabilities, no privilege escalation, bounded
+# logs (an unauthenticated flood must not fill the 16 GB root volume).
+# On the EC2 box, docker-compose.awslogs.yml is layered on top to ship
+# Scout + Caddy logs to CloudWatch; local runs keep json-file.
 name: aria-scout
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
 
 services:
   searxng:
+    <<: *hardening
     image: ${SEARXNG_IMAGE:-searxng/searxng:latest}
     restart: unless-stopped
+    # No read_only: SearXNG keeps runtime state in its install tree.
+    tmpfs: [/tmp]
+    mem_limit: 768m
     environment:
       SEARXNG_SECRET: ${SEARXNG_SECRET:?SEARXNG_SECRET is required}
       SEARXNG_BASE_URL: http://searxng:8080/
@@ -16,13 +35,18 @@ services:
     # No published ports: SearXNG is reachable only from Scout.
 
   scout:
+    <<: *hardening
     build:
       context: ../../..
       dockerfile: backend/scout/deploy/Dockerfile
     restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
     depends_on: [searxng]
     environment:
-      SCOUT_SHARED_KEY: ${SCOUT_SHARED_KEY:?SCOUT_SHARED_KEY is required}
+      SCOUT_SHARED_KEYS: ${SCOUT_SHARED_KEYS:-}
+      SCOUT_SHARED_KEY: ${SCOUT_SHARED_KEY:-}
       SCOUT_SEARXNG_URL: http://searxng:8080
       SCOUT_MODEL_ID: ${SCOUT_MODEL_ID:-global.xai.grok-4.7}
       ARIA_BEDROCK_ENABLED: ${ARIA_BEDROCK_ENABLED:-false}
@@ -33,8 +57,15 @@ services:
     networks: [scout]
 
   caddy:
+    <<: *hardening
+    # Caddy binds 80/443 as root in-container; NET_BIND_SERVICE is the one
+    # capability that requires. Everything else stays dropped.
+    cap_add: [NET_BIND_SERVICE]
     image: ${CADDY_IMAGE:-caddy:2}
     restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 256m
     depends_on: [scout]
     ports:
       - "80:80"
@@ -44,6 +75,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
+      - caddy_config:/config
     networks: [scout]
 
 networks:
@@ -51,3 +83,4 @@ networks:
 
 volumes:
   caddy_data: {}
+  caddy_config: {}

@@ -93,7 +93,7 @@ private struct HomePinnedWidgetCard: View {
             VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
                 HStack {
                     Image(systemName: kind.systemImage)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
                         .foregroundStyle(accent)
                     Text(kind.title.uppercased())
                         .font(FDS.TypeScale.Dynamic.micro)
@@ -114,7 +114,7 @@ private struct HomePinnedWidgetCard: View {
             if editing {
                 Button(action: onRemove) {
                     Image(systemName: "minus.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: FDS.Icon.lg, weight: .semibold))
                         .foregroundStyle(Color.alert)
                         .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                         .contentShape(Rectangle())

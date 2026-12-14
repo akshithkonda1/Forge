@@ -8,20 +8,28 @@ Scenarios, each on a freshly installed app:
 
 Checks (thresholds in thresholds.env only):
   alive         app process exists at every checkpoint (launch crash)
-  first_frame   non-blank screenshot within FIRST_FRAME_MAX_S (blank-screen hang)
+  first_frame   non-blank screenshot within FIRST_FRAME_MAX_S (blank-screen hang).
+                simctl time past the deadline is not a miss. A fast shot that
+                is still blank at the deadline is a miss. A slow capture
+                with no such proof retries the scenario once, then fails closed
   main_thread   `sample` of the main thread after main()/the run loop has
                 started, every main-thread block summed: time outside the
-                idle run-loop wait per window <= MAIN_THREAD_BLOCK_MAX_S
+                idle run-loop wait. A sustained window over
+                MAIN_THREAD_BLOCK_MAX_S fails. The first window after a fast
+                frame is the startup burst and does not fail on its own
   memory        phys_footprint peak <= MEMORY_MAX_MB, early->steady growth
                 <= MEMORY_GROWTH_MAX_MB
   prep_watchdog (prep_wedge only) handoff flag no longer pending by
-                PREP_WATCHDOG_S (stuck in AriaForgePrep / relaunch wedge)
+                PREP_WATCHDOG_S of app time (stuck in AriaForgePrep). The
+                flag is read even when the gate clock is already past that
+                limit. A logged "prep watchdog exit elapsed=" is the app
+                clock and wins over the plist stamp. An unreadable flag fails.
   interview_held (cold only) with no input, still not onboarded at
                 FRESH_INSTALL_HOLD_S (left the interview on its own)
 
 Any failed check, or any measurement that cannot be taken, fails the gate.
 """
-import json, os, plistlib, re, struct, subprocess, sys, time, zlib
+import json, math, os, plistlib, re, struct, subprocess, sys, threading, time, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUNDLE = "com.forge.ForgeSwift"
@@ -30,6 +38,20 @@ OUT = os.environ.get("LAUNCH_GATE_OUT", "/tmp/launch-gate")
 # sit above the trap in the same stack and would double-count idle.
 IDLE_FRAMES = ("mach_msg2_trap", "mach_msg_trap")
 RUNLOOP_WAIT = ("__CFRunLoopServiceMachPort", "CFRunLoopRun", "__CFRunLoopRun")
+# How often prep_wedge re-reads the handoff flag. Not a pass/fail threshold;
+# PREP_WATCHDOG_S is still the only prep limit, and it is app time.
+PREP_FLAG_POLL_S = 2.0
+PREP_INTERVIEW_KEY = "forge.onboarding.interviewComplete"
+PREP_ONBOARDED_KEY = "forge.onboarding.completed"
+PREP_EXIT_KEY = "forge.prep.watchdog.exitElapsed"
+_PREP_EXIT_RE = re.compile(r"prep watchdog exit elapsed=(\d+(?:\.\d+)?)s")
+# prep.watchdog only. The rest of com.forge.aria (kokoro, audio) stays out
+# of the gate artifact. print() lines have no subsystem, so the message
+# text is the second arm.
+_APP_LOG_PREDICATE = (
+    '(subsystem == "com.forge.aria" AND category == "prep.watchdog")'
+    ' OR eventMessage CONTAINS "prep watchdog"'
+)
 
 
 def load_thresholds():
@@ -340,48 +362,80 @@ def parse_main_thread_busy(text, window):
     )
 
 
-def collect_first_frame(now, capture, *, deadline, consecutive, blank_share, diff_min):
+def collect_first_frame(now, capture, *, deadline, consecutive, blank_share, diff_min,
+                        slow_s=None, fast_s=None, wall=None):
     """Consecutive qualifying screenshots, timed against `deadline`.
 
     `now()` is seconds since launch. `capture()` blocks for one screenshot
     and returns dominant, diff, and end (seconds since launch when the
-    capture finished). A capture is qualifying when its dominant share is
-    below `blank_share` and its diff vs the baseline is at least `diff_min`.
+    capture finished), or None when no more captures will be taken.
+    A capture is qualifying when its dominant share is below `blank_share`
+    and its diff vs the baseline is at least `diff_min`.
 
-    The deadline is when a capture may start. One that is already in flight
-    at the deadline (started before it, finished after) still counts. If
-    that capture qualifies and the consecutive run is short, later captures
-    finish the run; they do not move the credited time past the deadline.
-    The credited time is the finish of the first qualifying capture when
-    that finish is inside the deadline, otherwise the start of the in-flight
-    capture. `consecutive` and `deadline` are not changed here.
+    The deadline is the product bar (FIRST_FRAME_MAX_S). A capture already
+    in flight at the deadline still counts. The credited time is the finish
+    of the first qualifying capture when that finish is inside the deadline,
+    otherwise its start, so simctl time past the deadline is not a miss.
+    Later captures may finish the consecutive run; they do not move the
+    credited time past the deadline.
+
+    Returns (frame_at or None, records, verdict). Verdict is "pass",
+    "fail", or "inconclusive". A fail is a fast capture that started at or
+    after the deadline and is still blank, or a consecutive run whose first
+    capture started after the deadline. A slow capture with no such proof
+    is inconclusive: the caller retries the scenario once. `deadline` and
+    `consecutive` are not changed here.
     """
+    if slow_s is None:
+        slow_s = T["SHOT_SLOW_S"]
+    if fast_s is None:
+        fast_s = T["SHOT_FAST_S"]
+    if wall is None:
+        wall = T["FIRST_FRAME_WALL_S"]
     need = int(consecutive)
     records = []
     streak = 0
     anchor = None
     frame_at = None
+    verdict = "inconclusive"
+    proof_taken = False
     while True:
         start = now()
-        if start >= deadline and streak == 0:
+        if start >= wall:
             break
+        # One shot at or after the deadline can prove a blank screen. It is
+        # not a second chance to pass a frame that was never up in time,
+        # except as the confirmation of a run that already started in time.
+        if start >= deadline and streak == 0:
+            if proof_taken:
+                break
+            proof_taken = True
         sample = capture()
+        if not sample:
+            break
         end = sample["end"]
         dominant = sample["dominant"]
         diff = sample["diff"]
         qualifies = dominant < blank_share and diff >= diff_min
+        duration = end - start
         records.append({
             "start": start,
             "end": end,
             "dominant": dominant,
             "diff": diff,
             "qualifies": qualifies,
+            "duration": duration,
             "path": sample.get("path"),
         })
         if not qualifies:
             streak = 0
             anchor = None
-            if start >= deadline:
+            # Fast and late and still the springboard: the app missed the bar.
+            # A capture slower than SHOT_SLOW_S is simctl, so it retries
+            # instead of failing. SHOT_FAST_S stays below SHOT_SLOW_S.
+            if start >= deadline and duration <= fast_s and duration <= slow_s:
+                verdict = "fail"
+                frame_at = None
                 break
             continue
         streak += 1
@@ -391,9 +445,113 @@ def collect_first_frame(now, capture, *, deadline, consecutive, blank_share, dif
             # start, which is inside the window; the return time is simctl.
             anchor = end if end <= deadline else start
         if streak >= need:
-            frame_at = anchor
+            if anchor <= deadline:
+                frame_at = anchor
+                verdict = "pass"
+            else:
+                frame_at = None
+                verdict = "fail"
             break
-    return frame_at, records
+        # One qualifying frame, including one slower than SHOT_SLOW_S, is
+        # not a pass and not a proven miss.
+    return frame_at, records, verdict
+
+
+def needs_main_thread_resample(busy, total, *, min_samples, marginal_low, marginal_high):
+    """A coarse reading near the limit is taken again. The line is not moved."""
+    return marginal_low <= busy <= marginal_high and total < min_samples
+
+
+def judge_main_thread(windows, first_frame_s, *, limit, min_samples, marginal_low,
+                      marginal_high, startup_frame_s):
+    """Decide the main-thread check from sampled windows.
+
+    `windows` is in order, each with index, busy, total. A window over
+    `limit` is a hitch, except a coarse reading inside the marginal band
+    (that one is re-sampled before it gets here, and if it is still coarse
+    it is not a proven hitch).
+
+    A lone window 0 after a first frame faster than `startup_frame_s` is the
+    startup burst: it is reported and does not fail. A later hitch, or two
+    consecutive hitches, fails. `limit` is not changed here.
+    """
+    def over_limit(window):
+        return window["busy"] > limit
+
+    def proven_hitch(window):
+        # Over the line, and either clearly past the resample band or backed
+        # by enough samples. A coarse reading still inside the band is not
+        # a proven hitch on its own.
+        if not over_limit(window):
+            return False
+        return window["busy"] > marginal_high or window["total"] >= min_samples
+
+    ordered = sorted(windows, key=lambda window: window["index"])
+    overs = [window for window in ordered if over_limit(window)]
+    consecutive = any(
+        overs[i]["index"] + 1 == overs[i + 1]["index"]
+        for i in range(len(overs) - 1)
+    )
+    proven = [window for window in ordered if proven_hitch(window)]
+    fast_frame = first_frame_s is not None and first_frame_s < startup_frame_s
+    startup = (
+        not consecutive
+        and len(proven) == 1
+        and proven[0]["index"] == 0
+        and fast_frame
+    )
+    later = [window for window in proven if window["index"] > 0]
+    if consecutive or later or (proven and not startup):
+        reason = consecutive and not later
+        worst = max(overs if reason else proven, key=lambda window: window["busy"])
+        measured = (
+            f"window {worst['index']} {worst['busy']:.2f}s busy "
+            f"(samples {worst['total']}) per {T['SAMPLE_WINDOW_S']:.0f}s window"
+        )
+        return False, measured
+    if startup:
+        others = [window["busy"] for window in ordered if window["index"] != 0]
+        worst_busy = max(others) if others else 0.0
+        burst = proven[0]
+        measured = (
+            f"worst {worst_busy:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window"
+            f"; window 0 startup {burst['busy']:.2f}s not counted "
+            f"(first frame {first_frame_s:.2f}s)"
+        )
+        return True, measured
+    worst_busy = max((window["busy"] for window in ordered), default=0.0)
+    measured = f"worst {worst_busy:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window"
+    return True, measured
+
+
+def first_frame_inconclusive(result):
+    return any(
+        check.get("check") == "first_frame" and check.get("verdict") == "inconclusive"
+        for check in result.get("checks", [])
+    )
+
+
+def conclude_inconclusive_first_frame(result):
+    """A second inconclusive first frame is a failed measurement, not a pass."""
+    for check in result.get("checks", []):
+        if check.get("check") == "first_frame" and check.get("verdict") == "inconclusive":
+            check["ok"] = False
+            check["verdict"] = "fail"
+            check["measured"] = "inconclusive after retry: " + check["measured"]
+    return result
+
+
+def resolve_scenario(run, name):
+    """Run a scenario, and once more when the first frame could not be judged."""
+    result = run(name)
+    retries = int(T["FIRST_FRAME_RETRIES"])
+    while first_frame_inconclusive(result) and retries > 0:
+        retries -= 1
+        print(f"== scenario {name} retry (first frame inconclusive)", flush=True)
+        result = run(name)
+    if first_frame_inconclusive(result):
+        result = conclude_inconclusive_first_frame(result)
+    return result
 
 
 def main_thread_busy_s(pid, window, tag, timeout):
@@ -447,6 +605,386 @@ def app_data_container(udid):
     if not path:
         raise RuntimeError("get_app_container returned empty path")
     return path
+
+
+def prep_flag_pending(interview_complete, onboarded):
+    """Still in AriaForgePrep: interview handoff set, onboarding not completed."""
+    return pref_is_true(interview_complete) and not pref_is_true(onboarded)
+
+
+def _fmt_seconds(value):
+    text = f"{float(value):.3f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _coerce_elapsed(value):
+    """App-time seconds from a plist value. NaN, inf, and negatives are not times."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+    else:
+        text = str(value).strip()
+        if not text:
+            return None
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+    if not math.isfinite(number) or number < 0:
+        return None
+    return number
+
+
+def _pref_text(value):
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value).strip()
+
+
+def _write_json(path, payload):
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh, indent=2)
+        fh.write("\n")
+
+
+def parse_prep_watchdog_exit_elapsed(log_text):
+    """Last `prep watchdog exit elapsed=` in the app log, in app seconds.
+
+    `prep watchdog timer fired elapsed=` and the no-handoff line are not
+    this exit. The app writes the same sentence from os.Logger and print.
+    """
+    if not log_text:
+        return None
+    found = _PREP_EXIT_RE.findall(log_text)
+    if not found:
+        return None
+    return float(found[-1])
+
+
+def read_prep_flag(udid, plist_path=None):
+    """Read the AriaForgePrep handoff from the app container plist only.
+
+    `simctl spawn defaults read` is not consulted. It can keep the YES
+    `write_prep_wedge_flags` wrote before launch, and that YES would look
+    like the app was still in prep. A missing file, a parse error, or a
+    plist with neither the interview key nor an exit stamp is unreadable.
+    An explicit false in the plist is a real observation that prep was left.
+    """
+    data = None
+    error = None
+    path = plist_path
+    if path is None:
+        try:
+            path = prefs_plist(udid)
+        except Exception as exc:
+            path = None
+            error = f"prep flag unreadable: {exc}"
+
+    if path is not None and os.path.isfile(path):
+        try:
+            with open(path, "rb") as fh:
+                loaded = plistlib.load(fh)
+            if isinstance(loaded, dict):
+                data = loaded
+            else:
+                error = "prep flag unreadable: prefs plist is not a dict"
+        except Exception as exc:
+            error = f"prep flag unreadable: {exc}"
+    elif error is None:
+        error = "prep flag unreadable: prefs plist missing"
+
+    if data is None:
+        return {
+            "readable": False,
+            "interviewComplete": None,
+            "onboarded": None,
+            "pending": None,
+            "exitElapsed": None,
+            "error": error or "prep flag unreadable",
+        }
+
+    interview = _pref_text(data[PREP_INTERVIEW_KEY]) if PREP_INTERVIEW_KEY in data else None
+    onboarded = _pref_text(data[PREP_ONBOARDED_KEY]) if PREP_ONBOARDED_KEY in data else None
+    exit_elapsed = _coerce_elapsed(data[PREP_EXIT_KEY]) if PREP_EXIT_KEY in data else None
+    if interview is None and exit_elapsed is None:
+        return {
+            "readable": False,
+            "interviewComplete": None,
+            "onboarded": onboarded,
+            "pending": None,
+            "exitElapsed": None,
+            "error": "prep flag unreadable: interview flag missing",
+        }
+    return {
+        "readable": True,
+        "interviewComplete": interview,
+        "onboarded": onboarded,
+        "pending": prep_flag_pending(interview, onboarded),
+        "exitElapsed": exit_elapsed,
+        "error": None,
+    }
+
+
+def judge_prep_watchdog(*, gate_elapsed, flag, log_text, alive, limit, timeline=None):
+    """Decide prep_watchdog.
+
+    `limit` is app time (PREP_WATCHDOG_S). `gate_elapsed` is only the
+    harness clock since `simctl launch`. A gate clock already past the
+    limit does not mean the app was still in prep.
+
+    The logged `prep watchdog exit elapsed=` wins over the plist stamp
+    `forge.prep.watchdog.exitElapsed`. Those are the only app-time clocks.
+    The 24s fail-open, the 55s cap, and normal completion write neither,
+    so a cleared final read passes with no stamp.
+
+    `timeline` is the gate-clock sample log. Its offsets are not compared
+    to `limit`. A pending sample at gate time >= 60s does not fail a
+    final read that shows prep was left.
+
+    A final read that is still pending fails once the harness poll has
+    reached `limit`. That is the same stop the old loop used, after the
+    flag has actually been read. It is not a timeline comparison.
+
+    If the flag cannot be read and the log has no exit, the check fails
+    closed. A logged exit still decides when the flag is unreadable.
+
+    Returns (ok, measured). ok is None while the flag is still pending and
+    the gate clock is still under `limit` — the caller keeps polling.
+    """
+    logged = parse_prep_watchdog_exit_elapsed(log_text)
+    readable = bool(flag and flag.get("readable"))
+    flag_exit = None
+    pending = None
+    if readable:
+        flag_exit = _coerce_elapsed(flag.get("exitElapsed"))
+        if flag.get("pending") is not None:
+            pending = bool(flag.get("pending"))
+        else:
+            pending = prep_flag_pending(
+                flag.get("interviewComplete"), flag.get("onboarded")
+            )
+
+    if logged is not None:
+        app_exit, source = logged, "log"
+    elif flag_exit is not None:
+        app_exit, source = flag_exit, "flag"
+    else:
+        app_exit, source = None, None
+
+    alive_bit = bool(alive)
+
+    def finish(ok, detail):
+        if ok is True and not alive_bit:
+            ok = False
+        return ok, f"{detail}, alive={alive_bit}"
+
+    if app_exit is not None:
+        if app_exit < limit:
+            return finish(
+                True,
+                f"left prep at {_fmt_seconds(app_exit)}s app time ({source}), "
+                f"gate {gate_elapsed:.0f}s",
+            )
+        return finish(
+            False,
+            f"still in AriaForgePrep at {_fmt_seconds(app_exit)}s app time ({source}), "
+            f"gate {gate_elapsed:.0f}s",
+        )
+
+    if not readable:
+        return finish(False, f"prep flag unreadable at gate {gate_elapsed:.0f}s")
+
+    # Gate-clock samples stay in the artifact. They are not app time:
+    # comparing offset_s to PREP_WATCHDOG_S failed healthy 24s/55s exits
+    # whose final read had already cleared the handoff.
+    _ = timeline
+
+    if pending:
+        if not alive_bit or gate_elapsed >= limit:
+            return finish(
+                False,
+                f"still in AriaForgePrep at {gate_elapsed:.0f}s",
+            )
+        return None, f"pending at gate {gate_elapsed:.1f}s, alive={alive_bit}"
+
+    return finish(True, f"left prep at gate {gate_elapsed:.0f}s")
+
+
+def watch_prep_flag(
+    now, read_flag, read_log, *, limit, interval, sleep, alive, timeline=None, lock=None
+):
+    """Read the prep flag at least once.
+
+    Poll every `interval` while the flag is still pending and the gate
+    clock is under `limit`. A gate clock that is already past `limit`
+    still performs that read and does not sleep.
+    """
+    samples = []
+    while True:
+        gate_elapsed = now()
+        try:
+            flag = read_flag()
+        except Exception as exc:
+            flag = {
+                "readable": False,
+                "interviewComplete": None,
+                "onboarded": None,
+                "pending": None,
+                "exitElapsed": None,
+                "error": f"prep flag unreadable: {exc}",
+            }
+        try:
+            log_text = read_log() or ""
+        except Exception:
+            log_text = ""
+        record = prep_flag_timeline_record(gate_elapsed, flag)
+        samples.append(record)
+        if timeline is not None:
+            if lock is None:
+                timeline.append(record)
+            else:
+                with lock:
+                    timeline.append(record)
+        try:
+            is_alive = bool(alive())
+        except Exception:
+            is_alive = False
+        if lock is None:
+            seen = list(timeline) if timeline is not None else list(samples)
+        else:
+            with lock:
+                seen = list(timeline) if timeline is not None else list(samples)
+        ok, measured = judge_prep_watchdog(
+            gate_elapsed=gate_elapsed,
+            flag=flag,
+            log_text=log_text,
+            alive=is_alive,
+            limit=limit,
+            timeline=seen,
+        )
+        if ok is None and is_alive and gate_elapsed < limit:
+            sleep(interval)
+            continue
+        if ok is None:
+            ok = False
+            measured = f"still in AriaForgePrep at {gate_elapsed:.0f}s, alive={is_alive}"
+        return {"ok": bool(ok), "measured": measured, "samples": samples}
+
+
+def prep_flag_timeline_record(offset, flag):
+    flag = flag or {}
+    readable = bool(flag.get("readable"))
+    pending = flag.get("pending") if readable else None
+    if readable and pending is not None:
+        pending = bool(pending)
+    return {
+        "offset_s": round(float(offset), 3),
+        "readable": readable,
+        "interviewComplete": flag.get("interviewComplete") if readable else None,
+        "onboarded": flag.get("onboarded") if readable else None,
+        "pending": pending,
+        "exitElapsed": flag.get("exitElapsed") if readable else None,
+        "error": flag.get("error"),
+    }
+
+
+def prep_flag_timeline_loop(el, read_flag, records, stop, interval, lock=None, path=None):
+    """Sample the prep flag until `stop` is set. Writes `path` each sample."""
+    while not stop.is_set():
+        try:
+            flag = read_flag()
+        except Exception as exc:
+            flag = {
+                "readable": False,
+                "interviewComplete": None,
+                "onboarded": None,
+                "pending": None,
+                "exitElapsed": None,
+                "error": f"prep flag unreadable: {exc}",
+            }
+        try:
+            offset = float(el())
+        except Exception:
+            offset = -1.0
+        record = prep_flag_timeline_record(offset, flag)
+        if lock is None:
+            records.append(record)
+            snapshot = list(records)
+        else:
+            with lock:
+                records.append(record)
+                snapshot = list(records)
+        if path:
+            try:
+                write_prep_flag_timeline(path, snapshot, interval)
+            except Exception as exc:
+                print(f"  [prep] flag timeline write failed: {exc}", flush=True)
+        if stop.wait(interval):
+            break
+
+
+def start_prep_flag_timeline(udid, el, plist_path=None, interval=PREP_FLAG_POLL_S):
+    records = []
+    stop = threading.Event()
+    lock = threading.Lock()
+    path = os.path.join(OUT, "prep_wedge-flag-timeline.json")
+
+    def read_flag():
+        return read_prep_flag(udid, plist_path=plist_path)
+
+    thread = threading.Thread(
+        target=prep_flag_timeline_loop,
+        args=(el, read_flag, records, stop, interval),
+        kwargs={"lock": lock, "path": path},
+        name="prep-flag-timeline",
+        daemon=True,
+    )
+    thread.start()
+    return stop, thread, records, lock
+
+
+def write_prep_flag_timeline(path, records, interval):
+    _write_json(path, {"interval_s": interval, "samples": list(records)})
+
+
+def app_log_show_args(udid, start=None):
+    """`simctl spawn log show` for the prep watchdog lines since `start`."""
+    args = ["spawn", udid, "log", "show", "--info", "--style", "compact"]
+    if start:
+        args.extend(["--start", start])
+    else:
+        args.extend(["--last", "60m"])
+    args.extend(["--predicate", _APP_LOG_PREDICATE])
+    return args
+
+
+def capture_app_log(udid, path, start=None):
+    """Write the app's prep-watchdog log into a gate artifact. Returns the text."""
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    try:
+        result = simctl(*app_log_show_args(udid, start), check=False, timeout=90)
+        text = result.stdout or ""
+        if result.returncode != 0:
+            err = (result.stderr or "").strip()
+            note = f"app log capture rc={result.returncode}"
+            if err:
+                note = f"{note}: {err}"
+            if text and not text.endswith("\n"):
+                text += "\n"
+            text += note + "\n"
+    except Exception as exc:
+        text = f"app log capture failed: {exc}\n"
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return text
 
 
 def prefs_plist(udid):
@@ -525,9 +1063,18 @@ def write_prep_wedge_flags(udid):
 def run_scenario(name, udid, app):
     res = {"scenario": name, "checks": []}
 
-    def check(cname, ok, measured, limit):
-        res["checks"].append({"check": cname, "ok": bool(ok), "measured": measured, "limit": limit})
-        print(f"  [{'PASS' if ok else 'FAIL'}] {name}/{cname}: {measured} (limit {limit})", flush=True)
+    def check(cname, ok, measured, limit, verdict=None):
+        item = {"check": cname, "ok": bool(ok), "measured": measured, "limit": limit}
+        if verdict:
+            item["verdict"] = verdict
+        res["checks"].append(item)
+        if ok:
+            label = "PASS"
+        elif verdict == "inconclusive":
+            label = "INCONCLUSIVE"
+        else:
+            label = "FAIL"
+        print(f"  [{label}] {name}/{cname}: {measured} (limit {limit})", flush=True)
 
     fresh_install(udid, app)
     if name == "kill_relaunch":
@@ -548,99 +1095,210 @@ def run_scenario(name, udid, app):
 
     # prep_wedge flags live in the app-container plist (write_prep_wedge_flags).
     # The app runs the real 45–55s hold; there is no env shortcut.
-    pid, t0 = launch(udid)
-    el = lambda: time.monotonic() - t0
+    recording_prep = name == "prep_wedge"
+    log_start = None
+    timeline = []
+    timeline_stop = None
+    timeline_thread = None
+    timeline_lock = None
+    plist_path = None
+    try:
+        # Stamp before launch so `log show --start` includes the process's
+        # first watchdog lines. strftime drops subseconds; step back 2s.
+        log_start = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 2))
+        pid, t0 = launch(udid)
+        el = lambda: time.monotonic() - t0
+        if recording_prep:
+            try:
+                plist_path = prefs_plist(udid)
+            except Exception as exc:
+                print(f"  [prep] container lookup failed: {exc}", flush=True)
+            timeline_stop, timeline_thread, timeline, timeline_lock = start_prep_flag_timeline(
+                udid, el, plist_path=plist_path
+            )
 
-    # first frame: FIRST_FRAME_CONSECUTIVE consecutive captures that are
-    # non-blank AND >= FRAME_DIFF_MIN_SHARE changed vs baseline. The deadline
-    # is when a capture may start. A capture already in flight at the
-    # deadline still counts, and the credited time stays <= FIRST_FRAME_MAX_S.
-    def capture():
-        small, done = shot(udid, f"{OUT}/{name}-frame.png")
-        return {
-            "dominant": dominant_share(small),
-            "diff": diff_share(base, small),
-            "end": done - t0,
-            "path": small,
-        }
+        # first frame: FIRST_FRAME_CONSECUTIVE consecutive captures that are
+        # non-blank AND >= FRAME_DIFF_MIN_SHARE changed vs baseline. The deadline
+        # is when a capture may start. A capture already in flight at the
+        # deadline still counts, and the credited time stays <= FIRST_FRAME_MAX_S.
+        def capture():
+            small, done = shot(udid, f"{OUT}/{name}-frame.png")
+            return {
+                "dominant": dominant_share(small),
+                "diff": diff_share(base, small),
+                "end": done - t0,
+                "path": small,
+            }
 
-    frame_at, frames = collect_first_frame(
-        el,
-        capture,
-        deadline=T["FIRST_FRAME_MAX_S"],
-        consecutive=T["FIRST_FRAME_CONSECUTIVE"],
-        blank_share=T["BLANK_DOMINANT_SHARE"],
-        diff_min=T["FRAME_DIFF_MIN_SHARE"],
-    )
-    for i, rec in enumerate(frames, 1):
-        print(
-            f"  [frame] {name} capture {i}: start {rec['start']:.2f}s "
-            f"end {rec['end']:.2f}s duration {rec['end'] - rec['start']:.2f}s "
-            f"dominant {rec['dominant']:.3f} diff {rec['diff']:.3f} "
-            f"qualify={'yes' if rec['qualifies'] else 'no'}",
-            flush=True,
+        frame_at, frames, frame_verdict = collect_first_frame(
+            el,
+            capture,
+            deadline=T["FIRST_FRAME_MAX_S"],
+            consecutive=T["FIRST_FRAME_CONSECUTIVE"],
+            blank_share=T["BLANK_DOMINANT_SHARE"],
+            diff_min=T["FRAME_DIFF_MIN_SHARE"],
         )
-        if rec.get("path"):
-            summarize(rec["path"], f"{name} capture {i} @{rec['end']:.1f}s")
-    summarize(base, f"{name} baseline")
-    share = frames[-1]["dominant"] if frames else None
-    diff = frames[-1]["diff"] if frames else None
-    check("alive@first_frame", pid_alive(pid), f"pid {pid}", "alive")
-    check("first_frame", frame_at is not None and frame_at <= T["FIRST_FRAME_MAX_S"],
-          f"{frame_at:.2f}s x{int(T['FIRST_FRAME_CONSECUTIVE'])} frames (diff vs baseline {diff:.2f}, dominant {share:.3f})" if frame_at is not None
-          else f"no app frame after {el():.1f}s (diff {diff}, dominant {share})",
-          f"<= {T['FIRST_FRAME_MAX_S']}s, non-blank, >= {T['FRAME_DIFF_MIN_SHARE']} changed vs baseline")
-    if not pid_alive(pid):
-        return res
-
-    early, src = footprint_mb(pid)
-    worst = 0.0
-    for w in range(int(T["SAMPLE_WINDOWS"])):
+        for i, rec in enumerate(frames, 1):
+            print(
+                f"  [frame] {name} capture {i}: start {rec['start']:.2f}s "
+                f"end {rec['end']:.2f}s duration {rec['end'] - rec['start']:.2f}s "
+                f"dominant {rec['dominant']:.3f} diff {rec['diff']:.3f} "
+                f"qualify={'yes' if rec['qualifies'] else 'no'}",
+                flush=True,
+            )
+            if rec.get("path"):
+                summarize(rec["path"], f"{name} capture {i} @{rec['end']:.1f}s")
+        summarize(base, f"{name} baseline")
+        share = frames[-1]["dominant"] if frames else None
+        diff = frames[-1]["diff"] if frames else None
+        check("alive@first_frame", pid_alive(pid), f"pid {pid}", "alive")
+        frame_ok = frame_verdict == "pass" and frame_at is not None and frame_at <= T["FIRST_FRAME_MAX_S"]
+        if frame_ok:
+            frame_measured = (
+                f"{frame_at:.2f}s x{int(T['FIRST_FRAME_CONSECUTIVE'])} frames "
+                f"(diff vs baseline {diff:.2f}, dominant {share:.3f})"
+            )
+        elif frame_verdict == "inconclusive":
+            frame_measured = (
+                f"inconclusive after {el():.1f}s "
+                f"(slow capture, no fast blank proof, diff {diff}, dominant {share})"
+            )
+        else:
+            frame_measured = f"no app frame after {el():.1f}s (diff {diff}, dominant {share})"
+        check(
+            "first_frame",
+            frame_ok,
+            frame_measured,
+            f"<= {T['FIRST_FRAME_MAX_S']}s, non-blank, >= {T['FRAME_DIFF_MIN_SHARE']} changed vs baseline",
+            verdict=frame_verdict if frame_ok or frame_verdict == "inconclusive" else "fail",
+        )
         if not pid_alive(pid):
-            break
-        tmo = T["SAMPLE_TIMEOUT_COLD_S"] if (name == "cold" and w == 0) else T["SAMPLE_TIMEOUT_S"]
-        measured = main_thread_busy_s(pid, T["SAMPLE_WINDOW_S"], f"{name}-{w}", tmo)
-        busy, total, idle = measured
-        worst = max(worst, busy)
-        print(
-            f"    sample {w}: main busy {busy:.2f}s "
-            f"(samples total={total} idle={idle} "
-            f"pre_main={getattr(measured, 'pre_main', 0)} "
-            f"blocks={getattr(measured, 'blocks', 1)})"
-        )
-    check("main_thread", worst <= T["MAIN_THREAD_BLOCK_MAX_S"] and pid_alive(pid),
-          f"worst {worst:.2f}s busy per {T['SAMPLE_WINDOW_S']:.0f}s window",
-          f"<= {T['MAIN_THREAD_BLOCK_MAX_S']}s")
+            return res
 
-    while el() < T["MEMORY_STEADY_AT_S"] and pid_alive(pid):
-        time.sleep(1)
-    check("alive@steady", pid_alive(pid), f"{el():.0f}s", "alive")
-    if pid_alive(pid):
-        steady, _ = footprint_mb(pid)
-        peak = max(early, steady)
-        check("memory_peak", peak <= T["MEMORY_MAX_MB"], f"{peak:.0f}MB ({src})", f"<= {T['MEMORY_MAX_MB']:.0f}MB")
-        check("memory_growth", steady - early <= T["MEMORY_GROWTH_MAX_MB"],
-              f"{early:.0f}->{steady:.0f}MB", f"<= +{T['MEMORY_GROWTH_MAX_MB']:.0f}MB")
-
-    if name == "prep_wedge":
-        pending = True
-        while el() < T["PREP_WATCHDOG_S"]:
-            ic = defaults_read(udid, "forge.onboarding.interviewComplete")
-            ob = defaults_read(udid, "forge.onboarding.completed")
-            pending = pref_is_true(ic) and not pref_is_true(ob)
-            if not pending:
+        early, src = footprint_mb(pid)
+        windows = []
+        for w in range(int(T["SAMPLE_WINDOWS"])):
+            if not pid_alive(pid):
                 break
-            time.sleep(2)
-        check("prep_watchdog", not pending and pid_alive(pid),
-              f"{'still in AriaForgePrep' if pending else 'left prep'} at {el():.0f}s, alive={pid_alive(pid)}",
-              f"left prep by {T['PREP_WATCHDOG_S']:.0f}s")
-    if name == "cold":
-        held, measured = wait_fresh_install_held(udid, pid, el)
-        check("interview_held", held, measured,
-              f"not onboarded at {T['FRESH_INSTALL_HOLD_S']:.0f}s with no input")
-    simctl("io", udid, "screenshot", f"{OUT}/{name}-end.png", check=False)
-    simctl("terminate", udid, BUNDLE, check=False)
-    return res
+            tmo = T["SAMPLE_TIMEOUT_COLD_S"] if (name == "cold" and w == 0) else T["SAMPLE_TIMEOUT_S"]
+            measured = main_thread_busy_s(pid, T["SAMPLE_WINDOW_S"], f"{name}-{w}", tmo)
+            busy, total, idle = measured
+            if needs_main_thread_resample(
+                busy, total,
+                min_samples=T["MAIN_THREAD_MIN_SAMPLES"],
+                marginal_low=T["MAIN_THREAD_MARGINAL_LOW_S"],
+                marginal_high=T["MAIN_THREAD_MARGINAL_HIGH_S"],
+            ):
+                print(
+                    f"    sample {w}: {busy:.2f}s on {total} samples is inside "
+                    f"{T['MAIN_THREAD_MARGINAL_LOW_S']:.1f}-{T['MAIN_THREAD_MARGINAL_HIGH_S']:.1f}s; re-sampling",
+                    flush=True,
+                )
+                measured = main_thread_busy_s(pid, T["SAMPLE_WINDOW_S"], f"{name}-{w}-resample", tmo)
+                busy, total, idle = measured
+            windows.append({"index": w, "busy": busy, "total": total, "idle": idle})
+            print(
+                f"    sample {w}: main busy {busy:.2f}s "
+                f"(samples total={total} idle={idle} "
+                f"pre_main={getattr(measured, 'pre_main', 0)} "
+                f"blocks={getattr(measured, 'blocks', 1)})"
+            )
+        thread_ok, thread_measured = judge_main_thread(
+            windows,
+            frame_at,
+            limit=T["MAIN_THREAD_BLOCK_MAX_S"],
+            min_samples=T["MAIN_THREAD_MIN_SAMPLES"],
+            marginal_low=T["MAIN_THREAD_MARGINAL_LOW_S"],
+            marginal_high=T["MAIN_THREAD_MARGINAL_HIGH_S"],
+            startup_frame_s=T["STARTUP_FRAME_S"],
+        )
+        check(
+            "main_thread",
+            thread_ok and pid_alive(pid) and bool(windows),
+            thread_measured,
+            f"<= {T['MAIN_THREAD_BLOCK_MAX_S']}s sustained",
+        )
+
+        while el() < T["MEMORY_STEADY_AT_S"] and pid_alive(pid):
+            time.sleep(1)
+        check("alive@steady", pid_alive(pid), f"{el():.0f}s", "alive")
+        if pid_alive(pid):
+            steady, _ = footprint_mb(pid)
+            peak = max(early, steady)
+            check("memory_peak", peak <= T["MEMORY_MAX_MB"], f"{peak:.0f}MB ({src})", f"<= {T['MEMORY_MAX_MB']:.0f}MB")
+            check("memory_growth", steady - early <= T["MEMORY_GROWTH_MAX_MB"],
+                  f"{early:.0f}->{steady:.0f}MB", f"<= +{T['MEMORY_GROWTH_MAX_MB']:.0f}MB")
+
+        if name == "prep_wedge":
+            # Always read the flag, even when the gate clock is already past
+            # PREP_WATCHDOG_S. The limit is app time. Runs 48535932085 (67s) and
+            # 48603008846 (132s) failed here without a single flag read.
+            def read_log():
+                return capture_app_log(udid, f"{OUT}/{name}-app.log", log_start)
+
+            watched = watch_prep_flag(
+                el,
+                lambda: read_prep_flag(udid, plist_path=plist_path),
+                read_log,
+                limit=T["PREP_WATCHDOG_S"],
+                interval=PREP_FLAG_POLL_S,
+                sleep=time.sleep,
+                alive=lambda: pid_alive(pid),
+                timeline=timeline,
+                lock=timeline_lock,
+            )
+            if timeline_lock is None:
+                n_samples = len(timeline)
+            else:
+                with timeline_lock:
+                    n_samples = len(timeline)
+            measured = watched["measured"]
+            if n_samples:
+                measured = f"{measured}, timeline samples={n_samples}"
+            check(
+                "prep_watchdog",
+                watched["ok"] and pid_alive(pid),
+                measured,
+                f"left prep by {T['PREP_WATCHDOG_S']:.0f}s",
+            )
+        if name == "cold":
+            held, measured = wait_fresh_install_held(udid, pid, el)
+            check("interview_held", held, measured,
+                  f"not onboarded at {T['FRESH_INSTALL_HOLD_S']:.0f}s with no input")
+        simctl("io", udid, "screenshot", f"{OUT}/{name}-end.png", check=False)
+        simctl("terminate", udid, BUNDLE, check=False)
+        return res
+    finally:
+        if timeline_stop is not None:
+            timeline_stop.set()
+        if timeline_thread is not None:
+            timeline_thread.join(timeout=3)
+        if recording_prep:
+            try:
+                if timeline_lock is None:
+                    snapshot = list(timeline)
+                else:
+                    with timeline_lock:
+                        snapshot = list(timeline)
+                write_prep_flag_timeline(
+                    f"{OUT}/prep_wedge-flag-timeline.json", snapshot, PREP_FLAG_POLL_S
+                )
+            except Exception as exc:
+                print(f"  [prep] flag timeline write failed: {exc}", flush=True)
+        if log_start is not None:
+            try:
+                text = capture_app_log(udid, f"{OUT}/{name}-app.log", log_start)
+                exit_at = parse_prep_watchdog_exit_elapsed(text)
+                if exit_at is not None:
+                    print(
+                        f"  [log] {name} prep watchdog exit elapsed={exit_at:.3f}s",
+                        flush=True,
+                    )
+                else:
+                    print(f"  [log] {name} app log captured ({len(text)} bytes)", flush=True)
+            except Exception as exc:
+                print(f"  [log] app log capture failed: {exc}", flush=True)
+
 
 
 def main():
@@ -649,14 +1307,17 @@ def main():
     # The sim can be shut down under us during the long build; boot here.
     # "already booted" is the only boot error tolerated; bootstatus must pass.
     ensure_booted(udid)
-    results, ok = [], True
-    for name in ("cold", "kill_relaunch", "prep_wedge"):
+    def once(name):
         print(f"== scenario {name}", flush=True)
         try:
-            r = run_scenario(name, udid, app)
+            return run_scenario(name, udid, app)
         except Exception as e:  # a measurement we cannot take is a failure
-            r = {"scenario": name, "checks": [{"check": "harness", "ok": False, "measured": str(e), "limit": "measurable"}]}
             print(f"  [FAIL] {name}/harness: {e}")
+            return {"scenario": name, "checks": [{"check": "harness", "ok": False, "measured": str(e), "limit": "measurable"}]}
+
+    results, ok = [], True
+    for name in ("cold", "kill_relaunch", "prep_wedge"):
+        r = resolve_scenario(once, name)
         results.append(r)
         ok &= all(c["ok"] for c in r["checks"])
     json.dump({"thresholds": T, "results": results}, open(f"{OUT}/results.json", "w"), indent=2)

@@ -165,6 +165,9 @@ struct HomeARIABriefingCard: View {
                             .foregroundColor(.ember)
                     }
                     .overlay(Circle().stroke(Color.ember.opacity(0.35), lineWidth: 1))
+                    // The circle stays 36 pt; the tap area is the full 44 pt.
+                    .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Talk to ARIA")
@@ -348,7 +351,7 @@ enum HomeARIABriefingBuilder {
             let who = person.displayName
             let phase = cycleStore.personSnapshots[person.id]?.phase ?? cycleStore.partnerSnapshot.phase
             let extra = cycleStore.consentedPeople.count > 1
-                ? " · \(cycleStore.consentedPeople.count) people"
+                ? " · \(ForgePlural.count(cycleStore.consentedPeople.count, "person", plural: "people"))"
                 : ""
             if phase == .menstruation || phase == .luteal {
                 beats.append(.init(

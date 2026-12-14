@@ -435,7 +435,7 @@ public enum AriaSituation {
         }
         if saidLow && recovery == "ready" && trainingAsk {
             decisions.keepLight = true
-            conflicts.append(.init(kind: "said_vs_measured", line: "The recovery read looks ready, but you don't feel it — how you feel wins today.", severity: .medium))
+            conflicts.append(.init(kind: "said_vs_measured", line: "The recharge read looks ready, but you don't feel it — how you feel wins today.", severity: .medium))
         }
         if hard && (recovery == "asking" || load == "overreached") {
             decisions.keepLight = true

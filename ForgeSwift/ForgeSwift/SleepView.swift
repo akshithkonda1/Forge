@@ -67,6 +67,12 @@ struct SleepView: View {
             : tonightCoach.headline
     }
 
+    /// Pull to refresh on Day and Night: re-reads Apple Health now (a new
+    /// night, a late Watch sync) instead of waiting for the next automatic pull.
+    private func pullFromAppleHealth() async {
+        await hkService.refreshFromAppleHealth(into: store, force: true)
+    }
+
     private func consumePendingSleepTab() {
         guard let leaf = store.navigation.pendingSleepTab else { return }
         switch leaf {
@@ -107,12 +113,14 @@ struct SleepView: View {
                 TabView(selection: $selectedTab) {
                     SleepDayTab()
                         .environmentObject(hkService)
+                        .refreshable { await pullFromAppleHealth() }
                         .tag(SleepTab.day)
 
                     SleepNightTab(
                         showPersonalization: $showSleepPersonalization
                     )
                     .environmentObject(hkService)
+                    .refreshable { await pullFromAppleHealth() }
                     .tag(SleepTab.night)
 
                     AlarmTab()

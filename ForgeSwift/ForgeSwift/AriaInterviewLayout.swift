@@ -260,6 +260,7 @@ struct AriaInterviewLayout: View {
                 .padding(.horizontal, ForgeLayout.screenInset)
                 .padding(.vertical, FDS.Spacing.sm)
             }
+            .scrollDismissesKeyboard(.interactively)
             .onChange(of: coordinator.messages.count) { _, _ in
                 withAnimation(motion(ForgeMotion.snappy)) {
                     proxy.scrollTo("bottom", anchor: .bottom)
@@ -301,6 +302,7 @@ struct AriaInterviewLayout: View {
                     composerBody
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
 
             if showsVoiceDock {
                 voiceDock

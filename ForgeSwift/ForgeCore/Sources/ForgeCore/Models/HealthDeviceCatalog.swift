@@ -172,7 +172,7 @@ public enum HealthDeviceCategory: String, Codable, CaseIterable, Sendable, Ident
         switch self {
         case .apple:     return "Apple"
         case .wearable:  return "Wearables"
-        case .sleep:     return "Sleep & recovery"
+        case .sleep:     return "Sleep & rest"
         case .hydration: return "Hydration"
         case .metabolic: return "Metabolic"
         case .training:  return "Training"

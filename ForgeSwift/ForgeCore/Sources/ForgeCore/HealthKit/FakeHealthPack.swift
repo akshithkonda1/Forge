@@ -811,7 +811,7 @@ public struct FakeHealthPack: Sendable, Equatable {
         }
         if carry.acuteLoad > 150, workout.type == .cardio {
             return FakeHealthWorkout(
-                name: "Recovery spin",
+                name: "Easy spin",
                 type: .cardio,
                 durationMinutes: 28,
                 intensity: "low",
@@ -1041,7 +1041,7 @@ public struct FakeHealthPack: Sendable, Equatable {
             )
         case 6:
             return offset % 14 == 6 ? FakeHealthWorkout(
-                name: "Mobility & Recovery",
+                name: "Mobility & Reset",
                 type: .mobility,
                 durationMinutes: 25,
                 intensity: "low",

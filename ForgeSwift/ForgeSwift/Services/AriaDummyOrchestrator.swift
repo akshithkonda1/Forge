@@ -1934,7 +1934,7 @@ enum AriaDummyOrchestrator {
                 ])
             default:
                 return rng.pick([
-                    "What would help most — train, recover, or just talk it through?",
+                    "What would help most — train, rest, or just talk it through?",
                     "Your call — we can train, reset, or just check in. What feels right?",
                     "Want me to map something, or just sit with what's here?",
                 ])

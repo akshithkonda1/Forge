@@ -1,23 +1,29 @@
 import SwiftUI
+import ForgeCore
 #if canImport(UIKit)
 import UIKit
 #endif
 
 // MARK: - Color Design Tokens (premium dark system)
+//
+// Every token color here forwards to `ForgePalette`, which builds it from
+// `shared/design-tokens.json` via `ForgeDesignTokens`. Change a value in the
+// JSON (and `ForgeDesignTokens.ColorHex`), never here: a hex literal in this
+// file is how the app and the token file drifted apart once already.
 
 extension Color {
     // Backgrounds — flat, neutral near-blacks (no blue cast, no washes).
     // Depth comes from one step of surface lightness plus a hairline.
-    static let background      = Color(hex: "09090B")
-    static let surface         = Color(hex: "111113")
-    static let surfaceElevated = Color(hex: "18181B")
-    static let surfaceHover    = Color(hex: "1F1F23")
-    static let cardBackground  = Color(hex: "0F0F11")
+    static let background      = ForgePalette.background
+    static let surface         = ForgePalette.surface
+    static let surfaceElevated = ForgePalette.surfaceElevated
+    static let surfaceHover    = ForgePalette.surfaceHover
+    static let cardBackground  = ForgePalette.cardBackground
     static let surfaceGlass    = Color.white.opacity(0.04)
 
     // Borders — hairline luminance
-    static let borderColor = Color(hex: "2A2A32")
-    static let borderLight = Color(hex: "3A3A44")
+    static let borderColor = ForgePalette.border
+    static let borderLight = ForgePalette.borderLight
     /// Brightens under Increase Contrast so card edges stay visible.
     static let borderHairline = Color.forgeContrast(Color.white.opacity(0.08), high: Color.white.opacity(0.24))
     /// The one separator: a 0.5–1 pt line at this opacity.
@@ -25,55 +31,56 @@ extension Color {
     static let borderEmber = Color.ember.opacity(0.35)
 
     // Ember (primary brand energy)
-    static let ember      = Color(hex: "FF4D00")
-    static let emberLight = Color(hex: "FF7A3D")
-    static let emberDark  = Color(hex: "C43A00")
-    static let emberSoft  = Color(hex: "FF4D00").opacity(0.14)
+    static let ember      = ForgePalette.ember
+    static let emberLight = ForgePalette.emberLight
+    static let emberDark  = ForgePalette.emberDark
+    static let emberSoft  = ForgePalette.ember.opacity(0.14)
 
     // Steel (secondary / focus / recovery)
-    static let steel      = Color(hex: "5B8DEF")
-    static let steelLight = Color(hex: "7BA6F7")
-    static let steelDark  = Color(hex: "3D6FD4")
+    static let steel      = ForgePalette.steel
+    static let steelLight = ForgePalette.steelLight
+    static let steelDark  = ForgePalette.steelDark
     /// Miss / rest chrome — steel, never alert red. Lockstep with `missHex`.
-    static let miss       = Color(hex: "7BA6F7")
+    static let miss       = ForgePalette.miss
 
     // Violet accent (ARIA / intelligence)
-    static let aurora = Color(hex: "A78BFA")
+    static let aurora = ForgePalette.aurora
 
-    // Vitality green. Distinct from `success` (34D399): this is the de-facto
-    // brand green already used ~15 times across Home for lifestyle, peak
-    // readiness and positive-state chips. Tokenised so those stop being literals.
-    static let vitality = Color(hex: "22C55E")
+    // Vitality green. Distinct from `success`: the brand green Home uses for
+    // lifestyle, peak readiness and positive-state chips.
+    static let vitality = ForgePalette.vitality
 
     // Indigo, for partner / support surfaces.
-    static let indigo = Color(hex: "6366F1")
+    static let indigo = ForgePalette.indigo
 
     // Amber, for nutrition and fuel accents.
-    static let amber = Color(hex: "FFB84D")
+    static let amber = ForgePalette.amber
 
-    // Alert red used by the readiness ramp. Slightly hotter than `danger`
-    // (F87171), which stays reserved for genuine error states.
-    static let alert = Color(hex: "EF4444")
+    // Alert red used by the readiness ramp. Slightly hotter than `danger`,
+    // which stays reserved for genuine error states.
+    static let alert = ForgePalette.alert
 
     // Text
     /// Warm white — brand wordmark, primary-on-dark button fill.
-    static let paper = Color(hex: "F7F4F0")
-    static let textPrimary   = Color(hex: "FAFAFA")
+    static let paper = ForgePalette.paper
+    /// Text on `paper`.
+    static let ink = ForgePalette.ink
+    static let textPrimary   = ForgePalette.textPrimary
     // Secondary text tokens brighten under Increase Contrast (Settings →
     // Accessibility → Display & Text Size), resolved from the trait collection
     // like system colours, so the change applies live, with no view code.
-    static let textSecondary = Color.forgeContrast(Color(hex: "A1A1AA"), high: Color(hex: "C8C8D0"))
+    static let textSecondary = Color.forgeContrast(ForgePalette.textSecondary, high: ForgePalette.textSecondaryHighContrast)
     /// Smallest text that carries meaning: at least 4.5:1 on every surface
-    /// (5.4 on the background, 4.8 on surfaceElevated; 8.0+ with Increase Contrast).
-    static let textTertiary  = Color.forgeContrast(Color(hex: "84848D"), high: Color(hex: "AEAEB7"))
-    /// Decoration only: chevrons, disabled glyphs. Too faint for text
-    /// (2.3–2.6:1); 5.3:1+ with Increase Contrast, where chevrons must read.
-    static let textMuted     = Color.forgeContrast(Color(hex: "52525B"), high: Color(hex: "8C8C95"))
+    /// (8.0+ with Increase Contrast).
+    static let textTertiary  = Color.forgeContrast(ForgePalette.textTertiary, high: ForgePalette.textTertiaryHighContrast)
+    /// Decoration only: chevrons, disabled glyphs. Too faint for text;
+    /// 5.3:1+ with Increase Contrast, where chevrons must read.
+    static let textMuted     = Color.forgeContrast(ForgePalette.textMuted, high: ForgePalette.textMutedHighContrast)
 
     // Status
-    static let success = Color(hex: "34D399")
-    static let warning = Color(hex: "FBBF24")
-    static let danger  = Color(hex: "F87171")
+    static let success = ForgePalette.success
+    static let warning = ForgePalette.warning
+    static let danger  = ForgePalette.danger
 
     /// `normal`, or `high` when the user turns on Increase Contrast.
     static func forgeContrast(_ normal: Color, high: Color) -> Color {
@@ -138,18 +145,6 @@ extension LinearGradient {
     /// `LinearGradient` wherever a gradient used to be passed.
     static func flat(_ color: Color) -> LinearGradient {
         LinearGradient(colors: [color, color], startPoint: .top, endPoint: .bottom)
-    }
-
-    static var emberGradient: LinearGradient {
-        .flat(.ember)
-    }
-
-    static var premiumSurface: LinearGradient {
-        .flat(.clear)
-    }
-
-    static var premiumChrome: LinearGradient {
-        .flat(.clear)
     }
 }
 

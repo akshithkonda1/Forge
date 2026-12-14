@@ -20,6 +20,8 @@ struct SleepWidgetView: View {
                     .minimumScaleFactor(0.6)
                     .lineLimit(2)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetSpokenSummary.sleep(snap))
         case .accessoryRectangular, .accessoryInline:
             HStack(spacing: 6) {
                 Image(systemName: "moon.stars.fill")
@@ -28,11 +30,13 @@ struct SleepWidgetView: View {
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetSpokenSummary.sleep(snap))
         default:
-            VStack(alignment: .leading, spacing: 8) {
-                WidgetChrome.eyebrow("Sleep", color: ForgePalette.violet)
+            VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
+                WidgetChrome.eyebrow("Sleep", color: ForgePalette.aurora)
                 if HomeWidgetSleepDisplay.hasHoursToShow(snap.sleepHours) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: ForgeDS.Spacing.xs) {
                         Text(HomeWidgetSleepDisplay.hoursText(snap, style: .number))
                             .font(ForgeType.Compact.metric)
                             .foregroundStyle(ForgePalette.textPrimary)
@@ -46,7 +50,7 @@ struct SleepWidgetView: View {
                 if let score = snap.sleepScore {
                     Text("Score \(score) · \(HomeWidgetSleepDisplay.estimateLabel)")
                         .font(ForgeType.Compact.caption)
-                        .foregroundStyle(ForgePalette.violet)
+                        .foregroundStyle(ForgePalette.aurora)
                 }
                 if let debtNeed = HomeWidgetSleepDisplay.debtNeedLine(snap), family != .systemSmall {
                     Text(debtNeed)
@@ -62,7 +66,7 @@ struct SleepWidgetView: View {
                 if let action = HomeWidgetSleepDisplay.tonightActionLine(snap), family != .systemSmall {
                     Text(action)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(ForgePalette.violet)
+                        .foregroundStyle(ForgePalette.aurora)
                         .lineLimit(2)
                 }
                 if let energy = HomeWidgetSleepDisplay.energyGlanceLine(snap), family != .systemSmall {
@@ -77,7 +81,7 @@ struct SleepWidgetView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(16)
+            .padding(ForgeDS.Spacing.lg)
         }
     }
 
@@ -109,7 +113,7 @@ struct SleepWidget: Widget {
         StaticConfiguration(kind: kind, provider: HomeWidgetProvider()) { entry in
             SleepWidgetView(entry: entry)
                 .containerBackground(for: .widget) {
-                    WidgetChrome.background(accent: ForgePalette.violet)
+                    WidgetChrome.background(accent: ForgePalette.aurora)
                 }
                 .widgetURL(ForgeWidgetLink.sleep)
         }

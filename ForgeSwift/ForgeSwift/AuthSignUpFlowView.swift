@@ -53,7 +53,7 @@ struct AuthSignUpFlowView: View {
             case .loseFat: return "Lose fat"
             case .energy: return "More energy"
             case .performance: return "Perform better"
-            case .recovery: return "Recover smarter"
+            case .recovery: return "Recharge smarter"
             }
         }
 
@@ -236,6 +236,7 @@ struct AuthSignUpFlowView: View {
             .padding(.horizontal, ForgeLayout.screenInset)
             .padding(.bottom, ForgeLayout.scrollBottomClearance)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private var nameIsValid: Bool {
@@ -341,6 +342,7 @@ struct AuthSignUpFlowView: View {
             .padding(.horizontal, ForgeLayout.screenInset)
             .padding(.bottom, ForgeLayout.scrollBottomClearance)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private func sparkRow(_ option: SignUpSpark) -> some View {
@@ -412,6 +414,7 @@ struct AuthSignUpFlowView: View {
             .padding(.horizontal, ForgeLayout.screenInset)
             .padding(.bottom, ForgeLayout.scrollBottomClearance)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private var sparkSummary: some View {
@@ -630,14 +633,15 @@ struct AuthSignUpFlowView: View {
         icon: String,
         action: @escaping () -> Void
     ) -> some View {
-        PremiumPrimaryButton(
+        ForgePrimaryButton(
             title: title,
             icon: icon,
-            enabled: enabled,
-            busy: isBusy && enabled
+            variant: .paper,
+            isLoading: isBusy && enabled
         ) {
             action()
         }
+        .disabled(!enabled)
     }
 
     private func authField(

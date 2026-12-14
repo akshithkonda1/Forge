@@ -24,7 +24,7 @@ public enum LifestyleMode: String, Codable, CaseIterable, Identifiable, Sendable
         case .deepFocus:    return "Deep Focus"
         case .gym:          return "Gym"
         case .commute:      return "Commute"
-        case .homeRecovery: return "Home Recovery"
+        case .homeRecovery: return "Home Reset"
         case .outdoor:      return "Outdoor"
         case .windDown:     return "Wind-Down"
         }
@@ -48,9 +48,9 @@ public enum LifestyleMode: String, Codable, CaseIterable, Identifiable, Sendable
         case .deepFocus:    return ForgePalette.indigo
         case .gym:          return ForgePalette.ember
         case .commute:      return ForgePalette.amber
-        case .homeRecovery: return ForgePalette.jade
+        case .homeRecovery: return ForgePalette.success
         case .outdoor:      return ForgePalette.success
-        case .windDown:     return ForgePalette.violet
+        case .windDown:     return ForgePalette.aurora
         }
     }
 
@@ -61,7 +61,7 @@ public enum LifestyleMode: String, Codable, CaseIterable, Identifiable, Sendable
         case .deepFocus:    return "Deep work protected. I'll stay out of the way unless your body needs a nudge."
         case .gym:          return "Let's make this session count — at the effort that's right for today."
         case .commute:      return "Transition time. A good moment to arrive settled, not rushed."
-        case .homeRecovery: return "Recovery is training too. Ease in."
+        case .homeRecovery: return "Rest is training too. Ease in."
         case .outdoor:      return "Fresh air earns compound interest. Enjoy it."
         case .windDown:     return "Day's done. Let's land the plane gently."
         }

@@ -19,7 +19,7 @@ struct AriaPersonalPatternsView: View {
 
                 let visible = store.snapshot.visible
                 if visible.isEmpty {
-                    ForgeEmptyState(
+                    ForgeEmptyStateCard(
                         icon: "waveform.path.ecg",
                         title: "No patterns yet",
                         message: "ARIA needs several nights, sessions, or calendar weeks before a pattern is real enough to show."
@@ -45,6 +45,7 @@ struct AriaPersonalPatternsView: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .forgeScreenBackground(accent: .ember)
         .navigationTitle("Your patterns")
         .navigationBarTitleDisplayMode(.inline)
@@ -121,6 +122,7 @@ struct AriaPersonalPatternsView: View {
                         .forgeInsetTile(radius: FDS.Radius.md)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground()
             .navigationTitle("Correct pattern")
             .navigationBarTitleDisplayMode(.inline)
