@@ -273,8 +273,22 @@ enum SleepAlarmKitBridge: Sendable {
     @discardableResult
     static func cancelAllTracked(in alarms: [ForgeAlarm]) -> SleepAlarmKitSyncPolicy.CancelReport {
         #if canImport(AlarmKit)
-        for id in Set(alarms.map(\.id)) {
-            try? alarmManager.cancel(id: id)
+        var ids = Set(alarms.map(\.id))
+        var listed = false
+        do {
+            let live = try alarmManager.alarms
+            listed = true
+            ids.formUnion(live)
+        } catch {
+            listed = false
+        }
+        var failures = 0
+        for id in ids {
+            do {
+                try alarmManager.cancel(id: id)
+            } catch {
+                failures += 1
+            }
         }
         return .init(listedLiveIDs: listed, cancelFailures: failures)
         #else
