@@ -263,7 +263,7 @@ public enum ReadinessForecastEngine {
             let impact = 5
             score += Double(impact)
             drivers.append(Driver(
-                title: "Recovery day",
+                title: "Rest day",
                 detail: "Low strain lets adaptation catch up",
                 impact: impact,
                 icon: "leaf.fill"
@@ -300,7 +300,7 @@ public enum ReadinessForecastEngine {
                 score += Double(impact)
                 drivers.append(Driver(
                     title: "High stress",
-                    detail: "Mental load taxes recovery too",
+                    detail: "Mental load drains your recharge too",
                     impact: impact,
                     icon: "brain.head.profile"
                 ))
@@ -309,7 +309,7 @@ public enum ReadinessForecastEngine {
                 score += Double(impact)
                 drivers.append(Driver(
                     title: "Low stress",
-                    detail: "Recovery environment is clean",
+                    detail: "Your rest setup is clean",
                     impact: impact,
                     icon: "checkmark.circle.fill"
                 ))
@@ -322,7 +322,7 @@ public enum ReadinessForecastEngine {
             score += Double(impact)
             drivers.append(Driver(
                 title: "Luteal phase",
-                detail: "Recovery runs ~5% slower — plan lighter",
+                detail: "Recharging runs ~5% slower — plan lighter",
                 impact: impact,
                 icon: "circle.dotted"
             ))

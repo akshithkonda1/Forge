@@ -38,7 +38,7 @@ struct ForgeAboutView: View {
                             showReliability = true
                         }
 
-                    Text("Training, recovery, cycle health, and lifestyle coaching that runs on your own data. ARIA reasons over what you allow it to see, and nothing more.")
+                    Text("Training, rest, cycle health, and lifestyle coaching that runs on your own data. ARIA reasons over what you allow it to see, and nothing more.")
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()

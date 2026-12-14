@@ -125,7 +125,7 @@ public enum HabitEngine {
                 cue: "Morning at desk, no water in sight",
                 routine: "Coffee only until lunch → \(Int(s.waterGlasses)) glasses by 14:00",
                 payoff: "None — just habit inertia",
-                cost: "Energy dips, recovery slows",
+                cost: "Energy dips, recharging slows",
                 category: .nutrition,
                 confidence: 0.78,
                 evidence: "\(Int(s.waterGlasses)) glasses today · need ~8",
@@ -143,7 +143,7 @@ public enum HabitEngine {
                 cue: "Next meal, no protein anchor",
                 routine: "Carbs/fat first → \(Int(s.protein))g by now, gap \(proteinGap)g",
                 payoff: "Quick, tasty",
-                cost: "Muscle recovery throttled, hunger returns fast",
+                cost: "Muscle repair throttled, hunger returns fast",
                 category: .nutrition,
                 confidence: proteinGap > 50 ? 0.8 : 0.6,
                 evidence: "\(Int(s.protein))g / 180g · \(proteinGap)g short",
@@ -174,7 +174,7 @@ public enum HabitEngine {
             let drop = Int(base - hrv)
             out.append(DeepHabit(
                 id: "hrv_dip",
-                title: "Recovery dip",
+                title: "Recharge dip",
                 cue: "Yesterday's load or short night",
                 routine: "HRV \(Int(hrv))ms vs baseline \(Int(base))ms (−\(drop)ms)",
                 payoff: "You pushed — good",
@@ -236,7 +236,7 @@ public enum HabitEngine {
         case "sedentary":
             return "Steps are \(top.evidence.lowercased()) — a 12-min walk between calls is enough."
         case "hrv_dip":
-            return "Recovery dipped \(top.evidence.lowercased()). Holding steady today protects tomorrow."
+            return "Recharge dipped \(top.evidence.lowercased()). Holding steady today protects tomorrow."
         case "qol_protect":
             return "Lifestyle QoL is \(top.evidence.lowercased()). \(top.breaker)"
         default:

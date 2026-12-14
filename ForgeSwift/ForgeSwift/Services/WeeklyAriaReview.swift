@@ -20,7 +20,7 @@ final class WeeklyAriaReviewStore: ObservableObject {
         ("energy", "How has your energy been this week?", "Low, mixed, or high — and what changed it."),
         ("sleep", "How did you actually sleep?", "Hours are optional. Quality and schedule matter more."),
         ("body", "Anything hurting, lingering, or off?", "Injuries, illness, cycle, stress. Empty is fine."),
-        ("focus", "What should next week be about?", "Strength, recovery, consistency, or just showing up."),
+        ("focus", "What should next week be about?", "Strength, rest, consistency, or just showing up."),
         ("remember", "What should Forge remember about you?", "A preference, a constraint, a goal."),
         ("mood", "How has your mood actually been this week?", "Happy, flat, or Gollum-mode — this week, not your whole life."),
         ("social", "Did you want people around, or space?", "Seeing family vs hiding out both count."),
@@ -360,6 +360,7 @@ struct WeeklyAriaReviewSheet: View {
                 }
                 .padding(FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.background)
             .navigationTitle("Weekly evaluation")
             .navigationBarTitleDisplayMode(.inline)

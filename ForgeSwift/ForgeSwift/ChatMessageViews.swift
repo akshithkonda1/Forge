@@ -87,7 +87,10 @@ struct MessageListView: View {
                 onReaction:      onReaction,
                 onReactionBurst: onReactionBurst,
                 displayedContent: store.visibleContent(for: msg),
-                isLastInRun:     position.isLast
+                isLastInRun:     position.isLast,
+                onRetry:         msg.retryPrompt == nil ? nil : {
+                    Task { await store.retryFailedReply(id: msg.id) }
+                }
             )
             .padding(.top, bubbleTopGap(index: index, position: position))
         }
@@ -189,6 +192,8 @@ struct MessageBubbleView: View {
     var displayedContent: String? = nil
     /// Last bubble of a same-speaker run: carries the avatar and the tail.
     var isLastInRun:      Bool = true
+    /// Set for a failed ARIA reply: shows "Try again" under the bubble.
+    var onRetry:          (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -300,6 +305,11 @@ struct MessageBubbleView: View {
     private var bubbleColumn: some View {
         VStack(alignment: isTrainer ? .leading : .trailing, spacing: FDS.Spacing.xs) {
             swipeableBubble
+
+            if let onRetry {
+                ForgeTextLink(title: "Try again", action: onRetry)
+                    .accessibilityHint("Sends your last question to ARIA again")
+            }
 
             if hasProvenance {
                 ChatProvenanceFooter(
@@ -448,7 +458,7 @@ struct MessageBubbleView: View {
             ForgeHaptics.play(.selection)
         } label: {
             Text(r.emoji)
-                .font(.system(size: 20))
+                .forgeEmojiFont(size: 20)
                 .accessibilityHidden(true)
                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                 .background(isSelected ? mood.accentColor.opacity(0.2) : Color.clear, in: Circle())

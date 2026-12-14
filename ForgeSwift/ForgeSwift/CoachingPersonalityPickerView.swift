@@ -64,6 +64,7 @@ struct CoachingPersonalityPickerView: View {
                 }
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .ember)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ForgePrimaryButton(title: "Save") {

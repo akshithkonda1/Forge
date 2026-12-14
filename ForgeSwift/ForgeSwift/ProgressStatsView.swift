@@ -336,6 +336,7 @@ struct StatsManualEntrySheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Color.background.ignoresSafeArea())
             .navigationTitle("Log today")
@@ -761,6 +762,7 @@ struct ShareProgressView: View {
                 }
                 .forgeScreenInsets(top: ForgeLayout.groupBreak)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.background.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
