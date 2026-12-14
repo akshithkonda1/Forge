@@ -72,6 +72,49 @@ class InboundSanitizerTests(unittest.TestCase):
         self.assertNotIn("summary", event)
         self.assertNotIn("Sister", json.dumps(event))
 
+    def test_strips_life_stage_tracking_copy_and_cycle_directive(self):
+        payload = sanitize_inbound_chat_payload(
+            {
+                "message": "I'm pregnant and I want an easier session.",
+                "context": {
+                    "lifestyle": {
+                        "cyclePhaseDirective": "The user is tracking a pregnancy. Keep sessions easier.",
+                        "tags": ["calendar:evening:busy"],
+                    },
+                    "conversation": {
+                        "summary": (
+                            "Durable memory: likes hills | "
+                            "Standing insights: Cycle: Pregnancy tracking pauses period and ovulation estimates. "
+                            "Forge is not prenatal care. | "
+                            "Cycle: Postpartum tracking keeps bleeding you log. | "
+                            "Cycle: Menopause tracking keeps symptoms and turns cycle-date predictions off."
+                        ),
+                        "recentTurns": [
+                            {"role": "user", "content": "what should I train"},
+                            {
+                                "role": "assistant",
+                                "content": "The user is tracking a pregnancy. Keep sessions easier and stop if they feel unwell.",
+                            },
+                        ],
+                        "totalTurns": 4,
+                    },
+                },
+            }
+        )
+        context = payload["context"]
+        self.assertNotIn("cyclePhaseDirective", context["lifestyle"])
+        self.assertIn("calendar:evening:busy", context["lifestyle"]["tags"])
+        summary = context["conversation"]["summary"] or ""
+        blob = json.dumps(context["conversation"]).lower()
+        self.assertIn("likes hills", summary)
+        self.assertNotIn("pregnancy", blob)
+        self.assertNotIn("postpartum", blob)
+        self.assertNotIn("menopause", blob)
+        self.assertNotIn("prenatal", blob)
+        self.assertEqual(context["conversation"]["recentTurns"][0]["content"], "what should I train")
+        self.assertEqual(context["conversation"]["totalTurns"], 4)
+        self.assertIn("pregnant", payload["message"].lower())
+
 
 class ChatPrivacyPersistTests(unittest.TestCase):
     def setUp(self):

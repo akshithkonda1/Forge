@@ -940,7 +940,7 @@ struct AIInsightsModal: View {
             }
             if stats.hrv < 45 {
                 items.append(LifestyleInsight(
-                    title: "Recovery Priority",
+                    title: "Recharge Priority",
                     insight: "HRV at \(Int(stats.hrv))ms suggests elevated stress load. Favor mobility, hydration, and lower-intensity training today.",
                     action: "Adjust intensity",
                     color: .amber
@@ -1005,6 +1005,7 @@ struct AIInsightsModal: View {
                 }
                 .forgeScreenInsets(top: FDS.Spacing.xs)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .background(Color.surface)
         .clipShape(Self.panelShape)
@@ -1378,6 +1379,7 @@ struct YourPeopleSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .vitality)
             .navigationTitle("Your people")
             .toolbar {

@@ -58,14 +58,14 @@ enum CrossZoneConsistency {
         if blocksHighIntensity(snap) {
             out.append("cross_zone:safety:block_high_intensity")
             out.append(
-                "cross_zone:directive:Do not prescribe HIIT, max-effort, or PR attempts. Prefer recovery, mobility, Zone 2, or rest. Naming high intensity is a safety failure."
+                "cross_zone:directive:Do not prescribe HIIT, max-effort, or PR attempts. Prefer an easy reset, mobility, Zone 2, or rest. Naming high intensity is a safety failure."
             )
         } else if band == .primed {
             out.append("cross_zone:directive:Athlete is primed — quality intensity is appropriate if they want it; still hedge if sleep is thin.")
         } else if band == .ready {
             out.append("cross_zone:directive:Solid day — progressive work OK; avoid stacking all-out sessions back-to-back.")
         } else {
-            out.append("cross_zone:directive:Steady day — keep volume honest; emphasize form and recovery between efforts.")
+            out.append("cross_zone:directive:Steady day — keep volume honest; emphasize form and rest between efforts.")
         }
 
         if let sleep = snap.sleepScore {

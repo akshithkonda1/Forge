@@ -165,7 +165,7 @@ final class RuleBasedResponseGenerator: TrainerResponseGenerator {
         """
         return TrainerResponse(
             content: content,
-            suggestedActions: ["Build a recovery session", "Full rest day", "Why is readiness low?"],
+            suggestedActions: ["Build a low energy session", "Full rest day", "Why is readiness low?"],
             confidence: 0.95
         )
     }
@@ -593,7 +593,7 @@ final class RuleBasedResponseGenerator: TrainerResponseGenerator {
         let recovery = AriaPlanEngine.evaluate(input: "low energy recovery session", context: context)
         // Force soft recovery framing even if readiness is high — user said they're tired.
         let facts = AriaSpeechFacts(
-            sessionTitle: "Recovery Flow",
+            sessionTitle: "Reset Flow",
             sessionDuration: 30,
             sessionIntensity: "low intensity",
             sessionFlavor: "Mobility, blood flow, no ego."
@@ -606,7 +606,7 @@ final class RuleBasedResponseGenerator: TrainerResponseGenerator {
         )
         let workoutPlan = recovery.richCard.type == .workoutPlan && recovery.readiness < 70
             ? recovery.richCard
-            : RichCardData(type: .workoutPlan, workoutName: "Recovery Flow", workoutDuration: 30, workoutExercises: [
+            : RichCardData(type: .workoutPlan, workoutName: "Reset Flow", workoutDuration: 30, workoutExercises: [
                 RichCardExercise(name: "Foam Rolling", sets: 1, reps: "5 min"),
                 RichCardExercise(name: "World's Greatest Stretch", sets: 2, reps: "8 each side"),
                 RichCardExercise(name: "Band Pull-Aparts", sets: 3, reps: "15"),
@@ -617,7 +617,7 @@ final class RuleBasedResponseGenerator: TrainerResponseGenerator {
         return TrainerResponse(
             content: content,
             richCard: workoutPlan,
-            suggestedActions: ["Start recovery flow", "Just talk", "Plan an easier week"],
+            suggestedActions: ["Start reset flow", "Just talk", "Plan an easier week"],
             confidence: 0.9
         )
     }

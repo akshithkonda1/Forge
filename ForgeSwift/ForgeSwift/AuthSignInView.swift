@@ -48,6 +48,7 @@ struct AuthSignInView: View {
                     .padding(.top, ForgeLayout.screenTop)
                     .padding(.bottom, ForgeLayout.scrollBottomClearance)
                 }
+                .scrollDismissesKeyboard(.interactively)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

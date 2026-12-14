@@ -181,7 +181,7 @@ public enum UserWorkingModel {
         if input.highStrainLowRecoveryDays >= 3 {
             drivers.append(Driver(
                 title: "Pushing through",
-                detail: "\(input.highStrainLowRecoveryDays) heavy days on thin recovery"
+                detail: "\(input.highStrainLowRecoveryDays) heavy days on thin recharge"
             ))
         }
 
@@ -288,7 +288,7 @@ public enum UserWorkingModel {
         case .rebuilding:
             tendencyBit = "They're finding the rhythm again — showing up small is the win."
         case .protector:
-            tendencyBit = "They already protect recovery — don't talk them out of the easy session."
+            tendencyBit = "They already protect their rest — don't talk them out of the easy session."
         case .steady:
             tendencyBit = "Their rhythm is holding — don't over-coach it."
         case .unknown:

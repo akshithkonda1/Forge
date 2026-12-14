@@ -112,7 +112,7 @@ enum NextSessionFocus {
                 region: .core,
                 extra: nil,
                 title: "Easy core",
-                reason: "Recovery is asking for care, so I'm keeping the floor small.",
+                reason: "Your body is asking for care, so I'm keeping the floor small.",
                 alternatives: [.conditioning],
                 avoided: avoided,
                 exerciseCount: 4,

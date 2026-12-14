@@ -560,17 +560,19 @@ final class WorkoutSessionManager {
 
     private func debriefText(dominantZone: Int?, duration: TimeInterval) -> String {
         let minutes = max(1, Int(duration / 60))
+        // "1 minute", not "1 minutes", after a very short session.
+        let span = "\(minutes) \(minutes == 1 ? "minute" : "minutes")"
         let target = workoutType.targetZone
         guard let dominantZone else {
-            return "\(minutes) minutes moved — logged and banked. A short body-scan reset now helps it become recovery."
+            return "\(span) moved — logged and banked. A short body-scan reset now helps it turn into rest."
         }
         if dominantZone == target {
-            return "\(minutes) minutes mostly in Zone \(dominantZone) — exactly the shape this session called for. A few reset minutes now locks in the gains."
+            return "\(span) mostly in Zone \(dominantZone) — exactly the shape this session called for. A few reset minutes now locks in the gains."
         }
         if dominantZone < target {
-            return "\(minutes) minutes at an easier effort than planned — still fully in the bank. Some days that's precisely the right read."
+            return "\(span) at an easier effort than planned — still fully in the bank. Some days that's precisely the right read."
         }
-        return "\(minutes) minutes running hotter than planned — you clearly had it today. The reset matters a little extra after intensity."
+        return "\(span) running hotter than planned — you clearly had it today. The reset matters a little extra after intensity."
     }
 }
 

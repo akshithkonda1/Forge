@@ -41,6 +41,7 @@ struct HydrationView: View {
             }
             .forgeScreenInsets(top: ForgeLayout.screenTop)
         }
+        .scrollDismissesKeyboard(.interactively)
         .refreshable { await health.refreshHydration() }
         .forgeScreenBackground(accent: Color.steel)
         .navigationTitle("Hydration")
@@ -646,6 +647,7 @@ private struct HydrationGoalEditor: View {
                 }
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.background.ignoresSafeArea())
             .navigationTitle("Daily goal")
             .navigationBarTitleDisplayMode(.inline)

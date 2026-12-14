@@ -200,6 +200,75 @@ def _redact_calendar_event_titles(events: Any) -> list[dict[str, Any]]:
     return redacted
 
 
+# Same phrases as AriaOnDeviceHealthPolicy.isLifeStageStatus. The owner's own
+# words ("I'm pregnant") do not match. System tracking copy does.
+_LIFE_STAGE_PHRASES = (
+    "pregnancy tracking",
+    "postpartum tracking",
+    "menopause tracking",
+    "tracking a pregnancy",
+    "tracking postpartum",
+    "tracking menopause",
+    "not prenatal",
+)
+
+
+def _is_life_stage_status(text: str) -> bool:
+    value = text.lower()
+    if any(phrase in value for phrase in _LIFE_STAGE_PHRASES):
+        return True
+    return "cycle:" in value and any(
+        needle in value for needle in ("pregnan", "postpartum", "menopause")
+    )
+
+
+def _without_life_stage_status(text: str) -> str:
+    """Drop tracking-status segments. Leaves an unrelated sentence in place."""
+    lines: list[str] = []
+    for line in str(text or "").split("\n"):
+        kept = [part for part in line.split(" | ") if not _is_life_stage_status(part)]
+        joined = " | ".join(kept).strip()
+        if joined:
+            lines.append(joined)
+    return "\n".join(lines)
+
+
+def _strip_conversation_block(conv: dict[str, Any]) -> None:
+    summary = conv.get("summary")
+    if isinstance(summary, str):
+        stripped = _without_life_stage_status(summary)
+        conv["summary"] = stripped or None
+    for key in ("recentTurns", "recent_turns"):
+        turns = conv.get(key)
+        if not isinstance(turns, list):
+            continue
+        cleaned: list[Any] = []
+        for turn in turns:
+            if isinstance(turn, str):
+                cleaned.append(_without_life_stage_status(turn))
+                continue
+            if isinstance(turn, dict):
+                item = dict(turn)
+                for content_key in ("content", "message", "text"):
+                    if isinstance(item.get(content_key), str):
+                        item[content_key] = _without_life_stage_status(item[content_key])
+                cleaned.append(item)
+                continue
+            cleaned.append(turn)
+        conv[key] = cleaned
+
+
+def _strip_remote_cycle_status(container: dict[str, Any]) -> None:
+    """Cycle phase law and life-stage tracking copy stay off the cloud request."""
+    lifestyle = container.get("lifestyle")
+    if isinstance(lifestyle, dict):
+        lifestyle.pop("cyclePhaseDirective", None)
+        lifestyle.pop("cycle_phase_directive", None)
+    conversation = container.get("conversation")
+    if isinstance(conversation, dict):
+        _strip_conversation_block(conversation)
+
+
 def sanitize_inbound_chat_payload(payload: dict[str, Any]) -> dict[str, Any]:
     """Strip partner/cycle tags and calendar titles before fuse/ingest.
 
@@ -235,6 +304,9 @@ def sanitize_inbound_chat_payload(payload: dict[str, Any]) -> dict[str, Any]:
         _sanitize_hobby_fields(lifestyle)
     if "calendar_events" in clean:
         clean["calendar_events"] = _redact_calendar_event_titles(clean.get("calendar_events"))
+    _strip_remote_cycle_status(clean)
+    if isinstance(context, dict):
+        _strip_remote_cycle_status(context)
     return clean
 
 
