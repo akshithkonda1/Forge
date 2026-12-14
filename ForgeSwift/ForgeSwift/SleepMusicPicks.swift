@@ -1,6 +1,7 @@
 import Foundation
 import MusicKit
 import SwiftUI
+import ForgeCore
 
 // ============================================================
 // MARK: - A playlist or album someone picked
