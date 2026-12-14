@@ -207,7 +207,7 @@ public enum TrainingLoadModel {
         case 0.8..<1.3:
             return "Sweet spot — loading optimally for your history."
         case 1.3...1.5:
-            return "Loading aggressively — watch recovery signals closely."
+            return "Loading aggressively — watch your recharge signals closely."
         default:
             return "Danger zone — injury risk climbs steeply here. Back off."
         }

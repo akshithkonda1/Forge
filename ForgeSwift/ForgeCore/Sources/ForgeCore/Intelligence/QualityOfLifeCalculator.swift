@@ -532,7 +532,7 @@ public enum QualityOfLifeBand: String, Codable, CaseIterable, Sendable {
         case .thriving: return "Life is in a good rhythm right now — protect what's working."
         case .steady:   return "A solid, balanced stretch. Small steady wins keep it here."
         case .strained: return "A few areas are asking for attention. Pick one to ease first."
-        case .depleted: return "Several signals are low. Be gentle — recovery is the work today."
+        case .depleted: return "Several signals are low. Be gentle — rest is the work today."
         }
     }
 
@@ -541,7 +541,7 @@ public enum QualityOfLifeBand: String, Codable, CaseIterable, Sendable {
         case .thriving: return ForgePalette.success
         case .steady:   return ForgePalette.steel
         case .strained: return ForgePalette.amber
-        case .depleted: return ForgePalette.violet
+        case .depleted: return ForgePalette.aurora
         }
     }
 }

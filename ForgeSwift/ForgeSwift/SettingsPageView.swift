@@ -95,6 +95,7 @@ struct SettingsPageView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .forgeScreenInsets(top: ForgeLayout.screenTop, bottom: ForgeLayout.scrollBottomClearance)
         }
+        .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $showProfileEditor) {
             ProfileEditorView()
         }
@@ -249,6 +250,7 @@ struct SettingsPageView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.background)
             .navigationTitle("Privacy")
             .toolbar {
@@ -275,6 +277,7 @@ struct SettingsPageView: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Color.background)
             .navigationTitle("ARIA backend")
@@ -1021,13 +1024,18 @@ struct SettingsPageView: View {
                 Button {
                     cycleStore.persistVault()
                 } label: {
-                    Text(err)
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.danger)
-                        .forgeWrapping()
-                        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
-                        .padding(.leading, SettingsMetrics.labelInset)
-                        .padding(.trailing, SettingsMetrics.rowInset)
+                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                        Text(err)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.danger)
+                            .forgeWrapping()
+                        Text("Try again")
+                            .font(HomeType.label)
+                            .foregroundStyle(Color.ember)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                    .padding(.leading, SettingsMetrics.labelInset)
+                    .padding(.trailing, SettingsMetrics.rowInset)
                 }
                 .buttonStyle(SettingsRowButtonStyle())
                 .accessibilityHint("Tries saving the vault again")

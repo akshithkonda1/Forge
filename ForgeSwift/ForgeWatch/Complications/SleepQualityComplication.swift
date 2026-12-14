@@ -93,10 +93,10 @@ private struct SleepQualityComplicationView: View {
     }
 
     private var rectangular: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
+            HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "bed.double.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
                     .foregroundStyle(ForgePalette.indigo)
                     .widgetAccentable()
                 Text(durationText.map { "Slept \($0)" } ?? "Sleep")

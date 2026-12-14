@@ -62,7 +62,9 @@ final class ForgeSplashFireTests: XCTestCase {
     }
 
     func testLaunchScreenMatchesSplashField() {
-        XCTAssertEqual(ForgeSplashScreen.backdropHex, "08080C")
+        // #09090B is the design-token background. The storyboard uses the
+        // same sRGB components so the first frame does not step.
+        XCTAssertEqual(ForgeSplashScreen.backdropHex, "09090B")
         XCTAssertEqual(ForgeSplashScreen.backdropHex, LaunchBrandField.backgroundHex)
         XCTAssertEqual(LaunchBrandField.backgroundHex, ForgeDesignTokens.ColorHex.background)
         XCTAssertEqual(ForgeSplashScreen.launchColorName, "LaunchBackground")

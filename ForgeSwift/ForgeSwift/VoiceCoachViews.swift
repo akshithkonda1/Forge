@@ -221,7 +221,7 @@ struct MicButton: View {
                     .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
 
                 Image(systemName: micIcon)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: FDS.Icon.md, weight: .semibold))
                     .foregroundStyle(micIconColor)
             }
             .contentShape(Circle())
@@ -276,7 +276,7 @@ struct AriaSpokenMuteButton: View {
     var body: some View {
         Button(action: toggle) {
             Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: FDS.Icon.sm, weight: .semibold))
                 .foregroundStyle(muted ? Color.textSecondary : Color.textPrimary)
                 .frame(width: 36, height: 36)
                 .forgeInsetTile(radius: FDS.Radius.sm)

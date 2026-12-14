@@ -48,11 +48,9 @@ final class LifestyleViewModel: ObservableObject {
 
     private let healthManager = HealthKitManager.shared
     private let workoutManager = WorkoutPlanManager()
-    private let notificationManager = SmartNotificationManager.shared
     static let shared = LifestyleViewModel()
 
     private var lastLoadAt: Date?
-    private var remindersArmed = false
     private var lastInsightAt: Date?
     private var lastInsightKey: String?
     private static let loadTTL: TimeInterval = 90
@@ -183,10 +181,6 @@ final class LifestyleViewModel: ObservableObject {
         qolHistory = LifestyleWellbeingStore.recordQOL(metrics.qualityOfLifeScore)
         lastLoadAt = Date()
 
-        if !remindersArmed {
-            remindersArmed = true
-            await scheduleSmartReminders()
-        }
         syncAriaContext()
     }
 
@@ -365,7 +359,7 @@ final class LifestyleViewModel: ObservableObject {
             return "Today looks solid — keep the same small habits. Sleep, water, and a walk will compound."
         }
         if metrics.stressLevel == .high || (healthStats?.hrv ?? 100) < 40 {
-            return "Recovery is asking for less today. One easy win: water, a short walk, or an earlier night."
+            return "Your body is asking to recharge today. One easy win: water, a short walk, or an earlier night."
         }
         if metrics.sleepAverage < 7 {
             return "Sleep is the highest-leverage change right now. Protect bedtime — everything else gets easier."
@@ -519,7 +513,7 @@ final class LifestyleViewModel: ObservableObject {
                 duration: 30
             )
             suggestions.append(AIWorkoutSuggestion(
-                title: "Active Recovery",
+                title: "Easy Reset",
                 reason: "HRV is low (\(Int(hrv))ms) — prioritize mobility and light movement",
                 workout: recoveryWorkout
             ))
@@ -531,7 +525,7 @@ final class LifestyleViewModel: ObservableObject {
             )
             suggestions.append(AIWorkoutSuggestion(
                 title: "Strength Focus",
-                reason: "Recovery metrics are solid — time to push hard",
+                reason: "You're recharged — time to push hard",
                 workout: strengthWorkout
             ))
         }
@@ -552,28 +546,6 @@ final class LifestyleViewModel: ObservableObject {
         return suggestions
     }
     
-    private func scheduleSmartReminders() async {
-        // Hydration reminder every 2 hours
-        await notificationManager.scheduleHydrationReminder(every: 2)
-        
-        // Meal reminders
-        var lunch = DateComponents()
-        lunch.hour = 12
-        lunch.minute = 0
-        await notificationManager.scheduleMealReminder(time: lunch, mealType: "Lunch")
-        
-        var dinner = DateComponents()
-        dinner.hour = 18
-        dinner.minute = 30
-        await notificationManager.scheduleMealReminder(time: dinner, mealType: "Dinner")
-        
-        // Sleep reminder
-        var bedtime = DateComponents()
-        bedtime.hour = 22
-        bedtime.minute = 0
-        await notificationManager.scheduleSleepReminder(bedtime: bedtime)
-    }
-
     private func fetchMetrics() async throws -> LifestyleMetrics {
         // Grade every aspect of life we actually have data for, personalized to
         // the profile. No fabricated "82" when data is thin and no "insufficient
@@ -733,7 +705,7 @@ final class LifestyleViewModel: ObservableObject {
             // HRV/Recovery recommendation
             if stats.hrv < 40 {
                 recommendations.append(AIRecommendation(
-                    title: "Priority: Recovery",
+                    title: "Priority: Recharge",
                     description: "HRV is \(Int(stats.hrv))ms (low). Consider mobility work, meditation, or a rest day.",
                     impact: .high,
                     category: .wellbeing

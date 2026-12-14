@@ -116,6 +116,7 @@ struct ScannedFoodConfirmSheet: View {
             }
             .forgeScreenInsets(top: FDS.Spacing.lg)
         }
+        .scrollDismissesKeyboard(.interactively)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
     }
@@ -256,7 +257,7 @@ struct RestaurantCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
             Text(restaurant.logo)
-                .font(.system(size: 44))
+                .forgeEmojiFont(size: 44)
                 .accessibilityHidden(true)
 
             Text(restaurant.name)
@@ -319,6 +320,7 @@ struct RestaurantMenuSheet: View {
                     }
                     .forgeScreenInsets(top: FDS.Spacing.lg)
                 }
+                .scrollDismissesKeyboard(.interactively)
             }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -332,7 +334,7 @@ struct RestaurantMenuSheet: View {
     private var sheetHero: some View {
         ForgeAdaptiveStack(spacing: ForgeLayout.rowGap) {
             Text(restaurant.logo)
-                .font(.system(size: 48))
+                .forgeEmojiFont(size: 48)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 Text(restaurant.name)
@@ -419,7 +421,7 @@ struct MenuItemCard: View {
             HStack(spacing: ForgeLayout.chipGap) {
                 if item.isHealthy {
                     Image(systemName: "leaf.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
                         .foregroundStyle(Color.vitality)
                         .accessibilityLabel("Healthy choice")
                 }
@@ -553,7 +555,7 @@ struct AIPickCard: View {
         VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
             HStack(spacing: FDS.Spacing.sm) {
                 Text(pick.emoji)
-                    .font(.system(size: 24))
+                    .forgeEmojiFont(size: 24)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
                     Text(pick.restaurant)

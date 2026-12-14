@@ -1,5 +1,7 @@
 import Foundation
 import HealthKit
+import os
+import SwiftUI
 import ForgeCore
 
 extension HealthKitManager: CycleHealthKitWriting {
@@ -285,7 +287,7 @@ extension HealthKitManager: CycleHealthKitWriting {
         do {
             try await healthStore.save(sample)
         } catch {
-            print("Menstrual flow HK save failed: \(error.localizedDescription)")
+            reportHealthWriteFailure(.cycleLog, error, context: "menstrual flow save")
         }
     }
 
@@ -316,7 +318,7 @@ extension HealthKitManager: CycleHealthKitWriting {
         do {
             try await healthStore.save(sample)
         } catch {
-            print("Intermenstrual bleeding HK save failed: \(error.localizedDescription)")
+            reportHealthWriteFailure(.cycleLog, error, context: "intermenstrual bleeding save")
         }
     }
 
@@ -338,7 +340,7 @@ extension HealthKitManager: CycleHealthKitWriting {
         do {
             _ = try await healthStore.deleteObjects(of: type, predicate: predicate)
         } catch {
-            print("Cycle HK delete failed (\(identifier.rawValue)): \(error.localizedDescription)")
+            reportHealthWriteFailure(.cycleLog, error, context: "cycle delete \(identifier.rawValue)")
         }
     }
 
@@ -361,7 +363,7 @@ extension HealthKitManager: CycleHealthKitWriting {
         do {
             try await healthStore.save(sample)
         } catch {
-            print("BBT HK save failed: \(error.localizedDescription)")
+            reportHealthWriteFailure(.cycleLog, error, context: "basal temperature save")
         }
     }
 
@@ -393,7 +395,7 @@ extension HealthKitManager: CycleHealthKitWriting {
         do {
             try await healthStore.save(sample)
         } catch {
-            print("OPK HK save failed: \(error.localizedDescription)")
+            reportHealthWriteFailure(.cycleLog, error, context: "ovulation test save")
         }
     }
 
@@ -426,7 +428,7 @@ extension HealthKitManager: CycleHealthKitWriting {
         do {
             try await healthStore.save(sample)
         } catch {
-            print("Mucus HK save failed: \(error.localizedDescription)")
+            reportHealthWriteFailure(.cycleLog, error, context: "cervical mucus save")
         }
     }
 
@@ -526,7 +528,7 @@ extension HealthKitManager: CycleHealthKitWriting {
             try await builder.endCollection(at: end)
             _ = try await builder.finishWorkout()
         } catch {
-            print("Train Health write failed: \(error.localizedDescription)")
+            reportHealthWriteFailure(.workout, error, context: "workout save")
         }
     }
 
@@ -543,7 +545,7 @@ extension HealthKitManager: CycleHealthKitWriting {
         do {
             try await healthStore.save(sample)
         } catch {
-            print("Sleep in-bed Health write failed: \(error.localizedDescription)")
+            reportHealthWriteFailure(.sleep, error, context: "in-bed window save")
         }
     }
 
@@ -580,5 +582,22 @@ extension HealthKitManager: CycleHealthKitWriting {
             }
             healthStore.execute(query)
         }
+    }
+}
+
+// MARK: - Write failures
+
+extension HealthKitManager {
+    private static let writeLog = Logger(subsystem: "com.forge.health", category: "write")
+
+    /// Logs a failed Apple Health write and, once per kind per launch, tells
+    /// the person: a toast via `healthWriteNotice` plus a VoiceOver
+    /// announcement. Forge's own copy was already saved, so nothing is lost.
+    func reportHealthWriteFailure(_ kind: HealthWriteKind, _ error: Error, context: String) {
+        Self.writeLog.error("\(context, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
+        let denied = (error as? HKError)?.code == .errorAuthorizationDenied
+        guard let notice = healthWriteGate.notice(for: kind, permissionDenied: denied) else { return }
+        healthWriteNotice = notice
+        AccessibilityNotification.Announcement(notice.announcement).post()
     }
 }

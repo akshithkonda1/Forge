@@ -21,6 +21,7 @@ struct SleepPersonalizationSheet: View {
                 }
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .steel)
             .navigationTitle("Sleep Profile")
             .navigationBarTitleDisplayMode(.inline)

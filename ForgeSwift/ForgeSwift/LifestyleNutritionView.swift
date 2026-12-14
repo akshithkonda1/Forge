@@ -220,9 +220,9 @@ struct AINutritionCoachCard: View {
             generated.append(("drop.fill", .steel, "Hydration is on track", "\(Int(stats.water)) glasses today, including anything Apple Health already had."))
         }
         if stats.sleepHours < 7 {
-            generated.append(("moon.stars.fill", Color.aurora, "Sleep is limiting recovery", "Last night: \(String(format: "%.1f", stats.sleepHours))h. Better sleep improves nutrient partitioning."))
+            generated.append(("moon.stars.fill", Color.aurora, "Sleep is cutting into your rest", "Last night: \(String(format: "%.1f", stats.sleepHours))h. Better sleep improves nutrient partitioning."))
         } else {
-            generated.append(("moon.stars.fill", Color.aurora, "Recovery window is strong", "Sleep and activity are aligned — great day to push training intensity."))
+            generated.append(("moon.stars.fill", Color.aurora, "Rest window is strong", "Sleep and activity are aligned — great day to push training intensity."))
         }
         return generated
     }
@@ -368,7 +368,7 @@ struct AIMealSuggestionsCard: View {
 
         if pool.isEmpty {
             return [
-                AIMealSuggestion(name: "Grilled Chicken + Rice", cal: 480, protein: 42, carbs: 52, fat: 8, reason: "High-protein recovery meal"),
+                AIMealSuggestion(name: "Grilled Chicken + Rice", cal: 480, protein: 42, carbs: 52, fat: 8, reason: "High-protein recharge meal"),
                 AIMealSuggestion(name: "Greek Yogurt Parfait", cal: 320, protein: 28, carbs: 38, fat: 6, reason: "Light protein boost"),
             ]
         }
@@ -430,7 +430,7 @@ struct AIMealSuggestionsCard: View {
     private func ariaNote(_ note: String) -> some View {
         HStack(alignment: .top, spacing: FDS.Spacing.sm) {
             Image(systemName: "text.bubble")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: FDS.Icon.xs, weight: .semibold))
                 .foregroundStyle(Color.amber)
                 .accessibilityHidden(true)
             Text(note)
@@ -486,7 +486,7 @@ struct AIMealRow: View {
                 .foregroundStyle(Color.textSecondary)
                 .forgeSingleLine()
             Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
         }
@@ -664,7 +664,7 @@ struct WaterIntakeCard: View {
                     .foregroundStyle(FoodMacroPalette.water)
                     .lineLimit(1)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }
@@ -700,7 +700,7 @@ struct WaterIntakeCard: View {
     private func dropGlyph(_ index: Int) -> some View {
         let filled = index < consumed
         return Image(systemName: filled ? "drop.fill" : "drop")
-            .font(.system(size: 22))
+            .font(.system(size: FDS.Icon.xl))
             .foregroundStyle(filled ? FoodMacroPalette.water : Color.white.opacity(0.22))
             .scaleEffect(filled ? 1 : 0.85)
             .animation(reduceMotion ? nil : ForgeMotion.snappy, value: consumed)

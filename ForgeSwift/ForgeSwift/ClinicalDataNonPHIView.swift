@@ -51,6 +51,7 @@ struct ClinicalDataNonPHIView: View {
                     pharmacyStep
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .steel)
             .navigationTitle("Medicine")
             .navigationBarTitleDisplayMode(.inline)

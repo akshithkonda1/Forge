@@ -25,7 +25,7 @@ struct TodayWidgetView: View {
             WidgetChrome.eyebrow("Today", color: ForgePalette.ember)
             HStack(spacing: 14) {
                 metric("Readiness", value: snap.hasReadiness ? "\(snap.readiness)" : "—", tint: readinessTint)
-                metric("Sleep", value: HomeWidgetSleepDisplay.hoursText(snap, style: .compact), tint: ForgePalette.violet)
+                metric("Sleep", value: HomeWidgetSleepDisplay.hoursText(snap, style: .compact), tint: ForgePalette.aurora)
                 metric("Water", value: "\(Int((snap.hydrationFraction * 100).rounded()))%", tint: Color(forgeHex: "4A9EFF"))
             }
             if let rec = snap.topRecommendation {
@@ -36,14 +36,14 @@ struct TodayWidgetView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(16)
+        .padding(ForgeDS.Spacing.lg)
     }
 
     private var large: some View {
         VStack(alignment: .leading, spacing: 14) {
             WidgetChrome.eyebrow("Today", color: ForgePalette.ember)
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top, spacing: ForgeDS.Spacing.lg) {
+                VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
                     Text(snap.hasReadiness ? "\(snap.readiness)" : "—")
                         .font(ForgeFont.sans(48, weight: .bold))
                         .foregroundStyle(ForgePalette.textPrimary)
@@ -51,9 +51,11 @@ struct TodayWidgetView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(readinessTint)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(WidgetSpokenSummary.readiness(snap))
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 8) {
-                    row(icon: "moon.stars.fill", tint: ForgePalette.violet,
+                VStack(alignment: .trailing, spacing: ForgeDS.Spacing.sm) {
+                    row(icon: "moon.stars.fill", tint: ForgePalette.aurora,
                         title: HomeWidgetSleepDisplay.hoursText(snap, style: .hoursSleep),
                         detail: HomeWidgetSleepDisplay.hasHoursToShow(snap.sleepHours)
                             ? snap.sleepWindowTitle : nil)
@@ -80,11 +82,11 @@ struct TodayWidgetView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(16)
+        .padding(ForgeDS.Spacing.lg)
     }
 
     private func metric(_ title: String, value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
             Text(title.uppercased())
                 .font(ForgeFont.sans(9, weight: .bold))
                 .foregroundStyle(ForgePalette.textTertiary)
@@ -95,11 +97,13 @@ struct TodayWidgetView: View {
                 .lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func row(icon: String, tint: Color, title: String, detail: String?) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: ForgeDS.Spacing.sm) {
             Image(systemName: icon).foregroundStyle(tint).frame(width: 16)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.caption.weight(.semibold)).foregroundStyle(ForgePalette.textPrimary)
                 if let detail {

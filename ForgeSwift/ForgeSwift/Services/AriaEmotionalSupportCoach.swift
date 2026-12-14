@@ -420,7 +420,7 @@ enum AriaEmotionalSupportCoach {
         case .conflict: return ["Fights leave residue. We'll clean what we can without rewriting history tonight.", "Alright — repair over winning."]
         case .anger: return ["Anger is information. We'll aim it, not spray it.", "I hear the heat. Let's use it cleanly."]
         case .guilt: return ["Guilt's loud after you care. We'll separate fault from growth.", "You're allowed to be a person who messes up and repairs."]
-        case .burnout: return ["Empty is a signal, not laziness.", "Recovery counts as work today."]
+        case .burnout: return ["Empty is a signal, not laziness.", "Rest counts as work today."]
         case .grief: return ["Grief doesn't do schedules. We can keep this soft.", "I'm sorry. Loss rearranges everything."]
         default: return ["Thanks for trusting me with this.", "I'm listening — really."]
         }
@@ -685,8 +685,8 @@ enum AriaEmotionalSupportCoach {
             }
         }
         switch reading.primary {
-        case .anxiety: return ["2-minute calm down", "Light recovery session", "Help me name the fear"]
-        case .overwhelm: return ["Triage my day", "Say no for me", "Recovery workout"]
+        case .anxiety: return ["2-minute calm down", "Light reset session", "Help me name the fear"]
+        case .overwhelm: return ["Triage my day", "Say no for me", "Reset workout"]
         case .sadness: return ["Gentle movement", "I just need to vent more", "Sleep tips"]
         case .conflict: return ["Draft a repair text", "Cool-down routine", "Train to blow off steam"]
         case .burnout: return ["Deload day plan", "Sleep priority", "Minimum viable day"]

@@ -49,6 +49,7 @@ struct PeriodEndFeedbackView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: accent)
             .safeAreaInset(edge: .bottom) { bottomBar }
             .navigationTitle("Period finished")
