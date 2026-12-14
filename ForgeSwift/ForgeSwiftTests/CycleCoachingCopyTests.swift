@@ -99,7 +99,7 @@ final class CycleCoachingCopyTests: XCTestCase {
         guess.ovulationMethod = "population_fallback"
         let held = AriaPlanEngine.evaluate(input: "what should I train today?", context: planContext(cycle: guess))
         XCTAssertLessThanOrEqual(held.workoutPlan.duration, baseline.workoutPlan.duration)
-        XCTAssertTrue(MenstrualCycleEngine.coachingScale(for: guess).boardNote.localizedCaseInsensitiveContains("too uncertain"))
+        XCTAssertTrue(MenstrualCycleEngine.coachingScale(for: guess).boardNote.localizedCaseInsensitiveContains("not sure enough"))
 
         var bleeding = harder
         bleeding.phase = .menstruation
@@ -132,6 +132,33 @@ final class CycleCoachingCopyTests: XCTestCase {
         let held = AdaptiveEngine.scaling(readiness: readiness, experience: .intermediate, cycle: low)
         XCTAssertLessThanOrEqual(held.intensityMultiplier, 1)
         XCTAssertEqual(AdaptiveEngine.scaled(exercise, by: held).weight, 100)
+    }
+
+    func testProductionWorkoutPathsUseTheCycleDoor() throws {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift")
+        let workout = try String(contentsOf: app.appendingPathComponent("AppStore+Workout.swift"), encoding: .utf8)
+        XCTAssertEqual(workout.components(separatedBy: "AdaptiveEngine.apply(").count - 1, 1)
+        XCTAssertTrue(workout.contains("func scaledWorkout"))
+        for name in ["AppStore+Readiness.swift", "WorkoutView.swift"] {
+            let source = try String(contentsOf: app.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertFalse(source.contains("AdaptiveEngine.apply("), name)
+            XCTAssertTrue(source.contains("scaledWorkout("), name)
+        }
+    }
+
+    func testOldClinicalSaveStillNeedsTheAsk() throws {
+        let json = """
+        {"enabled":true,"shareWithAria":false,"typicalLutealDays":14,"usesHormonalContraception":false,"notes":"","privacyAcknowledged":true,"calibrationOffsetDays":0,"highAccuracyMode":false,"overdueWidenDays":0,"bbtReminderEnabled":false,"bbtReminderHour":7,"fertileWindowAlertEnabled":false,"periodReminderEnabled":false,"cycleGoal":"general","lifestyleGoal":"none","periodTrainingStyle":"easy","discretionMode":"clinical","cycleLockEnabled":false,"condition":"none","lifeStage":"cycling","partnerShareTier":"supportCoach"}
+        """
+        let settings = try JSONDecoder().decode(MenstrualTrackingSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(settings.discretionMode, .clinical)
+        XCTAssertFalse(settings.discretionChosen)
+        XCTAssertFalse(settings.supportIntroSeen)
+        XCTAssertFalse(CycleVoice.discretionAskTitle.localizedCaseInsensitiveContains("CYCLE"))
+        XCTAssertTrue(CycleVoice.supporterLine(for: .romantic).localizedCaseInsensitiveContains("won't see a fertile"))
     }
 
     func testPrivacyCopyMentionsARIAOptIn() {

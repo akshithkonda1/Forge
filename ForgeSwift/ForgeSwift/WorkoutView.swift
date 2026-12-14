@@ -116,8 +116,8 @@ struct WorkoutIdleView: View {
         }
         .onAppear {
             if let current = store.workout.todayWorkout, !current.autoScaled, scaling.isModified {
-                store.workout.todayWorkout = AdaptiveEngine.apply(
-                    to: current,
+                store.workout.todayWorkout = store.scaledWorkout(
+                    current,
                     readiness: store.health.readiness,
                     experience: store.profile.userProfile.experienceLevel
                 )

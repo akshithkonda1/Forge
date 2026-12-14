@@ -224,6 +224,7 @@ let package = Package(
                 "AriaNestGeometryTests.swift",
                 "AriaRingFieldGeometryTests.swift",
                 "CircadianRhythmTests.swift",
+                "CycleHealthStreamTests.swift",
                 "CyclePictureTests.swift",
                 "CycleVaultTests.swift",
                 "DayKeyCalendarTests.swift",

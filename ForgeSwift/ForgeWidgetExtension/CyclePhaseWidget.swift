@@ -84,7 +84,7 @@ struct CyclePhaseWidgetView: View {
                     .font(ForgeFont.sans(.caption))
             default:
                 VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
-                    Text("CYCLE")
+                    Text("Today")
                         .font(ForgeFont.sans(10, weight: .bold))
                         .tracking(0.6)
                     Text(line)

@@ -155,17 +155,16 @@ public enum CyclePictureMerger {
 
     private static func insight(signal: String, method: String, thin: [String], disagreed: [String]) -> String {
         if signal == "wrist_temperature" {
-            return "Sleeping wrist temperature shows a sustained rise, so the timing window uses it with the other thick sources. It is a weaker signal than a morning temperature or an ovulation test, and it is not birth control."
+            return "Your sleeping wrist temperature rose and stayed up, so we're using it with the other solid clues. It's a softer clue than a morning temperature or an ovulation test, and it is not birth control."
         }
         if signal == "skin_temperature" {
-            return "Skin temperature shows a sustained rise, so the timing window uses it at lower confidence than a morning temperature. It is not birth control."
+            return "Your skin temperature rose and stayed up, so we're using it, with less confidence than a morning temperature. It is not birth control."
         }
         if signal == "heart" {
-            return "Resting heart rate or HRV has moved enough to ease training load. It does not set an ovulation day."
+            return "Your resting heart rate or HRV has shifted, so we'll ease today. That shift does not pick an ovulation day."
         }
         if signal == "thin" || !thin.isEmpty {
-            let names = thin.isEmpty ? "A sparse signal" : thin.joined(separator: ", ")
-            return "\(names) is too sparse to move the prediction. Thicker sources stand."
+            return "Health doesn't have enough nights from the devices you already use. A morning temperature or an ovulation test is what would move this window."
         }
         if !disagreed.isEmpty {
             return "\(disagreed.joined(separator: ", ")) did not replace \(method). A conflicting source cannot override a thicker one."
@@ -210,6 +209,9 @@ public enum CycleSurfacePolicy {
             return Presentation(showsDetail: true, title: line, detail: nil, showsDayCount: false, showsFertileLanguage: false)
         default:
             let stage = lifeStage ?? "cycling"
+            if stage == "noPeriodExpected" {
+                return Presentation(showsDetail: true, title: "No period expected", detail: nil, showsDayCount: false, showsFertileLanguage: false)
+            }
             if stage == "pregnant" || stage == "postpartum" || stage == "menopause" {
                 let title = stage.prefix(1).uppercased() + stage.dropFirst()
                 return Presentation(showsDetail: true, title: String(title), detail: nil, showsDayCount: false, showsFertileLanguage: false)
@@ -230,6 +232,17 @@ public enum CycleSurfacePolicy {
                 showsFertileLanguage: phase == "fertileWindow" || phase == "ovulation"
             )
         }
+    }
+
+    /// Life stage is a clinical detail. Kind and Stealth, and a tracker that is off, do not carry it.
+    public static func sharedLifeStage(trackingEnabled: Bool, discretion raw: String?, lifeStage: String?) -> String? {
+        guard trackingEnabled, discretion(raw: raw) == "clinical" else { return nil }
+        return lifeStage
+    }
+
+    /// Naming a bleed is a clinical choice. Kind says “take it easy” and does not ask.
+    public static func allowsBleedMark(discretion raw: String?) -> Bool {
+        discretion(raw: raw) == "clinical"
     }
 
     public static func allowsLiveActivity(discretion raw: String?, lifeStage: String?, phase: String?) -> Bool {

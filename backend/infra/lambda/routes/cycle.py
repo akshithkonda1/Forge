@@ -53,7 +53,7 @@ def handle_post_cycle_report_upload(
     if not bucket:
         raise RouteError(
             503,
-            "Temporary links are unavailable. Share the PDF from this iPhone.",
+            "We can't make a link right now. You can still share the report from this iPhone.",
             code="uploads_unconfigured",
         )
 
@@ -115,7 +115,7 @@ def _s3_client():
     if not aws_enabled():
         raise RouteError(
             503,
-            "Temporary links are unavailable. Share the PDF from this iPhone.",
+            "We can't make a link right now. You can still share the report from this iPhone.",
             code="uploads_unconfigured",
         )
     try:
@@ -126,7 +126,7 @@ def _s3_client():
     except ModuleNotFoundError as exc:
         raise RouteError(
             503,
-            "Temporary links are unavailable. Share the PDF from this iPhone.",
+            "We can't make a link right now. You can still share the report from this iPhone.",
             code="s3_unavailable",
         ) from exc
     region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "us-east-1"

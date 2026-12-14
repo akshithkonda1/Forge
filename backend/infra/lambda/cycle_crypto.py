@@ -48,6 +48,7 @@ _FORBIDDEN_BODY_FIELDS = (
     "hrv",
     "healthkit",
     "sources",
+    "ciphertext",
 )
 
 
@@ -97,69 +98,95 @@ def open_box(boxed: bytes, key: bytes) -> bytes:
         raise CycleCryptoError("AES-256-GCM open failed.") from exc
 
 
+# Document signatures. Matched at any offset, not only the first 64 bytes.
+_DOCUMENT_MARKERS = (
+    b"%PDF",
+    b"\x1f\x8b",  # gzip
+    b"PK\x03\x04",  # zip local header
+    b"PK\x05\x06",  # zip end of central directory
+    b"PK\x07\x08",  # zip spanned archive
+)
+
+
 def assert_box_structure(blob: bytes, *, key: bytes | None = None) -> None:
-    """Accept only a vault box whose GCM tag authenticates.
+    """Accept only a vault box this route authenticated.
 
     No vault key means the tag was not checked, so the body is rejected and
-    nothing is signed. With the key, the tag must authenticate. Opened bytes
-    are wiped and are not inspected, logged, or returned. A PDF, gzip, or
-    plain-text chart that was not sealed with this key fails the tag.
+    nothing is signed. With the key, the GCM tag must authenticate. Opened
+    bytes are discarded and never logged. A readable report, including a PDF
+    or plain text, is not stored.
     """
     if key is None:
         raise CycleCryptoError("The server cannot authenticate this report without a vault key.")
     if not _is_versioned_vault_box(blob):
         raise CycleCryptoError("Ciphertext is not an AES-256-GCM vault box.")
-    opened = bytearray(open_box(blob, key))
-    opened[:] = b"\x00" * len(opened)
+    opened = open_box(blob, key)
+    try:
+        if _is_readable_report(opened):
+            raise CycleCryptoError("The server does not store a chart it can read.")
+    finally:
+        del opened
 
 
 def _is_versioned_vault_box(blob: bytes) -> bool:
     return bool(blob) and len(blob) >= 1 + NONCE_BYTES + TAG_BYTES + 1 and blob[0] == BOX_VERSION
 
 
-def _route_key() -> bytes | None:
-    """The vault key this process was given, or None when the device kept it."""
-    if not (os.environ.get("FORGE_CYCLE_VAULT_KEY") or "").strip():
-        return None
-    return key_from_env()
+def _contains_document(blob: bytes) -> bool:
+    return any(marker in blob for marker in _DOCUMENT_MARKERS)
+
+
+def _is_readable_report(blob: bytes) -> bool:
+    """True for a chart someone can read without the device key. Does not log ``blob``."""
+    if not blob or _contains_document(blob):
+        return True
+    sample = blob[:256]
+    printable = sum(1 for byte in sample if 32 <= byte < 127 or byte in (9, 10, 13))
+    if printable > (len(sample) * 85) // 100:
+        return True
+    try:
+        decoded = base64.b64decode(blob, validate=True)
+    except Exception:
+        return False
+    return _contains_document(decoded) or _is_readable_report(decoded) if decoded != blob else False
 
 
 def upload_contract(body: dict) -> dict:
-    """Validate a report-upload body.
+    """Validate report-upload metadata.
 
-    Rejects plaintext and keys. Returns the at-rest cipher metadata.
-    Does not log ``body``.
+    The phone seals the box and keeps the key. This function never opens a
+    box and never reads an environment key. It does not log ``body``.
     """
     for name in _FORBIDDEN_BODY_FIELDS:
         if body.get(name) not in (None, ""):
-            raise CycleCryptoError("The server never accepts plaintext or keys.")
-    cipher = str(body.get("cipher") or CIPHER).strip()
+            raise CycleCryptoError("The server never accepts the chart or a key.")
+    cipher = str(body.get("cipher") or "").strip()
     if cipher != CIPHER:
         raise CycleCryptoError("Only AES-256-GCM ciphertext is accepted.")
     try:
-        key_bits = int(body.get("keyBits") or KEY_BITS)
+        key_bits = int(body.get("keyBits") or 0)
     except (TypeError, ValueError) as exc:
         raise CycleCryptoError("keyBits must be 256.") from exc
     if key_bits != KEY_BITS:
         raise CycleCryptoError("keyBits must be 256.")
-    raw = body.get("ciphertext")
-    if raw in (None, ""):
-        raise CycleCryptoError("A sealed AES-256-GCM box is required.")
-    blob = _decode_ciphertext(raw)
-    assert_box_structure(blob, key=_route_key())
+    try:
+        box_version = int(body.get("boxVersion") or 0)
+    except (TypeError, ValueError) as exc:
+        raise CycleCryptoError("boxVersion must be 1.") from exc
+    if box_version != BOX_VERSION:
+        raise CycleCryptoError("boxVersion must be 1.")
     try:
         claimed = int(body.get("byteLength") or 0)
     except (TypeError, ValueError) as exc:
-        raise CycleCryptoError("byteLength must match the sealed box.") from exc
-    if claimed != len(blob):
-        raise CycleCryptoError("byteLength must match the sealed box.")
-    # S3 Content-MD5, not a security digest. AWS still requires MD5 for that header.
-    digest = content_md5(blob)
+        raise CycleCryptoError("byteLength must be an integer.") from exc
+    if claimed <= 0:
+        raise CycleCryptoError("byteLength must be an integer.")
+    digest = _content_md5(body.get("contentMd5"))
     return {
         "cipher": CIPHER,
         "keyBits": KEY_BITS,
         "boxVersion": BOX_VERSION,
-        "byteLength": len(blob),
+        "byteLength": claimed,
         "contentMd5": digest,
         "metadata": {
             "cipher": CIPHER,
@@ -167,6 +194,18 @@ def upload_contract(body: dict) -> dict:
             "box-version": str(BOX_VERSION),
         },
     }
+
+
+def _content_md5(raw: object) -> str:
+    if not isinstance(raw, str) or not raw.strip():
+        raise CycleCryptoError("contentMd5 is required.")
+    try:
+        digest = base64.b64decode(raw.strip(), validate=True)
+    except Exception as exc:
+        raise CycleCryptoError("contentMd5 must be base64.") from exc
+    if len(digest) != 16:
+        raise CycleCryptoError("contentMd5 must be an MD5 digest.")
+    return raw.strip()
 
 
 def content_md5(blob: bytes) -> str:

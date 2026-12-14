@@ -56,7 +56,10 @@ enum AriaOnDeviceHealthPolicy {
         if value.contains("not prenatal") {
             return true
         }
-        if value.contains("cycle:") && (value.contains("pregnan") || value.contains("postpartum") || value.contains("menopause")) {
+        if value.contains("no period expected") || value.contains("not to expect a period") {
+            return true
+        }
+        if value.contains("cycle:") && (value.contains("pregnan") || value.contains("postpartum") || value.contains("menopause") || value.contains("no period expected")) {
             return true
         }
         return false

@@ -252,7 +252,7 @@ enum MenstrualCycleEngine {
             return "no_data"
         }()
 
-        let recoveryBias = phase == .menstruation
+        var recoveryBias = phase == .menstruation
             || phase == .luteal && (dayInCycle ?? 0) >= Int(medianCycle - 4)
             || (recentLog?.symptoms.contains(.cramps) == true)
             || (recentLog?.symptoms.contains(.fatigue) == true)
@@ -288,6 +288,15 @@ enum MenstrualCycleEngine {
             insights.append(picture.insight)
         }
         let patterns = symptomPatterns(logs: sorted)
+        let lateLutealDay = phase == .luteal && (dayInCycle ?? 0) >= Int(medianCycle - 4)
+        let painPattern = patterns.contains { pattern in
+            ["cramps", "fatigue", "pelvicPain"].contains(pattern.symptom)
+                && pattern.hits >= 3
+                && (pattern.window == "late luteal" || pattern.window == "menstruation")
+        }
+        if painPattern && (phase == .menstruation || bleedingToday || lateLutealDay) {
+            recoveryBias = true
+        }
 
         // Reuse suppressFertile from phase resolution above (already computed once).
         let fertileStart = fertileStartDay
@@ -390,7 +399,9 @@ enum MenstrualCycleEngine {
             physiologyNights: phys.nights,
             combinedStreamThick: picture.combinedStreamThick,
             physiologyPullsLoad: picture.pullsLoad,
-            symptomPatterns: patterns
+            symptomPatterns: patterns,
+            physiologyLine: phys.insight ?? "",
+            recentCycleLengths: Array(cycleLengths.suffix(12))
         )
     }
 
@@ -1084,13 +1095,13 @@ enum MenstrualCycleEngine {
         let insight: String
         switch signal {
         case "wrist_temperature":
-            insight = "Sleeping wrist temperature shows a sustained rise, so the timing window uses it. It is a weaker signal than a morning temperature or an ovulation test, and it is not birth control."
+            insight = "Your sleeping wrist temperature rose and stayed up, so we're using it. It's a softer clue than a morning temperature or an ovulation test, and it is not birth control."
         case "skin_temperature":
-            insight = "Skin temperature shows a sustained rise, so the timing window uses it at lower confidence than a morning temperature. It is not birth control."
+            insight = "Your skin temperature rose and stayed up, so we're using it, with less confidence than a morning temperature. It is not birth control."
         case "heart":
-            insight = "Resting heart rate or HRV has moved enough to ease training load. It does not set an ovulation day."
+            insight = "Your resting heart rate or HRV has shifted, so we'll ease today. That shift does not pick an ovulation day."
         default:
-            insight = "Wrist temperature, skin temperature, resting heart rate, or HRV is too sparse to move the prediction. The window stays on your logs."
+            insight = "Health doesn't have enough nights from the devices you already use. A morning temperature or an ovulation test is what would move this window."
         }
 
         return PhysRead(
@@ -1206,8 +1217,40 @@ enum MenstrualCycleEngine {
                 window: "late luteal",
                 hits: hits,
                 windows: recent.count,
-                line: "\(symptom.label) in \(hits) of the last \(recent.count) late-luteal windows."
+                line: "\(symptom.label) in \(hits) of the last \(recent.count) late-luteal windows.",
+                spoken: CycleVoice.patternAside(
+                    label: symptom.label,
+                    hits: hits,
+                    windows: recent.count,
+                    duringPeriod: false
+                )
             ))
+        }
+        let completed = episodes.dropLast()
+        let bleedWindows = Array(completed.suffix(max(1, limit)))
+        if bleedWindows.count >= 3 {
+            for symptom in CycleSymptom.allCases {
+                let hits = bleedWindows.filter { episode in
+                    logs.contains { log in
+                        log.dayKey >= episode.startDayKey && log.dayKey <= episode.endDayKey
+                            && log.symptoms.contains(symptom)
+                    }
+                }.count
+                guard hits >= 3 else { continue }
+                patterns.append(CycleSymptomPattern(
+                    symptom: symptom.rawValue,
+                    window: "menstruation",
+                    hits: hits,
+                    windows: bleedWindows.count,
+                    line: "\(symptom.label) in \(hits) of the last \(bleedWindows.count) periods.",
+                    spoken: CycleVoice.patternAside(
+                        label: symptom.label,
+                        hits: hits,
+                        windows: bleedWindows.count,
+                        duringPeriod: true
+                    )
+                ))
+            }
         }
         return patterns.sorted { $0.hits > $1.hits }
     }
@@ -1255,6 +1298,7 @@ enum MenstrualCycleEngine {
         snap.physiologySignal = phys.nights == 0 ? "none" : (phys.signal == "wrist_temperature" || phys.signal == "skin_temperature" ? "thin" : phys.signal)
         snap.physiologyNights = phys.nights
         snap.physiologyPullsLoad = phys.pullsLoad
+        snap.physiologyLine = phys.insight ?? ""
         snap.symptomPatterns = patterns
         snap.stageNarrative = settings.lifeStage.trackingNote
         return snap
@@ -1310,7 +1354,7 @@ enum MenstrualCycleEngine {
         case .pregnant:
             intensity = min(intensity, 0.85)
             capped = raw > 0.85
-        case .postpartum, .menopause:
+        case .postpartum, .menopause, .noPeriodExpected:
             if intensity > 1 {
                 capped = true
                 intensity = 1
@@ -1354,22 +1398,11 @@ enum MenstrualCycleEngine {
             volume = 1
         }
 
-        let note: String
-        if snapshot.lifeStage == .pregnant {
-            note = "Training stays easier while you track a pregnancy. Readiness leads. This is not prenatal care."
-        } else if snapshot.lifeStage == .postpartum {
-            note = "Postpartum tracking keeps the session from getting harder on a guess. Readiness leads."
-        } else if snapshot.lifeStage == .menopause {
-            note = "Menopause tracking does not add work from a cycle phase. Readiness leads."
-        } else if capped {
-            note = "This cycle read is too uncertain to make the session harder."
-        } else if volume < 0.98 {
-            note = "The session is a bit lighter so it matches readiness."
-        } else if volume > 1.02 {
-            note = "A little more work is on the plan because this cycle read is confident."
-        } else {
-            note = ""
-        }
+        let note = CycleVoice.boardNote(
+            lifeStage: snapshot.lifeStage,
+            capped: capped,
+            volume: volume
+        )
 
         return CycleCoachingScale(
             intensityMultiplier: intensity,
