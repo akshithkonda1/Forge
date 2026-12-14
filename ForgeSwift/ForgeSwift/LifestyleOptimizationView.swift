@@ -71,6 +71,7 @@ struct LocationQuickLogCard: View {
             ForgeCardHeader(title: "Quick Location Log") {
                 if locationLogger.isDetectingLocation {
                     ProgressView().controlSize(.mini)
+                        .accessibilityLabel("Finding nearby restaurants")
                 }
             }
 

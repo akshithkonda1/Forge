@@ -374,4 +374,28 @@ final class HomeTodayProgressTests: XCTestCase {
         XCTAssertTrue(HomeReadinessTokens.eventGlowOnly)
         XCTAssertEqual(ForgeProgressChrome.glowRadius, CGFloat(HomeReadinessTokens.glowRadius), accuracy: 0.0001)
     }
+
+    // MARK: WorkoutHistoryDate
+
+    func testWorkoutHistoryDateReadsInstantsAndDayKeys() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let instant = WorkoutHistoryDate.parse("2026-12-13T09:30:00Z", calendar: utc)
+        XCTAssertEqual(instant, Date(timeIntervalSince1970: 1_797_154_200))
+        let day = WorkoutHistoryDate.parse("2026-12-13", calendar: utc)
+        XCTAssertEqual(day, Date(timeIntervalSince1970: 1_797_120_000))
+        XCTAssertNil(WorkoutHistoryDate.parse("soon", calendar: utc))
+    }
+
+    /// The day-key parser is cached per time zone: the same key lands on
+    /// that zone's midnight, not the first zone's.
+    func testWorkoutHistoryDayKeyFollowsTheCalendarsTimeZone() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        var tokyo = utc
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let inUTC = WorkoutHistoryDate.dayKey("2026-12-13", calendar: utc)
+        let inTokyo = WorkoutHistoryDate.dayKey("2026-12-13", calendar: tokyo)
+        XCTAssertEqual(inUTC.map { $0.timeIntervalSince(inTokyo!) }, 9 * 3600)
+    }
 }

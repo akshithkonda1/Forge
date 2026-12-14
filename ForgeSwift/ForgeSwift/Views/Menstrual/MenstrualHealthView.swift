@@ -61,6 +61,8 @@ struct MenstrualHealthView: View {
     /// sharing sheet ever being opened.
     @ObservedObject private var sharing = PartnerCycleSharing.shared
     @State private var showDayEditor = false
+    /// "Delete this day" asks first: it can't be undone and reaches Apple Health.
+    @State private var confirmDayDelete = false
     @State private var showAccuracyExplainer = false
     @State private var feedbackOffset = 1
     @State private var modelToast: String?
@@ -569,6 +571,7 @@ struct MenstrualHealthView: View {
                         }
                     }
                     .accessibilityLabel("Sync Apple Health")
+                    .accessibilityValue(cycleStore.isSyncing ? "Syncing" : "")
                 }
             }
         }
@@ -1968,7 +1971,7 @@ struct MenstrualHealthView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Recent logs, \(cycleStore.logs.count) entries")
+            .accessibilityLabel("Recent logs, \(ForgePlural.count(cycleStore.logs.count, "entry", plural: "entries"))")
             .accessibilityHint(historyExpanded ? "Collapses the list" : "Expands the list")
 
             if historyExpanded {
@@ -2048,7 +2051,7 @@ struct MenstrualHealthView: View {
             HStack(spacing: ForgeLayout.rowGap) {
                 ZStack {
                     Circle()
-                        .fill(LinearGradient.premiumSurface)
+                        .fill(Color.clear)
                         .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                     ARIAIdentityMark(state: .idle, mood: .energized, size: 26, amplitude: 0.24)
                 }
@@ -2340,11 +2343,23 @@ struct MenstrualHealthView: View {
                 if let key = editingDayKey, cycleStore.logs.contains(where: { $0.dayKey == key }) {
                     Section {
                         Button("Delete this day", role: .destructive) {
+                            confirmDayDelete = true
+                        }
+                    }
+                    .confirmationDialog(
+                        "Delete this day's log?",
+                        isPresented: $confirmDayDelete,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Delete day", role: .destructive) {
                             cycleStore.deleteLog(dayKey: key)
                             showDayEditor = false
                             ForgeHaptics.play(.warning)
                             showToast("Day deleted", haptic: false)
                         }
+                        Button("Keep", role: .cancel) {}
+                    } message: {
+                        Text("Everything logged for this day is removed from Forge, and its period and spotting entries are removed from Apple Health. This can't be undone.")
                     }
                 }
             }

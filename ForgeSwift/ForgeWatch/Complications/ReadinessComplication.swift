@@ -58,7 +58,7 @@ private struct ReadinessComplicationView: View {
                 .widgetAccentable()
             } else {
                 Image(systemName: "circle.dotted")
-                    .font(.system(size: 16))
+                    .font(.system(size: ForgeDS.Icon.md))
             }
         }
         .accessibilityLabel(accessibilityText)
@@ -81,8 +81,8 @@ private struct ReadinessComplicationView: View {
     }
 
     private var rectangular: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
+            HStack(spacing: ForgeDS.Spacing.xs) {
                 Circle().fill(tint).frame(width: 7, height: 7)
                 Text(headline)
                     .font(ForgeFont.sans(13, weight: .semibold))

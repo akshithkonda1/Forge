@@ -66,7 +66,7 @@ struct AIWorkoutCard: View {
             Spacer(minLength: FDS.Spacing.xs)
 
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
         }
@@ -149,7 +149,7 @@ struct StatPill: View {
     var body: some View {
         HStack(spacing: FDS.Spacing.xs) {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: FDS.Icon.xs, weight: .semibold))
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
             Text(value)

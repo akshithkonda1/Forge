@@ -115,7 +115,7 @@ struct WeekView: View {
                         @unknown default: break
                         }
                     }
-                HStack(spacing: 4) {
+                HStack(spacing: ForgeDS.Spacing.xs) {
                     Text(highlightedNight != nil ? "Crown to scrub · tap to pin" : "Tap or crown to inspect")
                         .font(ForgeFont.sans(8))
                         .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
@@ -147,12 +147,12 @@ struct WeekView: View {
             tile(
                 value: "\(session.recentSessions.filter(\.completed).count)",
                 label: "resets",
-                tint: ForgePalette.jade
+                tint: ForgePalette.success
             )
             tile(
                 value: "\(Int(health.mindfulMinutesToday.rounded()))",
                 label: "mindful min\ntoday",
-                tint: ForgePalette.violet
+                tint: ForgePalette.aurora
             )
             tile(
                 value: health.hoursSinceLastWorkout.map { hours in

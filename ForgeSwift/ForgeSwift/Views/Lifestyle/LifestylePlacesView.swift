@@ -191,6 +191,7 @@ struct LifestylePlacesView: View {
                     .frame(maxWidth: 280)
             } else if location.isSearching {
                 ProgressView().controlSize(.small)
+                    .accessibilityLabel("Searching nearby")
             }
         }
         .padding(ForgeLayout.cardPadding)
@@ -201,7 +202,7 @@ struct LifestylePlacesView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             HStack(alignment: .firstTextBaseline, spacing: ForgeLayout.rowGap) {
                 Image(systemName: location.isAuthorized ? "location.fill" : "location.slash")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(location.isAuthorized ? Color.vitality : Color.warning)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
@@ -218,6 +219,7 @@ struct LifestylePlacesView: View {
                 Spacer(minLength: FDS.Spacing.xs)
                 if location.isSearching {
                     ProgressView().controlSize(.small)
+                        .accessibilityLabel("Searching nearby")
                 }
             }
             if !location.isAuthorized {
@@ -364,7 +366,7 @@ struct LifestylePlacesView: View {
                     .lineLimit(2)
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: showCatalog ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }

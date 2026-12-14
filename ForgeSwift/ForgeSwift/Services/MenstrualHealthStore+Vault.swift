@@ -98,7 +98,10 @@ extension MenstrualHealthStore {
             vaultSaveError = nil
         } catch {
             lastWrittenVaultState = nil
-            vaultSaveError = error.localizedDescription
+            vaultSaveError = ForgeErrorCopy.message(
+                for: error,
+                fallback: "Couldn't save your latest cycle changes."
+            )
             if !cycleVault.hasLiveBox {
                 writeLegacyUserDefaults()
             }

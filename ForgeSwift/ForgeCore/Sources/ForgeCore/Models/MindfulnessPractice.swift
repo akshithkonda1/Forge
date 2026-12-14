@@ -116,10 +116,10 @@ public enum PracticeType: String, Codable, CaseIterable, Identifiable, Sendable 
         case .physiologicalSigh: return ForgePalette.teal
         case .boxBreathing:      return ForgePalette.steel
         case .focusReset:        return ForgePalette.steelLight
-        case .bodyScan:          return ForgePalette.violet
+        case .bodyScan:          return ForgePalette.aurora
         case .windDown:          return ForgePalette.indigo
         case .morningGrounding:  return ForgePalette.amber
-        case .stressRelease:     return ForgePalette.jade
+        case .stressRelease:     return ForgePalette.success
         }
     }
 

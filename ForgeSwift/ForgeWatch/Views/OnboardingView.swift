@@ -40,7 +40,7 @@ struct OnboardingView: View {
                     .font(ForgeType.Compact.micro)
                     .foregroundStyle(ForgePalette.textTertiary)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, ForgeDS.Spacing.xs)
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Scroll down to continue onboarding.")
@@ -51,7 +51,7 @@ struct OnboardingView: View {
             VStack(spacing: ForgeDS.Spacing.md) {
                 Image(systemName: "heart.text.square.fill")
                     .font(.system(size: 26))
-                    .foregroundStyle(ForgePalette.jade)
+                    .foregroundStyle(ForgePalette.success)
                 Text("You can live your best life and still be healthy.")
                     .font(ForgeType.title(15))
                     .foregroundStyle(ForgePalette.textPrimary)
@@ -61,7 +61,7 @@ struct OnboardingView: View {
                     .foregroundStyle(ForgePalette.textSecondary)
                     .multilineTextAlignment(.center)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, ForgeDS.Spacing.xs)
         }
         .accessibilityElement(children: .combine)
     }
@@ -134,7 +134,7 @@ struct OnboardingView: View {
                     .accessibilityHint("Skips permissions. Forge will show honest empty states until Health is connected.")
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, ForgeDS.Spacing.xs)
         }
     }
 }

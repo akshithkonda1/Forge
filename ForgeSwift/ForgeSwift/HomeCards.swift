@@ -8,7 +8,7 @@ struct HomeWinCard: View {
     private var title: String {
         if store.workout.isWorkoutActive { return "You’re in a session" }
         if store.didTrainToday { return "You trained today" }
-        if store.health.currentStreak > 0 { return "\(store.health.currentStreak) days trained in a row" }
+        if store.health.currentStreak > 0 { return "\(ForgePlural.count(store.health.currentStreak, "day")) trained in a row" }
         return "Nothing logged yet — that’s fine"
     }
 
@@ -660,6 +660,7 @@ struct HomeTrendSection: View {
                     Spacer()
                     if isLoading {
                         ProgressView().controlSize(.mini)
+                            .accessibilityLabel("Loading trends")
                     } else if let caption = HomeTrendSeries.averageCaption(trendData) {
                         Text(caption)
                             .font(HomeType.micro)

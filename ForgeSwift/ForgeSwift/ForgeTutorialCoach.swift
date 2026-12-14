@@ -94,7 +94,7 @@ struct ForgeTutorialCoach: View {
             EmptyView()
         } else {
             Image(systemName: beat.target == .none ? "checkmark" : "hand.point.up.left.fill")
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: FDS.Icon.xl, weight: .semibold))
                 .foregroundStyle(Color.paper.opacity(0.9))
                 .frame(width: 36, height: 36)
                 .accessibilityHidden(true)
