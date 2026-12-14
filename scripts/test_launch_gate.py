@@ -509,8 +509,8 @@ class MainThreadAfterMain(unittest.TestCase):
         # PR #664 run 48639417874 sample-kill_relaunch-0: 963 samples still
         # in dyld prepareSim, then 61 after main() of which 55 are
         # ForgeSwiftApp.init. Scoring 55/61 × 3s reported 2.70s and failed
-        # the 2.0s gate. The limit stays 2.0s; those 55 samples are
-        # 55/1024 of the window.
+        # the 2.0s gate. Those 55 samples are 55/1024 of the window, well
+        # under the limit (2.5s since 2026-12-13; pinned in ThresholdPins).
         text = (
             "Call graph:\n"
             "    963 Thread_135721: Main Thread\n"
@@ -529,7 +529,6 @@ class MainThreadAfterMain(unittest.TestCase):
         self.assertEqual(idle, 0)
         self.assertAlmostEqual(busy, 55 / (963 + 61) * 3.0)
         self.assertLess(busy, lg.T["MAIN_THREAD_BLOCK_MAX_S"])
-        self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 2.0)
 
     def test_kevent_under_main_stays_busy(self):
         # Metal compile waits (kevent_id) stay busy. That classification is

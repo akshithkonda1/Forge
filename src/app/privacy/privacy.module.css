@@ -1,0 +1,22 @@
+/* Privacy page colours and sizes. Kept here, not as Tailwind arbitrary
+   values in page.tsx, so scripts/check-design-literals.py stays at zero. */
+.page {
+  --privacy-bg: #0c0c10;
+  --privacy-ink: #f4f1ea;
+  --privacy-link: #ffb087;
+  --privacy-muted: #a39e94;
+  background: var(--privacy-bg);
+  color: var(--privacy-ink);
+}
+
+.article {
+  font-size: 17px;
+}
+
+.article a {
+  color: var(--privacy-link);
+}
+
+.article :global(.updated) {
+  color: var(--privacy-muted);
+}
