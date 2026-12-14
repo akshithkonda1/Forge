@@ -35,7 +35,16 @@
 #                      pattern scanners miss, via the Claude Code action
 #                      on the subscription OAuth token
 #                      (CLAUDE_CODE_OAUTH_TOKEN); skips with a notice
-#                      until the secret exists.
+#                      until the secret exists. BLOCKING layer: the
+#                      agent writes a structured verdict and the job
+#                      fails on high/critical findings (or a missing
+#                      verdict). GitHub AI Scan / Bugbot are advisory
+#                      only; this is the AI check that can gate a merge
+#                      once added to branch protection's required list.
+#   ai-audit-2         Independent second model (OpenAI-compatible API,
+#                      xAI Grok by default) reviews the same diff.
+#                      Advisory comment only; needs AI_REVIEW_API_KEY
+#                      secret + AI_REVIEW_MODEL repo variable.
 #
 # Swift is scanned by codeql.yml (macOS build) — the only scanner that
 # cannot run here, because it needs a Mac to build the app.
@@ -392,3 +401,63 @@ jobs:
             Post findings as a PR comment with severity (critical /
             high / medium / low), file:line, and a concrete fix. If
             there are no findings, say so in one line. Do not edit code.
+            Finally, write ai-audit-verdict.json in the repo root with
+            exactly this shape (empty findings list if clean):
+            {"findings": [{"severity": "critical|high|medium|low",
+            "file": "path", "line": 123, "title": "short title"}],
+            "summary": "one or two sentences"}
+          claude_args: |
+            --allowedTools "Write,Read,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+
+      # The blocking half of the AI layer: high/critical findings fail
+      # the job, and so does a missing/unparseable verdict (an auditor
+      # that produced no verdict did not audit). Admins can still merge
+      # past it (enforce_admins is off) — that override is deliberate
+      # and visible, unlike an advisory comment nobody reads.
+      - name: Enforce AI audit verdict
+        if: steps.gate.outputs.active == 'true'
+        run: |
+          python3 - <<'EOF'
+          import json, sys
+          try:
+              verdict = json.load(open("ai-audit-verdict.json"))
+              findings = verdict["findings"]
+          except Exception as exc:
+              print(f"::error::AI audit produced no usable verdict: {exc}")
+              sys.exit(1)
+          blocking = [f for f in findings
+                      if str(f.get("severity", "")).lower() in ("critical", "high")]
+          for f in findings:
+              print(f"{f.get('severity','?')}: {f.get('file','?')}:{f.get('line','?')} {f.get('title','')}")
+          if blocking:
+              print(f"::error::AI security audit: {len(blocking)} high/critical finding(s) — see PR comment.")
+              sys.exit(1)
+          print("AI security audit: no high/critical findings.")
+          EOF
+
+  # Second independent model on the same diff (see header). Advisory:
+  # never fails the PR, so it can be promoted to required later only
+  # if its signal earns it.
+  ai-audit-2:
+    name: AI security audit (second opinion)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Second-opinion AI review of the diff
+        env:
+          AI_REVIEW_API_KEY: ${{ secrets.AI_REVIEW_API_KEY }}
+          AI_REVIEW_MODEL: ${{ vars.AI_REVIEW_MODEL }}
+          AI_REVIEW_BASE_URL: ${{ vars.AI_REVIEW_BASE_URL }}
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/second_ai_review.py
