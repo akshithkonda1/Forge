@@ -91,11 +91,7 @@ struct HomeTodayHero: View {
         let snap = progress
         let energy = ForgeProgressChrome.energy(for: snap.vibeScore)
         VStack(alignment: .leading, spacing: HomeMetrics.heroStackGap) {
-            AriaRingFieldHero(score: store.health.readiness.hasScore ? store.health.readiness.overall : nil)
-
-            ForgeCardHeader(title: TodayProgress.headerTitle, tint: ForgeProgressChrome.plate) {
-                ForgeVibeChip(label: snap.vibeLabel, energy: energy)
-            }
+            HomeReadinessRing(score: store.health.readiness.hasScore ? store.health.readiness.overall : nil)
 
             Text(homeStatusLine(store: store))
                 .font(HomeType.status)
@@ -232,6 +228,50 @@ struct HomeTodayHero: View {
             return "Today's progress \(snap.percent) out of 100. \(snap.completed) of \(snap.total) tracks done. One left: \(next.title)."
         }
         return "Today's progress \(snap.percent) out of 100. \(snap.completed) of \(snap.total) tracks done."
+    }
+}
+
+/// Readiness as a real progress ring: the arc fills to the score, and the
+/// number and its band sit in the middle. One label, not three.
+private struct HomeReadinessRing: View {
+    /// nil when nothing has been measured. Zero is not a Low score.
+    let score: Int?
+
+    private var tint: Color {
+        score.map(HomeReadiness.color) ?? .textTertiary
+    }
+
+    var body: some View {
+        ForgeProgressRing(
+            progress: score ?? 0,
+            energy: tint,
+            size: HomeMetrics.readinessRingSize,
+            stroke: HomeMetrics.readinessRingStroke
+        ) {
+            VStack(spacing: FDS.Spacing.xs) {
+                Text(score.map(String.init) ?? "—")
+                    .font(HomeType.heroScore)
+                    .foregroundStyle(score == nil ? Color.textTertiary : Color.textPrimary)
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(score ?? 0)))
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                Text(score.map { HomeReadiness.label($0).uppercased() } ?? "NOT YET")
+                    .forgeSectionLabel()
+                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, FDS.Spacing.lg)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(score.map(HomeReadiness.voiceOverLabel) ?? "Readiness not measured yet")
+        .accessibilityHint(
+            score == nil
+                ? "Connect Apple Health to measure readiness"
+                : "Sleep, rest, and load sit under this score"
+        )
     }
 }
 

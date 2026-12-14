@@ -354,8 +354,12 @@ final class HomeTodayProgressTests: XCTestCase {
             contentsOf: root.appendingPathComponent("ForgeSwift/HomeReadinessViews.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(hero.contains("AriaRingFieldHero"))
-        XCTAssertFalse(hero.contains("ForgeProgressRing"))
+        // Home shows readiness as a real progress ring, not the orbiting field.
+        XCTAssertTrue(hero.contains("HomeReadinessRing"))
+        XCTAssertTrue(hero.contains("ForgeProgressRing"))
+        XCTAssertFalse(hero.contains("AriaRingFieldHero("))
+        // One "today's progress" heading, not two.
+        XCTAssertFalse(hero.contains("ForgeCardHeader(title: TodayProgress.headerTitle"))
         XCTAssertFalse(hero.contains("AriaLogo"))
         XCTAssertFalse(hero.localizedCaseInsensitiveContains("recovery week"))
         XCTAssertTrue(field.contains("AriaRingFieldGeometry.visibleRingIndices"))
