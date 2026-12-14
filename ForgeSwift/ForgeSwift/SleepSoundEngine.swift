@@ -280,6 +280,8 @@ final class SleepWakePlayer {
     /// Changes on every start and stop, so a late Apple Music answer is dropped.
     @ObservationIgnored private var startToken = UUID()
     @ObservationIgnored private var currentRamp: VolumeRampCurve = .instant
+    /// Peak mixer gain for the primary sound. The backup is always 1.
+    @ObservationIgnored private var peakVolume: Float = 1
     /// iOS 27 `ObservationToken`s or iOS 26 `NSObjectProtocol` observers.
     @ObservationIgnored private var sessionObservers: [Any] = []
 
@@ -344,9 +346,11 @@ final class SleepWakePlayer {
         let ramp = SleepWakeEscalation.ramp(
             gradualVolume: alarm.gradualVolume,
             struggling: struggling,
-            selected: ForgeAlarmStore.shared.volumeRamp
+            selected: alarm.rampCurve ?? ForgeAlarmStore.shared.volumeRamp
         )
         currentRamp = ramp
+        // A struggling sleeper always gets full volume.
+        peakVolume = struggling ? 1 : Float(alarm.effectiveMaxVolume)
         switch SleepWakeToneLibrary.inAppPlan(for: alarm) {
         case .appleMusic(let storeID):
             startWithMusic(alarm: alarm, ramp: ramp, struggling: struggling) {
@@ -514,16 +518,23 @@ final class SleepWakePlayer {
 
     private func startMixerRamp(seconds: Double) {
         mixerRampTask?.cancel()
-        engine?.mainMixerNode.outputVolume = SleepVolumeRamp.gain(elapsed: 0, seconds: seconds)
+        // Once escalated, the backup plays at full volume with no ramp.
+        guard stage == .primary else {
+            engine?.mainMixerNode.outputVolume = 1
+            return
+        }
+        let peak = peakVolume
+        engine?.mainMixerNode.outputVolume = SleepVolumeRamp.gain(elapsed: 0, seconds: seconds) * peak
         guard seconds > 0.5 else { return }
         mixerRampTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 guard let self, self.isPlaying || self.fault.isFailClosed else { return }
+                guard self.stage == .primary else { return }
                 let elapsed = Date().timeIntervalSince(self.startedAt)
                 self.engine?.mainMixerNode.outputVolume = SleepVolumeRamp.gain(
                     elapsed: elapsed,
                     seconds: seconds
-                )
+                ) * peak
                 if elapsed >= seconds { return }
                 do {
                     try await Task.sleep(for: .milliseconds(50))
@@ -548,6 +559,8 @@ final class SleepWakePlayer {
                 if next != self.stage {
                     self.stage = next
                     if next != .primary {
+                        self.mixerRampTask?.cancel()
+                        self.engine?.mainMixerNode.outputVolume = 1
                         self.renderer.escalateToBackup()
                         self.tonePlayer?.stop()
                         self.tonePlayer = nil
@@ -1011,8 +1024,47 @@ struct WakeToneDSP: Sendable {
             let on = cycle < 2_756 || (cycle >= 4_410 && cycle < 7_166)
             let square: Double = s1 >= 0 ? 0.24 : -0.24
             tone = on ? Float(square + s2 * 0.08) : 0
+        case .dawnHaze, .morningMist, .softGlow, .auroraDrift,
+             .warmHorizon, .cloudFloat, .meadowLark, .gentleBreeze,
+             .cricketDawn, .tidePool, .singingBowl, .musicBox,
+             .glassBell, .beaconPing, .digitalChirp, .klaxonLite,
+             .risingSiren, .morseBeep, .doubleBeep:
+            tone = styledTone(sound.wakeStyle ?? .chord, s1: s1, s2: s2, white: white)
         }
         return max(-1, min(1, tone * env))
+    }
+
+    /// Renderer for the tones described by `AlarmSoundOption.wakeStyle`.
+    private mutating func styledTone(_ style: WakeToneStyle, s1: Double, s2: Double, white: Float) -> Float {
+        switch style {
+        case .chord:
+            return Float(s1 * 0.34 + s2 * 0.22)
+        case .chirp:
+            if frames >= eventAt {
+                eventAmp = 0.22
+                eventAt = frames + 8_000 + Int((rng >> 16) % 12_000)
+            }
+            eventAmp *= 0.995
+            return Float(s1 * 0.12 + s2 * 0.10) * eventAmp + white * 0.02
+        case .swell(let rate):
+            return Float(s1 * 0.28 + s2 * 0.12) * Float(0.45 + 0.55 * sin(t * rate))
+        case .strike(let every):
+            if frames >= eventAt {
+                eventAmp = 0.28
+                eventAt = frames + every
+            }
+            eventAmp *= 0.9992
+            return Float(s1 * 0.22 + s2 * 0.14) * eventAmp
+        case .tremolo(let rate):
+            return Float(s1 * 0.28 + s2 * 0.16) * Float(0.7 + 0.3 * sin(t * rate))
+        case .sweep(let rate):
+            return Float(s1 * 0.26 + s2 * 0.18) * Float(0.5 + 0.5 * sin(t * rate))
+        case .shimmer(let rate):
+            return Float(s1 * 0.20 + s2 * 0.24) * Float(0.55 + 0.45 * sin(t * rate))
+        case .pulse(let period, let on):
+            let gate: Float = frames % max(1, period) < on ? 1 : 0.15
+            return Float(s1 * 0.30 + s2 * 0.12) * gate
+        }
     }
 }
 
@@ -1023,5 +1075,112 @@ extension SleepSoundKind {
 
     func persist() {
         UserDefaults.standard.set(rawValue, forKey: SleepSoundKind.storageKey)
+    }
+}
+
+// MARK: - Alarm sound preview
+
+/// Plays a few seconds of a wake sound from the alarm editor, at the alarm's
+/// peak volume. Never runs while a real wake is ringing.
+@MainActor
+@Observable
+final class SleepAlarmPreviewPlayer {
+    static let shared = SleepAlarmPreviewPlayer()
+    static let previewSeconds: Double = 5
+
+    /// What is playing: a tone's raw value or a converted file name.
+    private(set) var playingID: String?
+
+    @ObservationIgnored private var engine: AVAudioEngine?
+    @ObservationIgnored private let renderer = WakeToneRenderer()
+    @ObservationIgnored private var stopTask: Task<Void, Never>?
+
+    private init() {}
+
+    func toggle(sound: AlarmSoundOption, volume: Double) {
+        if playingID == sound.rawValue {
+            stop()
+            return
+        }
+        start(id: sound.rawValue, volume: volume, file: nil, sound: sound)
+    }
+
+    /// A converted song or file in Library/Sounds.
+    func toggle(fileName name: String, volume: Double) {
+        if playingID == name {
+            stop()
+            return
+        }
+        guard let url = SleepWakeToneLibrary.url(for: name),
+              let file = try? AVAudioFile(forReading: url) else { return }
+        start(id: name, volume: volume, file: file, sound: .gentleRise)
+    }
+
+    private func start(id: String, volume: Double, file: AVAudioFile?, sound: AlarmSoundOption) {
+        stop()
+        guard !SleepWakePlayer.shared.isPlaying,
+              let format = AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1) else { return }
+        let engine = AVAudioEngine()
+        var node: AVAudioPlayerNode?
+        do {
+            if let file {
+                let seconds = Self.previewSeconds + 1
+                let frames = AVAudioFrameCount(min(Double(file.length), seconds * file.processingFormat.sampleRate))
+                guard frames > 0,
+                      let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames) else { return }
+                try file.read(into: buffer, frameCount: frames)
+                let player = AVAudioPlayerNode()
+                engine.attach(player)
+                try engine.forgeConnect(player, to: engine.mainMixerNode, format: file.processingFormat)
+                player.scheduleBuffer(buffer, at: nil, options: [])
+                node = player
+            } else {
+                renderer.reset(rampSeconds: 0.3, sound: sound)
+                let renderer = self.renderer
+                let source = AVAudioSourceNode { _, _, frameCount, audioBufferList -> OSStatus in
+                    let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+                    for buffer in buffers {
+                        guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                        renderer.render(into: data, frames: Int(frameCount))
+                    }
+                    return noErr
+                }
+                engine.attach(source)
+                try engine.forgeConnect(source, to: engine.mainMixerNode, format: format)
+            }
+        } catch {
+            return
+        }
+        engine.mainMixerNode.outputVolume = Float(volume)
+        self.engine = engine
+        playingID = id
+        let previewNode = node
+        stopTask = Task { @MainActor [weak self] in
+            do {
+                // Playback category so the silent switch doesn't mute it,
+                // as with the real wake.
+                try await ForgePlaybackSession.chime.activate()
+                guard !Task.isCancelled, self?.engine === engine else { return }
+                try engine.start()
+                previewNode?.play()
+                try await Task.sleep(for: .seconds(Self.previewSeconds))
+            } catch {
+                // Fall through to stop.
+            }
+            guard !Task.isCancelled else { return }
+            self?.stop()
+        }
+    }
+
+    func stop() {
+        stopTask?.cancel()
+        stopTask = nil
+        let wasPlaying = engine != nil
+        engine?.stop()
+        engine = nil
+        playingID = nil
+        if wasPlaying, !SleepWakePlayer.shared.isPlaying {
+            ForgePlaybackSession.deactivate()
+        }
     }
 }

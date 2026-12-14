@@ -11,7 +11,7 @@ final class SleepAlarmTonesTests: XCTestCase {
         for sound in added {
             XCTAssertTrue(AlarmSoundOption.allCases.contains(sound), sound.rawValue)
         }
-        XCTAssertEqual(AlarmSoundOption.allCases.count, 17)
+        XCTAssertEqual(AlarmSoundOption.allCases.count, 36)
         for sound in AlarmSoundOption.allCases {
             XCTAssertTrue(AlarmSoundOption.categories.contains(sound.category), sound.rawValue)
             XCTAssertFalse(sound.icon.isEmpty, sound.rawValue)
@@ -183,4 +183,56 @@ final class SleepAlarmTonesTests: XCTestCase {
         let decoded = try JSONDecoder().decode(ForgeAlarm.self, from: JSONEncoder().encode(alarm))
         XCTAssertEqual(decoded, alarm)
     }
+
+    // MARK: 36 tones, peak volume and per-alarm ramp
+
+    func testNineTonesInEveryGroup() {
+        for category in AlarmSoundOption.categories {
+            XCTAssertEqual(AlarmSoundOption.allCases.filter { $0.category == category }.count, 9, category)
+        }
+    }
+
+    func testOnlyTheAddedTonesUseTheSharedRenderer() {
+        let handWritten: [AlarmSoundOption] = [
+            .gentleRise, .forestBirds, .oceanWaves, .windChimes, .tibetanBell, .sunriseGlow,
+            .rainDrop, .softPiano, .radarSweep, .crystalRise, .analogPulse, .morningBells,
+            .marimba, .harpRise, .songbird, .creekside, .classicBuzz,
+        ]
+        for sound in handWritten { XCTAssertNil(sound.wakeStyle, sound.rawValue) }
+        let styled = AlarmSoundOption.allCases.filter { $0.wakeStyle != nil }
+        XCTAssertEqual(styled.count, 19)
+    }
+
+    func testAlarmSavedBeforeVolumeAndRampStillDecodes() throws {
+        var old = ForgeAlarm()
+        old.label = "Old"
+        let json = try JSONEncoder().encode(old)
+        var dict = try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [String: Any])
+        dict.removeValue(forKey: "maxVolume")
+        dict.removeValue(forKey: "rampCurve")
+        let decoded = try JSONDecoder().decode(ForgeAlarm.self, from: JSONSerialization.data(withJSONObject: dict))
+        XCTAssertEqual(decoded.label, "Old")
+        XCTAssertNil(decoded.rampCurve)
+        XCTAssertEqual(decoded.effectiveMaxVolume, 1)
+    }
+
+    func testPeakVolumeIsClampedSoAnAlarmCannotBeSilent() {
+        var alarm = ForgeAlarm()
+        alarm.maxVolume = 0
+        XCTAssertEqual(alarm.effectiveMaxVolume, ForgeAlarm.minVolume)
+        alarm.maxVolume = 4
+        XCTAssertEqual(alarm.effectiveMaxVolume, 1)
+        alarm.maxVolume = 0.6
+        XCTAssertEqual(alarm.effectiveMaxVolume, 0.6, accuracy: 0.0001)
+    }
+
+    func testPerAlarmRampRoundTrips() throws {
+        var alarm = ForgeAlarm()
+        alarm.rampCurve = .deep
+        alarm.maxVolume = 0.5
+        let back = try JSONDecoder().decode(ForgeAlarm.self, from: JSONEncoder().encode(alarm))
+        XCTAssertEqual(back.rampCurve, .deep)
+        XCTAssertEqual(back.maxVolume, 0.5)
+    }
+
 }
