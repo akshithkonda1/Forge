@@ -81,6 +81,9 @@ VISIBLE_PUSH_RE = re.compile(
 GATE_TRUE_RE = re.compile(
     r"FORGEPartnerCyclePushEnabled[\s\S]{0,240}==\s*true"
 )
+# Any CloudKit subscription the app constructs. #612 removed the partner-cycle
+# subscription, so the flag gate is only required while one exists.
+SUBSCRIPTION_RE = re.compile(r"\bCK(?:Database|Query|RecordZone)Subscription\s*\(")
 
 # Multi-line objects close with a newline and tabs. File references and build
 # files are one line, so a newline-only pattern misses every PrivacyInfo.
@@ -246,6 +249,9 @@ def _has_handler(handler: str) -> bool:
 
 def gate_findings(subscription: str) -> list[str]:
     code = strip_swift_comments(subscription)
+    if not SUBSCRIPTION_RE.search(code):
+        # No subscription is registered, so there is no silent push to gate.
+        return []
     if "silentPushEnabled" not in code or not GATE_TRUE_RE.search(code):
         return [
             "Partner-cycle silent push must read FORGEPartnerCyclePushEnabled "
@@ -307,6 +313,20 @@ def background_findings(
     return findings
 
 
+def stray_subscription_findings(sources: dict[str, str]) -> list[str]:
+    """A CloudKit subscription outside PartnerCycleSharing would dodge the gate."""
+    findings: list[str] = []
+    for path, text in sorted(sources.items()):
+        if path == SUBSCRIPTION:
+            continue
+        if SUBSCRIPTION_RE.search(strip_swift_comments(text)):
+            findings.append(
+                f"{path} creates a CloudKit subscription. Register subscriptions only in "
+                f"{SUBSCRIPTION}, behind {PUSH_FLAG}."
+            )
+    return findings
+
+
 def registration_findings(acceptance: str, *, push_enabled: bool) -> list[str]:
     code = strip_swift_comments(acceptance)
     index = code.find("registerForRemoteNotifications")
@@ -357,6 +377,14 @@ def _swift_sources(root: Path, target: str) -> list[Path]:
 
 def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
+
+
+def _app_swift_sources(root: Path) -> dict[str, str]:
+    sources: dict[str, str] = {}
+    for target in TARGET_SOURCES:
+        for path in _swift_sources(root, target):
+            sources[path.relative_to(root).as_posix()] = _read(path)
+    return sources
 
 
 def _field(body: str, name: str) -> str | None:
@@ -487,6 +515,7 @@ def _info_plist_findings(root: Path, objects: dict[str, str]) -> list[str]:
     subscription = _read(root / SUBSCRIPTION) if (root / SUBSCRIPTION).is_file() else ""
     handler = _read(root / HANDLER) if (root / HANDLER).is_file() else ""
     findings.extend(gate_findings(subscription))
+    findings.extend(stray_subscription_findings(_app_swift_sources(root)))
     findings.extend(
         background_findings(
             modes,

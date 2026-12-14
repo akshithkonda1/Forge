@@ -194,6 +194,30 @@ class PrivacyManifestTests(unittest.TestCase):
         )
         self.assertTrue(any("CKDatabaseSubscription" in item for item in findings), findings)
 
+    def test_no_subscription_needs_no_gate(self):
+        stub = "func subscribeToUpdates() async {}\n"
+        self.assertEqual(mod.gate_findings(stub), [])
+
+    def test_ungated_subscription_needs_the_gate(self):
+        findings = mod.gate_findings(UNGATED_SUBSCRIPTION)
+        self.assertTrue(any(mod.PUSH_FLAG in item for item in findings), findings)
+
+    def test_gated_subscription_passes_the_gate(self):
+        self.assertEqual(mod.gate_findings(SILENT_SUBSCRIPTION), [])
+
+    def test_commented_subscription_needs_no_gate(self):
+        text = "// let s = CKDatabaseSubscription(subscriptionID: \"x\")\n"
+        self.assertEqual(mod.gate_findings(text), [])
+
+    def test_subscription_outside_partner_sharing_fails(self):
+        findings = mod.stray_subscription_findings({
+            mod.SUBSCRIPTION: UNGATED_SUBSCRIPTION,
+            "ForgeSwift/ForgeSwift/Services/Other.swift":
+                'let s = CKQuerySubscription(recordType: "Cycle", predicate: p)\n',
+        })
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn("Other.swift", findings[0])
+
     def test_flag_on_without_background_mode_fails(self):
         findings = mod.background_findings(
             ["audio"],
