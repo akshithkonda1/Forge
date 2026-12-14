@@ -528,8 +528,9 @@ class MainThreadAfterMain(unittest.TestCase):
         self.assertEqual(total, 963 + 61)
         self.assertEqual(idle, 0)
         self.assertAlmostEqual(busy, 55 / (963 + 61) * 3.0)
+        # Measured against the live limit; its value is pinned once, in
+        # test_thresholds_are_not_loosened.
         self.assertLess(busy, lg.T["MAIN_THREAD_BLOCK_MAX_S"])
-        self.assertEqual(lg.T["MAIN_THREAD_BLOCK_MAX_S"], 2.0)
 
     def test_kevent_under_main_stays_busy(self):
         # Metal compile waits (kevent_id) stay busy. That classification is
