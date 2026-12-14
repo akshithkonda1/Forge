@@ -164,8 +164,10 @@ struct CycleRhythmReportView: View {
         }
         moveFile = nil
         do {
-            let plain = try cycleStore.cycleVault.readLive() ?? Data()
-            let boxed = try CycleVaultTransfer.wrap(plain, passphrase: movePassphrase)
+            let boxed = try CycleVaultTransfer.wrapChart(
+                try cycleStore.cycleVault.readLive(),
+                passphrase: movePassphrase
+            )
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("forge-cycle-transfer.bin")
             if FileManager.default.fileExists(atPath: url.path) {
                 CycleVaultTransfer.removeTransferFile(at: url)
@@ -396,10 +398,7 @@ struct CycleRhythmReportView: View {
         defer { linkBusy = false }
         do {
             let envelope = try CycleReportCrypto.encrypt(data)
-            let ticket = try await CycleReportUploadClient.requestTicket(
-                ciphertext: envelope.ciphertext,
-                windowMonths: window.rawValue
-            )
+            let ticket = try await CycleReportUploadClient.requestTicket(ciphertext: envelope.ciphertext)
             linkURL = try await CycleReportUploadClient.upload(envelope: envelope, ticket: ticket)
             linkExpires = ticket.expiresAt
         } catch is ForgeAPI.Failure {

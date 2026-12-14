@@ -16,6 +16,12 @@ final class CycleReportEnvelopeTests: XCTestCase {
         let url = envelope.shareURL(base: URL(string: "https://uploads.test/obj")!)
         XCTAssertTrue(url.absoluteString.contains("#k="))
         XCTAssertFalse(url.absoluteString.contains("FORGE"))
+        let signed = envelope.shareURL(base: URL(string: "https://uploads.test/obj?X-Amz-Signature=abc")!)
+        let parts = URLComponents(url: signed, resolvingAgainstBaseURL: false)
+        XCTAssertEqual(parts?.query, "X-Amz-Signature=abc")
+        XCTAssertFalse(parts?.query?.contains(envelope.keyHex) == true)
+        XCTAssertTrue(parts?.fragment?.contains(envelope.keyHex) == true)
+        XCTAssertFalse(parts?.percentEncodedQuery?.contains(envelope.keyHex) == true)
         #else
         throw XCTSkip("CryptoKit is required for AES-GCM cycle envelopes")
         #endif

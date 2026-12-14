@@ -103,10 +103,12 @@ struct CycleGlanceCard: View {
     }
 
     private var accessibilityText: String {
-        var parts: [String] = []
-        if let phase { parts.append("Cycle phase \(phase)") }
-        if surface.showsDayCount, let day = snapshot?.cycleDayInCycle { parts.append("day \(day)") }
-        if let line = supportingLine { parts.append(line) }
-        return parts.joined(separator: ", ")
+        CycleSurfacePolicy.glanceAccessibility(
+            discretion: snapshot?.cycleDiscretion,
+            title: phase ?? "",
+            showsDayCount: surface.showsDayCount,
+            day: snapshot?.cycleDayInCycle,
+            detail: supportingLine
+        )
     }
 }

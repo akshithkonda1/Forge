@@ -1,5 +1,6 @@
 import base64
 import gzip
+import hashlib
 import json
 import os
 import unittest
@@ -7,7 +8,6 @@ from datetime import datetime, timezone
 
 import _bootstrap  # noqa: F401
 
-from cycle_crypto import content_md5, generate_key, seal  # noqa: E402
 from handler import handler  # noqa: E402
 from http_responses import RouteError  # noqa: E402
 from routes import cycle as cycle_routes  # noqa: E402
@@ -25,7 +25,7 @@ def sealed_report(**extra):
         "keyBits": 256,
         "boxVersion": 1,
         "byteLength": len(blob),
-        "contentMd5": content_md5(blob),
+        "contentMd5": base64.b64encode(hashlib.md5(blob, usedforsecurity=False).digest()).decode(),
     }
     payload.update(extra)
     return payload, blob
@@ -52,7 +52,18 @@ class CycleReportUploadTests(unittest.TestCase):
     def test_mints_expiring_urls_without_dynamo(self):
         fake = FakeS3()
         now = datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc)
-        report, blob = sealed_report(windowMonths=12)
+        report, blob = sealed_report()
+        with self.assertRaises(RouteError) as leaked_window:
+            cycle_routes.handle_post_cycle_report_upload(
+                "user-abc",
+                {**report, "windowMonths": 12, "symptoms": "cramps"},
+                s3_client=fake,
+                bucket_name="forge-uploads-test",
+                now=now,
+            )
+        self.assertEqual(leaked_window.exception.status_code, 400)
+        self.assertNotIn("cramps", str(leaked_window.exception))
+        self.assertEqual(fake.calls, [])
         response = cycle_routes.handle_post_cycle_report_upload(
             "user-abc",
             report,
@@ -68,8 +79,9 @@ class CycleReportUploadTests(unittest.TestCase):
         self.assertEqual(fake.calls[0][1]["ServerSideEncryption"], "aws:kms")
         self.assertEqual(
             fake.calls[0][1]["ContentMD5"],
-            content_md5(blob),
+            base64.b64encode(hashlib.md5(blob).digest()).decode(),
         )
+        self.assertEqual(fake.calls[0][1]["ContentLength"], len(blob))
         self.assertEqual(payload["expiresAt"], "2026-09-06T12:00:00Z")
         self.assertEqual(payload["expiresInSeconds"], 24 * 60 * 60)
         methods = [c[0] for c in fake.calls]

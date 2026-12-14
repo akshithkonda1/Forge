@@ -20,7 +20,11 @@ enum CycleReportPDF {
         let name = fileName(windowMonths: windowMonths, dayKey: dayKey)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let data = render(title: title, body: body)
+        #if os(iOS) || os(watchOS) || os(tvOS)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
         try data.write(to: url, options: .atomic)
+        #endif
         return url
     }
 
