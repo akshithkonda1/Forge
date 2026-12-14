@@ -1,9 +1,10 @@
 # Forge design language
 
 Forge is a warm, friendly, futuristic health app. Modern, sleek, usable at a
-glance — from a first workout to competition day. Typography stays exactly as
-shipped (Geist + Instrument Serif via `ForgeFont` / `ForgeType`). Do not
-change faces, sizes, weights, or tracking. The ARIA mark is unchanged.
+glance — from a first workout to competition day. Typography is San Francisco
+(SF Pro, the system face) through `ForgeFont` / `ForgeType`; web pages use the
+same stack with Segoe UI as the Windows fallback. Use the named roles; do not
+hand-set faces, sizes, weights, or tracking. The ARIA mark is unchanged.
 
 ## UI standard: no AI slop
 
