@@ -342,12 +342,7 @@ private struct ReportActionLabel: View {
         .padding(.vertical, FDS.Spacing.md)
         .padding(.horizontal, FDS.Spacing.lg)
         .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap + 8, alignment: .leading)
-        .background {
-            ZStack {
-                FDS.Gradient.ember
-                LinearGradient.premiumChrome
-            }
-        }
+        .background { FDS.Gradient.ember }
         .clipShape(shape)
         .overlay(shape.stroke(Color.white.opacity(0.20), lineWidth: ForgeUX.hairline))
     }

@@ -7,7 +7,9 @@ import ActivityKit
 //
 // Lock Screen banner + Dynamic Island for cycle fertile window tracking.
 // Active during fertileWindow and ovulation phases; shows phase, day,
-// fertile score, and ovulation countdown.
+// fertile score, and ovulation countdown. Only runs in a Discretion Mode
+// that allows it, and the cycle details are `.privacySensitive()` so iOS
+// hides them while the phone is locked.
 
 struct CycleFertileWindowLiveActivity: Widget {
     var body: some WidgetConfiguration {
@@ -28,10 +30,11 @@ struct CycleFertileWindowLiveActivity: Widget {
                         Text("Day \(day)")
                             .font(ForgeFont.sans(15, weight: .bold))
                             .foregroundStyle(.white)
+                            .privacySensitive()
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: ForgeDS.Spacing.md) {
                         if state.isActiveFertileWindow {
                             Label("Fertile window open", systemImage: "waveform.path.ecg")
                                 .font(ForgeFont.sans(12))
@@ -44,19 +47,23 @@ struct CycleFertileWindowLiveActivity: Widget {
                         }
                         Spacer()
                     }
+                    .privacySensitive()
                 }
             } compactLeading: {
                 Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
                     .foregroundStyle(Color.orange)
             } compactTrailing: {
-                if let days = state.daysUntilOvulation {
-                    Text("\(days)d")
-                        .font(ForgeFont.sans(12, weight: .semibold))
-                } else if state.isActiveFertileWindow {
-                    Text("Fertile")
-                        .font(ForgeFont.sans(12, weight: .semibold))
-                        .foregroundStyle(Color.orange)
+                Group {
+                    if let days = state.daysUntilOvulation {
+                        Text("\(days)d")
+                            .font(ForgeFont.sans(12, weight: .semibold))
+                    } else if state.isActiveFertileWindow {
+                        Text("Fertile")
+                            .font(ForgeFont.sans(12, weight: .semibold))
+                            .foregroundStyle(Color.orange)
+                    }
                 }
+                .privacySensitive()
             } minimal: {
                 Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
                     .foregroundStyle(Color.orange)
@@ -71,10 +78,11 @@ private struct LockScreenCycleView: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: ForgeDS.Icon.xl, weight: .semibold))
                 .foregroundStyle(Color.orange)
+                .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
                 Text(CycleSurfacePolicy.phaseLabel(state.phase))
                     .font(ForgeFont.sans(14, weight: .semibold))
                     .foregroundStyle(.white)
@@ -92,7 +100,7 @@ private struct LockScreenCycleView: View {
             Spacer()
 
             if let day = state.dayInCycle {
-                VStack(alignment: .trailing, spacing: 2) {
+                VStack(alignment: .trailing, spacing: ForgeDS.Spacing.xxs) {
                     Text("Day \(day)")
                         .font(ForgeFont.sans(22, weight: .bold))
                         .foregroundStyle(.white)
@@ -105,5 +113,7 @@ private struct LockScreenCycleView: View {
             }
         }
         .padding(14)
+        .privacySensitive()
+        .accessibilityElement(children: .combine)
     }
 }

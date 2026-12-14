@@ -323,6 +323,7 @@ struct FormCheckCameraView: View {
                 .font(HomeType.label)
                 .foregroundStyle(Color.white)
         }
+        .accessibilityElement(children: .combine)
         .padding(.horizontal, FDS.Spacing.lg).padding(.vertical, FDS.Spacing.md).background { ForgeMaterialFill() }.clipShape(Capsule())
         .accessibilityElement(children: .combine)
     }
@@ -382,7 +383,7 @@ struct FormCheckCameraView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
             HStack(spacing: FDS.Spacing.sm) {
                 Image(systemName: fb.status.icon)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
                     .foregroundStyle(tint)
                     .accessibilityHidden(true)
                 Text(fb.status.label)
@@ -441,7 +442,7 @@ struct FormCheckCameraView: View {
         Button { toggleAuto() } label: {
             VStack(spacing: FDS.Spacing.xs) {
                 Image(systemName: autoCoach ? "bolt.fill" : "bolt.slash.fill")
-                    .font(.system(size: 18))
+                    .font(.system(size: FDS.Icon.lg))
                     .foregroundStyle(autoCoach ? Color.ember : Color.white.opacity(0.7))
                     .frame(width: 56, height: 56)
                     .background { ForgeMaterialFill() }
@@ -463,7 +464,7 @@ struct FormCheckCameraView: View {
                 ZStack {
                     Circle().stroke(Color.white, lineWidth: 4).frame(width: 74, height: 74)
                     Circle().fill(aria.isAnalyzing ? Color.white.opacity(0.4) : Color.white).frame(width: 60, height: 60)
-                    Image(systemName: "camera.fill").font(.system(size: 22, weight: .bold)).foregroundStyle(Color.black)
+                    Image(systemName: "camera.fill").font(.system(size: FDS.Icon.xl, weight: .bold)).foregroundStyle(Color.black)
                 }
                 controlLabel("Check form")
             }
@@ -480,7 +481,7 @@ struct FormCheckCameraView: View {
         } label: {
             VStack(spacing: FDS.Spacing.xs) {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: FDS.Icon.lg, weight: .bold))
                     .foregroundStyle(Color.vitality)
                     .frame(width: 56, height: 56)
                     .background { ForgeMaterialFill() }

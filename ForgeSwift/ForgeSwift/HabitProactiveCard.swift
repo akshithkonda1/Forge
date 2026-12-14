@@ -15,7 +15,7 @@ struct HabitProactiveCard: View {
                 ZStack {
                     Circle().fill(Color.ember.opacity(0.14)).frame(width: 44, height: 44)
                     Image(systemName: habit.category.icon)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: FDS.Icon.lg, weight: .semibold))
                         .foregroundColor(.ember)
                 }
                 VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
@@ -38,7 +38,7 @@ struct HabitProactiveCard: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
                     .foregroundColor(.textMuted)
             }
             .forgeContentCard(padding: FDS.Spacing.lg)

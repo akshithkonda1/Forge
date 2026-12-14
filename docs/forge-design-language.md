@@ -38,8 +38,58 @@ Build on the card-based structure. Every screen uses the same anatomy:
 
 Deleted HUD pieces, duplicate widgets, and pre-rewrite chrome must not
 resurface. `scripts/check-legacy-ui.py` (Repo Hygiene) fails if
-`HudChrome`, `AriaOrb`, `HomeAuroraBackground`, `forgePlate`, or
-`forgeGlassCard` call sites return.
+`HudChrome`, `AriaOrb`, `HomeAuroraBackground`, `forgePlate`,
+`forgeGlassCard`, `ForgeLoadingState`, `PremiumPrimaryButton` (Swift),
+`PrimaryCTA`, or `ForgeEmptyState` call sites return.
+
+## Component index
+
+Reach for these before writing a new view. One component per job; if none
+fits, extend the closest one rather than adding a sibling. Files are under
+`ForgeSwift/ForgeSwift/`.
+
+| Job | Use | Not | Where |
+| --- | --- | --- | --- |
+| The one main action on a screen | `ForgePrimaryButton` (`.energy`) | a hand-built `Button` with a fill | `ForgeNavigation.swift` |
+| Onboarding, sign-in, sign-up CTA | `ForgePrimaryButton(variant: .paper)` | `PrimaryCTA`, `PremiumPrimaryButton` (deleted) | `ForgeNavigation.swift` |
+| Supporting action | `ForgeSecondaryButton` | a second primary button | `ForgeChrome.swift` |
+| Toolbar or header icon | `ForgeIconButton` | a bare `Image` in a `Button` | `ForgeNavigation.swift` |
+| Status or label chip (not tappable) | `ForgeChip` | | `ForgeChrome.swift` |
+| Selectable chip, filter | `ForgeChipButton` | `ForgeChip` in a `Button` | `ForgeChrome.swift` |
+| On/off setting | `ForgeToggle` | `Toggle` with custom tint | `ProfileComponents.swift` |
+| Card | `.forgeContentCard()` | `forgeGlassCard` (deleted), `forgeCard(` | `ForgeChrome.swift` |
+| Card header | `ForgeCardHeader` | a custom eyebrow `Text` | `ForgeChrome.swift` |
+| Tile inside a card | `.forgeWell()` | a nested card | `ForgeChrome.swift` |
+| Icon in a circle | `ForgeIconWell` | | `ForgeChrome.swift` |
+| Whole-screen or section empty state (icon, serif line, optional CTA) | `ForgeEmptyStateCard` | `ForgeEmptyState` (deleted) | `ForgeNavigation.swift` |
+| Empty state inside a card (title over a line) | `ForgeEmptyNote` | | `ForgeChrome.swift` |
+| Loading inside a card, with a sentence | `ForgeSkeletonWell` | `ForgeLoadingState` (deleted), a bare `ProgressView` | `ForgeChrome.swift` |
+| Loading placeholder shaped like content | `ForgeSkeletonBlock` | | `ProfileComponents.swift` |
+| Load failed, with retry | `ForgeErrorState` | an alert | `ForgeChrome.swift` |
+
+**Button states.** `ForgePrimaryButton` and `ForgeSecondaryButton` take
+`isLoading` (spinner, taps ignored, VoiceOver says "Loading") and respect
+`.disabled(_:)`: both primary variants turn to a `surfaceElevated` fill with
+dim text, and the secondary fades to `ForgeDS.disabledOpacity` (0.45).
+Disable for a missing input; use `isLoading` while the action runs. Custom
+buttons on `ForgePressStyle` fade the same way when disabled.
+
+**Web.** The web app's primary button is `PremiumPrimaryButton`
+(`src/components/brand/premium-atmosphere.tsx`); its colors are the CSS
+variables in `src/app/globals.css`, checked against
+`shared/design-tokens.json` by `scripts/check-design-tokens-frontend.ts`.
+
+## Tokens, not literals
+
+Colors, type, spacing, radius and icon sizes come from
+`shared/design-tokens.json` through `ForgePalette` / `Color.<token>`,
+`ForgeType`, and `FDS` (app) or `ForgeDS` (watch, widgets). Icon glyph sizes
+are `FDS.Icon` (11, 12, 14, 16, 18, 22); the 2 pt step is `Spacing.xxs`.
+
+`scripts/check-design-literals.py` (Repo Hygiene) counts hardcoded colors,
+`.system(size:)` fonts, and Tailwind arbitrary sizes per file and fails when
+a file gains one over `scripts/design-literals-baseline.json`. When you
+remove literals, run it with `--update` so they cannot come back.
 
 ## Be creative, don't cross the line
 

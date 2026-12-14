@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -34,6 +35,20 @@ class LaunchAriaMarkTests(unittest.TestCase):
         self.assertNotIn('id="forge-launch-edge"', sb)
         # The ARIA mark is the live nest, never the retired PNG.
         self.assertNotIn("AriaLogo", sb)
+        # The storyboard cannot read the token. Its sRGB field has to be the
+        # same #09090B or the first SwiftUI frame steps to a different shade.
+        tokens = json.loads((ROOT / "shared" / "design-tokens.json").read_text(encoding="utf-8"))
+        background = tokens["color"]["background"]
+        self.assertEqual(background, "09090B")
+        match = re.search(
+            r'<color key="backgroundColor" red="([^"]+)" green="([^"]+)" blue="([^"]+)"',
+            sb,
+        )
+        self.assertIsNotNone(match)
+        red, green, blue = (float(match.group(i)) for i in range(1, 4))
+        self.assertAlmostEqual(red, int(background[0:2], 16) / 255, places=6)
+        self.assertAlmostEqual(green, int(background[2:4], 16) / 255, places=6)
+        self.assertAlmostEqual(blue, int(background[4:6], 16) / 255, places=6)
 
     def test_first_swiftui_commit_shows_the_same_asset(self):
         src = CONTENT.read_text(encoding="utf-8")

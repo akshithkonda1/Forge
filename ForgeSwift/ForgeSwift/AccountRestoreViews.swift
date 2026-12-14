@@ -33,7 +33,7 @@ struct AccountRestoreSheet: View {
                     sourcesContent
                 }
                 if busy {
-                    Section { ProgressView() }
+                    Section { ProgressView().accessibilityLabel("Working") }
                 }
                 if let message {
                     Section { Text(message).font(.footnote).foregroundColor(.textSecondary) }
@@ -215,7 +215,9 @@ struct ForgeRestartNoticeView: View {
             Color.background.ignoresSafeArea()
             VStack(spacing: 16) {
                 Image(systemName: notice == .erased ? "checkmark.circle" : "arrow.triangle.2.circlepath")
-                    .font(.system(size: 44, weight: .regular))
+                    // ~44 pt (largeTitle at .large scale), and grows with Dynamic Type.
+                    .font(.largeTitle)
+                    .imageScale(.large)
                     .foregroundColor(.ember)
                     .accessibilityHidden(true)
                 Text(notice == .erased ? "Your data is erased" : "Ready to restore")

@@ -245,7 +245,7 @@ struct ExerciseLibraryView: View {
                     .background(Capsule().fill(Color.white.opacity(0.06)))
                 Spacer(minLength: 0)
                 Image(systemName: open ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }

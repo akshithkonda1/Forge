@@ -163,7 +163,7 @@ struct DataExportView: View {
             }
             Spacer(minLength: FDS.Spacing.sm)
             Image(systemName: "chevron.right")
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: FDS.Icon.sm, weight: .bold))
                 .accessibilityHidden(true)
         }
         .foregroundStyle(Color.white)
