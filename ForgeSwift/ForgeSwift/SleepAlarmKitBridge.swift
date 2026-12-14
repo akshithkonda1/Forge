@@ -273,15 +273,11 @@ enum SleepAlarmKitBridge: Sendable {
     @discardableResult
     static func cancelAllTracked(in alarms: [ForgeAlarm]) -> SleepAlarmKitSyncPolicy.CancelReport {
         #if canImport(AlarmKit)
-        var ids = Set(alarms.map(\.id))
-        var listed = false
-        do {
-            let live = try alarmManager.alarms
-            listed = true
-            ids.formUnion(live)
-        } catch {
-            listed = false
-        }
+        // Only Forge's own wakes are cancelled. A live alarm Forge does not
+        // track survives the sync (SleepAlarmKitSyncTests). The live list is
+        // still read: a failed read means the clear is not proven.
+        let ids = Set(alarms.map(\.id))
+        let listed = (try? alarmManager.alarms) != nil
         var failures = 0
         for id in ids {
             do {
