@@ -18,6 +18,7 @@ UntrustedKind = Literal[
     "tool_output",
     "package_preview",
     "context",
+    "web_page",
 ]
 
 DEFAULT_MAX_CHARS = {
@@ -28,6 +29,7 @@ DEFAULT_MAX_CHARS = {
     "tool_output": 2_000,
     "package_preview": 1_600,
     "context": 4_000,
+    "web_page": 1_200,
 }
 
 _KIND_LABEL = {
@@ -38,6 +40,7 @@ _KIND_LABEL = {
     "tool_output": "TOOL OUTPUT",
     "package_preview": "PACKAGE PREVIEW",
     "context": "SHARED CONTEXT",
+    "web_page": "WEB PAGE",
 }
 
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
