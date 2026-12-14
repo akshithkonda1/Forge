@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import UserNotifications
 import ForgeCore
 
@@ -109,6 +110,7 @@ final class ForgeAlarmStore: ObservableObject {
         if let data = try? JSONEncoder().encode(alarms) {
             defaults.set(data, forKey: alarmsKey)
         }
+        AlarmCustomSoundStore.pruneUnused(keeping: Set(alarms.compactMap(\.customSoundFile)))
         Task {
             await ForgeNotificationScheduler.promptAuthorization()
             await SleepAlarmScheduler.sync(alarms, promptIfUndetermined: true)
@@ -826,6 +828,9 @@ struct AlarmEditorSheet: View {
     @ScaledMetric(relativeTo: .caption) private var dayCircleSize: CGFloat = 36
     let onSave: (ForgeAlarm) -> Void
     @State private var selectedSoundCategory = "All"
+    @State private var showSoundImporter = false
+    @State private var importError: String?
+    private let preview = SleepAlarmPreviewPlayer.shared
 
     init(alarm: ForgeAlarm, onSave: @escaping (ForgeAlarm) -> Void) {
         _alarm = State(initialValue: alarm)
@@ -837,9 +842,16 @@ struct AlarmEditorSheet: View {
         return AlarmSoundOption.allCases.filter { $0.category == selectedSoundCategory }
     }
 
-    private var soundCategoryChoices: [ForgeSegmentOption<String>] {
-        ["All", "Ambient", "Nature", "Tones"].map { ForgeSegmentOption(value: $0, title: $0) }
+    private var soundCategories: [String] { ["All"] + AlarmSoundOption.categories }
+
+    private var volumeBinding: Binding<Double> {
+        Binding(
+            get: { alarm.effectiveMaxVolume },
+            set: { alarm.maxVolume = $0 }
+        )
     }
+
+    private var previewVolume: Double { alarm.effectiveMaxVolume }
 
     private var smartWindowChoices: [ForgeSegmentOption<Int>] {
         var values = ForgeAlarmStore.shared.sleeperDepth.windowChoices
@@ -889,6 +901,39 @@ struct AlarmEditorSheet: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .onDisappear { preview.stop() }
+        .fileImporter(
+            isPresented: $showSoundImporter,
+            allowedContentTypes: [.audio],
+            allowsMultipleSelection: false
+        ) { result in
+            importSound(result)
+        }
+        .alert(
+            "Couldn't use that file",
+            isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importError ?? "")
+        }
+    }
+
+    private func importSound(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result, let url = urls.first else { return }
+        do {
+            let imported = try AlarmCustomSoundStore.importFile(from: url)
+            preview.stop()
+            alarm.customSoundFile = imported.file
+            alarm.customSoundTitle = imported.title
+            ForgeHaptics.play(.success)
+        } catch AlarmCustomSoundStore.ImportError.tooLarge {
+            importError = "Pick a file under 25 MB."
+        } catch AlarmCustomSoundStore.ImportError.notAudio {
+            importError = "That file isn't audio iPhone can play."
+        } catch {
+            importError = "Forge couldn't read that file. Try saving it to Files first."
+        }
     }
 
     // MARK: Sections
@@ -988,12 +1033,18 @@ struct AlarmEditorSheet: View {
     private var soundCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader("WAKE SOUND")
-            ForgeSegmentedControl(
-                soundCategoryChoices,
-                selection: $selectedSoundCategory,
-                accent: .steel,
-                bleed: ForgeLayout.cardPadding
-            )
+            customSoundBlock
+            ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
+                ForEach(soundCategories, id: \.self) { category in
+                    ForgeChipButton(
+                        label: category,
+                        energy: .steel,
+                        selected: selectedSoundCategory == category
+                    ) {
+                        selectedSoundCategory = category
+                    }
+                }
+            }
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                 ForEach(filteredSounds, id: \.self) { sound in
                     soundRow(sound)
@@ -1003,34 +1054,117 @@ struct AlarmEditorSheet: View {
         .forgeContentCard()
     }
 
+    /// Imported file: shown on top so it's clear it replaces the list.
+    private var customSoundBlock: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            if let file = alarm.customSoundFile {
+                HStack(spacing: ForgeLayout.rowGap) {
+                    ForgeIconWell(systemImage: "music.note.house.fill", tint: Color.steel)
+                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                        Text(alarm.customSoundTitle ?? "Imported sound")
+                            .font(HomeType.status)
+                            .foregroundStyle(Color.textPrimary)
+                            .lineLimit(2)
+                        Text("Plays in Forge's wake screen. \(alarm.sound.rawValue) is the backup.")
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textTertiary)
+                            .forgeWrapping()
+                    }
+                    Spacer(minLength: ForgeLayout.pairGap)
+                    previewButton(
+                        playing: preview.playingID == file,
+                        name: alarm.customSoundTitle ?? "imported sound"
+                    ) {
+                        preview.toggle(customFile: file, volume: previewVolume)
+                    }
+                }
+                Button(role: .destructive) {
+                    preview.stop()
+                    alarm.customSoundFile = nil
+                    alarm.customSoundTitle = nil
+                } label: {
+                    Text("Use a built-in sound")
+                        .font(HomeType.status)
+                        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.steel)
+            } else {
+                Button {
+                    preview.stop()
+                    showSoundImporter = true
+                } label: {
+                    HStack(spacing: ForgeLayout.rowGap) {
+                        ForgeIconWell(systemImage: "square.and.arrow.down", tint: Color.steel)
+                        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                            Text("Use your own sound")
+                                .font(HomeType.status)
+                                .foregroundStyle(Color.textPrimary)
+                            Text("Pick an audio file from Files. Apple Music songs can't be used.")
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.textTertiary)
+                                .forgeWrapping()
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens Files to choose an audio file for this alarm")
+            }
+        }
+    }
+
+    private func previewButton(playing: Bool, name: String, action: @escaping () -> Void) -> some View {
+        Button {
+            ForgeHaptics.play(.selection)
+            action()
+        } label: {
+            Image(systemName: playing ? "stop.circle.fill" : "play.circle.fill")
+                .font(.system(size: FDS.Icon.md))
+                .foregroundStyle(Color.steel)
+                .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(playing ? "Stop preview" : "Preview \(name)")
+    }
+
     private func soundRow(_ sound: AlarmSoundOption) -> some View {
         let selected = alarm.sound == sound
         let tint: Color = selected ? Color.steel : Color.textTertiary
         let ink: Color = selected ? Color.textPrimary : Color.textSecondary
-        return Button {
-            ForgeHaptics.play(.selection)
-            alarm.sound = sound
-        } label: {
-            HStack(spacing: ForgeLayout.rowGap) {
-                ForgeIconWell(systemImage: sound.icon, tint: tint)
-                Text(sound.rawValue)
-                    .font(HomeType.status)
-                    .foregroundStyle(ink)
-                    .lineLimit(2)
-                Spacer(minLength: ForgeLayout.pairGap)
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: FDS.Icon.xs, weight: .bold))
-                        .foregroundStyle(Color.steel)
-                        .accessibilityHidden(true)
+        return HStack(spacing: ForgeLayout.pairGap) {
+            Button {
+                ForgeHaptics.play(.selection)
+                alarm.sound = sound
+            } label: {
+                HStack(spacing: ForgeLayout.rowGap) {
+                    ForgeIconWell(systemImage: sound.icon, tint: tint)
+                    Text(sound.rawValue)
+                        .font(HomeType.status)
+                        .foregroundStyle(ink)
+                        .lineLimit(2)
+                    Spacer(minLength: ForgeLayout.pairGap)
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: FDS.Icon.xs, weight: .bold))
+                            .foregroundStyle(Color.steel)
+                            .accessibilityHidden(true)
+                    }
                 }
+                .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(sound.rawValue)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            previewButton(playing: preview.playingID == sound.rawValue, name: sound.rawValue) {
+                preview.toggle(sound: sound, volume: previewVolume)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(sound.rawValue)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var snoozeCard: some View {
@@ -1060,6 +1194,26 @@ struct AlarmEditorSheet: View {
     private var volumeCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader("VOLUME")
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                HStack {
+                    Text("Peak Volume")
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.textPrimary)
+                    Spacer()
+                    Text("\(Int((alarm.effectiveMaxVolume * 100).rounded()))%")
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textTertiary)
+                        .monospacedDigit()
+                }
+                Slider(value: volumeBinding, in: ForgeAlarm.minVolume...1, step: 0.05)
+                    .tint(.steel)
+                    .accessibilityLabel("Peak volume")
+                    .accessibilityValue("\(Int((alarm.effectiveMaxVolume * 100).rounded())) percent")
+                Text("Of your iPhone volume. The backup tone always plays at full volume.")
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textTertiary)
+                    .forgeWrapping()
+            }
             Toggle(isOn: $alarm.gradualVolume) {
                 toggleLabel(
                     "Gradual Volume",
@@ -1067,8 +1221,42 @@ struct AlarmEditorSheet: View {
                 )
             }
             .tint(.steel)
+            if alarm.gradualVolume {
+                rampBlock
+                    .forgeTransition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+            }
         }
         .forgeContentCard()
+    }
+
+    private var rampBlock: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            Text("Ramp Length")
+                .font(HomeType.status)
+                .foregroundStyle(Color.textPrimary)
+            ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
+                ForgeChipButton(
+                    label: "Wake tab (\(ForgeAlarmStore.shared.volumeRamp.rawValue))",
+                    energy: .steel,
+                    selected: alarm.rampCurve == nil
+                ) {
+                    alarm.rampCurve = nil
+                }
+                ForEach(VolumeRampCurve.allCases.filter { $0 != .instant }, id: \.self) { curve in
+                    ForgeChipButton(
+                        label: curve.rawValue,
+                        energy: .steel,
+                        selected: alarm.rampCurve == curve
+                    ) {
+                        alarm.rampCurve = curve
+                    }
+                }
+            }
+            Text((alarm.rampCurve ?? ForgeAlarmStore.shared.volumeRamp).description)
+                .font(HomeType.body)
+                .foregroundStyle(Color.textTertiary)
+                .forgeWrapping()
+        }
     }
 
     private var smartWakeCard: some View {

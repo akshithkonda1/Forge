@@ -8,60 +8,208 @@ enum Weekday: Int, CaseIterable, Codable, Identifiable {
     var full: String  { ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][rawValue - 1] }
 }
 
+/// Wake sounds: 36, nine in each category. Raw values are persisted, so
+/// never rename one. Each is synthesized by `WakeToneDSP` from its
+/// `wakeFrequencies` and `wakeStyle`.
 enum AlarmSoundOption: String, CaseIterable, Codable {
-    case gentleRise  = "Gentle Rise"
-    case forestBirds = "Forest Birds"
-    case oceanWaves  = "Ocean Waves"
-    case windChimes  = "Wind Chimes"
-    case tibetanBell = "Tibetan Bell"
-    case sunriseGlow = "Sunrise Glow"
-    case rainDrop    = "Rain Drop"
-    case softPiano   = "Soft Piano"
-    case radarSweep  = "Radar Sweep"
-    case crystalRise = "Crystal Rise"
-    case analogPulse = "Analog Pulse"
+    case gentleRise     = "Gentle Rise"
+    case sunriseGlow    = "Sunrise Glow"
+    case crystalRise    = "Crystal Rise"
+    case dawnHaze       = "Dawn Haze"
+    case morningMist    = "Morning Mist"
+    case softGlow       = "Soft Glow"
+    case auroraDrift    = "Aurora Drift"
+    case warmHorizon    = "Warm Horizon"
+    case cloudFloat     = "Cloud Float"
+    case forestBirds    = "Forest Birds"
+    case oceanWaves     = "Ocean Waves"
+    case rainDrop       = "Rain Drop"
+    case mountainStream = "Mountain Stream"
+    case meadowLark     = "Meadow Lark"
+    case gentleBreeze   = "Gentle Breeze"
+    case distantThunder = "Distant Thunder"
+    case cricketDawn    = "Cricket Dawn"
+    case tidePool       = "Tide Pool"
+    case windChimes     = "Wind Chimes"
+    case tibetanBell    = "Tibetan Bell"
+    case softPiano      = "Soft Piano"
+    case singingBowl    = "Singing Bowl"
+    case harpGlide      = "Harp Glide"
+    case marimba        = "Marimba"
+    case musicBox       = "Music Box"
+    case celesta        = "Celesta"
+    case glassBell      = "Glass Bell"
+    case radarSweep     = "Radar Sweep"
+    case analogPulse    = "Analog Pulse"
+    case beaconPing     = "Beacon Ping"
+    case digitalChirp   = "Digital Chirp"
+    case klaxonLite     = "Klaxon Lite"
+    case risingSiren    = "Rising Siren"
+    case morseBeep      = "Morse Beep"
+    case doubleBeep     = "Double Beep"
+    case alertCascade   = "Alert Cascade"
+
+    static let categories = ["Ambient", "Nature", "Tones", "Wake"]
 
     var icon: String {
         switch self {
-        case .gentleRise:  return "sunrise.fill"
-        case .forestBirds: return "bird.fill"
-        case .oceanWaves:  return "water.waves"
-        case .windChimes:  return "wind"
-        case .tibetanBell: return "bell.fill"
-        case .sunriseGlow: return "sun.max.fill"
-        case .rainDrop:    return "cloud.drizzle.fill"
-        case .softPiano:   return "music.note"
-        case .radarSweep:  return "dot.radiowaves.left.and.right"
-        case .crystalRise: return "waveform"
-        case .analogPulse: return "waveform.path.ecg"
+        case .gentleRise:     return "sunrise.fill"
+        case .sunriseGlow:    return "sun.max.fill"
+        case .crystalRise:    return "waveform"
+        case .dawnHaze:       return "sun.haze.fill"
+        case .morningMist:    return "cloud.fog.fill"
+        case .softGlow:       return "lightbulb.fill"
+        case .auroraDrift:    return "sparkles"
+        case .warmHorizon:    return "sun.horizon.fill"
+        case .cloudFloat:     return "cloud.fill"
+        case .forestBirds:    return "bird.fill"
+        case .oceanWaves:     return "water.waves"
+        case .rainDrop:       return "cloud.drizzle.fill"
+        case .mountainStream: return "drop.fill"
+        case .meadowLark:     return "leaf.fill"
+        case .gentleBreeze:   return "wind.snow"
+        case .distantThunder: return "cloud.bolt.fill"
+        case .cricketDawn:    return "ant.fill"
+        case .tidePool:       return "fish.fill"
+        case .windChimes:     return "wind"
+        case .tibetanBell:    return "bell.fill"
+        case .softPiano:      return "music.note"
+        case .singingBowl:    return "circle.circle"
+        case .harpGlide:      return "music.quarternote.3"
+        case .marimba:        return "music.note.list"
+        case .musicBox:       return "gift.fill"
+        case .celesta:        return "star.fill"
+        case .glassBell:      return "wineglass.fill"
+        case .radarSweep:     return "dot.radiowaves.left.and.right"
+        case .analogPulse:    return "waveform.path.ecg"
+        case .beaconPing:     return "antenna.radiowaves.left.and.right"
+        case .digitalChirp:   return "bolt.horizontal.fill"
+        case .klaxonLite:     return "megaphone.fill"
+        case .risingSiren:    return "light.beacon.max.fill"
+        case .morseBeep:      return "ellipsis"
+        case .doubleBeep:     return "2.circle.fill"
+        case .alertCascade:   return "bell.and.waves.left.and.right.fill"
         }
     }
 
     var category: String {
         switch self {
-        case .gentleRise, .sunriseGlow, .crystalRise:           return "Ambient"
-        case .forestBirds, .oceanWaves, .rainDrop:              return "Nature"
-        case .windChimes, .tibetanBell, .softPiano:             return "Tones"
-        case .radarSweep, .analogPulse:                         return "Wake"
+        case .gentleRise, .sunriseGlow, .crystalRise, .dawnHaze, .morningMist, .softGlow, .auroraDrift, .warmHorizon, .cloudFloat:
+            return "Ambient"
+        case .forestBirds, .oceanWaves, .rainDrop, .mountainStream, .meadowLark, .gentleBreeze, .distantThunder, .cricketDawn, .tidePool:
+            return "Nature"
+        case .windChimes, .tibetanBell, .softPiano, .singingBowl, .harpGlide, .marimba, .musicBox, .celesta, .glassBell:
+            return "Tones"
+        case .radarSweep, .analogPulse, .beaconPing, .digitalChirp, .klaxonLite, .risingSiren, .morseBeep, .doubleBeep, .alertCascade:
+            return "Wake"
         }
     }
 
     /// Frequencies the wake DSP uses so each picker option sounds different.
     var wakeFrequencies: (Double, Double) {
         switch self {
-        case .gentleRise:  return (392, 523.25)
-        case .sunriseGlow: return (349.23, 440)
-        case .forestBirds: return (1800, 2400)
-        case .oceanWaves:  return (110, 165)
-        case .windChimes:  return (523.25, 783.99)
-        case .tibetanBell: return (220, 330)
-        case .rainDrop:    return (280, 640)
-        case .softPiano:   return (261.63, 329.63)
-        case .radarSweep:  return (740, 980)
-        case .crystalRise: return (659.25, 987.77)
-        case .analogPulse: return (180, 360)
+        case .gentleRise:     return (392, 523.25)
+        case .sunriseGlow:    return (349.23, 440)
+        case .crystalRise:    return (659.25, 987.77)
+        case .dawnHaze:       return (293.66, 440)
+        case .morningMist:    return (246.94, 369.99)
+        case .softGlow:       return (329.63, 493.88)
+        case .auroraDrift:    return (415.3, 622.25)
+        case .warmHorizon:    return (277.18, 415.3)
+        case .cloudFloat:     return (311.13, 466.16)
+        case .forestBirds:    return (1800, 2400)
+        case .oceanWaves:     return (110, 165)
+        case .rainDrop:       return (280, 640)
+        case .mountainStream: return (196, 587.33)
+        case .meadowLark:     return (2200, 2950)
+        case .gentleBreeze:   return (146.83, 220)
+        case .distantThunder: return (73.42, 110)
+        case .cricketDawn:    return (3100, 3400)
+        case .tidePool:       return (130.81, 196)
+        case .windChimes:     return (523.25, 783.99)
+        case .tibetanBell:    return (220, 330)
+        case .softPiano:      return (261.63, 329.63)
+        case .singingBowl:    return (174.61, 261.63)
+        case .harpGlide:      return (587.33, 739.99)
+        case .marimba:        return (440, 554.37)
+        case .musicBox:       return (1046.5, 1318.51)
+        case .celesta:        return (783.99, 1174.66)
+        case .glassBell:      return (1396.91, 2093)
+        case .radarSweep:     return (740, 980)
+        case .analogPulse:    return (180, 360)
+        case .beaconPing:     return (1174.66, 1567.98)
+        case .digitalChirp:   return (2000, 2500)
+        case .klaxonLite:     return (466.16, 698.46)
+        case .risingSiren:    return (622.25, 830.61)
+        case .morseBeep:      return (1000, 1500)
+        case .doubleBeep:     return (1661.22, 1975.53)
+        case .alertCascade:   return (932.33, 1244.51)
         }
     }
+
+    /// How the two frequencies are shaped over time.
+    var wakeStyle: WakeToneStyle {
+        switch self {
+        case .gentleRise:     return .chord
+        case .sunriseGlow:    return .chord
+        case .crystalRise:    return .shimmer(rate: 0.35)
+        case .dawnHaze:       return .shimmer(rate: 0.2)
+        case .morningMist:    return .swell(rate: 0.15)
+        case .softGlow:       return .chord
+        case .auroraDrift:    return .shimmer(rate: 0.5)
+        case .warmHorizon:    return .tremolo(rate: 0.3)
+        case .cloudFloat:     return .swell(rate: 0.3)
+        case .forestBirds:    return .chirp
+        case .oceanWaves:     return .swell(rate: 0.22)
+        case .rainDrop:       return .drops
+        case .mountainStream: return .drops
+        case .meadowLark:     return .chirp
+        case .gentleBreeze:   return .swell(rate: 0.4)
+        case .distantThunder: return .swell(rate: 0.1)
+        case .cricketDawn:    return .pulse(period: 4_410, on: 1_100)
+        case .tidePool:       return .swell(rate: 0.6)
+        case .windChimes:     return .strike(every: 14_000)
+        case .tibetanBell:    return .strike(every: 14_000)
+        case .softPiano:      return .tremolo(rate: 0.5)
+        case .singingBowl:    return .strike(every: 30_000)
+        case .harpGlide:      return .strike(every: 6_000)
+        case .marimba:        return .strike(every: 8_000)
+        case .musicBox:       return .strike(every: 5_500)
+        case .celesta:        return .strike(every: 9_000)
+        case .glassBell:      return .strike(every: 18_000)
+        case .radarSweep:     return .sweep(rate: 2.2)
+        case .analogPulse:    return .pulse(period: 6_615, on: 2_205)
+        case .beaconPing:     return .pulse(period: 11_025, on: 1_800)
+        case .digitalChirp:   return .pulse(period: 5_512, on: 1_400)
+        case .klaxonLite:     return .pulse(period: 8_820, on: 5_000)
+        case .risingSiren:    return .sweep(rate: 1.1)
+        case .morseBeep:      return .pulse(period: 3_300, on: 900)
+        case .doubleBeep:     return .pulse(period: 7_350, on: 2_600)
+        case .alertCascade:   return .sweep(rate: 3.5)
+        }
+    }
+}
+
+/// Envelope shapes for `WakeToneDSP`. Frame counts are at 22.05 kHz.
+enum WakeToneStyle: Equatable, Sendable {
+    /// Steady two-note chord.
+    case chord
+    /// Random short bird-like events.
+    case chirp
+    /// Slow amplitude swell, `rate` in radians per second.
+    case swell(rate: Double)
+    /// A struck note every `every` frames that decays.
+    case strike(every: Int)
+    /// Low tone with random droplets.
+    case drops
+    /// Gentle tremolo.
+    case tremolo(rate: Double)
+    /// Faster rise-and-fall sweep.
+    case sweep(rate: Double)
+    /// Upper note brighter than the lower, slow shimmer.
+    case shimmer(rate: Double)
+    /// On for `on` frames out of every `period`.
+    case pulse(period: Int, on: Int)
 }
 
 struct ForgeAlarm: Identifiable, Codable, Equatable {
@@ -75,6 +223,23 @@ struct ForgeAlarm: Identifiable, Codable, Equatable {
     var smartWakeWindow: Int = 30               // minutes before alarm
     var isEnabled: Bool = true
     var gradualVolume: Bool = true
+    // Added after alarms were already saved on devices: optional so older
+    // saved JSON without these keys still decodes.
+    /// Peak volume of the in-app wake, 0.3...1. nil means 1.
+    var maxVolume: Double? = nil
+    /// Per-alarm ramp. nil means the Wake tab's shared volume ramp.
+    var rampCurve: VolumeRampCurve? = nil
+    /// File name in Library/Sounds of an imported wake sound. When set it
+    /// plays instead of `sound`; `sound` stays the backup.
+    var customSoundFile: String? = nil
+    /// Name shown for the imported sound.
+    var customSoundTitle: String? = nil
+
+    static let minVolume = 0.3
+
+    var effectiveMaxVolume: Double {
+        min(1, max(ForgeAlarm.minVolume, maxVolume ?? 1))
+    }
 }
 
 /// Next fire, smart-wake lead, and notification ids — pure so tests can pin the clock.

@@ -609,4 +609,82 @@ final class SleepWakeEngineTests: XCTestCase {
     private func date(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int) -> Date {
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
     }
+
+    // MARK: 36 wake sounds and per-alarm sound settings
+
+    func testThirtySixWakeSoundsNineInEachCategory() {
+        XCTAssertEqual(AlarmSoundOption.allCases.count, 36)
+        for category in AlarmSoundOption.categories {
+            XCTAssertEqual(
+                AlarmSoundOption.allCases.filter { $0.category == category }.count, 9, category
+            )
+        }
+        XCTAssertEqual(Set(AlarmSoundOption.allCases.map(\.category)), Set(AlarmSoundOption.categories))
+    }
+
+    func testEveryWakeSoundIsDistinctFromEachOtherAndTheBackup() {
+        let lows = AlarmSoundOption.allCases.map(\.wakeFrequencies.0)
+        XCTAssertEqual(Set(lows).count, lows.count)
+        XCTAssertFalse(lows.contains(SleepWakeEscalation.backupFrequencies.0))
+    }
+
+    func testOriginalSoundNamesStillDecode() {
+        for raw in ["Gentle Rise", "Forest Birds", "Ocean Waves", "Wind Chimes", "Tibetan Bell",
+                    "Sunrise Glow", "Rain Drop", "Soft Piano", "Radar Sweep", "Crystal Rise", "Analog Pulse"] {
+            XCTAssertNotNil(AlarmSoundOption(rawValue: raw), raw)
+        }
+    }
+
+    func testEveryWakeSoundMakesSound() {
+        for sound in AlarmSoundOption.allCases {
+            var dsp = WakeToneDSP()
+            dsp.reset(rampSeconds: 0.01, sound: sound)
+            var peak: Float = 0
+            for _ in 0..<44_100 { peak = max(peak, abs(dsp.nextSample())) }
+            XCTAssertGreaterThan(peak, 0.01, sound.rawValue)
+            XCTAssertLessThanOrEqual(peak, 1, sound.rawValue)
+        }
+    }
+
+    func testAlarmSavedBeforeSoundSettingsStillDecodes() throws {
+        var old = ForgeAlarm()
+        old.label = "Old"
+        let json = try JSONEncoder().encode(old)
+        var dict = try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [String: Any])
+        for key in ["maxVolume", "rampCurve", "customSoundFile", "customSoundTitle"] {
+            dict.removeValue(forKey: key)
+        }
+        let stripped = try JSONSerialization.data(withJSONObject: dict)
+        let decoded = try JSONDecoder().decode(ForgeAlarm.self, from: stripped)
+        XCTAssertEqual(decoded.label, "Old")
+        XCTAssertNil(decoded.rampCurve)
+        XCTAssertNil(decoded.customSoundFile)
+        XCTAssertEqual(decoded.effectiveMaxVolume, 1)
+    }
+
+    func testPeakVolumeIsClampedSoAnAlarmCannotBeSilent() {
+        var alarm = ForgeAlarm()
+        alarm.maxVolume = 0
+        XCTAssertEqual(alarm.effectiveMaxVolume, ForgeAlarm.minVolume)
+        alarm.maxVolume = 4
+        XCTAssertEqual(alarm.effectiveMaxVolume, 1)
+    }
+
+    func testImportedSoundKeepsTheBackupSilentUntilEscalation() {
+        var dsp = WakeToneDSP()
+        dsp.reset(rampSeconds: 0.01, sound: .gentleRise, backupOnly: true)
+        var peak: Float = 0
+        for _ in 0..<2_000 { peak = max(peak, abs(dsp.nextSample())) }
+        XCTAssertEqual(peak, 0)
+        dsp.escalateToBackup()
+        for _ in 0..<2_000 { peak = max(peak, abs(dsp.nextSample())) }
+        XCTAssertGreaterThan(peak, 0.1)
+    }
+
+    func testCustomSoundStoreOnlyResolvesItsOwnFiles() {
+        XCTAssertNil(AlarmCustomSoundStore.url(named: "../Preferences/x.plist"))
+        XCTAssertNil(AlarmCustomSoundStore.url(named: "song.m4a"))
+        XCTAssertNotNil(AlarmCustomSoundStore.url(named: "forge-alarm-1.m4a"))
+    }
+
 }
