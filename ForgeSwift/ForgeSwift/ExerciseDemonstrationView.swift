@@ -56,7 +56,16 @@ struct ExerciseTechniqueView: View {
 
     /// The decorative visual keeps a minimum height; the cues live below it so
     /// they can wrap and grow with Dynamic Type instead of being clipped.
+    @ViewBuilder
     private var visual: some View {
+        if let definition {
+            MuscleModelCard(definition: definition, modelHeight: 240)
+        } else {
+            placeholder
+        }
+    }
+
+    private var placeholder: some View {
         ZStack {
             LinearGradient(
                 colors: [Color.ember.opacity(0.09), Color.ember.opacity(0.03)],

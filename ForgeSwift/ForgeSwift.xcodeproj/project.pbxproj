@@ -318,6 +318,8 @@
 		A17305D9EAE3309E453B3BB6 /* WorkoutSessionModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 322A57B8F4B49977C7A231B2 /* WorkoutSessionModels.swift */; };
 		F26321CE0CE8690ED4FE9D71 /* MusicControlBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAA60D0695137233AF6992B0 /* MusicControlBar.swift */; };
 		565E0329AD3B2C4B35A0B5FD /* ExerciseLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0BD14A1AF47C441759E8C6B /* ExerciseLibraryView.swift */; };
+		E4F3C06CBC8619D45BBE1D53 /* MuscleModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37B536E79B5C5DC4F47E7A4C /* MuscleModel.swift */; };
+		A179B3142D33ADED12CA9114 /* MuscleModelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B5D6ACFD96A8A2CFF1F705 /* MuscleModelView.swift */; };
 		437A70F45A8E9682FEAB094F /* ARIADashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 334AC7CA1A8022C141949A51 /* ARIADashboardView.swift */; };
 		2F6E67C778B35E7BF89A8DF8 /* ActiveWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 535E2571D03F347B1BA79733 /* ActiveWorkoutView.swift */; };
 		BD7A94E0A791BAB710DDD2F0 /* TrainingWeight.swift in Sources */ = {isa = PBXBuildFile; fileRef = F909439B981AE54B43CE2B2B /* TrainingWeight.swift */; };
@@ -440,6 +442,7 @@
 		E38AEAB1C45A49109A7C8484 /* HabitLoopCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E38AEAB0C45A49109A7C8484 /* HabitLoopCard.swift */; };
 		1TEST01800000000000000A /* OnboardingGraphLockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01700000000000000A /* OnboardingGraphLockTests.swift */; };
 		1TEST01A00000000000000A /* ExerciseLibraryFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01900000000000000A /* ExerciseLibraryFilterTests.swift */; };
+		C59638ECC73A063394427424 /* MuscleModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE96C142D516F89BAF01AFDB /* MuscleModelTests.swift */; };
 		1TEST01C00000000000000A /* CycleHealthLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01B00000000000000A /* CycleHealthLaunchTests.swift */; };
 		1TEST01E00000000000000A /* FakeCyclePackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01D00000000000000A /* FakeCyclePackTests.swift */; };
 		1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01F00000000000000A /* SleepWakeEngineTests.swift */; };
@@ -714,6 +717,7 @@
 		DCEB97FD21037F09FC9D9075 /* YouPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouPageTests.swift; sourceTree = "<group>"; };
 		F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeBreakdownTests.swift; sourceTree = "<group>"; };
 		1TEST01900000000000000A /* ExerciseLibraryFilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseLibraryFilterTests.swift; sourceTree = "<group>"; };
+		CE96C142D516F89BAF01AFDB /* MuscleModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuscleModelTests.swift; sourceTree = "<group>"; };
 		1TEST01B00000000000000A /* CycleHealthLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthLaunchTests.swift; sourceTree = "<group>"; };
 		1TEST01D00000000000000A /* FakeCyclePackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeCyclePackTests.swift; sourceTree = "<group>"; };
 		1TEST01F00000000000000A /* SleepWakeEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeEngineTests.swift; sourceTree = "<group>"; };
@@ -911,6 +915,8 @@
 		322A57B8F4B49977C7A231B2 /* WorkoutSessionModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutSessionModels.swift; sourceTree = "<group>"; };
 		FAA60D0695137233AF6992B0 /* MusicControlBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicControlBar.swift; sourceTree = "<group>"; };
 		E0BD14A1AF47C441759E8C6B /* ExerciseLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseLibraryView.swift; sourceTree = "<group>"; };
+		37B536E79B5C5DC4F47E7A4C /* MuscleModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuscleModel.swift; sourceTree = "<group>"; };
+		D1B5D6ACFD96A8A2CFF1F705 /* MuscleModelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuscleModelView.swift; sourceTree = "<group>"; };
 		334AC7CA1A8022C141949A51 /* ARIADashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARIADashboardView.swift; sourceTree = "<group>"; };
 		535E2571D03F347B1BA79733 /* ActiveWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveWorkoutView.swift; sourceTree = "<group>"; };
 		F909439B981AE54B43CE2B2B /* TrainingWeight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingWeight.swift; sourceTree = "<group>"; };
@@ -1341,6 +1347,8 @@
 				322A57B8F4B49977C7A231B2 /* WorkoutSessionModels.swift */,
 				FAA60D0695137233AF6992B0 /* MusicControlBar.swift */,
 				E0BD14A1AF47C441759E8C6B /* ExerciseLibraryView.swift */,
+				37B536E79B5C5DC4F47E7A4C /* MuscleModel.swift */,
+				D1B5D6ACFD96A8A2CFF1F705 /* MuscleModelView.swift */,
 				334AC7CA1A8022C141949A51 /* ARIADashboardView.swift */,
 				535E2571D03F347B1BA79733 /* ActiveWorkoutView.swift */,
 				F909439B981AE54B43CE2B2B /* TrainingWeight.swift */,
@@ -1653,6 +1661,7 @@
 				A364E005427B0000000000A5 /* DataExportSurfaceTests.swift */,
 				F30E59361283CDAD32796C17 /* LifeBreakdownTests.swift */,
 				1TEST01900000000000000A /* ExerciseLibraryFilterTests.swift */,
+				CE96C142D516F89BAF01AFDB /* MuscleModelTests.swift */,
 				1TEST01B00000000000000A /* CycleHealthLaunchTests.swift */,
 				1TEST01D00000000000000A /* FakeCyclePackTests.swift */,
 				1TEST01F00000000000000A /* SleepWakeEngineTests.swift */,
@@ -2283,6 +2292,8 @@
 				A17305D9EAE3309E453B3BB6 /* WorkoutSessionModels.swift in Sources */,
 				F26321CE0CE8690ED4FE9D71 /* MusicControlBar.swift in Sources */,
 				565E0329AD3B2C4B35A0B5FD /* ExerciseLibraryView.swift in Sources */,
+				E4F3C06CBC8619D45BBE1D53 /* MuscleModel.swift in Sources */,
+				A179B3142D33ADED12CA9114 /* MuscleModelView.swift in Sources */,
 				437A70F45A8E9682FEAB094F /* ARIADashboardView.swift in Sources */,
 				2F6E67C778B35E7BF89A8DF8 /* ActiveWorkoutView.swift in Sources */,
 				BD7A94E0A791BAB710DDD2F0 /* TrainingWeight.swift in Sources */,
@@ -2447,6 +2458,7 @@
 				A364E006427B0000000000A6 /* DataExportSurfaceTests.swift in Sources */,
 				5CCF73C6F89397540E191A81 /* LifeBreakdownTests.swift in Sources */,
 				1TEST01A00000000000000A /* ExerciseLibraryFilterTests.swift in Sources */,
+				C59638ECC73A063394427424 /* MuscleModelTests.swift in Sources */,
 				1TEST01C00000000000000A /* CycleHealthLaunchTests.swift in Sources */,
 				1TEST01E00000000000000A /* FakeCyclePackTests.swift in Sources */,
 				1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */,

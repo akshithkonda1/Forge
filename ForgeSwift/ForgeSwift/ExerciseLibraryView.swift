@@ -340,6 +340,7 @@ struct ExerciseDetailSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                     heroBlock
+                    MuscleModelCard(definition: def)
                     FlowChips(items: specChips)
                     detailCards
                     actionsBlock
