@@ -61,6 +61,8 @@ enum SleepWakeToneLibrary {
         case synth
         case file(String)
         case appleMusic(String)
+        /// A playlist or album, played with MusicKit.
+        case musicPick(MusicPick)
     }
 
     static func inAppPlan(
@@ -73,6 +75,7 @@ enum SleepWakeToneLibrary {
             if let name = tone.fileName, exists(name) { return .file(name) }
             return .synth
         case .appleMusic:
+            if let pick = tone.music { return .musicPick(pick) }
             if let id = tone.storeID, !id.isEmpty { return .appleMusic(id) }
             return .synth
         }
@@ -366,9 +369,17 @@ final class SleepWakeMusicPlayer {
         return false
     }
 
+    /// A playlist or album. Same contract: false means ring the built-in tone.
+    func play(pick: MusicPick) async -> Bool {
+        let started = await ForgeMusicPlayback.shared.play(pick)
+        if started { isPlaying = true }
+        return started
+    }
+
     func stop() {
         guard isPlaying else { return }
         MPMusicPlayerController.applicationQueuePlayer.stop()
+        ForgeMusicPlayback.shared.stop()
         isPlaying = false
     }
 
