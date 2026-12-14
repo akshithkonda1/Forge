@@ -541,6 +541,7 @@ private struct NearbyPlaceSheet: View {
                 }
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.background)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

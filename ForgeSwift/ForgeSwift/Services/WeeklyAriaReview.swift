@@ -360,6 +360,7 @@ struct WeeklyAriaReviewSheet: View {
                 }
                 .padding(FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.background)
             .navigationTitle("Weekly evaluation")
             .navigationBarTitleDisplayMode(.inline)
