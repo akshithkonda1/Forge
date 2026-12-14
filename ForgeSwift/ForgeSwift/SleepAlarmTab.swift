@@ -1,4 +1,6 @@
+import MediaPlayer
 import SwiftUI
+import UniformTypeIdentifiers
 import UserNotifications
 import ForgeCore
 
@@ -826,6 +828,10 @@ struct AlarmEditorSheet: View {
     @ScaledMetric(relativeTo: .caption) private var dayCircleSize: CGFloat = 36
     let onSave: (ForgeAlarm) -> Void
     @State private var selectedSoundCategory = "All"
+    @State private var showSongPicker = false
+    @State private var showFileImporter = false
+    @State private var preparingTone = false
+    @State private var toneMessage: String?
 
     init(alarm: ForgeAlarm, onSave: @escaping (ForgeAlarm) -> Void) {
         _alarm = State(initialValue: alarm)
@@ -838,7 +844,7 @@ struct AlarmEditorSheet: View {
     }
 
     private var soundCategoryChoices: [ForgeSegmentOption<String>] {
-        ["All", "Ambient", "Nature", "Tones"].map { ForgeSegmentOption(value: $0, title: $0) }
+        (["All"] + AlarmSoundOption.categories).map { ForgeSegmentOption(value: $0, title: $0) }
     }
 
     private var smartWindowChoices: [ForgeSegmentOption<Int>] {
@@ -889,6 +895,137 @@ struct AlarmEditorSheet: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showSongPicker) {
+            AlarmSongPicker(
+                onPick: { item in
+                    showSongPicker = false
+                    useSong(item)
+                },
+                onCancel: { showSongPicker = false }
+            )
+            .ignoresSafeArea()
+        }
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.audio]) { result in
+            switch result {
+            case .success(let url):
+                importTone(from: url, title: url.deletingPathExtension().lastPathComponent, artist: nil)
+            case .failure:
+                toneMessage = AlarmToneImporter.ImportError.unreadable.message
+            }
+        }
+    }
+
+    // MARK: Your sound
+
+    private func openSongPicker() {
+        toneMessage = nil
+        Task {
+            if await SleepWakeMusicPlayer.requestAccess() {
+                showSongPicker = true
+            } else {
+                toneMessage = "Forge needs access to Apple Music and your music library. Turn it on in Settings › Forge › Media & Apple Music."
+            }
+        }
+    }
+
+    private func useSong(_ item: MPMediaItem) {
+        let title = item.title ?? "Your song"
+        switch AlarmToneImporter.choice(
+            assetURL: item.assetURL,
+            hasProtectedAsset: item.hasProtectedAsset,
+            storeID: item.playbackStoreID
+        ) {
+        case .file(let url):
+            importTone(from: url, title: title, artist: item.artist)
+        case .appleMusic(let storeID):
+            alarm.customTone = AlarmCustomTone(
+                source: .appleMusic,
+                title: title,
+                artist: item.artist,
+                fileName: nil,
+                storeID: storeID
+            )
+            toneMessage = nil
+        case .unavailable:
+            toneMessage = "That song isn't available to play. Download it in Music, or pick another."
+        }
+    }
+
+    private func importTone(from url: URL, title: String, artist: String?) {
+        preparingTone = true
+        toneMessage = nil
+        Task {
+            do {
+                alarm.customTone = try await AlarmToneImporter.importTone(from: url, title: title, artist: artist)
+            } catch let error as AlarmToneImporter.ImportError {
+                toneMessage = error.message
+            } catch {
+                toneMessage = AlarmToneImporter.ImportError.unreadable.message
+            }
+            preparingTone = false
+        }
+    }
+
+    private var yourSoundSection: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            if let tone = alarm.customTone {
+                customToneRow(tone)
+            }
+            ForgeAdaptiveStack(spacing: ForgeLayout.rowGap) {
+                ForgeChipButton(label: "Choose a song", icon: "music.note", energy: .steel, fillsWidth: true) {
+                    openSongPicker()
+                }
+                ForgeChipButton(label: "Import a file", icon: "square.and.arrow.down", energy: .steel, fillsWidth: true) {
+                    toneMessage = nil
+                    showFileImporter = true
+                }
+            }
+            .disabled(preparingTone)
+            if preparingTone {
+                HStack(spacing: ForgeLayout.pairGap) {
+                    ProgressView()
+                        .tint(.steel)
+                    Text("Preparing your sound…")
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let toneMessage {
+                Text(toneMessage)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+            }
+        }
+    }
+
+    private func customToneRow(_ tone: AlarmCustomTone) -> some View {
+        HStack(spacing: ForgeLayout.rowGap) {
+            ForgeIconWell(systemImage: tone.icon, tint: Color.steel)
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                Text(tone.artist.map { "\(tone.title) · \($0)" } ?? tone.title)
+                    .font(HomeType.status)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(2)
+                Text(tone.subtitle)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textTertiary)
+                    .forgeWrapping()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Remove") {
+                ForgeHaptics.play(.selection)
+                alarm.customTone = nil
+                toneMessage = nil
+            }
+            .font(HomeType.status)
+            .foregroundStyle(Color.steel)
+            .frame(minHeight: ForgeUX.minTap)
+            .contentShape(Rectangle())
+            .accessibilityLabel("Remove \(tone.title)")
+        }
     }
 
     // MARK: Sections
@@ -988,6 +1125,13 @@ struct AlarmEditorSheet: View {
     private var soundCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader("WAKE SOUND")
+            yourSoundSection
+            if alarm.customTone != nil {
+                Text("Backup tone: it rings if your sound can't, and takes over if you sleep through.")
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textTertiary)
+                    .forgeWrapping()
+            }
             ForgeSegmentedControl(
                 soundCategoryChoices,
                 selection: $selectedSoundCategory,

@@ -51,6 +51,10 @@
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Forge schedules a system wake alarm that still rings through Silent and Focus. Smart wake rides on top as an earlier nudge.</string>
 
+	<!-- Wake songs: the Music picker, and Apple Music playback at wake. -->
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Forge lets you pick a song from your music to wake up to. Songs you own become your alarm tone; Apple Music songs play when Forge is open at wake time.</string>
+
 	<!-- Read at launch by ForgeAuthConfig.fromInfoDictionary.
 
 	     Dummy-offline / TestFlight-safe. Empty apiBaseUrl (never a loopback
