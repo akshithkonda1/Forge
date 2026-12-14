@@ -45,6 +45,7 @@ struct AriaPersonalPatternsView: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .forgeScreenBackground(accent: .ember)
         .navigationTitle("Your patterns")
         .navigationBarTitleDisplayMode(.inline)
@@ -121,6 +122,7 @@ struct AriaPersonalPatternsView: View {
                         .forgeInsetTile(radius: FDS.Radius.md)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground()
             .navigationTitle("Correct pattern")
             .navigationBarTitleDisplayMode(.inline)

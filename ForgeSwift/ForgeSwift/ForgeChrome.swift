@@ -1679,8 +1679,31 @@ struct ForgeReadableWidth: ViewModifier {
     }
 }
 
+// MARK: - Emoji
+
+/// Decorative emoji (cuisine, restaurant logo, reactions) that grow with
+/// Dynamic Type like the text beside them. Capped at 1.6x so a large hero
+/// emoji can't crowd that text out at accessibility sizes.
+struct ForgeEmojiFont: ViewModifier {
+    private let base: CGFloat
+    @ScaledMetric private var scaled: CGFloat
+
+    init(size: CGFloat) {
+        base = size
+        _scaled = ScaledMetric(wrappedValue: size, relativeTo: .body)
+    }
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: min(scaled, base * 1.6)))
+    }
+}
+
 extension View {
     func forgeReadableWidth() -> some View {
         modifier(ForgeReadableWidth())
+    }
+
+    func forgeEmojiFont(size: CGFloat) -> some View {
+        modifier(ForgeEmojiFont(size: size))
     }
 }

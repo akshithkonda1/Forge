@@ -42,6 +42,7 @@ struct LifestyleInterviewOverlay: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: step) { _, _ in
                 proxy.scrollTo(Self.topAnchorID, anchor: .top)

@@ -57,6 +57,7 @@ struct AddSupportedPersonSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .indigo)
             .navigationTitle("Add someone")
             .navigationBarTitleDisplayMode(.inline)
@@ -225,6 +226,7 @@ struct CycleAccuracyExplainerSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.background.ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

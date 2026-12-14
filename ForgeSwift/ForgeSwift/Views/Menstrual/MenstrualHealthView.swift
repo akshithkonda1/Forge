@@ -269,6 +269,7 @@ struct MenstrualHealthView: View {
                     paneBody
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: accent)
 
             if let modelToast {
@@ -2362,6 +2363,7 @@ struct MenstrualHealthView: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Edit day")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -413,7 +413,7 @@ struct MealRowCard: View {
     var body: some View {
         HStack(alignment: .center, spacing: ForgeLayout.rowGap) {
             Text(meal.cuisine.emoji)
-                .font(.system(size: 24))
+                .forgeEmojiFont(size: 24)
                 .frame(minWidth: ForgeLayout.iconWell)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
@@ -519,6 +519,7 @@ struct MealDetailSheet: View {
                 }
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.background.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 logDock
@@ -540,7 +541,7 @@ struct MealDetailSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
             Text(meal.cuisine.emoji)
-                .font(.system(size: 40))
+                .forgeEmojiFont(size: 40)
                 .accessibilityHidden(true)
             Text(meal.name)
                 .font(FDS.TypeScale.Dynamic.title)

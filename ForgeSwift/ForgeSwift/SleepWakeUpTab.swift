@@ -146,6 +146,7 @@ struct SleepWakeScreen: View {
                             upperContent(progress: progress, date: now)
                                 .frame(maxWidth: .infinity, minHeight: geo.size.height)
                         }
+                        .scrollDismissesKeyboard(.interactively)
                         .scrollBounceBehavior(.basedOnSize)
                     }
                     controls

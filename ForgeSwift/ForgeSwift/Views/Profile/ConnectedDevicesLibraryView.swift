@@ -79,6 +79,7 @@ struct ConnectedDevicesLibraryView: View {
                     companiesCard
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .steel)
             .navigationTitle("Devices")
             .navigationBarTitleDisplayMode(.inline)
@@ -367,6 +368,7 @@ private struct CompanyProductsView: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .forgeScreenBackground(accent: .steel)
         .navigationTitle(maker)
         .navigationBarTitleDisplayMode(.inline)
@@ -553,6 +555,7 @@ private struct DeviceDetailSheet: View {
                     actions
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .steel)
             .navigationTitle(device.name)
             .navigationBarTitleDisplayMode(.inline)

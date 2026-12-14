@@ -617,6 +617,7 @@ struct AlarmTab: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .forgeScreenInsets(top: ForgeLayout.screenTop)
         }
+        .scrollDismissesKeyboard(.interactively)
         .onAppear {
             Task {
                 await ForgeNotificationScheduler.promptAuthorization()
@@ -867,6 +868,7 @@ struct AlarmEditorSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .forgeScreenInsets(top: FDS.Spacing.lg)
                 }
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationTitle("Edit Alarm")
             .navigationBarTitleDisplayMode(.inline)

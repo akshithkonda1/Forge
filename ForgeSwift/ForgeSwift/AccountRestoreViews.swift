@@ -39,6 +39,7 @@ struct AccountRestoreSheet: View {
                     Section { Text(message).font(.footnote).foregroundColor(.textSecondary) }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Color.background)
             .navigationTitle("Restore from an export")
