@@ -67,8 +67,8 @@ public enum AriaNestGeometry: Sendable {
     public static let phaseOffsets: [Double] = [0.0, 0.33, 0.66]
     public static let ringOpacities: [Double] = [0.88, 0.78, 0.72]
     /// Sign = direction (inner/outer prograde, middle retrograde). Lex `#288`.
-    public static let idleOrbitHz: [Double] = [0.065, -0.042, 0.028]
-    public static let speakingOrbitHz: [Double] = [0.09, -0.06, 0.04]
+    public static let idleOrbitHz: [Double] = [0.16, -0.105, 0.07]
+    public static let speakingOrbitHz: [Double] = [0.225, -0.15, 0.1]
 
     public struct HexPose: Equatable, Sendable {
         public var rx: Double

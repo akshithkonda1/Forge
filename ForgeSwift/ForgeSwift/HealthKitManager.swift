@@ -382,6 +382,9 @@ class HealthKitManager: ObservableObject {
     
     private init() {
         loadPersistedMeals()
+        // Today's last numbers, so Home is not blank while Health refreshes.
+        // `lastTodayStatsAt` stays nil, so the first fetch still runs.
+        todayStats = HealthTodayCache.load()
     }
 
     

@@ -40,11 +40,13 @@ struct ChatHeaderView: View {
 
     // MARK: Avatar
 
-    /// 28 pt still-pose mark inside a 44 pt target. Long-press (or the
-    /// VoiceOver action) opens the context inspector.
+    /// 40 pt mark inside a 44 pt target: big enough to read and to orbit
+    /// (compact marks ≤32 pt hold still), small enough to stay in the bar.
+    /// Long-press (or the VoiceOver action) opens the context inspector.
+    static let avatarSize: CGFloat = 40
+
     private var avatar: some View {
-        ARIAIdentityMark(state: .idle, mood: mood, size: 28, amplitude: 0.2)
-            .environment(\.forgeMinimalAnimation, true)
+        ARIAIdentityMark(state: .idle, mood: mood, size: Self.avatarSize, amplitude: 0.2)
             .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
             .contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: 0.45) {
