@@ -20,6 +20,12 @@ enum AlarmSoundOption: String, CaseIterable, Codable {
     case radarSweep  = "Radar Sweep"
     case crystalRise = "Crystal Rise"
     case analogPulse = "Analog Pulse"
+    case morningBells = "Morning Bells"
+    case marimba     = "Marimba"
+    case harpRise    = "Harp Rise"
+    case songbird    = "Songbird"
+    case creekside   = "Creekside"
+    case classicBuzz = "Classic Buzz"
 
     var icon: String {
         switch self {
@@ -34,15 +40,23 @@ enum AlarmSoundOption: String, CaseIterable, Codable {
         case .radarSweep:  return "dot.radiowaves.left.and.right"
         case .crystalRise: return "waveform"
         case .analogPulse: return "waveform.path.ecg"
+        case .morningBells: return "bell.and.waves.left.and.right.fill"
+        case .marimba:     return "music.quarternote.3"
+        case .harpRise:    return "music.note.list"
+        case .songbird:    return "bird"
+        case .creekside:   return "drop.fill"
+        case .classicBuzz: return "alarm.fill"
         }
     }
 
     var category: String {
         switch self {
         case .gentleRise, .sunriseGlow, .crystalRise:           return "Ambient"
-        case .forestBirds, .oceanWaves, .rainDrop:              return "Nature"
-        case .windChimes, .tibetanBell, .softPiano:             return "Tones"
-        case .radarSweep, .analogPulse:                         return "Wake"
+        case .forestBirds, .oceanWaves, .rainDrop,
+             .songbird, .creekside:                             return "Nature"
+        case .windChimes, .tibetanBell, .softPiano,
+             .morningBells, .marimba, .harpRise:                return "Tones"
+        case .radarSweep, .analogPulse, .classicBuzz:           return "Wake"
         }
     }
 
@@ -60,7 +74,58 @@ enum AlarmSoundOption: String, CaseIterable, Codable {
         case .radarSweep:  return (740, 980)
         case .crystalRise: return (659.25, 987.77)
         case .analogPulse: return (180, 360)
+        case .morningBells: return (659.25, 880)
+        case .marimba:     return (523.25, 659.25)
+        case .harpRise:    return (293.66, 440)
+        case .songbird:    return (2_600, 3_300)
+        case .creekside:   return (196, 293.66)
+        case .classicBuzz: return (880, 1_174.66)
         }
+    }
+
+    /// Picker groups, in order. "Yours" holds songs and files people add.
+    static let categories = ["Ambient", "Nature", "Tones", "Wake"]
+
+    /// Stable file name for the rendered system-alarm copy of this tone.
+    /// Bump `SleepWakeToneLibrary.renderVersion` when the DSP changes.
+    var fileSlug: String {
+        rawValue.lowercased()
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .joined(separator: "-")
+    }
+}
+
+/// A wake sound someone chose from their own music or files.
+///
+/// `file` tones are converted into `Library/Sounds`, so the system alarm can
+/// ring them with Forge closed. `appleMusic` songs are copy-protected and iOS
+/// will not hand them to an alarm, so they play in-app at wake when Forge is
+/// running, and the built-in `ForgeAlarm.sound` rings everywhere else.
+struct AlarmCustomTone: Codable, Equatable, Sendable {
+    enum Source: String, Codable, Sendable {
+        case file
+        case appleMusic
+    }
+
+    var source: Source
+    var title: String
+    var artist: String?
+    /// File name inside `Library/Sounds` for `.file`.
+    var fileName: String?
+    /// Apple Music catalog id for `.appleMusic`.
+    var storeID: String?
+
+    var subtitle: String {
+        switch source {
+        case .file:
+            return "Rings even when Forge is closed"
+        case .appleMusic:
+            return "Plays when Forge is open overnight. Otherwise your backup tone rings."
+        }
+    }
+
+    var icon: String {
+        source == .appleMusic ? "music.note" : "waveform.badge.plus"
     }
 }
 
@@ -70,6 +135,9 @@ struct ForgeAlarm: Identifiable, Codable, Equatable {
     var time: Date = Calendar.current.date(from: DateComponents(hour: 7, minute: 0)) ?? Date()
     var days: [Int] = [2, 3, 4, 5, 6]          // Mon–Fri
     var sound: AlarmSoundOption = .gentleRise
+    /// Optional song or file. `sound` stays the backup tone. Optional, so
+    /// alarms saved before this field decode unchanged.
+    var customTone: AlarmCustomTone?
     var snoozeMinutes: Int = 9
     var isSmartWake: Bool = true
     var smartWakeWindow: Int = 30               // minutes before alarm
@@ -341,6 +409,7 @@ enum SleepSoundKind: String, CaseIterable, Identifiable, Hashable, Sendable {
     case rain, ocean, forest, thunder, fan
     case fireplace, tibetan, chimes
     case binaural, hz432, deepFocus
+    case creek, crickets, wind, heartbeat, cabin
 
     var id: String { rawValue }
     static let storageKey = "forge.sleep.sound.kind.v1"
@@ -363,6 +432,11 @@ enum SleepSoundKind: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .binaural: return "Binaural"
         case .hz432: return "432 Hz"
         case .deepFocus: return "Deep Focus"
+        case .creek: return "Creek"
+        case .crickets: return "Night Crickets"
+        case .wind: return "Soft Wind"
+        case .heartbeat: return "Heartbeat"
+        case .cabin: return "Cabin Hum"
         }
     }
 
@@ -384,6 +458,11 @@ enum SleepSoundKind: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .binaural: return "headphones"
         case .hz432: return "tuningfork"
         case .deepFocus: return "brain.fill"
+        case .creek: return "drop.fill"
+        case .crickets: return "moon.stars.fill"
+        case .wind: return "leaf.fill"
+        case .heartbeat: return "heart.fill"
+        case .cabin: return "airplane"
         }
     }
 
@@ -405,14 +484,20 @@ enum SleepSoundKind: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .binaural: return SleepPalette.binaural
         case .hz432: return .success
         case .deepFocus: return SleepPalette.deepFocus
+        case .creek: return SleepPalette.ocean
+        case .crickets: return .success
+        case .wind: return SleepPalette.chimes
+        case .heartbeat: return SleepPalette.pink
+        case .cabin: return .textSecondary
         }
     }
 
     var category: SleepSoundCategory {
         switch self {
-        case .rain, .ocean, .forest, .thunder: return .nature
-        case .white, .brown, .pink, .fan: return .noise
-        case .fireplace, .cafe, .tibetan, .chimes: return .ambient
+        case .rain, .ocean, .forest, .thunder,
+             .creek, .crickets, .wind: return .nature
+        case .white, .brown, .pink, .fan, .cabin: return .noise
+        case .fireplace, .cafe, .tibetan, .chimes, .heartbeat: return .ambient
         case .lofi, .binaural, .hz432, .deepFocus: return .focus
         }
     }
@@ -435,6 +520,11 @@ enum SleepSoundKind: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .binaural: return "Two close tones beating slowly. Headphones help."
         case .hz432: return "A single 432 Hz tone, very quiet under a soft bed."
         case .deepFocus: return "Low pad with a slow pulse. Work, not sleep-first."
+        case .creek: return "Shallow water over stones. Brighter than ocean, steadier than rain."
+        case .crickets: return "A warm summer night: soft chirps over a low breeze."
+        case .wind: return "Slow gusts that rise and settle. No rain, no storm."
+        case .heartbeat: return "A slow, resting heartbeat. Steady and close."
+        case .cabin: return "Even engine hum, like a night flight. Blocks talk and traffic."
         }
     }
 

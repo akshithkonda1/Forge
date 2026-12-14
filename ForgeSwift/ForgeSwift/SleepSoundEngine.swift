@@ -272,6 +272,14 @@ final class SleepWakePlayer {
     @ObservationIgnored private var mixerRampTask: Task<Void, Never>?
     @ObservationIgnored private var hapticTask: Task<Void, Never>?
     @ObservationIgnored private var wasInterrupted = false
+    /// Plays a converted song or file over the (silent) synth until escalation.
+    @ObservationIgnored private var tonePlayer: AVAudioPlayerNode?
+    /// Apple Music owns the speaker. The engine starts only on escalation.
+    @ObservationIgnored private var musicActive = false
+    @ObservationIgnored private var musicPending = false
+    /// Changes on every start and stop, so a late Apple Music answer is dropped.
+    @ObservationIgnored private var startToken = UUID()
+    @ObservationIgnored private var currentRamp: VolumeRampCurve = .instant
     /// iOS 27 `ObservationToken`s or iOS 26 `NSObjectProtocol` observers.
     @ObservationIgnored private var sessionObservers: [Any] = []
 
@@ -338,7 +346,65 @@ final class SleepWakePlayer {
             struggling: struggling,
             selected: ForgeAlarmStore.shared.volumeRamp
         )
-        renderer.reset(rampSeconds: ramp.rampSeconds, sound: alarm.sound)
+        currentRamp = ramp
+        switch SleepWakeToneLibrary.inAppPlan(for: alarm) {
+        case .appleMusic(let storeID):
+            startWithMusic(alarm: alarm, storeID: storeID, ramp: ramp, struggling: struggling)
+        case .file(let name):
+            startEngine(alarm: alarm, ramp: ramp, struggling: struggling, toneFile: SleepWakeToneLibrary.url(for: name))
+        case .synth:
+            startEngine(alarm: alarm, ramp: ramp, struggling: struggling, toneFile: nil)
+        }
+    }
+
+    /// Apple Music first. If it will not play (no access, no subscription,
+    /// offline), the built-in tone rings at once instead.
+    private func startWithMusic(alarm: ForgeAlarm, storeID: String, ramp: VolumeRampCurve, struggling: Bool) {
+        let token = startToken
+        musicPending = true
+        Task { @MainActor [weak self] in
+            let playing = await SleepWakeMusicPlayer.shared.play(storeID: storeID)
+            guard let self else { return }
+            guard self.startToken == token else {
+                if playing { SleepWakeMusicPlayer.shared.stop() }
+                return
+            }
+            self.musicPending = false
+            guard playing else {
+                self.startEngine(alarm: alarm, ramp: ramp, struggling: struggling, toneFile: nil)
+                return
+            }
+            self.musicActive = true
+            self.isPlaying = true
+            self.wasInterrupted = false
+            self.startEscalation(rampSeconds: ramp.rampSeconds, struggling: struggling)
+            self.syncHapticCadence()
+        }
+    }
+
+    /// Escalation from a song: stop Apple Music and let the backup tone take the room.
+    private func handOffFromMusic() {
+        guard musicActive, let alarm = currentAlarm else { return }
+        musicActive = false
+        SleepWakeMusicPlayer.shared.stop()
+        let struggling = WakeStruggleStore.isRepeatStruggler()
+        startEngine(alarm: alarm, ramp: currentRamp, struggling: struggling, toneFile: nil)
+    }
+
+    private func startEngine(alarm: ForgeAlarm, ramp: VolumeRampCurve, struggling: Bool, toneFile: URL?) {
+        var toneBuffer: AVAudioPCMBuffer?
+        if let toneFile,
+           let file = try? AVAudioFile(forReading: toneFile),
+           let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+           (try? file.read(into: buffer)) != nil,
+           buffer.frameLength > 0 {
+            toneBuffer = buffer
+        }
+        renderer.reset(rampSeconds: ramp.rampSeconds, sound: alarm.sound, silentPrimary: toneBuffer != nil)
+        if stage != .primary {
+            renderer.escalateToBackup()
+            toneBuffer = nil
+        }
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1) else {
             failClosed(.formatUnavailable)
             return
@@ -360,8 +426,28 @@ final class SleepWakePlayer {
             failClosed(.engineStartFailed)
             return
         }
+        var player: AVAudioPlayerNode?
+        if let toneBuffer {
+            let node = AVAudioPlayerNode()
+            engine.attach(node)
+            do {
+                try engine.forgeConnect(node, to: engine.mainMixerNode, format: toneBuffer.format)
+                node.scheduleBuffer(toneBuffer, at: nil, options: .loops)
+                player = node
+            } catch {
+                // The song would not connect. Ring the built-in tone instead.
+                engine.detach(node)
+                renderer.reset(rampSeconds: ramp.rampSeconds, sound: alarm.sound)
+            }
+        }
+        let token = startToken
+        let songNode = player
         Task { @MainActor [weak self] in
             guard let self else { return }
+            guard self.startToken == token else {
+                engine.stop()
+                return
+            }
             do {
                 try await SleepAlarmAppleAPI.playbackSession.activate()
                 try engine.start()
@@ -369,6 +455,8 @@ final class SleepWakePlayer {
                 self.failClosed(.sessionActivateFailed)
                 return
             }
+            songNode?.play()
+            self.tonePlayer = songNode
             self.engine = engine
             self.isPlaying = true
             self.wasInterrupted = false
@@ -379,6 +467,7 @@ final class SleepWakePlayer {
     }
 
     func ensurePlaying(for alarm: ForgeAlarm) {
+        if musicPending { return }
         if isPlaying, !fault.isFailClosed { return }
         start(for: alarm)
     }
@@ -394,6 +483,12 @@ final class SleepWakePlayer {
         if clearFailsafe, let id = currentAlarm?.id {
             SleepAlarmScheduler.cancelFailsafe(alarmID: id)
         }
+        startToken = UUID()
+        musicPending = false
+        musicActive = false
+        SleepWakeMusicPlayer.shared.stop()
+        tonePlayer?.stop()
+        tonePlayer = nil
         engine?.stop()
         engine = nil
         isPlaying = false
@@ -443,6 +538,9 @@ final class SleepWakePlayer {
                     self.stage = next
                     if next != .primary {
                         self.renderer.escalateToBackup()
+                        self.tonePlayer?.stop()
+                        self.tonePlayer = nil
+                        self.handOffFromMusic()
                     }
                     self.syncHapticCadence()
                 }
@@ -482,6 +580,7 @@ final class SleepWakePlayer {
     private func failClosed(_ reason: SleepWakeAudioFault) {
         fault = reason
         isPlaying = false
+        tonePlayer = nil
         engine?.stop()
         engine = nil
         if stage == .primary { stage = .backup }
@@ -490,6 +589,8 @@ final class SleepWakePlayer {
     }
 
     private func handleSessionDrop() {
+        // Apple Music owns the speaker; Forge's own session is not active.
+        guard !musicActive else { return }
         guard isPlaying || fault.isFailClosed else { return }
         wasInterrupted = true
         engine?.pause()
@@ -567,8 +668,8 @@ final class SoundscapeRenderer: @unchecked Sendable {
 final class WakeToneRenderer: @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock(initialState: WakeToneDSP())
 
-    func reset(rampSeconds: Double, sound: AlarmSoundOption = .gentleRise) {
-        lock.withLock { $0.reset(rampSeconds: rampSeconds, sound: sound) }
+    func reset(rampSeconds: Double, sound: AlarmSoundOption = .gentleRise, silentPrimary: Bool = false) {
+        lock.withLock { $0.reset(rampSeconds: rampSeconds, sound: sound, silentPrimary: silentPrimary) }
     }
 
     func escalateToBackup() {
@@ -699,6 +800,42 @@ struct SoundscapeDSP: Sendable {
         case .deepFocus:
             let pulse = Float(0.55 + 0.45 * sin(t * 0.4))
             return (Float(sin(2 * Double.pi * 110 * t)) * 0.12 + brownClamped * 0.1) * pulse
+        case .creek:
+            let ripple = Float(0.6 + 0.4 * sin(t * 1.7) * sin(t * 0.43))
+            let bubble = white * white > 0.985 ? white * 0.09 : 0
+            return pinkVal * 0.24 * ripple + bubble + brownClamped * 0.06
+        case .crickets:
+            let bed = brownClamped * 0.1 + pinkVal * 0.05
+            if frames >= eventAt {
+                eventAmp = 0.1
+                lofiPhase = 0
+                eventAt = frames + boundedInt(9_000...20_000)
+            }
+            lofiPhase += 1
+            // Three short pulses per chirp, then quiet until the next one.
+            let gate: Float = lofiPhase < 6_600 && (lofiPhase / 1_100) % 2 == 0 ? 1 : 0
+            eventAmp *= 0.99985
+            return bed + Float(sin(2 * Double.pi * 4_400 * t)) * eventAmp * gate
+        case .wind:
+            let slow = 0.5 + 0.5 * sin(t * 0.13)
+            let gust = Float(0.35 + 0.65 * slow * (0.6 + 0.4 * sin(t * 0.37)))
+            return (brownClamped * 0.7 + pinkVal * 0.12) * gust
+        case .heartbeat:
+            // 60 bpm: a "lub" on the beat and a softer "dub" 0.3 s later.
+            lofiPhase += 1
+            let pos = lofiPhase % 22_050
+            var beat = brownClamped * 0.05
+            if pos < 2_000 {
+                beat += Float(sin(2 * Double.pi * 50 * t)) * (1 - Float(pos) / 2_000) * 0.5
+            }
+            let dub = pos - 6_600
+            if dub >= 0, dub < 1_600 {
+                beat += Float(sin(2 * Double.pi * 62 * t)) * (1 - Float(dub) / 1_600) * 0.35
+            }
+            return beat
+        case .cabin:
+            let hum = Float(sin(2 * Double.pi * 118 * t) * 0.05 + sin(2 * Double.pi * 236 * t) * 0.02)
+            return brownClamped * 0.75 + pinkVal * 0.1 + hum
         }
     }
 
@@ -747,8 +884,16 @@ struct WakeToneDSP: Sendable {
     var eventAmp: Float = 0
     var rng: UInt32 = 0xA5A5_1234
     var escalated: Bool = false
+    /// True while a song or file rings on top. The synth stays silent until
+    /// escalation, so the backup tone still takes over for heavy sleepers.
+    var silentPrimary: Bool = false
 
-    mutating func reset(rampSeconds: Double, sound: AlarmSoundOption = .gentleRise) {
+    mutating func reset(
+        rampSeconds: Double,
+        sound: AlarmSoundOption = .gentleRise,
+        silentPrimary: Bool = false
+    ) {
+        self.silentPrimary = silentPrimary
         t = 0
         frames = 0
         rampFrames = max(1, Int(rampSeconds * 22_050))
@@ -774,6 +919,7 @@ struct WakeToneDSP: Sendable {
         let freqs = escalated ? SleepWakeEscalation.backupFrequencies : sound.wakeFrequencies
         t += 1 / 22_050
         if t > 8 { t -= 8 }
+        if silentPrimary, !escalated { return 0 }
         if escalated {
             let cycle = frames % 13_230
             if cycle >= 8_820 { return 0 }
@@ -817,6 +963,43 @@ struct WakeToneDSP: Sendable {
         case .analogPulse:
             let pulse = frames % 6_615 < 2_205 ? Float(1) : Float(0.15)
             tone = Float(s1 * 0.30 + s2 * 0.12) * pulse
+        case .morningBells:
+            // A bell every half second, alternating two pitches.
+            let pos = frames % 11_025
+            let decay = Float(max(0, 1 - Double(pos) / 11_025))
+            let strike = (frames / 11_025) % 2 == 0 ? s1 : s2
+            tone = Float(strike * 0.34) * decay * decay
+        case .marimba:
+            // Quick wooden notes: up, up, down, rest.
+            let pos = frames % 5_512
+            let step = (frames / 5_512) % 4
+            let decay = Float(max(0, 1 - Double(pos) / 2_600))
+            let note: Double = step == 3 ? 0 : (step == 1 ? s2 : s1)
+            tone = Float(note * 0.36) * decay
+        case .harpRise:
+            let notes = [freqs.0, freqs.1, freqs.0 * 2, freqs.1 * 2]
+            let pos = frames % 4_410
+            let f = notes[(frames / 4_410) % notes.count]
+            let decay = Float(max(0, 1 - Double(pos) / 4_410))
+            tone = Float(sin(2 * Double.pi * f * t) * 0.3) * decay
+        case .songbird:
+            if frames >= eventAt {
+                eventAmp = 0.26
+                eventAt = frames + 6_000 + Int((rng >> 16) % 9_000)
+            }
+            eventAmp *= 0.9993
+            let trill = sin(2 * Double.pi * freqs.0 * t + 3 * sin(2 * Double.pi * 11 * t))
+            tone = Float(trill) * eventAmp
+        case .creekside:
+            let flow = Float(0.6 + 0.4 * sin(t * 0.6))
+            let splash = white * white > 0.97 ? white * 0.2 : white * 0.04
+            tone = Float(s1 * 0.16 + s2 * 0.09) * flow + splash
+        case .classicBuzz:
+            // Beep-beep, pause. Square-ish so it cuts through.
+            let cycle = frames % 11_025
+            let on = cycle < 2_756 || (cycle >= 4_410 && cycle < 7_166)
+            let square: Double = s1 >= 0 ? 0.24 : -0.24
+            tone = on ? Float(square + s2 * 0.08) : 0
         }
         return max(-1, min(1, tone * env))
     }
