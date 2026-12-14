@@ -49,7 +49,7 @@ enum ForgeLocalData {
             keychain: keychain,
             applicationSupport: applicationSupport,
             preserved: [ForgeDepartureCopy.folderName, AriaKokoroDelivery.applicationSupportFolder],
-            notExported: ["Forge/Reliability", "health-device-catalog.json"],
+            notExported: ["Forge/Reliability", "health-device-catalog.json", HealthTodayCache.folderName],
             scratchFolders: scratch
         )
     }

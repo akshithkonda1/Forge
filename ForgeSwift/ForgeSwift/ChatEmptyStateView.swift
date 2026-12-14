@@ -67,13 +67,15 @@ struct ChatEmptyStateView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// ARIA's mark: small, flat, no halo. The words below carry the moment.
+    /// ARIA's mark: big enough to read and watch turn, flat, no halo.
+    static let orbSize: CGFloat = 96
+
     private var orb: some View {
         AuroraOrbView(
             state: .idle,
             amplitude: 0.32,
             mood: mood,
-            size: 64,
+            size: Self.orbSize,
             followPresence: true
         )
         .environment(\.forgeMinimalAnimation, reduceMotion)

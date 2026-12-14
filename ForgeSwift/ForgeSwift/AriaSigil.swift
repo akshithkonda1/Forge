@@ -58,8 +58,8 @@ enum AriaSigilGeometry: Sendable {
     static let phaseOffsets: [Double] = [0.0, 0.33, 0.66]
     static let ringOpacities: [Double] = [0.88, 0.78, 0.62]
     /// Planetary orbits (Hz). Sign = direction (inner/outer prograde, middle retrograde).
-    static let idleOrbitHz: [Double] = [0.065, -0.042, 0.028]
-    static let speakingOrbitHz: [Double] = [0.11, -0.075, 0.048]
+    static let idleOrbitHz: [Double] = [0.16, -0.105, 0.07]
+    static let speakingOrbitHz: [Double] = [0.275, -0.1875, 0.12]
 
     struct EllipsePose: Equatable, Sendable {
         var rx: Double

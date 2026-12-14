@@ -175,6 +175,8 @@ extension HealthKitManager {
         }
         guard isAuthorized else {
             todayStats = .default
+            // No Health access: never show yesterday's launch numbers again.
+            HealthTodayCache.clear()
             return
         }
         
@@ -285,6 +287,10 @@ extension HealthKitManager {
             cyclingPower: performanceValues.4 ?? 0
         )
         lastTodayStatsAt = Date()
+        if let todayStats {
+            // Next launch shows these at once while it gathers fresh ones.
+            HealthTodayCache.save(todayStats)
+        }
         // RMSSD is ingested on its own BodyModel track. `todayStats.hrv` stays
         // SDNN from `fetchTodayHRV` — never overwritten with RMSSD.
         await ForgeHealthQueries.ingestHRVTruthLayer(store: healthStore)

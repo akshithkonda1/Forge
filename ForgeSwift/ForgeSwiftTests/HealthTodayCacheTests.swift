@@ -1,0 +1,52 @@
+import XCTest
+@testable import ForgeSwift
+
+final class HealthTodayCacheTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("health-today-cache-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    func testTodaysStatsComeBackOnTheNextLaunch() {
+        let stats = DailyHealthStats.default
+        HealthTodayCache.save(stats, in: folder)
+        let loaded = HealthTodayCache.load(now: stats.date, in: folder)
+        XCTAssertNotNil(loaded)
+        XCTAssertEqual(loaded?.steps, stats.steps)
+        XCTAssertEqual(loaded?.date.timeIntervalSince1970 ?? 0, stats.date.timeIntervalSince1970, accuracy: 0.001)
+    }
+
+    func testAnEarlierDayIsDeletedNotShown() throws {
+        let stats = DailyHealthStats.default
+        HealthTodayCache.save(stats, in: folder)
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: stats.date))
+        XCTAssertNil(HealthTodayCache.load(now: tomorrow, in: folder))
+        let file = folder.appendingPathComponent(HealthTodayCache.fileName)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testClearRemovesTheFile() {
+        HealthTodayCache.save(.default, in: folder)
+        HealthTodayCache.clear(in: folder)
+        XCTAssertNil(HealthTodayCache.load(in: folder))
+    }
+
+    func testUnreadableFileIsIgnored() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: folder.appendingPathComponent(HealthTodayCache.fileName))
+        XCTAssertNil(HealthTodayCache.load(in: folder))
+    }
+
+    func testTheCacheIsNotExportedAndStaysOffBackup() throws {
+        HealthTodayCache.save(.default, in: folder)
+        let values = try folder.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        XCTAssertEqual(values.isExcludedFromBackup, true)
+        XCTAssertTrue(ForgeLocalData.locations.notExported.contains(HealthTodayCache.folderName))
+    }
+}
