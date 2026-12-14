@@ -6,6 +6,16 @@ import UIKit
 
 // MARK: - Forge typefaces
 //
+// Forge draws San Francisco, Apple's system face (SF Pro Text / SF Pro
+// Display, picked by size). `usesSystemFace` routes every `sans` and `serif`
+// call to it, so the 240 call sites keep their roles and Dynamic Type scaling.
+// Display roles that were set in Instrument Serif become SF semibold at 80% of
+// the old size, because the serif was drawn ~25% large for its small x-height.
+// The web pages use the same stack with Segoe UI as the Windows fallback.
+//
+// The bundled faces below still ship and register, so turning
+// `usesSystemFace` off restores them exactly.
+//
 // Two families, both SIL Open Font License 1.1, shipped from ForgeSwift/Fonts
 // (licenses beside the files) and copied into the phone app, Watch, widget and
 // iMessage/Share extension bundles by the Xcode project, so every process
@@ -44,6 +54,57 @@ public enum ForgeFont {
 
     public static let sansFamily = "Geist"
     public static let serifFamily = "Instrument Serif"
+
+    /// True: San Francisco everywhere. False: the bundled Geist and Instrument Serif.
+    public static let usesSystemFace = true
+
+    /// SF size for a role that was set in Instrument Serif.
+    public static let displayScale: CGFloat = 0.8
+
+    // MARK: System face (San Francisco)
+
+    /// San Francisco at `size`. With `relativeTo` it scales with Dynamic Type.
+    /// System fonts follow Bold Text on their own, so no face stepping here.
+    public static func system(
+        _ size: CGFloat,
+        weight: Font.Weight = .regular,
+        relativeTo style: Font.TextStyle? = nil
+    ) -> Font {
+        guard let style else { return .system(size: size, weight: weight) }
+        // At the style's own size, the text style itself scales live.
+        if size == defaultSize(for: style) {
+            return .system(style, design: .default, weight: weight)
+        }
+        #if canImport(UIKit) && !os(watchOS)
+        return .system(size: scaledSize(size, relativeTo: style), weight: weight)
+        #else
+        return .system(style, design: .default, weight: weight)
+        #endif
+    }
+
+    #if canImport(UIKit) && !os(watchOS)
+    /// `size` at the user's current text size, scaled the way `style` scales.
+    public static func scaledSize(_ size: CGFloat, relativeTo style: Font.TextStyle) -> CGFloat {
+        UIFontMetrics(forTextStyle: uiTextStyle(style)).scaledValue(for: size)
+    }
+
+    static func uiTextStyle(_ style: Font.TextStyle) -> UIFont.TextStyle {
+        switch style {
+        case .largeTitle: return .largeTitle
+        case .title: return .title1
+        case .title2: return .title2
+        case .title3: return .title3
+        case .headline: return .headline
+        case .body: return .body
+        case .callout: return .callout
+        case .subheadline: return .subheadline
+        case .footnote: return .footnote
+        case .caption: return .caption1
+        case .caption2: return .caption2
+        default: return .body
+        }
+    }
+    #endif
 
     // MARK: Registration
 
@@ -136,6 +197,7 @@ public enum ForgeFont {
         weight: Font.Weight = .regular,
         relativeTo style: Font.TextStyle? = nil
     ) -> Font {
+        if usesSystemFace { return system(size, weight: weight, relativeTo: style) }
         registerIfNeeded()
         let name = face(for: weight, boldText: boldTextEnabled).rawValue
         if let style {
@@ -158,6 +220,10 @@ public enum ForgeFont {
         italic: Bool = false,
         relativeTo style: Font.TextStyle? = nil
     ) -> Font {
+        if usesSystemFace {
+            let display = system((size * displayScale).rounded(), weight: .semibold, relativeTo: style)
+            return italic ? display.italic() : display
+        }
         registerIfNeeded()
         let name = (italic ? Face.serifItalic : Face.serif).rawValue
         if let style {
