@@ -57,7 +57,7 @@ final class CyclePictureTests: XCTestCase {
         XCTAssertEqual(picture.physiologySignal, "thin")
         XCTAssertFalse(picture.combinedStreamThick)
         XCTAssertFalse(picture.canRaiseLoad)
-        XCTAssertTrue(picture.insight.localizedCaseInsensitiveContains("too sparse"))
+        XCTAssertTrue(picture.insight.localizedCaseInsensitiveContains("enough nights"))
     }
 
     func testKindIsTheDefaultSurfaceAndHidesFertileLanguage() {
@@ -86,5 +86,75 @@ final class CyclePictureTests: XCTestCase {
         )
         XCTAssertEqual(pregnant.title, "Pregnant")
         XCTAssertFalse(pregnant.showsFertileLanguage)
+        XCTAssertEqual(
+            CycleSurfacePolicy.sharedLifeStage(trackingEnabled: true, discretion: "clinical", lifeStage: "pregnant"),
+            "pregnant"
+        )
+        XCTAssertNil(CycleSurfacePolicy.sharedLifeStage(trackingEnabled: true, discretion: "kind", lifeStage: "pregnant"))
+        XCTAssertNil(CycleSurfacePolicy.sharedLifeStage(trackingEnabled: true, discretion: "stealth", lifeStage: "menopause"))
+        XCTAssertNil(CycleSurfacePolicy.sharedLifeStage(trackingEnabled: false, discretion: "clinical", lifeStage: "pregnant"))
+        XCTAssertTrue(CycleSurfacePolicy.allowsBleedMark(discretion: "clinical"))
+        XCTAssertFalse(CycleSurfacePolicy.allowsBleedMark(discretion: "kind"))
+        XCTAssertFalse(CycleSurfacePolicy.allowsBleedMark(discretion: "stealth"))
+    }
+
+    func testKindGlanceDoesNotSayCycleAndTrackingOffClearsTheWatch() {
+        let kind = CycleSurfacePolicy.glanceAccessibility(
+            discretion: "kind",
+            title: "Take it easy",
+            showsDayCount: false,
+            day: 14,
+            detail: "Period estimated tomorrow."
+        )
+        XCTAssertEqual(kind, "Take it easy")
+        XCTAssertFalse(kind.localizedCaseInsensitiveContains("cycle"))
+        XCTAssertFalse(kind.localizedCaseInsensitiveContains("period"))
+        XCTAssertFalse(CycleSurfacePolicy.concealedAccessibilityLabel.localizedCaseInsensitiveContains("cycle"))
+
+        let clinical = CycleSurfacePolicy.glanceAccessibility(
+            discretion: "clinical",
+            title: "Follicular",
+            showsDayCount: true,
+            day: 8,
+            detail: nil
+        )
+        XCTAssertTrue(clinical.localizedCaseInsensitiveContains("cycle"))
+        XCTAssertTrue(clinical.contains("day 8"))
+
+        let off = CycleSurfacePolicy.watchPublish(
+            trackingEnabled: false,
+            discretion: "clinical",
+            lifeStage: "pregnant",
+            physiologySignal: "wrist_temperature",
+            streamThick: true
+        )
+        XCTAssertNil(off.lifeStage)
+        XCTAssertNil(off.physiologySignal)
+        XCTAssertNil(off.streamThick)
+        XCTAssertTrue(off.clearPendingBleed)
+
+        let kindOn = CycleSurfacePolicy.watchPublish(
+            trackingEnabled: true,
+            discretion: "kind",
+            lifeStage: "pregnant",
+            physiologySignal: "thin",
+            streamThick: false
+        )
+        XCTAssertNil(kindOn.lifeStage)
+        XCTAssertNil(kindOn.physiologySignal)
+        XCTAssertNil(kindOn.streamThick)
+        XCTAssertFalse(kindOn.clearPendingBleed)
+
+        let clinicalOn = CycleSurfacePolicy.watchPublish(
+            trackingEnabled: true,
+            discretion: "clinical",
+            lifeStage: "pregnant",
+            physiologySignal: "wrist_temperature",
+            streamThick: true
+        )
+        XCTAssertEqual(clinicalOn.lifeStage, "pregnant")
+        XCTAssertEqual(clinicalOn.physiologySignal, "wrist_temperature")
+        XCTAssertEqual(clinicalOn.streamThick, true)
+        XCTAssertFalse(clinicalOn.clearPendingBleed)
     }
 }

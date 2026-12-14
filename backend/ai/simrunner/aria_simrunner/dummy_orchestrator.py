@@ -2080,6 +2080,14 @@ def _respond_via_lambda(
     gen_kwargs = {}
     if chat_payload is not None:
         gen_kwargs["seed"] = seed
+        raw_feed = chat_payload.get("ariaFeed")
+        if raw_feed is not None:
+            from services.web_ingest import accept_shared_page
+
+            gen_kwargs["shared_page"] = accept_shared_page(
+                raw_feed,
+                domain_allowed=permissions.allows,
+            )
     envelope = engine_mod.generate_response(
         safe,
         fused.context,

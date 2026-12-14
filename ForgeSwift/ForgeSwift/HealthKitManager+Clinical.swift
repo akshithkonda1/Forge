@@ -130,6 +130,8 @@ extension HealthKitManager {
     }
 
     /// Full multi-signal menstrual bundle for the high-accuracy cycle engine.
+    /// Flow, spotting, basal temperature, ovulation tests, and mucus are read
+    /// with a date predicate only, so any app that already wrote them is kept.
     ///
     /// Intermenstrual bleeding (spotting) is intentionally omitted from
     /// `flowSamples` so a read-back can never open a period. Deletions come

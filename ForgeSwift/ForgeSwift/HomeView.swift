@@ -172,7 +172,8 @@ struct HomeHeaderView: View {
         let f = DateFormatter()
         f.locale = .autoupdatingCurrent
         f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "EEEE, MMM d"
+        // Same fields, in the reader's regional order ("Saturday 13 December").
+        f.setLocalizedDateFormatFromTemplate("EEEEMMMd")
         return f
     }()
 

@@ -37,13 +37,13 @@ struct HomeCycleModule: View {
     }
 
     private var title: String {
-        if stealthHome { return "Cycle Health" }
+        if stealthHome { return "Forge" }
         if kindHome { return CycleDiscretionMode.kind.lockSafeLine }
         if cycleStore.settings.enabled, let day = cycleStore.snapshot.dayInCycle {
             return "\(cycleStore.snapshot.phase.label) · Day \(day)"
         }
         if cycleStore.consentedPeople.count > 1 {
-            return "Supporting \(cycleStore.consentedPeople.count) people"
+            return "Supporting \(ForgePlural.count(cycleStore.consentedPeople.count, "person", plural: "people"))"
         }
         if let person = cycleStore.selectedPerson ?? cycleStore.consentedPeople.first,
            person.settings.enabled, person.settings.consentAcknowledged {
@@ -61,7 +61,7 @@ struct HomeCycleModule: View {
             return CyclePrivacy.shortPromise
         }
         if kindHome {
-            return "Open Cycle Health for your log"
+            return "Open when you want the details."
         }
         if cycleStore.settings.enabled {
             return cycleStore.snapshot.trainingNote
@@ -78,8 +78,14 @@ struct HomeCycleModule: View {
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: FDS.Spacing.md) {
-                Text("CYCLE")
-                    .forgeSectionLabel()
+                HStack {
+                    Text(stealthHome || kindHome ? "Today" : "Cycle")
+                        .forgeSectionLabel()
+                    Spacer()
+                    Text("Open")
+                        .font(FDS.TypeScale.Dynamic.caption)
+                        .foregroundStyle(accent)
+                }
 
                 HStack(spacing: FDS.Spacing.md) {
                     ZStack {
@@ -199,7 +205,8 @@ struct HomeCycleModule: View {
         let f = DateFormatter()
         f.locale = .autoupdatingCurrent
         f.timeZone = .autoupdatingCurrent
-        f.dateFormat = "MMM d"
+        // "Dec 13" in the US, "13 Dec" in the UK.
+        f.setLocalizedDateFormatFromTemplate("MMMd")
         return f
     }()
 

@@ -350,7 +350,7 @@ struct EnergyScheduleCard: View {
             // Actionable next step — the one thing to do tonight, not a number to stare at.
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: "arrow.forward.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(tint)
                     .accessibilityHidden(true)
                 Text(debtAction(schedule.debtLevel))
@@ -594,7 +594,7 @@ struct EnergyScheduleCard: View {
             if !scrubbing, let upcoming = schedule.upcoming {
                 HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                     Image(systemName: "arrow.turn.down.right")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
                         .foregroundStyle(Color.textTertiary)
                         .frame(width: 22)
                         .accessibilityHidden(true)
@@ -702,7 +702,7 @@ struct EnergyScheduleCard: View {
             ForgeChip(label: "About \(EnergySchedule.minimumNights) nights", energy: .steel)
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: "bed.double.fill")
-                    .font(.system(size: 12))
+                    .font(.system(size: FDS.Icon.xs))
                     .foregroundStyle(Color.steel)
                     .accessibilityHidden(true)
                 Text("Tip: Tonight → I'm in bed builds the fastest signal")

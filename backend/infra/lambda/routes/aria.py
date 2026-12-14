@@ -440,6 +440,17 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
     guardrail = guidance.assess(message, triage_topic=triage_token)
     safety_band = guardrail.band if guardrail else guidance.COACH
     safety_lock = safety_band in guidance.SAFETY_LOCK_BANDS
+    feed_sent = "ariaFeed" in body
+    shared_page = None
+    if feed_sent and not safety_lock:
+        from services import web_ingest
+
+        shared_page = web_ingest.accept_shared_page(
+            body.get("ariaFeed"),
+            domain_allowed=permissions.allows,
+        )
+    # The page is a sidecar. It must not ride into fuse as account context.
+    payload.pop("ariaFeed", None)
 
     fused = fusion_mod.fuse_turn(
         uid,
@@ -531,6 +542,7 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
             guidance_band=safety_band,
             triage_topic=triage_token,
             relationship_level=living.relationship_level,
+            shared_page=shared_page,
         )
         _merge_fusion(response, fused)
         response.update(
@@ -542,6 +554,8 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
                 "reasoning_source": "deterministic",
             }
         )
+        if feed_sent:
+            response["sharedPage"] = shared_page if shared_page is not None and not safety_lock else None
         return ok(response)
 
     if fused.persona_status != "load_failed" and persona is not None and not safety_lock:
@@ -579,6 +593,7 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
                 guidance_band=safety_band,
                 triage_topic=triage_token,
                 relationship_level=living.relationship_level,
+                shared_page=shared_page,
             )
         )
     else:
@@ -595,6 +610,7 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
             guidance_band=safety_band,
             triage_topic=triage_token,
             relationship_level=living.relationship_level,
+            shared_page=shared_page,
         )
         response["agent"] = roster[0]
         response["agents"] = roster
@@ -745,6 +761,8 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
         extras["calendar_ingested"] = calendar_ingested
         if open_loop is not None:
             extras["open_loop"] = open_loop.to_dict()
+    if feed_sent:
+        extras["sharedPage"] = shared_page if shared_page is not None and not safety_lock else None
     response.update(extras)
     return ok(response)
 

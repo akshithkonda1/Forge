@@ -74,6 +74,46 @@ final class AppDomainStoresTests: XCTestCase {
 
     // MARK: - ProfileStore
 
+    func testAccountDeletionDoesNotReportSuccessWhileDataRemains() {
+        let store = AppStore()
+        store.profile.userProfile.name = "Akshith"
+        store.health.sleepData = [
+            SleepData(
+                date: "2026-12-01",
+                totalHours: 7,
+                deepMinutes: 60,
+                remMinutes: 80,
+                lightMinutes: 200,
+                awakeMinutes: 20,
+                score: 80
+            )
+        ]
+        store.chat.chatMessages = [
+            ChatMessage(
+                id: "m1",
+                role: .user,
+                content: "keep this",
+                timestamp: Date(),
+                richCard: nil,
+                toolCallsMade: nil
+            )
+        ]
+
+        let reported = store.deleteLocalAccount()
+        let profileLeft = !store.profile.userProfile.name.isEmpty
+        let healthLeft = !store.health.sleepData.isEmpty
+        let chatLeft = !store.chat.chatMessages.isEmpty
+        if reported {
+            XCTAssertEqual(store.profile.userProfile.name, "")
+            XCTAssertTrue(store.health.sleepData.isEmpty)
+            XCTAssertTrue(store.chat.chatMessages.isEmpty)
+        }
+        XCTAssertFalse(
+            reported && (profileLeft || healthLeft || chatLeft),
+            "deletion reported success while account data was still in memory"
+        )
+    }
+
     func testInPlaceProfileEditRunsTheProfileHook() {
         let profile = ProfileStore()
         var calls = 0

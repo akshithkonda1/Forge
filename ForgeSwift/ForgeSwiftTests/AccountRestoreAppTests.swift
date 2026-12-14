@@ -40,7 +40,7 @@ final class AccountRestoreAppTests: XCTestCase {
 
         let phrase = AccountExportPassphrase.make()
         let sealed = try AccountExportCrypto.seal(departure, passphrase: phrase)
-        let reread = try JSONDecoder().decode(AccountExportSealed.self, from: sealed.fileData)
+        let reread = try JSONDecoder().decode(AccountExportSealed.self, from: try sealed.encodedFile())
         let opened = try AccountExportCrypto.open(reread, passphrase: phrase)
         XCTAssertEqual(opened.summary, departure.summary)
         XCTAssertEqual(opened.restore, departure.restore)

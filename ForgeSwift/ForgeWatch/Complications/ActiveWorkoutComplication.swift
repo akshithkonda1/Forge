@@ -65,7 +65,7 @@ private struct ActiveWorkoutComplicationView: View {
                 }
             } else {
                 Image(systemName: "figure.run")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
                     .foregroundStyle(ForgePalette.textSecondary)
             }
         }
@@ -92,11 +92,11 @@ private struct ActiveWorkoutComplicationView: View {
     }
 
     private var rectangular: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
             if let workout {
-                HStack(spacing: 4) {
+                HStack(spacing: ForgeDS.Spacing.xs) {
                     Image(systemName: workout.workoutType.symbolName)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
                         .foregroundStyle(tint)
                         .widgetAccentable()
                     Text("\(workout.workoutType.displayName) · \(workout.elapsedLabel)")
@@ -122,9 +122,9 @@ private struct ActiveWorkoutComplicationView: View {
                     }
                 }
             } else {
-                HStack(spacing: 4) {
+                HStack(spacing: ForgeDS.Spacing.xs) {
                     Image(systemName: "figure.run")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
                         .foregroundStyle(ForgePalette.textSecondary)
                     Text("No session running")
                         .font(ForgeFont.sans(13, weight: .semibold))

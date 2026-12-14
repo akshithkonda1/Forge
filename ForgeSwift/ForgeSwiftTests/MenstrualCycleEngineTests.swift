@@ -470,7 +470,7 @@ final class CyclePhysiologyAndLifeStageTests: XCTestCase {
         XCTAssertEqual(snap.physiologySignal, "thin")
         XCTAssertNotEqual(snap.ovulationMethod, "wrist_temperature")
         XCTAssertFalse(snap.physiologyPullsLoad)
-        XCTAssertTrue(snap.insights.joined(separator: " ").localizedCaseInsensitiveContains("too sparse"))
+        XCTAssertTrue(snap.insights.joined(separator: " ").localizedCaseInsensitiveContains("enough nights"))
         let scale = MenstrualCycleEngine.coachingScale(for: snap)
         XCTAssertLessThanOrEqual(scale.intensityMultiplier, 1)
         XCTAssertTrue(scale.cappedForLowConfidence || scale.intensityMultiplier <= 1)
@@ -500,7 +500,7 @@ final class CyclePhysiologyAndLifeStageTests: XCTestCase {
     func testPregnancyAndMenopauseAreTrackingStatesNotPredictions() {
         let logs = [CycleDayLog(dayKey: "2026-03-01", flow: .light)]
         let asOf = CycleDayKey.date(from: "2026-03-10")!
-        for stage in [CycleLifeStage.pregnant, .postpartum, .menopause] {
+        for stage in [CycleLifeStage.pregnant, .postpartum, .menopause, .noPeriodExpected] {
             let snap = MenstrualCycleEngine.evaluate(logs: logs, settings: enabled(stage), asOf: asOf)
             XCTAssertNil(snap.nextPeriod, stage.rawValue)
             XCTAssertNil(snap.ovulationDayInCycle, stage.rawValue)
@@ -513,6 +513,12 @@ final class CyclePhysiologyAndLifeStageTests: XCTestCase {
             let json = String(data: (try? JSONEncoder().encode(digest)) ?? Data(), encoding: .utf8) ?? ""
             XCTAssertFalse(json.localizedCaseInsensitiveContains("pregnan"), stage.rawValue)
             XCTAssertFalse(json.localizedCaseInsensitiveContains("menopause"), stage.rawValue)
+            XCTAssertFalse(json.localizedCaseInsensitiveContains("no period"), stage.rawValue)
+            let banned = ["98%", "perfect use", "typical use", "due date", "iud"]
+            let note = stage.trackingNote.lowercased()
+            for word in banned {
+                XCTAssertFalse(note.contains(word), "\(stage.rawValue) note contains \(word)")
+            }
         }
     }
 
@@ -537,5 +543,31 @@ final class CyclePhysiologyAndLifeStageTests: XCTestCase {
         }
         let patterns = MenstrualCycleEngine.symptomPatterns(logs: logs)
         XCTAssertEqual(patterns.first?.line, "Cramps in 4 of the last 5 late-luteal windows.")
+        XCTAssertTrue(patterns.first?.spoken.localizedCaseInsensitiveContains("a little lighter") == true)
+    }
+
+    func testCrampsDuringPeriodsLightenABleedDay() {
+        var start = "2026-01-01"
+        var starts = [start]
+        for _ in 0..<4 {
+            start = CycleDayKey.addDays(start, 28)!
+            starts.append(start)
+        }
+        var logs: [CycleDayLog] = []
+        for day in starts.dropLast() {
+            logs.append(CycleDayLog(dayKey: day, flow: .medium, symptoms: [.cramps]))
+        }
+        logs.append(CycleDayLog(dayKey: starts.last!, flow: .medium))
+        let period = MenstrualCycleEngine.symptomPatterns(logs: logs).first { $0.window == "menstruation" }
+        XCTAssertEqual(period?.line, "Cramps in 4 of the last 4 periods.")
+        XCTAssertTrue(period?.spoken.localizedCaseInsensitiveContains("your") == false)
+        XCTAssertTrue(period?.spoken.localizedCaseInsensitiveContains("a little lighter") == true)
+        let snap = MenstrualCycleEngine.evaluate(
+            logs: logs,
+            settings: enabled(),
+            asOf: CycleDayKey.date(from: starts[0])!
+        )
+        XCTAssertTrue(snap.recommendRecoveryBias)
+        XCTAssertFalse(snap.recentCycleLengths.isEmpty)
     }
 }

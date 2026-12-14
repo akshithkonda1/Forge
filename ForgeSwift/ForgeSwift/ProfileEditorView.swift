@@ -332,6 +332,7 @@ struct ProfileEditorView: View {
                 .tint(.white)
                 .frame(width: ForgeUX.minTap - 8, height: ForgeUX.minTap - 8)
                 .background(Circle().fill(Color.ember))
+                .accessibilityLabel("Loading photo")
         } else {
             ZStack {
                 Circle().fill(Color.background).frame(width: 40, height: 40)

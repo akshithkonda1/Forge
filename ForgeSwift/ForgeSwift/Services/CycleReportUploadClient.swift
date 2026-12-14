@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ForgeCore
 
@@ -21,23 +22,26 @@ enum CycleReportUploadClient {
             && ForgeAuthClient.shared.session != nil
     }
 
-    static func requestTicket(
-        ciphertext: Data,
-        windowMonths: Int
-    ) async throws -> Ticket {
-        guard let base = apiBase else { throw ForgeAPI.Failure.notConfigured }
-        var request = URLRequest(url: base.appendingPathComponent("cycle/report-upload"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
+    /// Hash contract only. No chart, no key, no window length.
+    nonisolated static func uploadJSON(ciphertext: Data) -> [String: Any] {
+        let digest = Data(Insecure.MD5.hash(data: ciphertext)).base64EncodedString()
+        return [
             "contentType": CycleReportCrypto.contentType,
             "encrypted": true,
             "cipher": CycleReportCrypto.algorithm,
             "keyBits": CycleReportCrypto.keyBits,
+            "boxVersion": 1,
             "byteLength": ciphertext.count,
-            "ciphertext": ciphertext.base64EncodedString(),
-            "windowMonths": windowMonths,
-        ])
+            "contentMd5": digest,
+        ]
+    }
+
+    static func requestTicket(ciphertext: Data) async throws -> Ticket {
+        guard let base = apiBase else { throw ForgeAPI.Failure.notConfigured }
+        var request = URLRequest(url: base.appendingPathComponent("cycle/report-upload"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: uploadJSON(ciphertext: ciphertext))
         let (data, _) = try await ForgeAPI.send(request)
         return try JSONDecoder().decode(Ticket.self, from: data)
     }

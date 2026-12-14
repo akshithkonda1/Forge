@@ -76,67 +76,6 @@ final class SmartNotificationManager: ObservableObject {
     func requestAuthorization() async throws {
         _ = await ForgeNotificationScheduler.promptAuthorization()
     }
-    
-    func scheduleHydrationReminder(every hours: Int) async {
-        let content = UNMutableNotificationContent()
-        content.title = "💧 Hydration Check"
-        content.body = "Time to drink some water! You're doing great staying hydrated."
-        content.sound = .default
-        
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(hours * 3600), repeats: true)
-        let request = UNNotificationRequest(identifier: "hydration-repeating", content: content, trigger: trigger)
-        
-        try? await UNUserNotificationCenter.current().add(request)
-    }
-    
-    func scheduleMealReminder(time: DateComponents, mealType: String) async {
-        let content = UNMutableNotificationContent()
-        content.title = "🍽️ \(mealType) Time"
-        content.body = "Don't forget your \(mealType.lowercased())! Hit your protein goals today."
-        content.sound = .default
-        
-        let trigger = UNCalendarNotificationTrigger(dateMatching: time, repeats: true)
-        let request = UNNotificationRequest(identifier: "meal-\(mealType)", content: content, trigger: trigger)
-        
-        try? await UNUserNotificationCenter.current().add(request)
-    }
-    
-    func scheduleSleepReminder(bedtime: DateComponents) async {
-        let hour = Double(bedtime.hour ?? 22) + Double(bedtime.minute ?? 0) / 60.0
-        await ForgeNotificationScheduler.schedulePhoneWindDown(bedtimeHour: hour)
-    }
-
-    /// Replaces any prior recommendation notifications with the current top
-    /// high-impact picks. Non-repeating — each load reschedules from fresh data,
-    /// so the user is never nudged about a recommendation that no longer applies.
-    func scheduleRecommendationReminders(_ recommendations: [AIRecommendation]) async {
-        let center = UNUserNotificationCenter.current()
-
-        // Clear stale recommendation notifications so we never stack duplicates.
-        let pending = await center.pendingNotificationRequests()
-        let staleIDs = pending.map(\.identifier).filter { $0.hasPrefix("recommendation-") }
-        if !staleIDs.isEmpty {
-            center.removePendingNotificationRequests(withIdentifiers: staleIDs)
-        }
-
-        // Nudge the top high-impact recommendations, spaced a couple hours out.
-        let picks = Array(recommendations.filter { $0.impact == .high }.prefix(2))
-        for (i, rec) in picks.enumerated() {
-            let content = UNMutableNotificationContent()
-            content.title = "⚡️ \(rec.title)"
-            content.body = rec.description
-            content.sound = .default
-
-            let delay = TimeInterval((i + 1) * 2 * 3600)  // 2h, then 4h
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
-            let request = UNNotificationRequest(
-                identifier: "recommendation-\(rec.id.uuidString)",
-                content: content,
-                trigger: trigger
-            )
-            try? await center.add(request)
-        }
-    }
 }
 
 enum LifestyleWidgetBridge {

@@ -125,7 +125,7 @@ struct ProfileAvatarView: View {
                     .accessibilityIgnoresInvertColors()
             } else {
                 Circle()
-                    .fill(LinearGradient.emberGradient)
+                    .fill(Color.ember)
                     .frame(width: size, height: size)
                 Text(initials.isEmpty ? "?" : initials)
                     .font(ForgeFont.sans(size * 0.37, weight: .bold))

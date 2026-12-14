@@ -39,7 +39,7 @@ struct SleepSummaryView: View {
                     systemImage: "sparkles",
                     title: "ARIA's pick tonight",
                     body_: tonightDecision.briefingBeat,
-                    accent: ForgePalette.violet
+                    accent: ForgePalette.aurora
                 )
 
                 ContextCard(
@@ -157,7 +157,7 @@ struct SleepSummaryView: View {
         ForgeActionButton(
             title: reminderScheduled ? "Reminder set ✓" : "Remind me at wind-down",
             systemImage: reminderScheduled ? "bell.fill" : "bell",
-            tint: ForgePalette.violet,
+            tint: ForgePalette.aurora,
             accessibilityHint: "Schedules one gentle reminder at tonight's suggested wind-down time."
         ) {
             Task {

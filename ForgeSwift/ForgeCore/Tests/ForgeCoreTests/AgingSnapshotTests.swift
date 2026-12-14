@@ -51,6 +51,7 @@ final class AgingSnapshotTests: XCTestCase {
         XCTAssertGreaterThan(snap.biologicalAge ?? 0, 35)
         XCTAssertEqual(snap.oneBreathLine, "Your cardiovascular age is above your actual age.")
         XCTAssertTrue(snap.trainingHint.localizedCaseInsensitiveContains("rest"))
+        XCTAssertFalse(snap.trainingHint.localizedCaseInsensitiveContains("recovery"))
     }
 
     func testCalendarOnlyDoesNotInventAGap() {

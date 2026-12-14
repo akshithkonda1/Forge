@@ -3,6 +3,28 @@ import XCTest
 
 final class CycleVaultAppTests: XCTestCase {
 
+    func testReportUploadBodyIsAHashContract() throws {
+        let cipher = Data("sealed-box".utf8)
+        let body = CycleReportUploadClient.uploadJSON(ciphertext: cipher)
+        XCTAssertEqual(
+            Set(body.keys),
+            Set(["contentType", "encrypted", "cipher", "keyBits", "boxVersion", "byteLength", "contentMd5"])
+        )
+        XCTAssertEqual(body["contentType"] as? String, "application/octet-stream")
+        XCTAssertEqual(body["encrypted"] as? Bool, true)
+        XCTAssertEqual(body["cipher"] as? String, "AES-256-GCM")
+        XCTAssertEqual(body["keyBits"] as? Int, 256)
+        XCTAssertEqual(body["boxVersion"] as? Int, 1)
+        XCTAssertEqual(body["byteLength"] as? Int, cipher.count)
+        let digest = body["contentMd5"] as? String
+        XCTAssertNotNil(digest)
+        XCTAssertFalse(digest?.contains("sealed-box") == true)
+        let encoded = String(data: try JSONSerialization.data(withJSONObject: body), encoding: .utf8) ?? ""
+        for leaked in ["windowMonths", "plaintext", "keyHex", "symptoms", "period"] {
+            XCTAssertFalse(encoded.contains(leaked), leaked)
+        }
+    }
+
     func testSelectableSupportRolesArePartnerRelativeParent() {
         XCTAssertEqual(CycleSupportRole.selectableRoles, [.romantic, .family, .child])
         XCTAssertEqual(CycleSupportRole.romantic.label, "Partner")

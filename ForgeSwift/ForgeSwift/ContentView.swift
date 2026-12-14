@@ -445,6 +445,8 @@ struct MainTabView: View {
                     ForgeBottomNav(namespace: namespace)
                 }
             }
+            // iPad: a centred, readable column for every tab and the nav.
+            .forgeReadableWidth()
 
             if waitingToMeetAria {
                 AriaMeetView(

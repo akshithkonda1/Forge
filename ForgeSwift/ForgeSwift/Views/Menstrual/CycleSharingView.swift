@@ -255,7 +255,7 @@ struct CycleSharingView: View {
                     .font(HomeType.status)
                     .foregroundStyle(Color.textPrimary)
                     .forgeWrapping()
-                Text("Stop sharing deletes the old card in iCloud. Until that delete finishes, someone on an older Forge can still open the last one. This phone does not save a new card.")
+                Text("Stop sharing deletes the old card in iCloud. If that delete fails, this screen says so, and someone on an older Forge can still open the last card. This phone does not save a new card.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textTertiary)
                     .forgeWrapping()
@@ -267,7 +267,7 @@ struct CycleSharingView: View {
         .forgeWell()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("iCloud sharing is off")
-        .accessibilityValue("Stop sharing deletes the old card. This phone does not save a new one.")
+        .accessibilityValue("Stop sharing deletes the old card. If the delete fails, this screen says so. This phone does not save a new card.")
     }
 
     private var stopSharingButton: some View {

@@ -56,7 +56,7 @@ final class AccountExportTests: XCTestCase {
         let phrase = AccountExportPassphrase.make(bytes: Data(repeating: 0xAB, count: 20))
         XCTAssertTrue(phrase.contains("-"))
         let sealed = try AccountExportCrypto.seal(archive, passphrase: phrase)
-        let encoded = sealed.fileData
+        let encoded = try sealed.encodedFile()
         XCTAssertFalse(String(data: encoded, encoding: .utf8)?.contains(phrase) == true)
         XCTAssertFalse(String(data: encoded, encoding: .utf8)?.contains("short sessions") == true)
         let opened = try AccountExportCrypto.open(sealed, passphrase: phrase)
@@ -119,7 +119,7 @@ final class AccountExportTests: XCTestCase {
         XCTAssertTrue(archive.isRestorable)
         let phrase = AccountExportPassphrase.make()
         let sealed = try AccountExportCrypto.seal(archive, passphrase: phrase)
-        XCTAssertFalse(String(decoding: sealed.fileData, as: UTF8.self).contains("Alex"))
+        XCTAssertFalse(String(decoding: try sealed.encodedFile(), as: UTF8.self).contains("Alex"))
         let opened = try AccountExportCrypto.open(sealed, passphrase: phrase)
         XCTAssertEqual(opened.restore, restore)
         XCTAssertEqual(opened.summary, archive.summary)

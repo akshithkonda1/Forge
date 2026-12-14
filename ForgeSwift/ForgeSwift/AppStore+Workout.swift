@@ -8,6 +8,37 @@ import FoundationModels
 
 extension AppStore {
 
+    /// Readiness first, then the cycle scale. Every production path uses this
+    /// so a later session builder cannot forget the snapshot.
+    func scaledWorkout(
+        _ workout: WorkoutPlan,
+        readiness: ReadinessData,
+        experience: ExperienceLevel
+    ) -> WorkoutPlan {
+        Self.scaledWorkout(
+            workout,
+            readiness: readiness,
+            experience: experience,
+            cycle: MenstrualHealthStore.shared.trainingSnapshot
+        )
+    }
+
+    /// The same scale for work off the main actor (the daily refresh). The
+    /// caller reads the cycle snapshot on the main actor first.
+    nonisolated static func scaledWorkout(
+        _ workout: WorkoutPlan,
+        readiness: ReadinessData,
+        experience: ExperienceLevel,
+        cycle: MenstrualCycleSnapshot?
+    ) -> WorkoutPlan {
+        AdaptiveEngine.apply(
+            to: workout,
+            readiness: readiness,
+            experience: experience,
+            cycle: cycle
+        )
+    }
+
     /// Pushes today's session read (readiness framing, muscle emphasis,
     /// intensity flags, calorie projection — the same lines
     /// `WorkoutInsightsView` already renders under "ARIA INSIGHTS") into
@@ -138,8 +169,8 @@ extension AppStore {
             intensity: intensity,
             exercises: exercises
         )
-        self.workout.todayWorkout = AdaptiveEngine.apply(
-            to: plan,
+        self.workout.todayWorkout = scaledWorkout(
+            plan,
             readiness: self.health.readiness,
             experience: self.profile.userProfile.experienceLevel
         )
@@ -167,11 +198,10 @@ extension AppStore {
             intensity: .moderate,
             exercises: exercises
         )
-        self.workout.todayWorkout = AdaptiveEngine.apply(
-            to: mapped,
+        self.workout.todayWorkout = scaledWorkout(
+            mapped,
             readiness: self.health.readiness,
-            experience: self.profile.userProfile.experienceLevel,
-            cycle: MenstrualHealthStore.shared.trainingSnapshot
+            experience: self.profile.userProfile.experienceLevel
         )
     }
 
@@ -194,19 +224,8 @@ extension AppStore {
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         return self.health.workoutHistory.contains { history in
-            if let historyDate = ISO8601DateFormatter().date(from: history.date) {
-                return cal.isDate(historyDate, inSameDayAs: today)
-            }
-            if history.date.count >= 10 {
-                let f = DateFormatter()
-                f.calendar = cal.dayKeyCalendar
-                f.locale = Locale(identifier: "en_US_POSIX")
-                f.dateFormat = "yyyy-MM-dd"
-                if let historyDate = f.date(from: String(history.date.prefix(10))) {
-                    return cal.isDate(historyDate, inSameDayAs: today)
-                }
-            }
-            return false
+            guard let historyDate = WorkoutHistoryDate.parse(history.date, calendar: cal) else { return false }
+            return cal.isDate(historyDate, inSameDayAs: today)
         }
     }
 
@@ -223,12 +242,8 @@ extension AppStore {
                 return cal.startOfDay(for: date)
             }
             if raw.count >= 10 {
-                let slice = String(raw.prefix(10))
-                let f = DateFormatter()
-                f.calendar = cal.dayKeyCalendar
-                f.locale = Locale(identifier: "en_US_POSIX")
-                f.dateFormat = "yyyy-MM-dd"
-                return f.date(from: slice).map { cal.startOfDay(for: $0) }
+                return WorkoutHistoryDate.dayKey(String(raw.prefix(10)), calendar: cal)
+                    .map { cal.startOfDay(for: $0) }
             }
             return nil
         }
@@ -287,5 +302,39 @@ enum WorkoutSessionStamp {
             return startedAt.addingTimeInterval(TimeInterval(max(0, elapsedSeconds)))
         }
         return now
+    }
+}
+
+// MARK: - Workout history dates
+
+/// Parses `WorkoutHistory.date` (an ISO 8601 instant, or a `yyyy-MM-dd` day
+/// key) with shared parsers. Home reads "trained today" and "this week"
+/// several times per redraw, and building a formatter per workout each time
+/// made that cost grow with history. Day-key parsers are cached per time zone
+/// so a zone change still parses in the new zone.
+enum WorkoutHistoryDate {
+    private static let instant = ISO8601DateFormatter()
+    private static let dayKeyParsers = NSCache<NSString, DateFormatter>()
+
+    static func parse(_ raw: String, calendar: Calendar = .current) -> Date? {
+        if let date = instant.date(from: raw) { return date }
+        guard raw.count >= 10 else { return nil }
+        return dayKey(String(raw.prefix(10)), calendar: calendar)
+    }
+
+    static func dayKey(_ key: String, calendar: Calendar = .current) -> Date? {
+        let cacheKey = calendar.timeZone.identifier as NSString
+        let parser: DateFormatter
+        if let cached = dayKeyParsers.object(forKey: cacheKey) {
+            parser = cached
+        } else {
+            parser = DateFormatter()
+            parser.calendar = calendar.dayKeyCalendar
+            parser.timeZone = calendar.timeZone
+            parser.locale = Locale(identifier: "en_US_POSIX")
+            parser.dateFormat = "yyyy-MM-dd"
+            dayKeyParsers.setObject(parser, forKey: cacheKey)
+        }
+        return parser.date(from: key)
     }
 }

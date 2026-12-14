@@ -324,7 +324,7 @@ enum SleepAlarmKitBridge: Sendable {
         let attributes = AlarmAttributes(
             presentation: AlarmPresentation(alert: alert),
             metadata: WakeMetadata(label: alarm.label),
-            tintColor: ForgePalette.violet
+            tintColor: ForgePalette.aurora
         )
         let configuration = AlarmManager.AlarmConfiguration.alarm(
             schedule: schedule,

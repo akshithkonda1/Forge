@@ -584,6 +584,30 @@ def _is_prescription_request(lower: str) -> bool:
     )
 
 
+def untrusted_text_crosses_clinical_line(text: str) -> bool:
+    """True when untrusted text asks for, or states, a diagnosis or a dose.
+
+    A fetched page is not the user. Diagnosis and medication language in that
+    page must not become ARIA's reply and must not enter the model prompt.
+    """
+    raw = str(text or "").strip()
+    if not raw:
+        return False
+    lower = raw.lower()
+    if _is_diagnosis_request(lower) or _is_prescription_request(lower):
+        return True
+    if _DIAGNOSTIC_ASSERTION_RE.search(lower):
+        return True
+    if _has(lower, _PRESCRIBE_ASSERTION):
+        return True
+    if _DOSE_RE.search(lower) and (
+        _has(lower, _MED_TERMS)
+        or _has(lower, ("take ", "start ", "stop taking", "prescribe"))
+    ):
+        return True
+    return False
+
+
 # (topic, substring cues). "burn" is whole-word so "burnout" / "heartburn"
 # stay coaching; see _FIRST_AID_BURN_WORDS.
 _FIRST_AID_TOPIC_CUES: tuple[tuple[str, tuple[str, ...]], ...] = (
