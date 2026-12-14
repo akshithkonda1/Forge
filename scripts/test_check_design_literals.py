@@ -48,7 +48,7 @@ class CountTests(unittest.TestCase):
 
 
 class CompareTests(unittest.TestCase):
-    def test_an_increase_or_a_new_file_fails_and_a_decrease_does_not(self):
+    def test_compare_reports_increases_and_decreases_and_both_fail_the_gate(self):
         baseline = {"a.swift": {"hex": 2}, "b.tsx": {"px": 1}}
         current = {"a.swift": {"hex": 3}, "b.tsx": {}, "c.swift": {"font": 1}}
         increases, decreases = literals.compare(current, baseline)
@@ -57,14 +57,20 @@ class CompareTests(unittest.TestCase):
             "c.swift: 1 font literal(s), baseline 0",
         ])
         self.assertEqual(decreases, ["b.tsx: 0 px literal(s), baseline 1"])
+        self.assertTrue(literals.failed(increases, []))
+        self.assertTrue(literals.failed([], decreases))
+        self.assertFalse(literals.failed([], []))
 
     def test_the_committed_baseline_matches_the_tree(self):
         # CI runs the check itself; this keeps a stale baseline from hiding
         # an increase behind an earlier, larger count.
         current = literals.count()
         baseline = __import__("json").loads(literals.BASELINE.read_text(encoding="utf-8"))
-        increases, _ = literals.compare(current, baseline)
+        increases, decreases = literals.compare(current, baseline)
         self.assertEqual(increases, [])
+        # A baseline left above the tree hides a later increase up to the old
+        # count. Lock every decrease in the same change that removes it.
+        self.assertEqual(decreases, [])
 
 
 if __name__ == "__main__":
