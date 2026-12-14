@@ -195,7 +195,7 @@ final class SleepWakeEngineTests: XCTestCase {
     }
 
     func testSoundLibraryHasNamedBedsNotJustBrown() {
-        XCTAssertEqual(SleepSoundKind.allCases.count, 16)
+        XCTAssertEqual(SleepSoundKind.allCases.count, 21)
         XCTAssertEqual(
             Set(SleepSoundKind.tonightPicks),
             [.cafe, .brown, .white, .lofi]
