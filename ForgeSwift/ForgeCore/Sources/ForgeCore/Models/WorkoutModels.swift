@@ -40,7 +40,7 @@ public enum ForgeWorkoutType: String, Codable, CaseIterable, Identifiable, Senda
         case .cardio:   return ForgePalette.steel
         case .hiit:     return ForgePalette.danger
         case .yoga:     return ForgePalette.success
-        case .mobility: return ForgePalette.violet
+        case .mobility: return ForgePalette.aurora
         }
     }
 

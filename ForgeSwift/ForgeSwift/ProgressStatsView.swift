@@ -336,6 +336,7 @@ struct StatsManualEntrySheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Color.background.ignoresSafeArea())
             .navigationTitle("Log today")
@@ -479,7 +480,7 @@ struct QuickStatCard: View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             HStack(alignment: .top, spacing: FDS.Spacing.xs) {
                 Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(Color.ember)
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
@@ -686,7 +687,7 @@ struct MilestoneCard: View {
             ForgeAdaptiveStack(spacing: FDS.Spacing.sm, alignment: .firstTextBaseline) {
                 HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
                     Image(systemName: icon)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: FDS.Icon.sm, weight: .semibold))
                         .foregroundStyle(color)
                         .accessibilityHidden(true)
                     Text(title)
@@ -732,7 +733,7 @@ struct ShareProgressView: View {
         var lines = ["My Forge progress 🔥"]
         let workouts = store.progressSummary?.workoutsCompleted ?? store.health.workoutHistory.count
         if workouts > 0 {
-            lines.append("• \(workouts) workouts this month")
+            lines.append("• \(ForgePlural.count(workouts, "workout")) this month")
         }
         if store.health.currentStreak > 0 {
             lines.append("• \(store.health.currentStreak)-day streak")
@@ -761,6 +762,7 @@ struct ShareProgressView: View {
                 }
                 .forgeScreenInsets(top: ForgeLayout.groupBreak)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.background.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

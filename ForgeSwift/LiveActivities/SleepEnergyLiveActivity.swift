@@ -20,7 +20,7 @@ struct SleepEnergyLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     Label("Sleep", systemImage: "moon.stars.fill")
                         .font(ForgeFont.sans(13, weight: .semibold))
-                        .foregroundStyle(ForgePalette.violet)
+                        .foregroundStyle(ForgePalette.aurora)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if let stretch = HomeWidgetSleepDisplay.shortStretchText(state.shortStretchHours) {
@@ -51,14 +51,14 @@ struct SleepEnergyLiveActivity: Widget {
                 }
             } compactLeading: {
                 Image(systemName: "moon.stars.fill")
-                    .foregroundStyle(ForgePalette.violet)
+                    .foregroundStyle(ForgePalette.aurora)
             } compactTrailing: {
                 Text(compactTrailing(state))
                     .font(ForgeFont.sans(12, weight: .semibold))
                     .minimumScaleFactor(0.7)
             } minimal: {
                 Image(systemName: "moon.stars.fill")
-                    .foregroundStyle(ForgePalette.violet)
+                    .foregroundStyle(ForgePalette.aurora)
             }
         }
     }
@@ -80,8 +80,8 @@ private struct LockScreenSleepEnergyView: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: "moon.stars.fill")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(ForgePalette.violet)
+                .font(.system(size: ForgeDS.Icon.xl, weight: .semibold))
+                .foregroundStyle(ForgePalette.aurora)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)

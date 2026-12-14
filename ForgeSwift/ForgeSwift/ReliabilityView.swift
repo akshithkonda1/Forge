@@ -33,6 +33,7 @@ struct ReliabilityView: View {
                     ProgressView()
                         .tint(.textSecondary)
                         .frame(maxWidth: .infinity)
+                        .accessibilityLabel("Loading reliability report")
                 }
             }
         }

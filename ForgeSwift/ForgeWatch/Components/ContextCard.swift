@@ -34,7 +34,7 @@ struct ContextCard: View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
             HStack(spacing: ForgeDS.Spacing.sm) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(accent)
                 Text(title)
                     .font(ForgeType.caption(13))

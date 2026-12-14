@@ -806,15 +806,15 @@ final class OnboardingCoordinator {
             AriaContextStore.shared.applyCalendarIngestTags(tags)
             AriaContextStore.shared.applyLifestyleAssets(CalendarManager.shared.lifestyleAssets)
             await ariaSay(
-                "Calendar connected — I see \(calendarBusyToday) busy windows today. I'll fit training around them, not on top of them. I only read this week — kinds and busy windows, never titles.",
+                "Calendar connected — I see \(ForgePlural.count(calendarBusyToday, "busy window")) today. I'll fit training around them, not on top of them. I only read this week — kinds and busy windows, never titles.",
                 mood: .energized
             )
         } catch {
             calendarState = .denied
-            let reason = CalendarManager.shared.authorizationErrorMessage
-                ?? error.localizedDescription
+            // ARIA says this aloud: no system error text or internal wording
+            // ("Calendar ingest skipped: …"). Settings keeps the detail.
             await ariaSay(
-                "Calendar not connected — \(reason)",
+                "Calendar not connected, and that's fine. I'll plan without it, and you can turn it on later in Settings.",
                 mood: .calm
             )
         }

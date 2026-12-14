@@ -49,6 +49,7 @@ struct AriaMemoryControlsView: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .forgeScreenBackground(accent: .ember)
         .navigationTitle("Aria's memory")
         .navigationBarTitleDisplayMode(.inline)
@@ -381,6 +382,7 @@ struct AriaMemoryControlsView: View {
                         .forgeInsetTile(radius: FDS.Radius.md)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .ember)
             .navigationTitle(contextEditingID == nil ? "Add a note" : "Edit note")
             .navigationBarTitleDisplayMode(.inline)
@@ -470,6 +472,7 @@ struct AriaMemoryControlsView: View {
                     )
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .ember)
             .navigationTitle("Health conditions")
             .navigationBarTitleDisplayMode(.inline)
@@ -785,7 +788,7 @@ struct AriaMemoryControlsView: View {
         } label: {
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: FDS.Icon.lg, weight: .semibold))
                     .foregroundStyle(selected ? Color.ember : Color.textTertiary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
@@ -894,6 +897,7 @@ struct AriaMemoryControlsView: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .ember)
             .navigationTitle(model.editingID == nil ? "Add a note" : "Edit note")
             .navigationBarTitleDisplayMode(.inline)

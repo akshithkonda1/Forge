@@ -48,11 +48,9 @@ final class LifestyleViewModel: ObservableObject {
 
     private let healthManager = HealthKitManager.shared
     private let workoutManager = WorkoutPlanManager()
-    private let notificationManager = SmartNotificationManager.shared
     static let shared = LifestyleViewModel()
 
     private var lastLoadAt: Date?
-    private var remindersArmed = false
     private var lastInsightAt: Date?
     private var lastInsightKey: String?
     private static let loadTTL: TimeInterval = 90
@@ -183,10 +181,6 @@ final class LifestyleViewModel: ObservableObject {
         qolHistory = LifestyleWellbeingStore.recordQOL(metrics.qualityOfLifeScore)
         lastLoadAt = Date()
 
-        if !remindersArmed {
-            remindersArmed = true
-            await scheduleSmartReminders()
-        }
         syncAriaContext()
     }
 
@@ -552,28 +546,6 @@ final class LifestyleViewModel: ObservableObject {
         return suggestions
     }
     
-    private func scheduleSmartReminders() async {
-        // Hydration reminder every 2 hours
-        await notificationManager.scheduleHydrationReminder(every: 2)
-        
-        // Meal reminders
-        var lunch = DateComponents()
-        lunch.hour = 12
-        lunch.minute = 0
-        await notificationManager.scheduleMealReminder(time: lunch, mealType: "Lunch")
-        
-        var dinner = DateComponents()
-        dinner.hour = 18
-        dinner.minute = 30
-        await notificationManager.scheduleMealReminder(time: dinner, mealType: "Dinner")
-        
-        // Sleep reminder
-        var bedtime = DateComponents()
-        bedtime.hour = 22
-        bedtime.minute = 0
-        await notificationManager.scheduleSleepReminder(bedtime: bedtime)
-    }
-
     private func fetchMetrics() async throws -> LifestyleMetrics {
         // Grade every aspect of life we actually have data for, personalized to
         // the profile. No fabricated "82" when data is thin and no "insufficient

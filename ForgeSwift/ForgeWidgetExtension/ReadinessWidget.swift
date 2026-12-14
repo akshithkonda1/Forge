@@ -23,16 +23,20 @@ struct ReadinessWidgetView: View {
                     .font(ForgeFont.sans(.caption, weight: .bold))
             }
             .gaugeStyle(.accessoryCircularCapacity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetSpokenSummary.readiness(entry.snapshot))
         case .accessoryRectangular, .accessoryInline:
             HStack(spacing: 6) {
                 Image(systemName: "bolt.heart.fill")
                 Text(hasScore ? "\(score) · \(band.label)" : "Readiness —")
                     .font(.caption.weight(.semibold))
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetSpokenSummary.readiness(entry.snapshot))
         default:
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
                 WidgetChrome.eyebrow("Readiness", color: tint)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: ForgeDS.Spacing.xs) {
                     Text(scoreText)
                         .font(ForgeFont.sans(42, weight: .bold))
                         .foregroundStyle(ForgePalette.textPrimary)
@@ -49,7 +53,7 @@ struct ReadinessWidgetView: View {
                     .lineLimit(2)
                 Spacer(minLength: 0)
             }
-            .padding(16)
+            .padding(ForgeDS.Spacing.lg)
         }
     }
 }

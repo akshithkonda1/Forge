@@ -55,14 +55,24 @@ struct ForgeSecondaryButton: View {
     var title: String
     var icon: String? = nil
     var accent: Color = .steel
+    /// Shows a spinner in place of the icon and ignores taps, without dimming.
+    /// Do not mark the button disabled while loading: that clears `isEnabled`
+    /// and this button fades to `ForgeDS.disabledOpacity`.
+    var isLoading: Bool = false
     var action: () -> Void
+
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button {
+            guard !isLoading else { return }
             action()
         } label: {
             HStack(spacing: FDS.Spacing.sm) {
-                if let icon {
+                if isLoading {
+                    ProgressView()
+                        .tint(accent)
+                } else if let icon {
                     Image(systemName: icon)
                         .font(.system(size: ForgeUX.icon, weight: .semibold))
                 }
@@ -81,9 +91,13 @@ struct ForgeSecondaryButton: View {
                 RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
                     .stroke(accent.opacity(0.28), lineWidth: ForgeUX.hairline)
             )
+            .opacity(isEnabled ? 1 : ForgeDS.disabledOpacity)
         }
         .buttonStyle(.plain)
+        .allowsHitTesting(!isLoading)
+        .accessibilityRespondsToUserInteraction(!isLoading)
         .accessibilityLabel(title)
+        .accessibilityValue(isLoading ? "Loading" : "")
     }
 }
 
@@ -347,22 +361,6 @@ struct ForgePermissionPrompt: View {
     }
 }
 
-struct ForgeLoadingState: View {
-    var label: String = "Loading"
-
-    var body: some View {
-        VStack(spacing: FDS.Spacing.md) {
-            ProgressView()
-                .tint(Color.ember)
-            Text(label)
-                .font(ForgeType.caption)
-                .foregroundStyle(Color.textTertiary)
-        }
-        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 struct ForgeErrorState: View {
     var title: String = "Couldn’t load that"
     var message: String = ForgeReinforcement.errorLine
@@ -431,6 +429,9 @@ extension View {
 enum ForgeLayout {
     /// Horizontal page inset.
     static let screenInset: CGFloat = HomeMetrics.inset
+    /// Widest a tab's content column gets (iPad). Wider than any iPhone, so
+    /// phones are unchanged.
+    static let readableContentWidth: CGFloat = 720
     /// Above the first child of a scroll page. `ForgePageHeader` applies it
     /// itself, so `ForgeScreenStack` defaults to 0. Pass it only on a page
     /// that has no `ForgePageHeader`.
@@ -532,11 +533,17 @@ private struct ForgeContentCard: ViewModifier {
     // draws every card as the same flat surface + hairline; domain color lives
     // in the content (icons, numbers, charts), not in washes behind it.
 
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: FDS.Radius.xl, style: .continuous)
+    }
+
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: alignment)
             .padding(padding)
-            .forgeGlassCard(accent: accent)
+            .background { shape.fill(Color.surface) }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Color.borderHairline, lineWidth: 0.5) }
     }
 }
 
@@ -622,7 +629,7 @@ extension View {
     }
 
     /// The one card anatomy: `ForgeLayout.cardPadding` plus a flat tessera at
-    /// radius xl. Screens do not call `forgeGlassCard` or a second plate API.
+    /// radius xl. There is no second plate API.
     /// `accent` / `tint` stay for call-site color in the content, not a wash.
     /// Opt-in scroll depth for a card section. See `ForgeScrollDepth`.
     func forgeScrollDepth() -> some View {
@@ -1614,9 +1621,17 @@ struct ForgeProgressBar: View {
 struct ForgePressStyle: ButtonStyle {
     var scale: CGFloat = 0.98
     var pressHaptic = false
+    /// Dim the label when the button is disabled. `ForgePrimaryButton` passes
+    /// false because it draws its own disabled look.
+    var dimsWhenDisabled = true
 
     func makeBody(configuration: Configuration) -> some View {
-        ForgePressBody(configuration: configuration, scale: scale, pressHaptic: pressHaptic)
+        ForgePressBody(
+            configuration: configuration,
+            scale: scale,
+            pressHaptic: pressHaptic,
+            dimsWhenDisabled: dimsWhenDisabled
+        )
     }
 }
 
@@ -1624,15 +1639,71 @@ private struct ForgePressBody: View {
     let configuration: ButtonStyleConfiguration
     let scale: CGFloat
     let pressHaptic: Bool
+    let dimsWhenDisabled: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         configuration.label
+            .opacity(dimsWhenDisabled && !isEnabled ? ForgeDS.disabledOpacity : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .animation(reduceMotion ? nil : ForgeMotion.snappy, value: configuration.isPressed)
             .forgeHaptic(.press, trigger: configuration.isPressed) { _, pressed in
                 pressHaptic && pressed
             }
+    }
+}
+
+
+// MARK: - Readable width
+
+/// On screens wider than `ForgeLayout.readableContentWidth` (iPad), pads the
+/// horizontal safe area so content sits in a centred, readable column.
+/// Backgrounds that ignore the safe area still fill the screen, and scroll
+/// views still scroll edge to edge. No effect on iPhone.
+struct ForgeReadableWidth: ViewModifier {
+    var maxWidth: CGFloat = ForgeLayout.readableContentWidth
+    @State private var inset: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaPadding(.horizontal, inset)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                inset = Self.inset(forWidth: width, maxWidth: maxWidth)
+            }
+    }
+
+    static func inset(forWidth width: CGFloat, maxWidth: CGFloat) -> CGFloat {
+        max(0, (width - maxWidth) / 2)
+    }
+}
+
+// MARK: - Emoji
+
+/// Decorative emoji (cuisine, restaurant logo, reactions) that grow with
+/// Dynamic Type like the text beside them. Capped at 1.6x so a large hero
+/// emoji can't crowd that text out at accessibility sizes.
+struct ForgeEmojiFont: ViewModifier {
+    private let base: CGFloat
+    @ScaledMetric private var scaled: CGFloat
+
+    init(size: CGFloat) {
+        base = size
+        _scaled = ScaledMetric(wrappedValue: size, relativeTo: .body)
+    }
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: min(scaled, base * 1.6)))
+    }
+}
+
+extension View {
+    func forgeReadableWidth() -> some View {
+        modifier(ForgeReadableWidth())
+    }
+
+    func forgeEmojiFont(size: CGFloat) -> some View {
+        modifier(ForgeEmojiFont(size: size))
     }
 }

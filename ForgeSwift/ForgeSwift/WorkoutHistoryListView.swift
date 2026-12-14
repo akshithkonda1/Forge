@@ -133,7 +133,7 @@ struct WorkoutHistoryListView: View {
     private var searchField: some View {
         HStack(spacing: ForgeLayout.rowGap) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: FDS.Icon.sm, weight: .semibold))
                 .foregroundStyle(Color.textTertiary)
                 .accessibilityHidden(true)
             TextField("Search workouts...", text: $searchText)
@@ -143,7 +143,7 @@ struct WorkoutHistoryListView: View {
             if !searchText.isEmpty {
                 Button(action: { searchText = "" }) {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
+                        .font(.system(size: FDS.Icon.md))
                         .foregroundStyle(Color.textTertiary)
                         .forgeTapOutset(vertical: 14, horizontal: 14)
                 }
@@ -278,7 +278,7 @@ struct WorkoutHistoryListView: View {
             .layoutPriority(1)
             Spacer(minLength: FDS.Spacing.xs)
             Image(systemName: isOpen ? "chevron.down" : "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
         }

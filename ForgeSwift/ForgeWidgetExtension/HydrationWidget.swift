@@ -20,12 +20,16 @@ struct HydrationWidgetView: View {
                     .font(ForgeFont.sans(.caption2, weight: .bold))
             }
             .gaugeStyle(.accessoryCircularCapacity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetSpokenSummary.hydration(snap))
         case .accessoryRectangular, .accessoryInline:
             HStack(spacing: 6) {
                 Image(systemName: "drop.fill")
                 Text("\(Int(snap.hydrationMl.rounded())) ml")
                     .font(.caption.weight(.semibold))
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WidgetSpokenSummary.hydration(snap))
         case .systemMedium:
             medium
         default:
@@ -34,7 +38,7 @@ struct HydrationWidgetView: View {
     }
 
     private var small: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
             WidgetChrome.eyebrow("Hydration", color: tint)
             Text(format(snap.hydrationMl))
                 .font(ForgeFont.sans(28, weight: .bold))
@@ -53,11 +57,11 @@ struct HydrationWidgetView: View {
             }
             .tint(tint)
         }
-        .padding(16)
+        .padding(ForgeDS.Spacing.lg)
     }
 
     private var medium: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: ForgeDS.Spacing.lg) {
             VStack(alignment: .leading, spacing: 6) {
                 WidgetChrome.eyebrow("Hydration", color: tint)
                 Text(format(snap.hydrationMl))
@@ -84,9 +88,10 @@ struct HydrationWidgetView: View {
                 }
                 .tint(tint)
                 .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Log a glass")
             }
         }
-        .padding(16)
+        .padding(ForgeDS.Spacing.lg)
     }
 
     private func format(_ ml: Double) -> String {

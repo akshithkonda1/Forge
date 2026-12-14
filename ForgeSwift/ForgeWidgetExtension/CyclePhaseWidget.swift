@@ -73,7 +73,7 @@ struct CyclePhaseWidgetView: View {
         return Group {
             switch family {
             case .accessoryCircular:
-                VStack(spacing: 2) {
+                VStack(spacing: ForgeDS.Spacing.xxs) {
                     Image(systemName: "heart.fill")
                         .font(.caption)
                     Text("Easy")
@@ -83,7 +83,7 @@ struct CyclePhaseWidgetView: View {
                 Label(line, systemImage: "heart.fill")
                     .font(ForgeFont.sans(.caption))
             default:
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
                     Text("CYCLE")
                         .font(ForgeFont.sans(10, weight: .bold))
                         .tracking(0.6)
@@ -91,18 +91,34 @@ struct CyclePhaseWidgetView: View {
                         .font(ForgeFont.sans(.headline, weight: .semibold))
                     Spacer(minLength: 0)
                 }
-                .padding(16)
+                .padding(ForgeDS.Spacing.lg)
             }
         }
         .accessibilityLabel(line)
     }
 
-    @ViewBuilder
+    /// Phase and day are the one cycle detail a stranger could read off a
+    /// locked phone, so they're privacy-sensitive: iOS hides them while
+    /// locked. VoiceOver reads one line instead of the phase symbol's name.
     private var clinical: some View {
+        clinicalContent
+            .privacySensitive()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(clinicalSpoken)
+    }
+
+    private var clinicalSpoken: String {
+        guard let snap = entry.snapshot, snap.cyclePhase != nil else { return "Cycle, nothing to show yet" }
+        if let day = snap.cycleDayInCycle { return "Cycle, \(phaseLabel), day \(day)" }
+        return "Cycle, \(phaseLabel)"
+    }
+
+    @ViewBuilder
+    private var clinicalContent: some View {
         if let snap = entry.snapshot, snap.cyclePhase != nil {
             switch family {
             case .accessoryCircular:
-                VStack(spacing: 2) {
+                VStack(spacing: ForgeDS.Spacing.xxs) {
                     Image(systemName: phaseIcon)
                         .font(.title3)
                         .foregroundStyle(Color.orange)
@@ -126,7 +142,7 @@ struct CyclePhaseWidgetView: View {
                     }
                 }
             default:
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
                     HStack(spacing: 5) {
                         Text("CYCLE")
                             .font(ForgeFont.sans(10, weight: .bold))
@@ -146,7 +162,7 @@ struct CyclePhaseWidgetView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(16)
+                .padding(ForgeDS.Spacing.lg)
             }
         } else {
             Image(systemName: "circle.dashed")

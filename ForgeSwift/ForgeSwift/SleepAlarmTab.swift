@@ -171,7 +171,8 @@ enum SleepAlarmScheduler {
             intentIdentifiers: [],
             options: [.customDismissAction]
         )
-        center.setNotificationCategories([category])
+        // Add, don't replace: other features register categories too.
+        ForgeNotificationCategories.add(category)
     }
 
     static func sync(_ alarms: [ForgeAlarm], promptIfUndetermined: Bool = false) async {
@@ -556,7 +557,7 @@ struct WakeReliabilityBanner: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: iconName)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(Color.warning)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
@@ -616,6 +617,7 @@ struct AlarmTab: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .forgeScreenInsets(top: ForgeLayout.screenTop)
         }
+        .scrollDismissesKeyboard(.interactively)
         .onAppear {
             Task {
                 await ForgeNotificationScheduler.promptAuthorization()
@@ -866,6 +868,7 @@ struct AlarmEditorSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .forgeScreenInsets(top: FDS.Spacing.lg)
                 }
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationTitle("Edit Alarm")
             .navigationBarTitleDisplayMode(.inline)
@@ -1017,7 +1020,7 @@ struct AlarmEditorSheet: View {
                 Spacer(minLength: ForgeLayout.pairGap)
                 if selected {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: FDS.Icon.xs, weight: .bold))
                         .foregroundStyle(Color.steel)
                         .accessibilityHidden(true)
                 }
@@ -1039,7 +1042,7 @@ struct AlarmEditorSheet: View {
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
                         .forgeWrapping()
-                    Text("\(alarm.snoozeMinutes) minutes")
+                    Text(ForgePlural.count(alarm.snoozeMinutes, "minute"))
                         .font(HomeType.body)
                         .foregroundStyle(Color.textTertiary)
                         .monospacedDigit()
@@ -1048,7 +1051,7 @@ struct AlarmEditorSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Stepper("Snooze Duration", value: $alarm.snoozeMinutes, in: 1...30, step: 1)
                     .labelsHidden()
-                    .accessibilityValue("\(alarm.snoozeMinutes) minutes")
+                    .accessibilityValue(ForgePlural.count(alarm.snoozeMinutes, "minute"))
             }
         }
         .forgeContentCard()

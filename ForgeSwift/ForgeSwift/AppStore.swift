@@ -451,7 +451,7 @@ extension AppStore {
         let weekAgo = calendar.date(byAdding: .day, value: -7, to: now)!
         
         return health.workoutHistory.filter { history in
-            guard let date = ISO8601DateFormatter().date(from: history.date) else { return false }
+            guard let date = WorkoutHistoryDate.parse(history.date, calendar: calendar) else { return false }
             return date >= weekAgo && date <= now
         }.count
     }

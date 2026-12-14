@@ -79,6 +79,7 @@ struct ConnectedDevicesLibraryView: View {
                     companiesCard
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .steel)
             .navigationTitle("Devices")
             .navigationBarTitleDisplayMode(.inline)
@@ -257,7 +258,7 @@ struct ConnectedDevicesLibraryView: View {
             .layoutPriority(1)
             Spacer(minLength: FDS.Spacing.xs)
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
         }
@@ -289,7 +290,7 @@ struct ConnectedDevicesLibraryView: View {
             .layoutPriority(1)
             Spacer(minLength: FDS.Spacing.xs)
             Image(systemName: "checkmark")
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: FDS.Icon.xs, weight: .bold))
                 .foregroundStyle(Color.vitality)
                 .accessibilityLabel("Selected")
         }
@@ -367,6 +368,7 @@ private struct CompanyProductsView: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .forgeScreenBackground(accent: .steel)
         .navigationTitle(maker)
         .navigationBarTitleDisplayMode(.inline)
@@ -414,6 +416,7 @@ private struct CompanyProductsView: View {
             .buttonStyle(.plain)
             .disabled(busy)
             .accessibilityLabel(selected ? "Deselect \(device.name)" : "Select \(device.name)")
+            .accessibilityValue(busy ? "Updating" : "")
 
             Button {
                 detail = device
@@ -434,7 +437,7 @@ private struct CompanyProductsView: View {
             ProgressView().controlSize(.small)
         } else {
             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: FDS.Icon.xl, weight: .semibold))
                 .foregroundStyle(selected ? Color.ember : Color.textTertiary)
         }
     }
@@ -552,6 +555,7 @@ private struct DeviceDetailSheet: View {
                     actions
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: .steel)
             .navigationTitle(device.name)
             .navigationBarTitleDisplayMode(.inline)
