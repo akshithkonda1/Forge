@@ -169,6 +169,9 @@ enum SleepAlarmKitBridge: Sendable {
         case .replace:
             let cleared = cancelAllTracked(in: alarms)
             let enabled = alarms.filter(\.isEnabled)
+            // Render the chosen tones first, so the system alarm rings them
+            // rather than the iPhone default.
+            await SleepWakeToneLibrary.prepare(for: alarms)
             var scheduled = 0
             var failures = 0
             for alarm in enabled {
@@ -273,15 +276,11 @@ enum SleepAlarmKitBridge: Sendable {
     @discardableResult
     static func cancelAllTracked(in alarms: [ForgeAlarm]) -> SleepAlarmKitSyncPolicy.CancelReport {
         #if canImport(AlarmKit)
-        var ids = Set(alarms.map(\.id))
-        var listed = false
-        do {
-            let live = try alarmManager.alarms
-            listed = true
-            ids.formUnion(live)
-        } catch {
-            listed = false
-        }
+        // Only Forge's own wakes are cancelled. A live alarm Forge does not
+        // track survives the sync (SleepAlarmKitSyncTests). The live list is
+        // still read: a failed read means the clear is not proven.
+        let ids = Set(alarms.map(\.id))
+        let listed = (try? alarmManager.alarms) != nil
         var failures = 0
         for id in ids {
             do {
@@ -326,11 +325,13 @@ enum SleepAlarmKitBridge: Sendable {
             metadata: WakeMetadata(label: alarm.label),
             tintColor: ForgePalette.aurora
         )
-        let configuration = AlarmManager.AlarmConfiguration.alarm(
-            schedule: schedule,
-            attributes: attributes,
-            sound: .default
-        )
+        // The chosen tone from Library/Sounds. Missing file: the iPhone default.
+        let configuration: AlarmManager.AlarmConfiguration<WakeMetadata>
+        if let soundName = SleepWakeToneLibrary.alertSoundName(for: alarm) {
+            configuration = .alarm(schedule: schedule, attributes: attributes, sound: .named(soundName))
+        } else {
+            configuration = .alarm(schedule: schedule, attributes: attributes, sound: .default)
+        }
         try await alarmManager.schedule(id: alarm.id, configuration: configuration)
     }
 

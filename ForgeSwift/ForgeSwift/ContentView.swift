@@ -307,14 +307,17 @@ struct LaunchBrandField: View {
 
 // MARK: - Splash Screen
 
-/// The launch beat: the storyboard's still nest, the FORGE wordmark, and a
-/// hairline over the hold. The living nest stays off this screen. A Canvas
-/// here compiles Metal on the main thread and pinned cold sample 0.
+/// The launch beat: the storyboard's nest, turning as the loader, and the
+/// FORGE wordmark. The spin is a `rotationEffect` on the same static image,
+/// a render-server transform: no Canvas, so no Metal compile on the main
+/// thread (a live Canvas here pinned cold sample 0).
 struct ForgeSplashScreen: View {
     /// Same field as `LaunchScreen.storyboard` and `LaunchBrandField`.
     static let backdropHex = LaunchBrandField.backgroundHex
     static let launchColorName = "LaunchBackground"
     static let markAsset = LaunchBrandField.ariaMarkAsset
+    /// One full turn of the loading nest.
+    static let secondsPerTurn: Double = 1.6
 
     var signedIn: Bool = false
     var onSkip: (() -> Void)? = nil
@@ -322,7 +325,7 @@ struct ForgeSplashScreen: View {
     // The first commit shows the launch screen's still nest. Wordmark and
     // hairline ease in. Starting the nest at opacity 0 made the field blank.
     @State private var ignited = false
-    @State private var progress: CGFloat = 0
+    @State private var spinning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var side: CGFloat { LaunchBrandField.markSide }
@@ -338,6 +341,7 @@ struct ForgeSplashScreen: View {
                 // on this hop and pinned cold sample 0 at 2.03s.
                 Image(Self.markAsset)
                     .frame(width: side, height: side)
+                    .rotationEffect(.degrees(spinning ? 360 : 0))
                     .accessibilityHidden(true)
 
                 VStack(spacing: FDS.Spacing.md) {
@@ -353,17 +357,6 @@ struct ForgeSplashScreen: View {
                 }
                 .opacity(ignited ? 1 : 0)
                 .offset(y: ignited ? 0 : 8)
-
-                // Progress hairline: determinate, so the wait reads as
-                // progress and never as a hang.
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.12))
-                    Capsule()
-                        .fill(Color.ember)
-                        .scaleEffect(x: max(progress, 0.001), y: 1, anchor: .leading)
-                }
-                .frame(width: 112, height: 2)
-                .opacity(ignited ? 1 : 0)
             }
         }
         .contentShape(Rectangle())
@@ -379,13 +372,13 @@ struct ForgeSplashScreen: View {
         }
         .onAppear {
             if reduceMotion {
+                // The still nest is the whole beat under Reduce Motion.
                 ignited = true
-                progress = 1
                 return
             }
             withAnimation(.easeOut(duration: 0.8)) { ignited = true }
-            withAnimation(.linear(duration: ForgeSplashTiming.hold(reduceMotion: false, signedIn: signedIn))) {
-                progress = 1
+            withAnimation(.linear(duration: Self.secondsPerTurn).repeatForever(autoreverses: false)) {
+                spinning = true
             }
         }
     }

@@ -24,6 +24,9 @@ enum HomeMetrics {
     static let entranceRise: CGFloat = 12
     /// Home readiness ring-field. Five ellipses once this is at least 90.
     static let heroFieldSize: CGFloat = 132
+    /// Home readiness ring. Large enough that the score reads at a glance.
+    static let readinessRingSize: CGFloat = 196
+    static let readinessRingStroke: CGFloat = 12
     /// Solid plate radius — Today / Tomorrow share this so they hand-in-hand.
     static let cardRadius: CGFloat = FDS.Radius.xl
     /// Stack gap inside the Today hero (field → vitals → tracks → CTA).

@@ -97,4 +97,22 @@ final class ForgeFontTests: XCTestCase {
             XCTAssertEqual(ForgeFont.face(for: weight, boldText: false), ForgeFont.face(for: weight))
         }
     }
+
+    /// The app draws San Francisco. Display roles shrink to 80% because the
+    /// old serif sizes were set ~25% large for Instrument Serif's x-height.
+    func testAppDrawsSanFrancisco() {
+        XCTAssertTrue(ForgeFont.usesSystemFace)
+        XCTAssertEqual(ForgeFont.displayScale, 0.8)
+        XCTAssertEqual((34 * 1.25 * ForgeFont.displayScale).rounded(), 34)
+    }
+
+    #if canImport(UIKit) && !os(watchOS)
+    /// Custom sizes scale with Dynamic Type through UIFontMetrics, never down
+    /// to nothing.
+    func testSystemSizesScaleFromTheirStyle() {
+        for style: Font.TextStyle in [.largeTitle, .title, .headline, .body, .caption] {
+            XCTAssertGreaterThan(ForgeFont.scaledSize(15, relativeTo: style), 0)
+        }
+    }
+    #endif
 }
