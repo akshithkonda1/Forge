@@ -19,7 +19,7 @@
   "rgb": 1
  },
  "ForgeSwift/ForgeSwift/ChatMessageViews.swift": {
-  "font": 2
+  "font": 1
  },
  "ForgeSwift/ForgeSwift/ChatModels.swift": {
   "hex": 2
@@ -75,9 +75,6 @@
  "ForgeSwift/ForgeSwift/LifestyleOptimizationView.swift": {
   "font": 1
  },
- "ForgeSwift/ForgeSwift/LifestyleRestaurantViews.swift": {
-  "font": 3
- },
  "ForgeSwift/ForgeSwift/LoadTimelineView.swift": {
   "font": 1
  },
@@ -114,9 +111,6 @@
  },
  "ForgeSwift/ForgeSwift/Views/Home/HomeWidgetBoard.swift": {
   "hex": 1
- },
- "ForgeSwift/ForgeSwift/Views/HomeCookingView.swift": {
-  "font": 2
  },
  "ForgeSwift/ForgeSwift/Views/Lifestyle/LifestylePlacesView.swift": {
   "font": 1
