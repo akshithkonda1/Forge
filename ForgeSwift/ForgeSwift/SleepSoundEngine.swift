@@ -353,7 +353,13 @@ final class SleepWakePlayer {
         peakVolume = struggling ? 1 : Float(alarm.effectiveMaxVolume)
         switch SleepWakeToneLibrary.inAppPlan(for: alarm) {
         case .appleMusic(let storeID):
-            startWithMusic(alarm: alarm, storeID: storeID, ramp: ramp, struggling: struggling)
+            startWithMusic(alarm: alarm, ramp: ramp, struggling: struggling) {
+                await SleepWakeMusicPlayer.shared.play(storeID: storeID)
+            }
+        case .musicPick(let pick):
+            startWithMusic(alarm: alarm, ramp: ramp, struggling: struggling) {
+                await SleepWakeMusicPlayer.shared.play(pick: pick)
+            }
         case .file(let name):
             startEngine(alarm: alarm, ramp: ramp, struggling: struggling, toneFile: SleepWakeToneLibrary.url(for: name))
         case .synth:
@@ -363,11 +369,16 @@ final class SleepWakePlayer {
 
     /// Apple Music first. If it will not play (no access, no subscription,
     /// offline), the built-in tone rings at once instead.
-    private func startWithMusic(alarm: ForgeAlarm, storeID: String, ramp: VolumeRampCurve, struggling: Bool) {
+    private func startWithMusic(
+        alarm: ForgeAlarm,
+        ramp: VolumeRampCurve,
+        struggling: Bool,
+        play: @escaping @MainActor () async -> Bool
+    ) {
         let token = startToken
         musicPending = true
         Task { @MainActor [weak self] in
-            let playing = await SleepWakeMusicPlayer.shared.play(storeID: storeID)
+            let playing = await play()
             guard let self else { return }
             guard self.startToken == token else {
                 if playing { SleepWakeMusicPlayer.shared.stop() }

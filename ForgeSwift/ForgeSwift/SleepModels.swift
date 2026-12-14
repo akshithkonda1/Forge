@@ -224,6 +224,8 @@ struct AlarmCustomTone: Codable, Equatable, Sendable {
     var fileName: String?
     /// Apple Music catalog id for `.appleMusic`.
     var storeID: String?
+    /// A whole playlist or album for `.appleMusic`. Wins over `storeID`.
+    var music: MusicPick? = nil
 
     var subtitle: String {
         switch source {
@@ -235,7 +237,8 @@ struct AlarmCustomTone: Codable, Equatable, Sendable {
     }
 
     var icon: String {
-        source == .appleMusic ? "music.note" : "waveform.badge.plus"
+        if let music { return music.icon }
+        return source == .appleMusic ? "music.note" : "waveform.badge.plus"
     }
 }
 

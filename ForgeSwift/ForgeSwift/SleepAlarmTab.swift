@@ -830,6 +830,7 @@ struct AlarmEditorSheet: View {
     @State private var selectedSoundCategory = "All"
     @State private var showSongPicker = false
     @State private var showFileImporter = false
+    @State private var showMusicPicker = false
     @State private var preparingTone = false
     @State private var toneMessage: String?
     private let preview = SleepAlarmPreviewPlayer.shared
@@ -913,6 +914,21 @@ struct AlarmEditorSheet: View {
             .ignoresSafeArea()
         }
         .onDisappear { preview.stop() }
+        .sheet(isPresented: $showMusicPicker) {
+            MusicPickSheet { pick in
+                var next = pick
+                next.shuffle = alarm.customTone?.music?.shuffle ?? false
+                alarm.customTone = AlarmCustomTone(
+                    source: .appleMusic,
+                    title: next.title,
+                    artist: next.subtitle,
+                    fileName: nil,
+                    storeID: nil,
+                    music: next
+                )
+                toneMessage = nil
+            }
+        }
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.audio]) { result in
             switch result {
             case .success(let url):
@@ -979,9 +995,13 @@ struct AlarmEditorSheet: View {
             if let tone = alarm.customTone {
                 customToneRow(tone)
             }
-            ForgeAdaptiveStack(spacing: ForgeLayout.rowGap) {
+            VStack(spacing: ForgeLayout.rowGap) {
                 ForgeChipButton(label: "Choose a song", icon: "music.note", energy: .steel, fillsWidth: true) {
                     openSongPicker()
+                }
+                ForgeChipButton(label: "Playlist or album", icon: "music.note.list", energy: .steel, fillsWidth: true) {
+                    toneMessage = nil
+                    showMusicPicker = true
                 }
                 ForgeChipButton(label: "Import a file", icon: "square.and.arrow.down", energy: .steel, fillsWidth: true) {
                     toneMessage = nil
@@ -1010,6 +1030,28 @@ struct AlarmEditorSheet: View {
     }
 
     private func customToneRow(_ tone: AlarmCustomTone) -> some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            customToneHeader(tone)
+            if tone.music != nil {
+                Toggle(isOn: shuffleBinding) {
+                    Text("Shuffle")
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.textPrimary)
+                }
+                .tint(.steel)
+                .frame(minHeight: ForgeUX.minTap)
+            }
+        }
+    }
+
+    private var shuffleBinding: Binding<Bool> {
+        Binding(
+            get: { alarm.customTone?.music?.shuffle ?? false },
+            set: { value in alarm.customTone?.music?.shuffle = value }
+        )
+    }
+
+    private func customToneHeader(_ tone: AlarmCustomTone) -> some View {
         HStack(spacing: ForgeLayout.rowGap) {
             ForgeIconWell(systemImage: tone.icon, tint: Color.steel)
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {

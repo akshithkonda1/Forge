@@ -109,6 +109,7 @@
 		1SLEEP015F9FF867004091AA /* SleepWakeReliability.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP014F9FF867004091AA /* SleepWakeReliability.swift */; };
 		1SLEEP017F9FF867004091AA /* SleepAlarmKitBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP016F9FF867004091AA /* SleepAlarmKitBridge.swift */; };
 		61BAEBDE5CA2846CA7D15DA5 /* SleepAlarmTones.swift in Sources */ = {isa = PBXBuildFile; fileRef = 790DF7BA54EE0DD3F70F3CBA /* SleepAlarmTones.swift */; };
+		462DF7929DB6C1895D5F0174 /* SleepMusicPicks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AC7C011EE77A5424EE0A92B /* SleepMusicPicks.swift */; };
 		1SLEEP019F9FF867004091AA /* SleepActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP018F9FF867004091AA /* SleepActivityCoordinator.swift */; };
 		1SLEEP01BF9FF867004091AA /* SleepLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP01AF9FF867004091AA /* SleepLiveActivityAttributes.swift */; };
 		1SLEEP01CF9FF867004091AA /* SleepLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEP01AF9FF867004091AA /* SleepLiveActivityAttributes.swift */; };
@@ -447,6 +448,7 @@
 		1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01F00000000000000A /* SleepWakeEngineTests.swift */; };
 		D55809BCAEC424D04D4AA923 /* HealthTodayCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */; };
 		3B776732CCCF512D5B6E658A /* SleepAlarmTonesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */; };
+		A762B1BE9FDAAF76A73BDB49 /* MusicPickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53EF57D1846D51E763DC0561 /* MusicPickTests.swift */; };
 		1TEST02200000000000000A /* SleepBedtimeCoachTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02100000000000000A /* SleepBedtimeCoachTests.swift */; };
 		1TEST0E200000000000000A /* SleepAlarmKitSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0E100000000000000A /* SleepAlarmKitSyncTests.swift */; };
 		1TEST02400000000000000A /* AriaInterviewVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02300000000000000A /* AriaInterviewVoiceTests.swift */; };
@@ -662,6 +664,7 @@
 		1SLEEP014F9FF867004091AA /* SleepWakeReliability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeReliability.swift; sourceTree = "<group>"; };
 		1SLEEP016F9FF867004091AA /* SleepAlarmKitBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmKitBridge.swift; sourceTree = "<group>"; };
 		790DF7BA54EE0DD3F70F3CBA /* SleepAlarmTones.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmTones.swift; sourceTree = "<group>"; };
+		6AC7C011EE77A5424EE0A92B /* SleepMusicPicks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepMusicPicks.swift; sourceTree = "<group>"; };
 		1SLEEP018F9FF867004091AA /* SleepActivityCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepActivityCoordinator.swift; sourceTree = "<group>"; };
 		1SLEEP01AF9FF867004091AA /* SleepLiveActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepLiveActivityAttributes.swift; sourceTree = "<group>"; };
 		1SLEEP01DF9FF867004091AA /* SleepEnergyLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepEnergyLiveActivity.swift; sourceTree = "<group>"; };
@@ -725,6 +728,7 @@
 		1TEST01F00000000000000A /* SleepWakeEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeEngineTests.swift; sourceTree = "<group>"; };
 		59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthTodayCacheTests.swift; sourceTree = "<group>"; };
 		341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmTonesTests.swift; sourceTree = "<group>"; };
+		53EF57D1846D51E763DC0561 /* MusicPickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPickTests.swift; sourceTree = "<group>"; };
 		1TEST02100000000000000A /* SleepBedtimeCoachTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepBedtimeCoachTests.swift; sourceTree = "<group>"; };
 		1TEST0E100000000000000A /* SleepAlarmKitSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmKitSyncTests.swift; sourceTree = "<group>"; };
 		1TEST03700000000000000A /* SleepNightGroupingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepNightGroupingTests.swift; sourceTree = "<group>"; };
@@ -1367,6 +1371,7 @@
 				1SLEEP014F9FF867004091AA /* SleepWakeReliability.swift */,
 				1SLEEP016F9FF867004091AA /* SleepAlarmKitBridge.swift */,
 				790DF7BA54EE0DD3F70F3CBA /* SleepAlarmTones.swift */,
+				6AC7C011EE77A5424EE0A92B /* SleepMusicPicks.swift */,
 				1SLEEP018F9FF867004091AA /* SleepActivityCoordinator.swift */,
 				C453AB65225E570720899AB3 /* SleepWakeUpTab.swift */,
 				5505055FD73CA7ABA5E30C5A /* SleepInsightCards.swift */,
@@ -1668,6 +1673,7 @@
 				1TEST01F00000000000000A /* SleepWakeEngineTests.swift */,
 				59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */,
 				341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */,
+				53EF57D1846D51E763DC0561 /* MusicPickTests.swift */,
 				1TEST0E100000000000000A /* SleepAlarmKitSyncTests.swift */,
 				1TEST02100000000000000A /* SleepBedtimeCoachTests.swift */,
 				1TEST02300000000000000A /* AriaInterviewVoiceTests.swift */,
@@ -2314,6 +2320,7 @@
 				1SLEEP015F9FF867004091AA /* SleepWakeReliability.swift in Sources */,
 				1SLEEP017F9FF867004091AA /* SleepAlarmKitBridge.swift in Sources */,
 				61BAEBDE5CA2846CA7D15DA5 /* SleepAlarmTones.swift in Sources */,
+				462DF7929DB6C1895D5F0174 /* SleepMusicPicks.swift in Sources */,
 				1SLEEP019F9FF867004091AA /* SleepActivityCoordinator.swift in Sources */,
 				1SLEEP01BF9FF867004091AA /* SleepLiveActivityAttributes.swift in Sources */,
 				CDA91213B4AFC8A533C4E2D4 /* SleepWakeUpTab.swift in Sources */,
@@ -2466,6 +2473,7 @@
 				1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */,
 				D55809BCAEC424D04D4AA923 /* HealthTodayCacheTests.swift in Sources */,
 				3B776732CCCF512D5B6E658A /* SleepAlarmTonesTests.swift in Sources */,
+				A762B1BE9FDAAF76A73BDB49 /* MusicPickTests.swift in Sources */,
 				1TEST0E200000000000000A /* SleepAlarmKitSyncTests.swift in Sources */,
 				1TEST02200000000000000A /* SleepBedtimeCoachTests.swift in Sources */,
 				1TEST02400000000000000A /* AriaInterviewVoiceTests.swift in Sources */,
