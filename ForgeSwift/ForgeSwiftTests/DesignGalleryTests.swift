@@ -38,6 +38,8 @@ final class DesignGalleryTests: XCTestCase {
             let framed = sheet
                 .padding(20)
                 .frame(width: Self.width, alignment: .topLeading)
+                // Ideal height, so text wraps instead of truncating to fit.
+                .fixedSize(horizontal: false, vertical: true)
                 .background(Color.background)
                 .environment(\.colorScheme, .dark)
             guard let full = await render(framed, scale: 3) else {
@@ -60,13 +62,18 @@ final class DesignGalleryTests: XCTestCase {
     /// as on device (ImageRenderer skips onAppear, so rings drew empty).
     private func render(_ view: some View, scale: CGFloat) async -> Data? {
         let host = UIHostingController(rootView: view)
-        let fitted = host.sizeThatFits(in: CGSize(width: Self.width, height: 4_000))
+        // No safe-area inset: the sheet is not a screen. Without this the
+        // window added a status-bar band on top and cropped the bottom.
+        host.safeAreaRegions = []
+        let fitted = host.sizeThatFits(in: CGSize(width: Self.width, height: CGFloat.greatestFiniteMagnitude))
         let size = CGSize(width: Self.width, height: max(1, ceil(fitted.height)))
         let window: UIWindow
         if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
             window = UIWindow(windowScene: scene)
         } else {
-            window = UIWindow(frame: CGRect(origin: .zero, size: size))
+            // Hosted unit tests always have a scene; fail rather than use
+            // the deprecated init(frame:).
+            return nil
         }
         window.frame = CGRect(origin: .zero, size: size)
         window.rootViewController = host
