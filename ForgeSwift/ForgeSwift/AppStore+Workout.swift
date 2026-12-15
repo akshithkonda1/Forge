@@ -93,7 +93,8 @@ extension AppStore {
         completed: Bool = true,
         startedAt: Date? = nil,
         elapsedSeconds: Int? = nil,
-        energyKilocalories: Double? = nil
+        energyKilocalories: Double? = nil,
+        setLog: [PersistedSetLog] = []
     ) {
         self.workout.isWorkoutActive = false
         self.workout.currentExerciseIndex = 0
@@ -112,21 +113,46 @@ extension AppStore {
                 name: workout.name,
                 type: workout.type,
                 duration: minutes,
-                volume: workout.exercises.reduce(0) { $0 + ($1.sets * ($1.weight ?? 0)) },
+                // Actual logged volume when we have it; plan estimate only
+                // for finishes that never went through the set logger.
+                volume: setLog.isEmpty
+                    ? workout.exercises.reduce(0) { $0 + ($1.sets * ($1.weight ?? 0)) }
+                    : setLog.reduce(0) { $0 + $1.repsPerformed * max(1, $1.weightUsed) },
                 intensity: workout.intensity
             )
             self.health.workoutHistory.insert(history, at: 0)
             let energy = energyKilocalories ?? Double(workout.estimatedCalories)
             let started = startedAt ?? finishedAt.addingTimeInterval(-TimeInterval(max(1, minutes) * 60))
-            Task {
-                await HealthKitManager.shared.saveTrainWorkout(
-                    startedAt: started,
-                    endedAt: finishedAt,
-                    name: workout.name,
-                    energyKilocalories: energy
-                )
+            // Local record first — HealthKit is a mirror, never the only
+            // copy. The mirror save is an outbox entry retried until it
+            // lands, instead of a fire-and-forget that silently no-ops
+            // without permission.
+            let record = CompletedWorkoutRecord(
+                id: history.id,
+                startedAt: started,
+                finishedAt: finishedAt,
+                name: workout.name,
+                typeRaw: workout.type.rawValue,
+                durationMinutes: minutes,
+                volume: history.volume,
+                intensityRaw: workout.intensity.rawValue,
+                energyKilocalories: energy
+            )
+            let unit = unitsLabel
+            LocalWorkoutStore.update { archive in
+                archive.append(record)
+                for candidate in LocalWorkoutArchive.personalRecordCandidates(from: setLog) {
+                    archive.recordPersonalRecord(
+                        exercise: candidate.exercise, value: candidate.value, unit: unit)
+                }
             }
+            for candidate in LocalWorkoutArchive.personalRecordCandidates(from: setLog) {
+                updatePersonalRecord(exercise: candidate.exercise, value: candidate.value, unit: unit)
+            }
+            Task { await retryPendingHealthKitWorkouts() }
         }
+        // The session is over either way; a resume offer for it would be a lie.
+        WorkoutSessionSnapshotStore.clear()
         recomputeStreak()
 
         Task {
@@ -285,6 +311,59 @@ extension AppStore {
             )
             self.health.personalRecords.append(newRecord)
         }
+    }
+
+    /// Weight unit label for PRs, matching the set logger.
+    var unitsLabel: String {
+        profile.userProfile.measurementSystem == .metric ? "kg" : "lb"
+    }
+
+    /// Drain the HealthKit outbox: every locally-recorded workout whose
+    /// mirror save has not landed yet. Called after endWorkout and when
+    /// the app becomes active. Records stay pending while HealthKit is
+    /// unavailable/unauthorized — the local copy is already safe, and a
+    /// later permission grant lets the mirror catch up.
+    func retryPendingHealthKitWorkouts() async {
+        let pending = LocalWorkoutStore.load().pendingHealthKit
+        guard !pending.isEmpty else { return }
+        for record in pending {
+            let saved = await HealthKitManager.shared.saveTrainWorkout(
+                startedAt: record.startedAt,
+                endedAt: record.finishedAt,
+                name: record.name,
+                energyKilocalories: record.energyKilocalories
+            )
+            if saved {
+                LocalWorkoutStore.update { $0.markHealthKitSaved(id: record.id) }
+            }
+        }
+    }
+
+    /// Fold the durable local archive into the in-memory history/PRs.
+    /// Local records win over their HealthKit mirrors (same session,
+    /// richer data); PRs merge by taking the best value per exercise.
+    func loadLocalWorkoutArchive() {
+        let archive = LocalWorkoutStore.load()
+        guard !archive.records.isEmpty || !archive.personalRecords.isEmpty else { return }
+        let formatter = ISO8601DateFormatter()
+        var merged = Dictionary(
+            health.workoutHistory.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
+        for record in archive.records {
+            merged[record.id] = WorkoutHistory(
+                id: record.id,
+                date: formatter.string(from: record.finishedAt),
+                name: record.name,
+                type: WorkoutType(rawValue: record.typeRaw) ?? .strength,
+                duration: record.durationMinutes,
+                volume: record.volume,
+                intensity: WorkoutIntensity(rawValue: record.intensityRaw) ?? .moderate
+            )
+        }
+        health.workoutHistory = merged.values.sorted { $0.date > $1.date }
+        for pr in archive.personalRecords {
+            updatePersonalRecord(exercise: pr.exercise, value: pr.value, unit: pr.unit)
+        }
+        recomputeStreak()
     }
 }
 

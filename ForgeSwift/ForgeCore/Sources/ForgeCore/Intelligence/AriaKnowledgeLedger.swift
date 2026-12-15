@@ -241,11 +241,10 @@ public enum AriaKnowledgeLedgerStore: Sendable {
     public static let defaultsKey = "forge.aria.knowledgeLedger.v1"
 
     public static func load(defaults: UserDefaults = .standard) -> AriaKnowledgeLedger {
-        guard let data = defaults.data(forKey: defaultsKey),
-              let decoded = try? JSONDecoder().decode(AriaKnowledgeLedger.self, from: data) else {
-            return AriaKnowledgeLedger()
-        }
-        return decoded
+        let data = defaults.data(forKey: defaultsKey)
+        return DecodeQuarantine.decode(
+            AriaKnowledgeLedger.self, from: data, store: "aria-knowledge-ledger"
+        ) ?? AriaKnowledgeLedger()
     }
 
     public static func save(_ ledger: AriaKnowledgeLedger, defaults: UserDefaults = .standard) {

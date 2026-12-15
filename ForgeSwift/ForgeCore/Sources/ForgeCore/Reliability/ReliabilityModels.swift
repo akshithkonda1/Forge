@@ -242,6 +242,9 @@ public enum ReliabilityOperation: String, Codable, CaseIterable, Sendable {
     case ariaTurn = "aria_turn"
     /// A sample Forge tried to save to Apple Health (water, mindful minutes).
     case healthWrite = "health_write"
+    /// A persisted blob failed to decode and its bytes were quarantined
+    /// instead of being silently overwritten by the next save.
+    case decodeQuarantine = "decode_quarantine"
 
     public var label: String {
         switch self {
@@ -254,6 +257,7 @@ public enum ReliabilityOperation: String, Codable, CaseIterable, Sendable {
         case .ariaMemorySave: return "ARIA memory save"
         case .ariaTurn: return "ARIA reply"
         case .healthWrite: return "Health write"
+        case .decodeQuarantine: return "Saved data unreadable"
         }
     }
 }

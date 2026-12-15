@@ -361,7 +361,7 @@ enum LifestyleWellbeingStore {
 
     static func loadQOLHistory() -> [QOLDay] {
         guard let data = UserDefaults.standard.data(forKey: qolHistoryKey),
-              let history = try? JSONDecoder().decode([QOLDay].self, from: data) else { return [] }
+              let history = DecodeQuarantine.decode([QOLDay].self, from: data, store: "qol-history") else { return [] }
         return history
     }
 

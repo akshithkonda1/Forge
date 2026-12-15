@@ -79,6 +79,15 @@ extension MenstrualHealthStore {
         }
     }
 
+    /// Land a debounced write now. Called when the app backgrounds, like
+    /// chat persistence — log a day and lock the phone inside the 60 ms
+    /// debounce and the edit used to be the one that got lost.
+    func flushVaultPersistence() {
+        vaultPersistTask?.cancel()
+        vaultPersistTask = nil
+        commitVaultIfNeeded()
+    }
+
     func commitVaultIfNeeded() {
         let state = liveVaultState
         guard state != lastWrittenVaultState else { return }

@@ -557,6 +557,7 @@ extension AriaContextMemory {
         guard let item = next.items.first(where: { $0.id == id }) else { return next }
         next.items.removeAll { $0.id == id }
         next.lastUsedIds.removeAll { $0 == id }
+        next.tombstones = pruneTombstones(next.tombstones, now: now)
         next.tombstones.append(
             Tombstone(
                 id: id,
@@ -788,7 +789,29 @@ extension AriaContextMemory {
         trim(.stm, cap: snap.caps.stm)
         trim(.vault, cap: snap.caps.vault)
         trim(.userContext, cap: snap.caps.userContext)
+        next.tombstones = pruneTombstones(next.tombstones, now: now)
         return next
+    }
+
+    /// Tombstones stop a deleted memory from being re-ingested, but they
+    /// used to accumulate forever: past ~3,000 deletions they alone blew
+    /// the snapshot file budget and memory persistence silently stopped.
+    /// Keep the newest `cap`; deletions the server has already seen expire
+    /// after 90 days, unreached ones are kept preferentially (they still
+    /// have a delete to deliver).
+    public static let tombstoneCap = 512
+
+    public static func pruneTombstones(
+        _ tombstones: [Tombstone], now: Date = Date(), cap: Int = tombstoneCap
+    ) -> [Tombstone] {
+        let expiry = now.addingTimeInterval(-90 * 24 * 3600)
+        let live = tombstones.filter { !$0.reachedServer || $0.deletedAt > expiry }
+        guard live.count > cap else { return live }
+        let ranked = live.sorted {
+            if $0.reachedServer != $1.reachedServer { return !$0.reachedServer }
+            return $0.deletedAt > $1.deletedAt
+        }
+        return Array(ranked.prefix(cap)).sorted { $0.deletedAt < $1.deletedAt }
     }
 
     static func contradicts(_ old: String, _ incoming: String) -> Bool {
@@ -835,11 +858,10 @@ public enum AriaContextMemoryStore: Sendable {
     public static func load(from directory: URL? = nil) -> AriaContextMemory.Snapshot {
         let root = directory ?? defaultDirectory()
         let url = root.appendingPathComponent(fileName)
-        guard let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode(AriaContextMemory.Snapshot.self, from: data) else {
-            return AriaContextMemory.Snapshot()
-        }
-        return decoded
+        let data = try? Data(contentsOf: url)
+        return DecodeQuarantine.decode(
+            AriaContextMemory.Snapshot.self, from: data,
+            store: "aria-context-memory") ?? AriaContextMemory.Snapshot()
     }
 
     @discardableResult
@@ -874,11 +896,23 @@ public enum AriaContextMemoryStore: Sendable {
         maxBytes: Int = ForgeRuntimeGuard.maxFileBytes
     ) -> AriaContextMemory.Snapshot {
         var next = AriaContextMemory.compact(snap)
+        next.tombstones = AriaContextMemory.pruneTombstones(next.tombstones)
         while let data = try? JSONEncoder().encode(next),
               data.count > maxBytes,
               next.items.count > 8 {
             let drop = max(1, next.items.count / 8)
             next.items.removeLast(min(drop, next.items.count - 8))
+        }
+        // Items hit their floor and it still does not fit: tombstones are
+        // the remaining bulk. Halve them (oldest reached-server first via
+        // prune ranking) rather than failing the save outright.
+        var tombstoneCap = next.tombstones.count
+        while let data = try? JSONEncoder().encode(next),
+              data.count > maxBytes,
+              tombstoneCap > 0 {
+            tombstoneCap /= 2
+            next.tombstones = AriaContextMemory.pruneTombstones(
+                next.tombstones, cap: tombstoneCap)
         }
         return next
     }

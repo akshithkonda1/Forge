@@ -8,6 +8,7 @@ struct ActiveWorkoutView: View {
     /// Nothing pulses while idle in-session; Reduce Motion also removes the event motion.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     let onWorkoutEnd: (WorkoutSummaryData) -> Void
 
     // Bio metrics
@@ -51,6 +52,16 @@ struct ActiveWorkoutView: View {
     @State private var showEndConfirm: Bool   = false
     @State private var sessionStartedAt: Date = Date()
     @State private var didWarnHR: Bool        = false
+
+    // Session survival: initialize once per session, not once per appear.
+    // Tabbing away and back used to reset the clock and re-announce start.
+    @State private var didInitializeSession: Bool = false
+    @State private var pendingResume: WorkoutSessionSnapshot? = nil
+    @State private var showResumeOffer: Bool = false
+    /// Wall-clock rest end. The countdown reads from this date, so locking
+    /// the phone mid-rest cannot freeze it.
+    @State private var restEndsAt: Date? = nil
+    @State private var lastCalTick: Date? = nil
 
     // Volume
     @State private var totalVolume:    Int    = 0
@@ -149,18 +160,56 @@ struct ActiveWorkoutView: View {
             if store.workout.todayWorkout == nil {
                 store.rebuildTodayPlanFromLife()
             }
-            sessionStartedAt = Date()
-            startTasks()
-            setupCurrentWeight()
-            startHealthHeartRate()
-            syncVoiceCoach()
-            voiceCoach.setVoiceEnabled(AriaTrainVoice.isEnabled)
-            voiceCoach.announceWorkoutStart()
-            publishLiveActivity()
+            if didInitializeSession {
+                // Tab return mid-session: clocks are date-anchored, just
+                // re-read them and restart the tickers onAppear stopped.
+                refreshClocksFromAnchors()
+                startTasks()
+                startHealthHeartRate()
+                publishLiveActivity()
+                return
+            }
+            // A snapshot from a killed session today gets a resume offer
+            // before anything initializes over it.
+            if setLog.isEmpty,
+               let snapshot = WorkoutSessionSnapshotStore.load(),
+               snapshot.isResumable() {
+                pendingResume = snapshot
+                showResumeOffer = true
+                return
+            }
+            initializeSession(startedAt: Date(), announce: true)
         }
         .onDisappear {
             cancelTasks()
             HealthKitManager.shared.stopLiveHeartRateUpdates()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard didInitializeSession else { return }
+            if phase == .active {
+                refreshClocksFromAnchors()
+            } else if phase == .background {
+                persistSnapshot()
+            }
+        }
+        .confirmationDialog(
+            "Resume your workout?",
+            isPresented: $showResumeOffer,
+            titleVisibility: .visible
+        ) {
+            Button("Resume session") {
+                if let snapshot = pendingResume { restoreSession(from: snapshot) }
+                pendingResume = nil
+            }
+            Button("Discard", role: .destructive) {
+                WorkoutSessionSnapshotStore.clear()
+                pendingResume = nil
+                initializeSession(startedAt: Date(), announce: true)
+            }
+        } message: {
+            if let snapshot = pendingResume {
+                Text("\(snapshot.setLog.count) sets logged earlier today. Pick up where you left off?")
+            }
         }
         .animation(motionStandard, value: showPRBanner)
         .animation(motionStandard, value: showSwapBanner)
@@ -876,6 +925,7 @@ struct ActiveWorkoutView: View {
         let restFor = recommendation.restSeconds
         if isLastSet { store.nextExercise(); setupCurrentWeight() } else { store.nextSet() }
         startRest(seconds: restFor)
+        persistSnapshot()
     }
 
     private func accrueMuscleVolume(for exercise: Exercise, volume: Double) {
@@ -886,6 +936,7 @@ struct ActiveWorkoutView: View {
 
     private func handlePain(_ entry: PainEntry, exercise: Exercise) {
         painLog.append(entry)
+        persistSnapshot()
         withMotion { showPainLogger = false }
         ForgeHaptics.play(.warning)
         let def = ExerciseLibrary.definition(for: exercise)
@@ -914,11 +965,14 @@ struct ActiveWorkoutView: View {
         }
         autoRegLog.append("Swapped \(old) → \(def.name) (\(swapReason))")
         setupCurrentWeight()
+        persistSnapshot()
         ForgeHaptics.play(.success)
     }
 
     private func endWorkout() {
+        refreshClocksFromAnchors(announceRest: false)
         cancelTasks()
+        ForgeNotificationScheduler.cancelRestEnd()
         HealthKitManager.shared.stopLiveHeartRateUpdates()
         // No live samples → no heart-rate numbers. `peakHR` starts at a placeholder;
         // it is not workout data.
@@ -940,7 +994,13 @@ struct ActiveWorkoutView: View {
         store.endWorkout(
             startedAt: sessionStartedAt,
             elapsedSeconds: elapsedSecs,
-            energyKilocalories: estimatedCals
+            energyKilocalories: estimatedCals,
+            setLog: setLog.map {
+                PersistedSetLog(exerciseName: $0.exerciseName, setNumber: $0.setNumber,
+                                repsPerformed: $0.repsPerformed, weightUsed: $0.weightUsed,
+                                rpe: $0.rpe, isPersonalRecord: $0.isPersonalRecord,
+                                timestamp: $0.timestamp)
+            }
         )
         Task { await WorkoutActivityCoordinator.shared.finishActivity() }
         onWorkoutEnd(data)
@@ -948,14 +1008,16 @@ struct ActiveWorkoutView: View {
 
     private func skipExercise() {
         if store.workout.currentExerciseIndex >= exercises.count - 1 { endWorkout() }
-        else { store.nextExercise(); isResting = false; restTimeLeft = 0; restTask?.cancel(); setupCurrentWeight() }
+        else {
+            store.nextExercise()
+            finishRest(announce: false)
+            setupCurrentWeight()
+            persistSnapshot()
+        }
     }
     private func skipRest() {
-        restTask?.cancel(); restTask = nil
-        withMotion { isResting = false }
-        restTimeLeft = 0; ForgeHaptics.play(.press)
-        voiceCoach.announceRestOver(nextExerciseName: currentExercise?.name ?? "next lift")
-        publishLiveActivity()
+        ForgeHaptics.play(.press)
+        finishRest(announce: true)
     }
     private func handleEnd() {
         if showEndConfirm { endWorkout() }
@@ -966,23 +1028,22 @@ struct ActiveWorkoutView: View {
     }
     private func startRest(seconds: Int) {
         restTotal = max(1, seconds); restTimeLeft = seconds
+        let endsAt = Date().addingTimeInterval(TimeInterval(seconds))
+        restEndsAt = endsAt
         withMotion { isResting = true }
+        // Locked phone still gets the cue, at the wall-clock end.
+        ForgeNotificationScheduler.scheduleRestEnd(
+            at: endsAt, nextExerciseName: currentExercise?.name ?? "next lift")
         restTask?.cancel()
-            restTask = Task {
-            while restTimeLeft > 0 && !Task.isCancelled {
+        restTask = Task {
+            while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
-                if restTimeLeft <= 1 {
-                    restTimeLeft = 0
-                    withMotion { isResting = false }
-                    ForgeHaptics.play(.success)
-                    await MainActor.run {
-                        voiceCoach.announceRestOver(nextExerciseName: currentExercise?.name ?? "next lift")
-                        publishLiveActivity()
-                    }
+                if WorkoutClockMath.restIsOver(restEndsAt: endsAt) {
+                    finishRest(announce: true)
                     return
                 }
-                restTimeLeft -= 1
+                restTimeLeft = WorkoutClockMath.restSecondsRemaining(restEndsAt: endsAt)
             }
         }
     }
@@ -1025,14 +1086,114 @@ struct ActiveWorkoutView: View {
         }
     }
 
+    // MARK: Session survival
+
+    private func initializeSession(startedAt: Date, announce: Bool) {
+        didInitializeSession = true
+        sessionStartedAt = startedAt
+        refreshClocksFromAnchors()
+        startTasks()
+        setupCurrentWeight()
+        startHealthHeartRate()
+        syncVoiceCoach()
+        voiceCoach.setVoiceEnabled(AriaTrainVoice.isEnabled)
+        if announce { voiceCoach.announceWorkoutStart() }
+        publishLiveActivity()
+    }
+
+    /// Put a killed session back exactly where it stopped. No start
+    /// announcement — this is a continuation, not a new workout.
+    private func restoreSession(from snapshot: WorkoutSessionSnapshot) {
+        setLog = snapshot.setLog.map {
+            SetLogEntry(exerciseName: $0.exerciseName, setNumber: $0.setNumber,
+                        repsPerformed: $0.repsPerformed, weightUsed: $0.weightUsed,
+                        rpe: $0.rpe, isPersonalRecord: $0.isPersonalRecord,
+                        timestamp: $0.timestamp)
+        }
+        painLog = snapshot.painLog.map {
+            PainEntry(location: $0.location, severity: $0.severity, exerciseName: $0.exerciseName)
+        }
+        totalVolume = snapshot.totalVolume
+        estimatedCals = snapshot.estimatedCalories
+        autoRegLog = snapshot.autoRegLog
+        muscleVolume = Dictionary(uniqueKeysWithValues: snapshot.muscleVolume.compactMap { key, value in
+            TargetMuscle(rawValue: key).map { ($0, value) }
+        })
+        store.workout.currentExerciseIndex = min(
+            max(0, snapshot.currentExerciseIndex), max(0, exercises.count - 1))
+        store.workout.currentSet = max(1, snapshot.currentSet)
+        store.workout.isWorkoutActive = true
+        initializeSession(startedAt: snapshot.startedAt, announce: false)
+    }
+
+    /// Snapshot on every meaningful change so termination loses nothing
+    /// past the last logged set.
+    private func persistSnapshot() {
+        guard didInitializeSession, !setLog.isEmpty else { return }
+        var mv: [String: Double] = [:]
+        for (muscle, value) in muscleVolume { mv[muscle.rawValue] = value }
+        WorkoutSessionSnapshotStore.save(WorkoutSessionSnapshot(
+            startedAt: sessionStartedAt,
+            workoutName: store.workout.todayWorkout?.name ?? "Train",
+            currentExerciseIndex: store.workout.currentExerciseIndex,
+            currentSet: store.workout.currentSet,
+            setLog: setLog.map {
+                PersistedSetLog(exerciseName: $0.exerciseName, setNumber: $0.setNumber,
+                                repsPerformed: $0.repsPerformed, weightUsed: $0.weightUsed,
+                                rpe: $0.rpe, isPersonalRecord: $0.isPersonalRecord,
+                                timestamp: $0.timestamp)
+            },
+            painLog: painLog.map {
+                PersistedPainEntry(location: $0.location, severity: $0.severity,
+                                   exerciseName: $0.exerciseName)
+            },
+            totalVolume: totalVolume,
+            estimatedCalories: estimatedCals,
+            autoRegLog: autoRegLog,
+            muscleVolume: mv
+        ))
+    }
+
+    /// Re-read elapsed/rest from their date anchors. Called on foreground
+    /// and tab return; suspension time counts, because it really passed.
+    private func refreshClocksFromAnchors(announceRest: Bool = true) {
+        elapsedSecs = WorkoutClockMath.elapsedSeconds(startedAt: sessionStartedAt)
+        lastCalTick = Date()
+        if isResting, let restEndsAt {
+            if WorkoutClockMath.restIsOver(restEndsAt: restEndsAt) {
+                finishRest(announce: announceRest)
+            } else {
+                restTimeLeft = WorkoutClockMath.restSecondsRemaining(restEndsAt: restEndsAt)
+            }
+        }
+    }
+
+    private func finishRest(announce: Bool) {
+        restTask?.cancel(); restTask = nil
+        restEndsAt = nil
+        restTimeLeft = 0
+        withMotion { isResting = false }
+        ForgeNotificationScheduler.cancelRestEnd()
+        if announce {
+            ForgeHaptics.play(.success)
+            voiceCoach.announceRestOver(nextExerciseName: currentExercise?.name ?? "next lift")
+            publishLiveActivity()
+        }
+    }
+
     // MARK: Tasks
 
     private func startTasks() {
+        // Cancel-before-start: onAppear used to stack a second pair of
+        // tickers on every tab return and double-count.
+        elapsedTask?.cancel()
+        calTask?.cancel()
+        lastCalTick = Date()
         elapsedTask = Task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
-                elapsedSecs += 1
+                elapsedSecs = WorkoutClockMath.elapsedSeconds(startedAt: sessionStartedAt)
                 if elapsedSecs % 5 == 0 { publishLiveActivity() }
             }
         }
@@ -1041,9 +1202,14 @@ struct ActiveWorkoutView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1)); guard !Task.isCancelled else { return }
                 // MET-based expenditure: kcal/sec = MET · 3.5 · kg / 200 / 60, scaled by HR drive.
+                // Scaled by real elapsed time since the last tick, so a
+                // backgrounded stretch accrues instead of vanishing.
+                let now = Date()
+                let dt = min(3600, max(0, now.timeIntervalSince(lastCalTick ?? now)))
+                lastCalTick = now
                 let met = isResting ? 1.5 : (currentDef?.met ?? 5.0)
                 let hrScale = simulatedHR > 150 ? 1.15 : simulatedHR > 130 ? 1.05 : 1.0
-                estimatedCals += (met * 3.5 * weightKg / 200 / 60) * hrScale
+                estimatedCals += (met * 3.5 * weightKg / 200 / 60) * hrScale * dt
             }
         }
     }
