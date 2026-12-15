@@ -101,11 +101,11 @@ private struct GalleryTitle: View {
 
 private struct GalleryPalette: View {
     private let swatches: [(String, Color)] = [
-        ("background", .background), ("surface", .surface), ("surfaceElevated", .surfaceElevated),
-        ("ember", .ember), ("emberLight", .emberLight), ("steel", .steel), ("steelLight", .steelLight),
-        ("aurora", .aurora), ("indigo", .indigo), ("teal", .teal), ("amber", .amber),
-        ("vitality", .vitality), ("alert", .alert), ("plate", ForgePalette.plate),
-        ("textPrimary", .textPrimary), ("textSecondary", .textSecondary), ("textTertiary", .textTertiary),
+        ("background", ForgePalette.background), ("surface", ForgePalette.surface), ("surfaceElevated", ForgePalette.surfaceElevated),
+        ("ember", ForgePalette.ember), ("emberLight", ForgePalette.emberLight), ("steel", ForgePalette.steel), ("steelLight", ForgePalette.steelLight),
+        ("aurora", ForgePalette.aurora), ("indigo", ForgePalette.indigo), ("teal", ForgePalette.teal), ("amber", ForgePalette.amber),
+        ("vitality", ForgePalette.vitality), ("alert", ForgePalette.alert), ("plate", ForgePalette.plate),
+        ("textPrimary", ForgePalette.textPrimary), ("textSecondary", ForgePalette.textSecondary), ("textTertiary", ForgePalette.textTertiary),
     ]
 
     var body: some View {
@@ -189,7 +189,7 @@ private struct GalleryControls: View {
             HStack(spacing: ForgeLayout.rowGap) {
                 ForgeIconButton(systemImage: "gearshape", accessibilityLabel: "Settings") {}
                 ForgeIconWell(systemImage: "heart.fill", tint: .ember)
-                ForgeIconWell(systemImage: "moon.zzz.fill", tint: .indigo)
+                ForgeIconWell(systemImage: "moon.zzz.fill", tint: ForgePalette.indigo)
             }
         }
     }
