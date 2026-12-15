@@ -28,11 +28,21 @@ enum CycleReportPDF {
         return url
     }
 
-    static func render(title: String, body: String) -> Data {
+    /// `password` locks the PDF (user and owner password, 128-bit key), so it
+    /// opens in any reader that is given the same passphrase.
+    static func render(title: String, body: String, password: String? = nil) -> Data {
         #if canImport(UIKit)
         let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
         let inset: CGFloat = 48
-        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        let format = UIGraphicsPDFRendererFormat()
+        if let password, !password.isEmpty {
+            format.documentInfo = [
+                kCGPDFContextUserPassword as String: password,
+                kCGPDFContextOwnerPassword as String: password,
+                kCGPDFContextEncryptionKeyLength as String: 128,
+            ]
+        }
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect, format: format)
         return renderer.pdfData { ctx in
             var cursor: CGFloat = inset
             func newPage() {

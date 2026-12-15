@@ -347,6 +347,15 @@ struct AccountDepartureView: View {
                 ShareLink(item: sealed.fileURL) {
                     Text(AccountDepartureCopy.saveFileButton)
                 }
+                if let pdfURL = sealed.pdfURL {
+                    ShareLink(item: pdfURL) {
+                        Text(AccountDepartureCopy.savePDFButton)
+                    }
+                    Text(AccountDepartureCopy.pdfNote)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                }
                 Button(deleting ? "Deleting…" : AccountDepartureCopy.deleteAfterSavingButton) {
                     way = .saveFile
                     showFinalConfirm = true
@@ -492,6 +501,8 @@ enum AccountKeptCopy: Equatable {
 struct SealedAccountFile: Equatable {
     var passphrase: String
     var fileURL: URL
+    /// A readable PDF locked with the same passphrase. Nil if it couldn't be made.
+    var pdfURL: URL?
     var remoteLink: URL?
     var exportId: String?
     var throughDay: String
@@ -517,6 +528,8 @@ struct SealedAccountFile: Equatable {
         var copy = url
         try? copy.setResourceValues(values)
 
+        let pdf = try? AccountDeparturePDF.write(archive: archive, passphrase: passphrase)
+
         var remote: URL?
         var exportId: String?
         if AccountExportLinkClient.isConfigured {
@@ -538,6 +551,7 @@ struct SealedAccountFile: Equatable {
         return SealedAccountFile(
             passphrase: passphrase,
             fileURL: url,
+            pdfURL: pdf,
             remoteLink: remote,
             exportId: exportId,
             throughDay: archive.membershipThroughDay,

@@ -195,6 +195,24 @@ public enum AccountExportSummary {
             "# Forge export",
             "Through \(archive.membershipThroughDay). Written so another AI model can use it as context about this person. The rest of this file holds the same data as structured fields.",
         ]
+        out.append(contentsOf: bodyLines(archive))
+        return out.joined(separator: "\n")
+    }
+
+    /// The same facts as `make`, worded for a person to read on paper or in a
+    /// PDF reader: a doctor, another app, or the person themselves.
+    public static func readable(_ archive: AccountExportArchive) -> String {
+        var out: [String] = [
+            "Through \(archive.membershipThroughDay). This is a copy of what Forge kept for you, written so you, a doctor or another app can read it.",
+        ]
+        out.append(contentsOf: bodyLines(archive).map { line in
+            line.hasPrefix("## ") ? String(line.dropFirst(3)) : line
+        })
+        return out.joined(separator: "\n")
+    }
+
+    private static func bodyLines(_ archive: AccountExportArchive) -> [String] {
+        var out: [String] = []
         let name = archive.profileName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { section("Profile", ["Name: \(name)"], into: &out) }
 
@@ -217,7 +235,7 @@ public enum AccountExportSummary {
             let note = day.note.map { ", \($0)" } ?? ""
             return "\(day.dayKey): \(day.flow)\(note)"
         }, into: &out)
-        return out.joined(separator: "\n")
+        return out
     }
 
     private static func hours(_ minutes: Int) -> String {

@@ -201,6 +201,7 @@
 		C7C1E10E0000000000000001 /* IntimacyFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E10D0000000000000001 /* IntimacyFlow.swift */; };
 		C7C1E1100000000000000001 /* DifficultyConceivingGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E10F0000000000000001 /* DifficultyConceivingGuideView.swift */; };
 		C7C1E1120000000000000001 /* CycleReportPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1110000000000000001 /* CycleReportPDF.swift */; };
+		F70F7E915EB94522B1AAD9A2 /* AccountDeparturePDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4109797515F283A9B035F258 /* AccountDeparturePDF.swift */; };
 		C7C1E1140000000000000001 /* CycleReportUploadClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1130000000000000001 /* CycleReportUploadClient.swift */; };
 		360F19AC28ADAB2674DCB893 /* ForgeLocalData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */; };
 		C7C1E1160000000000000001 /* IntimacyFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1150000000000000001 /* IntimacyFlowTests.swift */; };
@@ -450,6 +451,7 @@
 		1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01F00000000000000A /* SleepWakeEngineTests.swift */; };
 		D55809BCAEC424D04D4AA923 /* HealthTodayCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */; };
 		F989A0B1FD1707AA9505154D /* AccountKeptCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */; };
+		FD882B2A81F5ECE979C800FA /* AccountDeparturePDFTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B4A599F80FB923974FD1CE /* AccountDeparturePDFTests.swift */; };
 		61206C3D3C3B132C8590C387 /* AccountDepartureCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 903C7CD3479FC638EFA47D08 /* AccountDepartureCopyTests.swift */; };
 		3B776732CCCF512D5B6E658A /* SleepAlarmTonesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */; };
 		7514FB93668912A0A27F88AD /* DesignGalleryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A267D4BB2B06D4DE900CDBB3 /* DesignGalleryTests.swift */; };
@@ -733,6 +735,7 @@
 		1TEST01F00000000000000A /* SleepWakeEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeEngineTests.swift; sourceTree = "<group>"; };
 		59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthTodayCacheTests.swift; sourceTree = "<group>"; };
 		3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountKeptCopyTests.swift; sourceTree = "<group>"; };
+		C2B4A599F80FB923974FD1CE /* AccountDeparturePDFTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeparturePDFTests.swift; sourceTree = "<group>"; };
 		903C7CD3479FC638EFA47D08 /* AccountDepartureCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDepartureCopyTests.swift; sourceTree = "<group>"; };
 		341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmTonesTests.swift; sourceTree = "<group>"; };
 		A267D4BB2B06D4DE900CDBB3 /* DesignGalleryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignGalleryTests.swift; sourceTree = "<group>"; };
@@ -823,6 +826,7 @@
 		C7C1E10D0000000000000001 /* IntimacyFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntimacyFlow.swift; sourceTree = "<group>"; };
 		C7C1E10F0000000000000001 /* DifficultyConceivingGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Menstrual/DifficultyConceivingGuideView.swift"; sourceTree = "<group>"; };
 		C7C1E1110000000000000001 /* CycleReportPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleReportPDF.swift; sourceTree = "<group>"; };
+		4109797515F283A9B035F258 /* AccountDeparturePDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeparturePDF.swift; sourceTree = "<group>"; };
 		C7C1E1130000000000000001 /* CycleReportUploadClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleReportUploadClient.swift; sourceTree = "<group>"; };
 		C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeLocalData.swift; sourceTree = "<group>"; };
 		C7C1E1150000000000000001 /* IntimacyFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntimacyFlowTests.swift; sourceTree = "<group>"; };
@@ -1263,6 +1267,7 @@
 				EF26B0445D64F7D447A75980 /* AriaPersonalPatternStore.swift */,
 				C7C1E10D0000000000000001 /* IntimacyFlow.swift */,
 				C7C1E1110000000000000001 /* CycleReportPDF.swift */,
+				4109797515F283A9B035F258 /* AccountDeparturePDF.swift */,
 				C7C1E1130000000000000001 /* CycleReportUploadClient.swift */,
 				C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */,
 				C7C1E1170000000000000001 /* AriaHealthRiskBridge.swift */,
@@ -1685,6 +1690,7 @@
 				1TEST01F00000000000000A /* SleepWakeEngineTests.swift */,
 				59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */,
 				3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */,
+				C2B4A599F80FB923974FD1CE /* AccountDeparturePDFTests.swift */,
 				903C7CD3479FC638EFA47D08 /* AccountDepartureCopyTests.swift */,
 				341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */,
 				A267D4BB2B06D4DE900CDBB3 /* DesignGalleryTests.swift */,
@@ -2182,6 +2188,7 @@
 				C7C1E10E0000000000000001 /* IntimacyFlow.swift in Sources */,
 				C7C1E1100000000000000001 /* DifficultyConceivingGuideView.swift in Sources */,
 				C7C1E1120000000000000001 /* CycleReportPDF.swift in Sources */,
+				F70F7E915EB94522B1AAD9A2 /* AccountDeparturePDF.swift in Sources */,
 				C7C1E1140000000000000001 /* CycleReportUploadClient.swift in Sources */,
 				360F19AC28ADAB2674DCB893 /* ForgeLocalData.swift in Sources */,
 				C7C1E1180000000000000001 /* AriaHealthRiskBridge.swift in Sources */,
@@ -2490,6 +2497,7 @@
 				1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */,
 				D55809BCAEC424D04D4AA923 /* HealthTodayCacheTests.swift in Sources */,
 				F989A0B1FD1707AA9505154D /* AccountKeptCopyTests.swift in Sources */,
+				FD882B2A81F5ECE979C800FA /* AccountDeparturePDFTests.swift in Sources */,
 				61206C3D3C3B132C8590C387 /* AccountDepartureCopyTests.swift in Sources */,
 				3B776732CCCF512D5B6E658A /* SleepAlarmTonesTests.swift in Sources */,
 				7514FB93668912A0A27F88AD /* DesignGalleryTests.swift in Sources */,

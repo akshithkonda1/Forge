@@ -106,6 +106,18 @@ final class AccountExportTests: XCTestCase {
         XCTAssertTrue(summary.contains("Steps on the last day: 8000"))
     }
 
+    func testReadableSummaryIsForAPersonNotAnAIModel() {
+        let text = AccountExportSummary.readable(departure())
+        XCTAssertTrue(text.hasPrefix("Through 2026-12-10."))
+        XCTAssertTrue(text.contains("a doctor or another app"))
+        XCTAssertFalse(text.lowercased().contains("export"))
+        XCTAssertFalse(text.contains("AI model"))
+        XCTAssertFalse(text.contains("#"))
+        XCTAssertTrue(text.contains("\nWhat ARIA learned\n- 2026-12-01 (training): You prefer short sessions"))
+        XCTAssertTrue(text.contains("- 2026-12-09: Easy run, 30 min"))
+        XCTAssertTrue(text.contains("- Name: Sam"))
+    }
+
     func testSummaryFollowsTheMembershipCutOff() {
         var archive = departure().through("2026-12-06")
         archive.summary = AccountExportSummary.make(archive)
