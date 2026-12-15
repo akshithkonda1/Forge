@@ -77,7 +77,9 @@ struct ForgeSecondaryButton: View {
                         .font(.system(size: ForgeUX.icon, weight: .semibold))
                 }
                 Text(title)
-                    .font(HomeType.label)
+                    // Body-medium like a row title: the small label style
+                    // made a supporting action read as disabled.
+                    .font(HomeType.status)
                     .lineLimit(1)
                     .minimumScaleFactor(ForgeLayout.labelMinScale)
             }
@@ -847,7 +849,7 @@ struct ForgeIconWell: View {
             Circle()
                 .strokeBorder(tint.opacity(0.28), lineWidth: ForgeUX.hairline)
             Image(systemName: systemImage)
-                .font(.system(size: size * 0.39, weight: .semibold))
+                .font(.system(size: size * 0.44, weight: .semibold))
                 .foregroundStyle(tint)
         }
         .frame(width: size, height: size)

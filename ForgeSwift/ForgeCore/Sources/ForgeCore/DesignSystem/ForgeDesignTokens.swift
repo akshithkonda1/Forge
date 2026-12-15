@@ -245,7 +245,7 @@ public enum ForgeDesignTokens: Sendable {
         public var weight: String {
             switch self {
             case .pageTitle, .ariaVoice: return "regular"
-            case .heroScore: return "light"
+            case .heroScore: return "semibold"
             case .micro, .bodyMedium: return "medium"
             case .eyebrow, .bodyStrong: return "semibold"
             }
