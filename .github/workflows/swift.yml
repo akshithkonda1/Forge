@@ -270,6 +270,10 @@ jobs:
             xcrun simctl shutdown "$UDID" || true
             osascript -e 'quit app "Simulator"' >/dev/null 2>&1 || true
           }
+          # DesignGalleryTests renders the design-system components to PNG
+          # here; uploaded below as the design-gallery artifact.
+          export TEST_RUNNER_FORGE_GALLERY_DIR="$RUNNER_TEMP/forge-gallery"
+          export TEST_RUNNER_FORGE_GALLERY_LOG=1
           run_tests() {
             : > /tmp/ios-test.log
             set -m || true
@@ -380,6 +384,17 @@ jobs:
             attempt=$((attempt + 1))
           done
 
+
+      - name: Upload design gallery
+        if: always() && needs.changes.outputs.relevant == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: design-gallery
+          # PNGs of the shared components (DesignGalleryTests), so a design
+          # change can be reviewed as pictures.
+          path: ${{ runner.temp }}/forge-gallery
+          retention-days: 14
+          if-no-files-found: warn
 
       - name: Build ForgeSwift + tests (iOS Simulator)
         if: needs.changes.outputs.relevant == 'true'
