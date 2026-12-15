@@ -224,6 +224,8 @@
 		AEXGAT010000000000000001 /* AccountExportGather.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEXGAT020000000000000001 /* AccountExportGather.swift */; };
 		AEXLNK010000000000000001 /* AccountExportLinkClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEXLNK020000000000000001 /* AccountExportLinkClient.swift */; };
 		AEXVIW010000000000000001 /* AccountDataView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEXVIW020000000000000001 /* AccountDataView.swift */; };
+		DE9F10921A0379BF6136E500 /* AccountDepartureCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13661B1003F0E0744CAAA6F7 /* AccountDepartureCopy.swift */; };
+		E6ED8B3F65EFD42FA5C49D7C /* DeviceOwnerCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E24AF70182D4EC4494AD07C /* DeviceOwnerCheck.swift */; };
 		01D54A18DA238B5FCF4DB546 /* AccountRestoreViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D4E8758AC20229908408709 /* AccountRestoreViews.swift */; };
 		1CLD00010000000000000001 /* ForgeCloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CLD00020000000000000001 /* ForgeCloudSync.swift */; };
 		1CYC0012F9FF867004091AA /* CycleDataEvaluator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CYC0022F9FF867004091AA /* CycleDataEvaluator.swift */; };
@@ -448,6 +450,7 @@
 		1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01F00000000000000A /* SleepWakeEngineTests.swift */; };
 		D55809BCAEC424D04D4AA923 /* HealthTodayCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */; };
 		F989A0B1FD1707AA9505154D /* AccountKeptCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */; };
+		61206C3D3C3B132C8590C387 /* AccountDepartureCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 903C7CD3479FC638EFA47D08 /* AccountDepartureCopyTests.swift */; };
 		3B776732CCCF512D5B6E658A /* SleepAlarmTonesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */; };
 		A762B1BE9FDAAF76A73BDB49 /* MusicPickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53EF57D1846D51E763DC0561 /* MusicPickTests.swift */; };
 		1TEST02200000000000000A /* SleepBedtimeCoachTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST02100000000000000A /* SleepBedtimeCoachTests.swift */; };
@@ -729,6 +732,7 @@
 		1TEST01F00000000000000A /* SleepWakeEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeEngineTests.swift; sourceTree = "<group>"; };
 		59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthTodayCacheTests.swift; sourceTree = "<group>"; };
 		3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountKeptCopyTests.swift; sourceTree = "<group>"; };
+		903C7CD3479FC638EFA47D08 /* AccountDepartureCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDepartureCopyTests.swift; sourceTree = "<group>"; };
 		341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmTonesTests.swift; sourceTree = "<group>"; };
 		53EF57D1846D51E763DC0561 /* MusicPickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPickTests.swift; sourceTree = "<group>"; };
 		1TEST02100000000000000A /* SleepBedtimeCoachTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepBedtimeCoachTests.swift; sourceTree = "<group>"; };
@@ -840,6 +844,8 @@
 		AEXGAT020000000000000001 /* AccountExportGather.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountExportGather.swift; sourceTree = "<group>"; };
 		AEXLNK020000000000000001 /* AccountExportLinkClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountExportLinkClient.swift; sourceTree = "<group>"; };
 		AEXVIW020000000000000001 /* AccountDataView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDataView.swift; sourceTree = "<group>"; };
+		13661B1003F0E0744CAAA6F7 /* AccountDepartureCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDepartureCopy.swift; sourceTree = "<group>"; };
+		9E24AF70182D4EC4494AD07C /* DeviceOwnerCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceOwnerCheck.swift; sourceTree = "<group>"; };
 		4D4E8758AC20229908408709 /* AccountRestoreViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountRestoreViews.swift; sourceTree = "<group>"; };
 		1CLD00020000000000000001 /* ForgeCloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeCloudSync.swift; sourceTree = "<group>"; };
 		1CYC0022F9FF867004091AA /* CycleDataEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleDataEvaluator.swift; sourceTree = "<group>"; };
@@ -1383,6 +1389,8 @@
 				23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */,
 				3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */,
 				AEXVIW020000000000000001 /* AccountDataView.swift */,
+				13661B1003F0E0744CAAA6F7 /* AccountDepartureCopy.swift */,
+				9E24AF70182D4EC4494AD07C /* DeviceOwnerCheck.swift */,
 				4D4E8758AC20229908408709 /* AccountRestoreViews.swift */,
 				1KNOW01000000000000000A /* WhatIKnowView.swift */,
 				1MEM01000000000000000A /* AriaMemoryControlsView.swift */,
@@ -1675,6 +1683,7 @@
 				1TEST01F00000000000000A /* SleepWakeEngineTests.swift */,
 				59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */,
 				3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */,
+				903C7CD3479FC638EFA47D08 /* AccountDepartureCopyTests.swift */,
 				341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */,
 				53EF57D1846D51E763DC0561 /* MusicPickTests.swift */,
 				1TEST0E100000000000000A /* SleepAlarmKitSyncTests.swift */,
@@ -2334,6 +2343,8 @@
 				1933FBEC0A8E8D9D78CE7609 /* WorkoutHistoryListView.swift in Sources */,
 				F75B54F9794C1DECC9240724 /* SettingsPageView.swift in Sources */,
 				AEXVIW010000000000000001 /* AccountDataView.swift in Sources */,
+				DE9F10921A0379BF6136E500 /* AccountDepartureCopy.swift in Sources */,
+				E6ED8B3F65EFD42FA5C49D7C /* DeviceOwnerCheck.swift in Sources */,
 				01D54A18DA238B5FCF4DB546 /* AccountRestoreViews.swift in Sources */,
 				1KNOW02000000000000000A /* WhatIKnowView.swift in Sources */,
 				1MEM02000000000000000A /* AriaMemoryControlsView.swift in Sources */,
@@ -2476,6 +2487,7 @@
 				1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */,
 				D55809BCAEC424D04D4AA923 /* HealthTodayCacheTests.swift in Sources */,
 				F989A0B1FD1707AA9505154D /* AccountKeptCopyTests.swift in Sources */,
+				61206C3D3C3B132C8590C387 /* AccountDepartureCopyTests.swift in Sources */,
 				3B776732CCCF512D5B6E658A /* SleepAlarmTonesTests.swift in Sources */,
 				A762B1BE9FDAAF76A73BDB49 /* MusicPickTests.swift in Sources */,
 				1TEST0E200000000000000A /* SleepAlarmKitSyncTests.swift in Sources */,

@@ -32,7 +32,7 @@ Chat, habits, meals, and notes you type stay on this iPhone. If you turn on clou
 
 ## Leaving Forge
 
-A departure copy is encrypted. Forge holds only that ciphertext for up to 30 days and deletes it when you download it. It includes a plain-language summary another AI model can read. A copy of the encrypted file also stays on this iPhone for 30 days, excluded from backups, so you can restore it with its passphrase. You can delete it sooner in Settings. Restoring replaces what Forge keeps on this iPhone with the file's contents. Departure files never include sign-in credentials.
+Saving a departure copy is optional. If you leave without one, Forge keeps nothing. A departure copy is encrypted. Forge holds only that ciphertext for up to 30 days and deletes it when you download it. It includes a plain-language summary another AI model can read. A copy of the encrypted file also stays on this iPhone for 30 days, excluded from backups, so you can restore it with its passphrase. You can delete it sooner in Settings. Restoring replaces what Forge keeps on this iPhone with the file's contents. Departure files never include sign-in credentials.
 
 ## Children
 

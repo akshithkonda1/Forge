@@ -663,8 +663,8 @@ struct SettingsPageView: View {
                 settingsLink(
                     icon: "arrow.counterclockwise",
                     iconColor: .ember,
-                    label: "Restore from an export",
-                    footnote: "Bring back the export you made when you left, or delete the copy kept here."
+                    label: "Restore from your file",
+                    footnote: "Bring back the file you saved when you left, or delete the copy kept here."
                 ) { showRestore = true }
 
                 SettingsHairline()
@@ -1239,13 +1239,13 @@ struct SettingsPageView: View {
 
     private var deleteAccountButton: some View {
         ForgeSecondaryButton(
-            title: "Export and delete account",
+            title: "Delete my account",
             icon: "trash",
             accent: Color.danger
         ) {
             showDeparture = true
         }
-        .accessibilityHint("Opens the encrypted export. The account is deleted after you save the file.")
+        .accessibilityHint("Opens your options. You can save an encrypted file first, or just delete.")
         .padding(.top, ForgeLayout.rowGap)
     }
 

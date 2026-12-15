@@ -205,6 +205,36 @@ class DeleteLocalDataErasesEverything(unittest.TestCase):
         self.assertLess(helper.index("guard restorable"), helper.index("kept.save("), "Keep only a file that can restore")
         self.assertIn("ForgeLocalData.kept", src[src.index("enum AccountKeptCopy") :])
 
+    def test_the_only_way_into_the_erase_is_the_last_question(self):
+        src = ACCOUNT_DATA.read_text(encoding="utf-8")
+        # Both ways of leaving go through one confirmation, once.
+        self.assertEqual(src.count("await deleteConfirmed()"), 1)
+        self.assertEqual(src.count("await confirmSaved()"), 1)
+        dialog = src.index(".confirmationDialog(")
+        self.assertLess(dialog, src.index("await deleteConfirmed()"))
+        self.assertLess(src.index("await deleteConfirmed()"), src.index(".alert(AccountDepartureCopy.noCopyTitle"))
+        # The delete buttons only ask. They never erase directly.
+        self.assertEqual(src.count("showFinalConfirm = true"), 2)
+
+    def test_leaving_without_a_file_is_a_choice_that_still_asks_first(self):
+        src = ACCOUNT_DATA.read_text(encoding="utf-8")
+        body = _function_body(src, "private func deleteWithoutFile() async")
+        self.assertIn("AccountExportDelivery.shouldErase(way: .noFile", body)
+        self.assertLess(body.index("shouldErase(way: .noFile"), body.index("store.deleteLocalAccount()"))
+        choose = _function_body(src, "private var chooseStep: some View")
+        self.assertIn("way = .noFile", choose)
+        self.assertIn("showFinalConfirm = true", choose)
+        self.assertNotIn("deleteWithoutFile()", choose, "the button asks; it does not erase")
+
+    def test_restoring_the_kept_copy_asks_for_face_id_or_the_passcode_first(self):
+        src = (ACCOUNT_DATA.parent / "AccountRestoreViews.swift").read_text(encoding="utf-8")
+        button = src.index('Button("Restore the saved copy")')
+        gate = src.index("DeviceOwnerCheck.confirm(", button)
+        load = src.index("ForgeLocalData.kept.load()", button)
+        self.assertLess(gate, load, "Face ID or the passcode comes before the copy is read")
+        info = (ACCOUNT_DATA.parent / "Info-Add.plist").read_text(encoding="utf-8")
+        self.assertIn("<key>NSFaceIDUsageDescription</key>", info)
+
     def test_erase_reaches_what_lives_outside_the_container(self):
         body = _function_body(LOCAL_DATA.read_text(encoding="utf-8"), "static func eraseEverything()")
         for piece in (

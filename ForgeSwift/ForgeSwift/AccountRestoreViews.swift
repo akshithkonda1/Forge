@@ -42,7 +42,7 @@ struct AccountRestoreSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(Color.background)
-            .navigationTitle("Restore from an export")
+            .navigationTitle("Restore from your file")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -67,7 +67,7 @@ struct AccountRestoreSheet: View {
                 Button("Replace and restore", role: .destructive) { stage() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Everything Forge keeps on this iPhone now is replaced by the export. Forge then asks you to close and reopen it to finish.")
+                Text("Everything Forge keeps on this iPhone now is replaced by what’s in the file. Forge then asks you to close and reopen it to finish.")
             }
             .confirmationDialog(
                 "Delete the saved copy?",
@@ -80,7 +80,7 @@ struct AccountRestoreSheet: View {
                 }
                 Button("Keep it", role: .cancel) {}
             } message: {
-                Text("This removes the export kept on this iPhone. A file you saved elsewhere isn't affected.")
+                Text("This removes the copy kept on this iPhone. A file you saved elsewhere isn't affected.")
             }
         }
         .onAppear {
@@ -93,14 +93,21 @@ struct AccountRestoreSheet: View {
     @ViewBuilder
     private var sourcesContent: some View {
         Section {
-            Text("Restoring replaces everything Forge keeps on this iPhone with the export you made when you left. You need the passphrase Forge showed you then.")
+            Text("Restoring replaces everything Forge keeps on this iPhone with the file you saved when you left. You need the passphrase Forge showed you then.")
                 .font(.footnote)
                 .foregroundColor(.textSecondary)
         }
         if let keptMeta {
             Section {
                 Button("Restore the saved copy") {
-                    if let data = ForgeLocalData.kept.load() { receive(data) }
+                    Task {
+                        let outcome = await DeviceOwnerCheck.confirm(reason: AccountDepartureCopy.restoreReason)
+                        guard DeviceOwnerCheck.shouldProceed(outcome) else {
+                            message = AccountDepartureCopy.restoreDeclined
+                            return
+                        }
+                        if let data = ForgeLocalData.kept.load() { receive(data) }
+                    }
                 }
                 Button("Delete the saved copy", role: .destructive) { confirmDeleteKept = true }
             } header: {
@@ -153,8 +160,8 @@ struct AccountRestoreSheet: View {
         } else {
             Section {
                 Text(archive.purpose == .departure
-                     ? "This export can't restore the phone. It runs only through \(archive.membershipThroughDay), the last day of membership, so it carries no restore copy."
-                     : "This is a My data export. Only the export made when you leave Forge can restore the phone.")
+                     ? "This file can't restore the phone. It runs only through \(archive.membershipThroughDay), the last day of membership, so it carries no restore copy."
+                     : "This is a My data export. Only the file made when you leave Forge can restore the phone.")
                     .font(.footnote)
                     .foregroundColor(.textSecondary)
             }
@@ -165,7 +172,7 @@ struct AccountRestoreSheet: View {
         message = nil
         guard let file = try? JSONDecoder().decode(AccountExportSealed.self, from: data),
               file.kind == AccountExportSealed.kind else {
-            message = "That isn't a Forge export."
+            message = "That isn't a Forge file."
             return
         }
         sealed = file

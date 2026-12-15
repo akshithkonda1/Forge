@@ -153,6 +153,13 @@ struct AccountDepartureView: View {
     @ObservedObject private var cycle = MenstrualHealthStore.shared
     @Environment(\.dismiss) private var dismiss
 
+    private enum Step {
+        case stay, choose, saveFile
+    }
+
+    @State private var step: Step = .stay
+    @State private var way: AccountDepartureWay = .saveFile
+    @State private var showFinalConfirm = false
     @State private var sealed: SealedAccountFile?
     @State private var errorMessage: String?
     @State private var deleting = false
@@ -163,45 +170,10 @@ struct AccountDepartureView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-                    Text("The file includes ARIA’s learnings and your health data through the last day of membership, with a plain-language summary another AI model can read. It is encrypted. A link, when the account service is on, lasts up to 30 days and ends on the first download. After you save the file, Forge erases everything it keeps on this iPhone. A copy of the file stays here for 30 days, so you can restore it with the passphrase.")
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .forgeWrapping()
-                    if let sealed {
-                        Text("Through \(sealed.throughDay)")
-                            .font(HomeType.status)
-                        Text("Passphrase")
-                            .font(HomeType.micro)
-                            .foregroundStyle(Color.textTertiary)
-                        Text(sealed.passphrase)
-                            .font(HomeType.body)
-                            .textSelection(.enabled)
-                        if let link = sealed.remoteLink {
-                            Text(link.absoluteString)
-                                .font(HomeType.body)
-                                .textSelection(.enabled)
-                            Text("The link stops working once you confirm the download.")
-                                .font(HomeType.body)
-                                .foregroundStyle(Color.textSecondary)
-                        } else {
-                            Text("Save the file from this iPhone. That save is the download.")
-                                .font(HomeType.body)
-                                .foregroundStyle(Color.textSecondary)
-                        }
-                        ShareLink(item: sealed.fileURL) {
-                            Text("Save encrypted file")
-                        }
-                        Button(deleting ? "Deleting…" : "I saved the file — delete my account") {
-                            Task { await confirmSaved() }
-                        }
-                        .disabled(deleting)
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.danger)
-                    } else {
-                        Button("Create encrypted export") {
-                            Task { await prepare() }
-                        }
-                        .font(HomeType.body)
+                    switch step {
+                    case .stay: stayStep
+                    case .choose: chooseStep
+                    case .saveFile: saveFileStep
                     }
                     if let errorMessage {
                         Text(errorMessage)
@@ -214,23 +186,215 @@ struct AccountDepartureView: View {
                 .forgeScreenInsets(top: FDS.Spacing.lg)
             }
             .background(Color.background)
-            .navigationTitle("Export and delete")
+            .navigationTitle("Delete account")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
             }
-            .alert("No 30-day restore copy", isPresented: $keepCopyFailed) {
-                Button("Erase anyway", role: .destructive) {
+            .confirmationDialog(
+                AccountDepartureCopy.confirmTitle,
+                isPresented: $showFinalConfirm,
+                titleVisibility: .visible
+            ) {
+                Button(AccountDepartureCopy.keepButton, role: .cancel) {}
+                Button(AccountDepartureCopy.quietInsteadButton) { stayWithQuietMode() }
+                Button(AccountDepartureCopy.deleteButton, role: .destructive) {
+                    Task { await deleteConfirmed() }
+                }
+            } message: {
+                Text(AccountDepartureCopy.confirmMessage(way: way, restorable: sealed?.restorable ?? false))
+            }
+            .alert(AccountDepartureCopy.noCopyTitle, isPresented: $keepCopyFailed) {
+                Button(AccountDepartureCopy.deleteAnywayButton, role: .destructive) {
                     guard let sealed, !deleting else { return }
                     deleting = true
                     Task { await keepCopyThenErase(sealed, eraseWithoutCopy: true) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Forge couldn’t keep a restore copy on this iPhone. The file you saved is the only copy, so keep it and its passphrase safe. Erase this account anyway?")
+                Text(AccountDepartureCopy.noCopyMessage)
             }
         }
+    }
+
+    // MARK: Step 1: before you go
+
+    private var stayStep: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            Text(AccountDepartureCopy.stayTitle)
+                .font(HomeType.sessionTitle)
+                .foregroundStyle(Color.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text(AccountDepartureCopy.stayBody)
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .forgeWrapping()
+            ForgeSecondaryButton(
+                title: store.profile.quietMode ? AccountDepartureCopy.quietModeOn : AccountDepartureCopy.quietModeButton,
+                icon: store.profile.quietMode ? "checkmark" : "moon",
+                accent: .steel
+            ) {
+                turnOnQuietMode()
+            }
+            .disabled(store.profile.quietMode)
+            if store.profile.quietMode {
+                Text(AccountDepartureCopy.quietModeNote)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textTertiary)
+                    .forgeWrapping()
+            }
+            DisclosureGroup(AccountDepartureCopy.factsTitle) {
+                VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                    ForEach(AccountDepartureCopy.facts, id: \.self) { fact in
+                        Text(fact)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textSecondary)
+                            .forgeWrapping()
+                    }
+                }
+                .padding(.top, ForgeLayout.rowGap)
+            }
+            .font(HomeType.status)
+            .tint(.steel)
+            // Staying and leaving are the same size, side by side. Red waits
+            // for the one button that actually erases.
+            ForgePrimaryButton(title: AccountDepartureCopy.stayButton) {
+                dismiss()
+            }
+            ForgeSecondaryButton(title: AccountDepartureCopy.leaveButton, accent: .steel) {
+                step = .choose
+            }
+        }
+    }
+
+    // MARK: Step 2: how do you want to go
+
+    private var chooseStep: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            Text(AccountDepartureCopy.chooseTitle)
+                .font(HomeType.sessionTitle)
+                .foregroundStyle(Color.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                Text(AccountDepartureCopy.saveFileBody)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+                ForgeSecondaryButton(title: AccountDepartureCopy.saveFileTitle, icon: "lock.doc", accent: .steel) {
+                    way = .saveFile
+                    step = .saveFile
+                }
+            }
+            VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                Text(AccountDepartureCopy.noFileBody)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+                ForgeSecondaryButton(title: AccountDepartureCopy.noFileTitle, accent: .steel) {
+                    way = .noFile
+                    showFinalConfirm = true
+                }
+            }
+            ForgeTextLink(title: AccountDepartureCopy.backButton, accent: .steel) {
+                step = .stay
+            }
+        }
+    }
+
+    // MARK: Step 3: the encrypted file
+
+    private var saveFileStep: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            Text(AccountDepartureCopy.fileIntro)
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .forgeWrapping()
+            Text(AccountDepartureCopy.fileAfter)
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .forgeWrapping()
+            if let sealed {
+                Text("Through \(sealed.throughDay)")
+                    .font(HomeType.status)
+                Text("Passphrase")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                Text(sealed.passphrase)
+                    .font(HomeType.body)
+                    .textSelection(.enabled)
+                ShareLink(
+                    item: AccountDepartureCopy.emailBody(passphrase: sealed.passphrase),
+                    subject: Text(AccountDepartureCopy.emailSubject)
+                ) {
+                    Label(AccountDepartureCopy.emailButton, systemImage: "envelope")
+                }
+                .font(HomeType.body)
+                if let link = sealed.remoteLink {
+                    Text(link.absoluteString)
+                        .font(HomeType.body)
+                        .textSelection(.enabled)
+                    Text(AccountDepartureCopy.linkNote)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                } else {
+                    Text(AccountDepartureCopy.noLinkNote)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                }
+                ShareLink(item: sealed.fileURL) {
+                    Text(AccountDepartureCopy.saveFileButton)
+                }
+                Button(deleting ? "Deleting…" : AccountDepartureCopy.deleteAfterSavingButton) {
+                    way = .saveFile
+                    showFinalConfirm = true
+                }
+                .disabled(deleting)
+                .font(HomeType.body)
+                .foregroundStyle(Color.danger)
+            } else {
+                Button(AccountDepartureCopy.createFileButton) {
+                    Task { await prepare() }
+                }
+                .font(HomeType.body)
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    private func turnOnQuietMode() {
+        store.setQuietMode(true)
+        ForgeHaptics.play(.success)
+    }
+
+    /// The last question's middle button: they stay, and ARIA gets quieter.
+    private func stayWithQuietMode() {
+        turnOnQuietMode()
+        dismiss()
+    }
+
+    private func deleteConfirmed() async {
+        switch way {
+        case .saveFile: await confirmSaved()
+        case .noFile: await deleteWithoutFile()
+        }
+    }
+
+    /// Leaving with no file: nothing is made, nothing is kept, nothing can be restored.
+    private func deleteWithoutFile() async {
+        guard !deleting else { return }
+        guard AccountExportDelivery.shouldErase(way: .noFile, fileDelivered: false) else { return }
+        deleting = true
+        errorMessage = nil
+        guard store.deleteLocalAccount() else {
+            errorMessage = "The account is still on this iPhone. It was not deleted."
+            deleting = false
+            return
+        }
+        dismiss()
     }
 
     private func prepare() async {
@@ -238,7 +402,7 @@ struct AccountDepartureView: View {
         do {
             sealed = try await SealedAccountFile.make(purpose: .departure, store: store, cycle: cycle)
         } catch {
-            errorMessage = "Couldn’t seal the export on this iPhone."
+            errorMessage = AccountDepartureCopy.couldNotMakeFile
         }
     }
 
@@ -255,7 +419,7 @@ struct AccountDepartureView: View {
                     return
                 }
                 guard AccountExportDelivery.shouldEraseAccount(purpose: .departure, fileDelivered: result.eraseAccount) else {
-                    errorMessage = "This file was not a departure export."
+                    errorMessage = AccountDepartureCopy.notALeavingFile
                     deleting = false
                     return
                 }
