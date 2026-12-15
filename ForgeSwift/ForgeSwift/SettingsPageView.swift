@@ -266,6 +266,7 @@ struct SettingsPageView: View {
             Form {
                 Section("Backend (Bedrock path)") {
                     TextField("https://…", text: $backendURLDraft)
+                        .accessibilityLabel("Backend URL")
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)

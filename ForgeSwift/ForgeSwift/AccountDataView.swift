@@ -156,6 +156,8 @@ struct AccountDepartureView: View {
     @State private var sealed: SealedAccountFile?
     @State private var errorMessage: String?
     @State private var deleting = false
+    /// The 30-day restore copy could not be kept. Asks before erasing anyway.
+    @State private var keepCopyFailed = false
 
     var body: some View {
         NavigationStack {
@@ -218,6 +220,16 @@ struct AccountDepartureView: View {
                     Button("Close") { dismiss() }
                 }
             }
+            .alert("No 30-day restore copy", isPresented: $keepCopyFailed) {
+                Button("Erase anyway", role: .destructive) {
+                    guard let sealed, !deleting else { return }
+                    deleting = true
+                    Task { await keepCopyThenErase(sealed, eraseWithoutCopy: true) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Forge couldn’t keep a restore copy on this iPhone. The file you saved is the only copy, so keep it and its passphrase safe. Erase this account anyway?")
+            }
         }
     }
 
@@ -265,10 +277,19 @@ struct AccountDepartureView: View {
             }
         }
         guard AccountExportDelivery.shouldEraseAccount(purpose: .departure, fileDelivered: true) else { return }
-        // Keep the sealed file on this iPhone for 30 days so it can be
-        // restored after the erase. It stays passphrase-protected.
-        if sealed.restorable, let data = try? Data(contentsOf: sealed.fileURL) {
-            try? ForgeLocalData.kept.save(data, createdAt: Date())
+        await keepCopyThenErase(sealed, eraseWithoutCopy: false)
+    }
+
+    /// Keeps the sealed file on this iPhone for 30 days so it can be restored
+    /// after the erase (it stays passphrase-protected), then erases. If the
+    /// copy cannot be kept, nothing is erased until the person says so: the
+    /// screen promises that copy, and deleting an account is never blocked.
+    private func keepCopyThenErase(_ sealed: SealedAccountFile, eraseWithoutCopy: Bool) async {
+        if !eraseWithoutCopy,
+           AccountKeptCopy.keep(restorable: sealed.restorable, fileURL: sealed.fileURL) == .failed {
+            keepCopyFailed = true
+            deleting = false
+            return
         }
         guard store.deleteLocalAccount() else {
             errorMessage = "The account is still on this iPhone. It was not deleted."
@@ -276,6 +297,30 @@ struct AccountDepartureView: View {
             return
         }
         dismiss()
+    }
+}
+
+/// What happened to the 30-day restore copy before an account is erased.
+enum AccountKeptCopy: Equatable {
+    /// The export carries no restore copy, so there is nothing to keep.
+    case notNeeded
+    case kept
+    case failed
+
+    static func keep(
+        restorable: Bool,
+        fileURL: URL,
+        in kept: ForgeDepartureCopy = ForgeLocalData.kept,
+        now: Date = Date()
+    ) -> AccountKeptCopy {
+        guard restorable else { return .notNeeded }
+        guard let data = try? Data(contentsOf: fileURL) else { return .failed }
+        do {
+            try kept.save(data, createdAt: now)
+            return .kept
+        } catch {
+            return .failed
+        }
     }
 }
 

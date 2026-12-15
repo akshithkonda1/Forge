@@ -187,10 +187,23 @@ class DeleteLocalDataErasesEverything(unittest.TestCase):
 
     def test_departure_keeps_the_sealed_copy_before_erasing(self):
         src = ACCOUNT_DATA.read_text(encoding="utf-8")
-        body = _function_body(src, "private func confirmSaved() async")
-        keep = body.index("ForgeLocalData.kept.save(")
-        self.assertLess(body.index("if sealed.restorable"), keep, "Keep only a file that can restore")
-        self.assertLess(keep, body.index("store.deleteLocalAccount()"), "The erase must not take the copy with it")
+        # The only way into the erase is through the keep step.
+        confirm = _function_body(src, "private func confirmSaved() async")
+        self.assertIn("keepCopyThenErase(sealed, eraseWithoutCopy: false)", confirm)
+        self.assertNotIn("store.deleteLocalAccount()", confirm)
+        body = _function_body(src, "private func keepCopyThenErase(")
+        keep = body.index("AccountKeptCopy.keep(restorable: sealed.restorable")
+        erase = body.index("store.deleteLocalAccount()")
+        self.assertLess(keep, erase, "The erase must not take the copy with it")
+        self.assertIn(
+            "keepCopyFailed = true",
+            body[keep:erase],
+            "A copy that cannot be kept stops the erase until the person says so",
+        )
+        # Keep only a file that can restore, into the 30-day store.
+        helper = _function_body(src, "static func keep(")
+        self.assertLess(helper.index("guard restorable"), helper.index("kept.save("), "Keep only a file that can restore")
+        self.assertIn("ForgeLocalData.kept", src[src.index("enum AccountKeptCopy") :])
 
     def test_erase_reaches_what_lives_outside_the_container(self):
         body = _function_body(LOCAL_DATA.read_text(encoding="utf-8"), "static func eraseEverything()")
