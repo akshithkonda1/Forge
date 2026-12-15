@@ -10,6 +10,8 @@ struct CycleRhythmReportView: View {
     @State private var window: CycleRhythmReport.Window = .twelve
     @State private var isRefreshing = false
     @State private var pdfURL: URL?
+    /// The summary PDF could not be written. Shown instead of a vanished Share button.
+    @State private var pdfFailed = false
     @State private var linkBusy = false
     @State private var linkURL: URL?
     @State private var linkError: String?
@@ -253,6 +255,16 @@ struct CycleRhythmReportView: View {
                 }
                 .buttonStyle(ForgePressStyle())
                 .accessibilityHint("Opens the system share sheet with a PDF. You choose Mail, Files, MyChart, or AirDrop.")
+            } else if pdfFailed {
+                VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                    Text("Couldn’t build the PDF on this iPhone.")
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                    ForgeSecondaryButton(title: "Try again", icon: "arrow.clockwise", accent: .vitality) {
+                        rebuildPDF()
+                    }
+                }
             }
         }
         .forgeContentCard()
@@ -377,12 +389,14 @@ struct CycleRhythmReportView: View {
     private func rebuildPDF() {
         let dayKey = CycleDayKey.key()
         let title = "FORGE — \(window.rawValue)-MONTH TRACKING SUMMARY"
-        pdfURL = try? CycleReportPDF.writeTemporaryPDF(
+        let built = try? CycleReportPDF.writeTemporaryPDF(
             windowMonths: window.rawValue,
             dayKey: dayKey,
             title: title,
             body: report
         )
+        pdfURL = built
+        pdfFailed = built == nil
         linkURL = nil
         linkError = nil
         linkExpires = nil

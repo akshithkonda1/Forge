@@ -136,7 +136,7 @@ struct WorkoutHistoryListView: View {
                 .font(.system(size: FDS.Icon.sm, weight: .semibold))
                 .foregroundStyle(Color.textTertiary)
                 .accessibilityHidden(true)
-            TextField("Search workouts...", text: $searchText)
+            TextField("Search workouts…", text: $searchText)
                 .font(HomeType.body)
                 .foregroundStyle(Color.textPrimary)
                 .submitLabel(.search)

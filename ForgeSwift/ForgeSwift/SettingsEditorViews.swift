@@ -426,6 +426,7 @@ struct EquipmentPickerView: View {
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                     TextField("dumbbells, rack, bike…", text: $notes, axis: .vertical)
+                        .accessibilityLabel("Exact gear, optional")
                         .font(HomeType.body)
                         .foregroundStyle(Color.textPrimary)
                         .lineLimit(2...4)

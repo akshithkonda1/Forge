@@ -271,6 +271,7 @@ struct AuthSignUpFlowView: View {
 
     private var firstNameField: some View {
         TextField("Maya", text: $firstName)
+            .accessibilityLabel("First name")
             .focused($nameFieldFocused)
             .textContentType(.givenName)
             .textInputAutocapitalization(.words)
@@ -289,6 +290,7 @@ struct AuthSignUpFlowView: View {
 
     private var lastNameField: some View {
         TextField("Optional", text: $lastName)
+            .accessibilityLabel("Last name, optional")
             .textContentType(.familyName)
             .textInputAutocapitalization(.words)
             .autocorrectionDisabled()

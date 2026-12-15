@@ -112,6 +112,7 @@ struct ConnectedDevicesLibraryView: View {
                 .foregroundStyle(Color.textTertiary)
                 .accessibilityHidden(true)
             TextField("Apple, Garmin, LARQ…", text: $query)
+                .accessibilityLabel("Search devices")
                 .font(HomeType.body)
                 .foregroundStyle(Color.textPrimary)
                 .textInputAutocapitalization(.never)

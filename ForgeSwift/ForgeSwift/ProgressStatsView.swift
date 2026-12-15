@@ -317,14 +317,17 @@ struct StatsManualEntrySheet: View {
                 }
                 Section("Sleep (hours)") {
                     TextField("7.5", value: $entry.sleepHours, format: .number)
+                        .accessibilityLabel("Sleep hours")
                         .keyboardType(.decimalPad)
                 }
                 Section("Water (glasses)") {
                     TextField("8", value: $entry.waterGlasses, format: .number)
+                        .accessibilityLabel("Water glasses")
                         .keyboardType(.decimalPad)
                 }
                 Section("Steps") {
                     TextField("8000", value: $entry.steps, format: .number)
+                        .accessibilityLabel("Steps")
                         .keyboardType(.numberPad)
                 }
                 Section("Habits marked") {
