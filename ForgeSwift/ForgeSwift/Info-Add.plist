@@ -52,6 +52,9 @@
 	<string>Forge schedules a system wake alarm that still rings through Silent and Focus. Smart wake rides on top as an earlier nudge.</string>
 
 	<!-- Wake songs: the Music picker, and Apple Music playback at wake. -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>Forge uses Face ID to check it’s you before it opens the copy of your data it keeps for 30 days after you leave, and before it opens a locked Cycle Health.</string>
+
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Forge lets you pick a song from your music to wake up to. Songs you own become your alarm tone; Apple Music songs play when Forge is open at wake time.</string>
 

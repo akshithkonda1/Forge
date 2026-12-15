@@ -43,6 +43,12 @@ final class AccountExportTests: XCTestCase {
         XCTAssertEqual(AccountExportArchive.linkLifetimeSeconds, 30 * 24 * 60 * 60)
     }
 
+    func testLeavingWithoutAFileIsAChoiceAndAFileThatIsNotSavedNeverErases() {
+        XCTAssertFalse(AccountExportDelivery.shouldErase(way: .saveFile, fileDelivered: false))
+        XCTAssertTrue(AccountExportDelivery.shouldErase(way: .saveFile, fileDelivered: true))
+        XCTAssertTrue(AccountExportDelivery.shouldErase(way: .noFile, fileDelivered: false))
+    }
+
     func testPassphraseRoundTripAndCiphertextOmitsThePhrase() throws {
         #if canImport(CryptoKit)
         let archive = AccountExportArchive(

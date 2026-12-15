@@ -233,10 +233,27 @@ public enum AccountExportSummary {
     }
 }
 
+/// How someone leaves. Saving an encrypted file is a choice, not a toll.
+public enum AccountDepartureWay: Equatable, Sendable {
+    /// Save an encrypted file first. The account is erased only after it is saved.
+    case saveFile
+    /// The person chose to leave without a file. Nothing is kept.
+    case noFile
+}
+
 public enum AccountExportDelivery {
     /// The account is erased only after a departure file has actually been saved.
     public static func shouldEraseAccount(purpose: AccountExportArchive.Purpose, fileDelivered: Bool) -> Bool {
         purpose == .departure && fileDelivered
+    }
+
+    /// A file that was asked for but not saved never erases anything. Leaving
+    /// without a file is allowed only when the person chose it.
+    public static func shouldErase(way: AccountDepartureWay, fileDelivered: Bool) -> Bool {
+        switch way {
+        case .saveFile: return fileDelivered
+        case .noFile: return true
+        }
     }
 }
 
