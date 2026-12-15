@@ -40,6 +40,8 @@ enum AccountDepartureCopy {
     static let fileAfter = "Once it’s saved, Forge clears everything it keeps on this iPhone. A copy of the file stays here for 30 days, so you can undo this with Face ID and your passphrase."
     static let createFileButton = "Create encrypted file"
     static let saveFileButton = "Save encrypted file"
+    static let savePDFButton = "Save a PDF too"
+    static let pdfNote = "The PDF is a plain read of your health summary and what ARIA learned, locked with the same passphrase. It opens in any PDF reader, so it’s the easy one to show a doctor or another app. Forge makes it on this iPhone and never sees it."
     static let linkNote = "If you use the link, Forge holds only the scrambled copy, for up to 30 days, and deletes it when you download it. The link stops working once you confirm the download."
     static let noLinkNote = "Save the file from this iPhone. That save is the download."
     static let deleteAfterSavingButton = "I saved it. Delete my account"
@@ -96,7 +98,7 @@ enum AccountDepartureCopy {
         var lines: [String] = []
         lines += [stayTitle, stayBody, stayButton, quietModeButton, quietModeOn, quietModeNote, leaveButton]
         lines += [factsTitle, chooseTitle, saveFileTitle, saveFileBody, noFileTitle, noFileBody, backButton]
-        lines += [fileIntro, fileAfter, createFileButton, saveFileButton, linkNote, noLinkNote]
+        lines += [fileIntro, fileAfter, createFileButton, saveFileButton, linkNote, noLinkNote, savePDFButton, pdfNote]
         lines += [deleteAfterSavingButton, couldNotMakeFile, notALeavingFile, emailButton, emailSubject]
         lines += [emailBody(passphrase: "abcd-efgh"), confirmTitle, keepButton, quietInsteadButton]
         lines += [deleteButton, missYou, noCopyTitle, noCopyMessage, deleteAnywayButton]
