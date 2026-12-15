@@ -104,7 +104,7 @@ private struct GalleryPalette: View {
         ("background", .background), ("surface", .surface), ("surfaceElevated", .surfaceElevated),
         ("ember", .ember), ("emberLight", .emberLight), ("steel", .steel), ("steelLight", .steelLight),
         ("aurora", .aurora), ("indigo", .indigo), ("teal", .teal), ("amber", .amber),
-        ("vitality", .vitality), ("alert", .alert), ("plate", .plate),
+        ("vitality", .vitality), ("alert", .alert), ("plate", ForgePalette.plate),
         ("textPrimary", .textPrimary), ("textSecondary", .textSecondary), ("textTertiary", .textTertiary),
     ]
 
