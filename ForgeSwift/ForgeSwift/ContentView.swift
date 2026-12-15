@@ -87,10 +87,14 @@ struct ContentView: View {
                 guard store.session.isOnboarded, !store.needsForgePrep else { return }
                 neuralVoiceGate?.refreshCatalog()
                 store.refreshOnDeviceModel()
+                // HealthKit mirror saves that never landed get another try.
+                Task { await store.retryPendingHealthKitWorkouts() }
             } else if phase == .background {
                 // Chat saves run on a background queue; land them before
-                // iOS can suspend or terminate the process.
+                // iOS can suspend or terminate the process. Same for the
+                // cycle vault's debounced write.
                 store.flushChatPersistence()
+                MenstrualHealthStore.shared.flushVaultPersistence()
             }
         }
         .onAppear {

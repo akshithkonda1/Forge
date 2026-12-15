@@ -131,7 +131,9 @@ extension AppStore {
                 chat.durableMemoryAnchors = doc.durableAnchors
                 return
             }
-            // A saved chat that no longer decodes is lost history; count it.
+            // A saved chat that no longer decodes is lost history; count it
+            // and quarantine the bytes before the next save overwrites them.
+            DecodeQuarantine.quarantine(data, store: "chat-session")
             ReliabilityLog.noteFailure(.persistence, .chatSessionRestore, kind: .decoding)
         }
 

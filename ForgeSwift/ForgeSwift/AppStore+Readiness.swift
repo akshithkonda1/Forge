@@ -592,9 +592,15 @@ extension AppStore {
     }
 
     func mergeWorkoutsFromHealthKit(_ workouts: [HKWorkout]) {
+        // Durable local archive first: it is the record of truth, and its
+        // fingerprints keep HealthKit mirrors of the same session from
+        // duplicating history under a different id.
+        loadLocalWorkoutArchive()
         guard !workouts.isEmpty else { return }
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
+        let localFingerprints = Set(
+            LocalWorkoutStore.load().records.map { WorkoutHistoryDedupe.fingerprint(for: $0) })
         var merged = Dictionary(health.workoutHistory.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         for workout in workouts {
             let date = String(formatter.string(from: workout.startDate).prefix(10))
@@ -616,6 +622,11 @@ extension AppStore {
                 default: return .strength
                 }
             }()
+            let fingerprint = WorkoutHistoryDedupe.Fingerprint(
+                dayKey: WorkoutHistoryDedupe.dayKey(workout.startDate),
+                durationMinutes: max(1, Int((workout.duration / 60).rounded())),
+                name: name)
+            if localFingerprints.contains(fingerprint) { continue }
             let record = WorkoutHistory(
                 id: workout.uuid.uuidString,
                 date: date,

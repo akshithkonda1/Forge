@@ -20,6 +20,8 @@ enum ForgeNotificationScheduler {
 
     enum ID {
         static let workout = "forge.notification.workout"
+        /// Rest timer finishing while the phone is locked/backgrounded.
+        static let restEnd = "forge.notification.restEnd"
         static let recovery = "forge.notification.recovery"
         static let weeklySummary = "forge.notification.weeklySummary"
         static let lifestyleHydration = "forge.notification.lifestyle.hydration"
@@ -498,6 +500,27 @@ enum ForgeNotificationScheduler {
         let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
         let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
         try? await center.add(request)
+    }
+
+    /// Rest ends at a wall-clock date, not after N foreground seconds:
+    /// locking the phone during rest used to freeze the countdown and
+    /// the "rest over" cue fired minutes late. One pending request,
+    /// replaced on each new rest, cancelled on skip/end.
+    static func scheduleRestEnd(at date: Date, nextExerciseName: String) {
+        cancelRestEnd()
+        let interval = date.timeIntervalSinceNow
+        guard interval > 1 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Rest over"
+        content.body = "Next: \(nextExerciseName)"
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        let request = UNNotificationRequest(identifier: ID.restEnd, content: content, trigger: trigger)
+        center.add(request)
+    }
+
+    static func cancelRestEnd() {
+        center.removePendingNotificationRequests(withIdentifiers: [ID.restEnd])
     }
 
     private static func scheduleInterval(

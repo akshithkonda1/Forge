@@ -494,13 +494,17 @@ extension HealthKitManager: CycleHealthKitWriting {
         return bpm
     }
 
+    /// Returns whether the workout landed in HealthKit. The local record
+    /// is authoritative; a false here keeps the outbox entry pending for
+    /// retry instead of silently dropping the mirror save.
+    @discardableResult
     func saveTrainWorkout(
         startedAt: Date,
         endedAt: Date,
         name: String,
         energyKilocalories: Double
-    ) async {
-        guard isHealthDataAvailable(), isAuthorized else { return }
+    ) async -> Bool {
+        guard isHealthDataAvailable(), isAuthorized else { return false }
         let end = max(endedAt, startedAt.addingTimeInterval(60))
         let config = HKWorkoutConfiguration()
         config.activityType = .traditionalStrengthTraining
@@ -527,8 +531,10 @@ extension HealthKitManager: CycleHealthKitWriting {
             ])
             try await builder.endCollection(at: end)
             _ = try await builder.finishWorkout()
+            return true
         } catch {
             reportHealthWriteFailure(.workout, error, context: "workout save")
+            return false
         }
     }
 

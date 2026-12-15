@@ -323,26 +323,7 @@ final class HomeTodayProgressTests: XCTestCase {
         XCTAssertFalse(HomeReadinessTokens.foreignBandLabels.contains("Peak"))
     }
 
-    func testHomeReadinessHeroIsTheRingField() throws {
-        XCTAssertGreaterThanOrEqual(HomeMetrics.heroFieldSize, AriaRingFieldGeometry.heroMinimumSize)
-        XCTAssertEqual(
-            AriaRingFieldGeometry.visibleRingIndices(size: HomeMetrics.heroFieldSize).count,
-            AriaRingFieldGeometry.ellipseCount
-        )
-        XCTAssertEqual(AriaRingFieldHeroClock.tickHz, 2, accuracy: 0.0001)
-        XCTAssertLessThan(AriaRingFieldHeroClock.tickHz, 8)
-        XCTAssertLessThanOrEqual(AriaRingFieldHeroClock.tickHz, AriaNestGeometry.paintHz)
-        XCTAssertLessThanOrEqual(AriaRingFieldHeroClock.tickHz, 12)
-        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: true, minimalAnimation: false, sceneActive: true))
-        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: true, sceneActive: true))
-        XCTAssertTrue(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: false, sceneActive: false))
-        XCTAssertFalse(AriaRingFieldHeroClock.isFrozen(reduceMotion: false, minimalAnimation: false, sceneActive: true))
-        XCTAssertEqual(
-            AriaRingFieldHeroClock.paintTime(now: 9, frozen: true),
-            AriaRingFieldGeometry.stillPose
-        )
-        XCTAssertEqual(AriaRingFieldHeroClock.paintTime(now: 9, frozen: false), 9)
-
+    func testHomeHeroIsTheRestoredProgressRing() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -350,23 +331,22 @@ final class HomeTodayProgressTests: XCTestCase {
             contentsOf: root.appendingPathComponent("ForgeSwift/HomeHeroCards.swift"),
             encoding: .utf8
         )
-        let field = try String(
-            contentsOf: root.appendingPathComponent("ForgeSwift/HomeReadinessViews.swift"),
-            encoding: .utf8
-        )
-        // Home shows readiness as a real progress ring, not the orbiting field.
-        XCTAssertTrue(hero.contains("HomeReadinessRing"))
-        XCTAssertTrue(hero.contains("ForgeProgressRing"))
+        // Restored composition (Akshith, Dec 2026): TODAY'S PROGRESS header
+        // + vibe chip, tracks, then the progress ring as the centerpiece —
+        // percent in the arc, vibe + completed/total inside it.
+        XCTAssertTrue(hero.contains("TodayProgress.headerTitle"))
+        XCTAssertTrue(hero.contains("ForgeVibeChip(label: snap.vibeLabel"))
+        XCTAssertTrue(hero.contains("ForgeProgressRing("))
+        XCTAssertTrue(hero.contains("progress: snap.percent"))
+        XCTAssertTrue(hero.contains("almostThere: snap.almostThere"))
+        XCTAssertTrue(hero.contains("eventGlow: eventGlow"))
+        XCTAssertTrue(hero.contains("snap.voiceOverLabel"))
+        // The ring-field / readiness-ring detour stays out of the hero.
         XCTAssertFalse(hero.contains("AriaRingFieldHero("))
-        // One "today's progress" heading, not two.
-        XCTAssertFalse(hero.contains("ForgeCardHeader(title: TodayProgress.headerTitle"))
+        XCTAssertFalse(hero.contains("HomeReadinessRing"))
+        XCTAssertFalse(hero.contains("HomeDayProgressHeader"))
         XCTAssertFalse(hero.contains("AriaLogo"))
         XCTAssertFalse(hero.localizedCaseInsensitiveContains("recovery week"))
-        XCTAssertTrue(field.contains("AriaRingFieldGeometry.visibleRingIndices"))
-        XCTAssertTrue(field.contains("HomeMetrics.heroFieldSize"))
-        XCTAssertTrue(field.contains("accessibilityReduceMotion"))
-        XCTAssertFalse(field.contains("AriaLogo"))
-        XCTAssertFalse(field.localizedCaseInsensitiveContains("recovery week"))
     }
 
     func testEventGlowStaysOffUntilAClose() {

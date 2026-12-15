@@ -18,10 +18,30 @@ public enum HabitFeedbackStore: Sendable {
     private static let key = "forge.habits.tried.v2"
     private static let feedbackKey = "forge.habits.feedback.v2"
 
+    /// One entry a day, kept for just over a year. This used to append
+    /// forever and decode the whole history on every read.
+    public static let retentionDays = 400
+    public static let maxEntries = 400
+
     public static func tried() -> [TriedHabit] {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              let decoded = try? JSONDecoder().decode([TriedHabit].self, from: data) else { return [] }
-        return decoded
+        let data = UserDefaults.standard.data(forKey: key)
+        return DecodeQuarantine.decode([TriedHabit].self, from: data, store: "habit-feedback") ?? []
+    }
+
+    /// Drop entries past retention, then cap count (newest kept).
+    public static func pruned(_ all: [TriedHabit], now: Date = Date()) -> [TriedHabit] {
+        let cutoff = now.addingTimeInterval(-TimeInterval(retentionDays) * 24 * 3600)
+        var kept = all.filter { $0.triedAt >= cutoff }
+        if kept.count > maxEntries {
+            kept = Array(kept.sorted { $0.triedAt < $1.triedAt }.suffix(maxEntries))
+        }
+        return kept
+    }
+
+    private static func persist(_ all: [TriedHabit]) {
+        if let data = try? JSONEncoder().encode(pruned(all)) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
     }
 
     public static func markTried(_ habit: DeepHabit) {
@@ -30,9 +50,7 @@ public enum HabitFeedbackStore: Sendable {
         let today = Calendar.current.startOfDay(for: Date())
         if all.contains(where: { $0.habitId == habit.id && Calendar.current.isDate($0.triedAt, inSameDayAs: today) }) { return }
         all.append(TriedHabit(habitId: habit.id, breaker: habit.breaker))
-        if let data = try? JSONEncoder().encode(all) {
-            UserDefaults.standard.set(data, forKey: key)
-        }
+        persist(all)
     }
 
     public static func pendingFeedback(sleepDeltaMinutes: Int? = nil) -> TriedHabit? {
@@ -59,9 +77,7 @@ public enum HabitFeedbackStore: Sendable {
         var all = tried()
         if let idx = all.firstIndex(where: { $0.habitId == habitId && $0.feedback == nil }) {
             all[idx].feedback = answer
-            if let data = try? JSONEncoder().encode(all) {
-                UserDefaults.standard.set(data, forKey: key)
-            }
+            persist(all)
         }
     }
 
