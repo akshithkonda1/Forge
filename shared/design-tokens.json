@@ -154,7 +154,7 @@
     },
     "extras": {
       "pageTitle": { "family": "serif", "size": 36, "weight": "regular", "textStyle": "title", "tabular": false, "tracking": -0.5 },
-      "heroScore": { "family": "sans", "size": 40, "weight": "light", "textStyle": "largeTitle", "tabular": true, "tracking": -0.6 },
+      "heroScore": { "family": "sans", "size": 40, "weight": "semibold", "textStyle": "largeTitle", "tabular": true, "tracking": -0.6 },
       "micro": { "family": "sans", "size": 11, "weight": "medium", "textStyle": "caption2", "tabular": false, "tracking": 1.4, "compactSize": 9, "compactWeight": "medium" },
       "eyebrow": { "family": "sans", "size": 11, "weight": "semibold", "textStyle": "caption2", "tabular": false, "tracking": 1.4 },
       "bodyMedium": { "family": "sans", "size": 15, "weight": "medium", "textStyle": "subheadline", "tabular": false, "tracking": 0 },
