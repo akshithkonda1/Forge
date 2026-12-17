@@ -1257,5 +1257,51 @@ class PrepDiagnosticsArtifacts(unittest.TestCase):
         self.assertEqual(lg.parse_prep_watchdog_exit_elapsed(saved), 42.0)
 
 
+class ResourceBudgets(unittest.TestCase):
+    """CPU, memory and storage budgets live in thresholds.env and are wired
+    into the scenario. These pin the parsing and that nothing was dropped."""
+
+    def test_parse_cputime(self):
+        self.assertAlmostEqual(lg.parse_cputime_s("0:03.45"), 3.45)
+        self.assertAlmostEqual(lg.parse_cputime_s(" 1:02.50 "), 62.5)
+        self.assertAlmostEqual(lg.parse_cputime_s("1:02:03.5"), 3723.5)
+        self.assertAlmostEqual(lg.parse_cputime_s("2-00:00:01"), 172801.0)
+        for bad in ("", "  ", "abc", "1:2:3:4"):
+            with self.assertRaises(ValueError, msg=bad):
+                lg.parse_cputime_s(bad)
+
+    def test_cpu_pct_is_share_of_one_core(self):
+        self.assertAlmostEqual(lg.cpu_pct(5.0, 10.0), 50.0)
+        self.assertAlmostEqual(lg.cpu_pct(20.0, 10.0), 200.0)
+        with self.assertRaises(ValueError):
+            lg.cpu_pct(1.0, 0.0)
+
+    def test_dir_size_mb(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "blob"), "wb") as fh:
+                fh.write(b"\0" * (3 * 1024 * 1024))
+            self.assertGreaterEqual(lg.dir_size_mb(d), 3.0)
+            self.assertLess(lg.dir_size_mb(d), 4.0)
+        with self.assertRaises(RuntimeError):
+            lg.dir_size_mb("/nonexistent/forge-gate-path")
+
+    def test_budgets_exist_and_are_sane(self):
+        for key in ("MEMORY_MAX_MB", "MEMORY_GROWTH_MAX_MB", "CPU_WINDOW_S",
+                    "CPU_STEADY_MAX_PCT", "DATA_MAX_MB", "BUNDLE_MAX_MB"):
+            self.assertIn(key, lg.T)
+            self.assertGreater(lg.T[key], 0, key)
+        # Existing memory limits must not be loosened by this change.
+        self.assertEqual(lg.T["MEMORY_MAX_MB"], 450.0)
+        self.assertEqual(lg.T["MEMORY_GROWTH_MAX_MB"], 80.0)
+        # The CPU window must fit comfortably inside a scenario.
+        self.assertLessEqual(lg.T["CPU_WINDOW_S"], 30)
+
+    def test_every_budget_is_checked_in_the_scenario(self):
+        src = SCRIPT.read_text(encoding="utf-8")
+        for name in ("memory_peak", "memory_growth", "cpu_steady",
+                     "data_size", "bundle_size"):
+            self.assertIn(f'check("{name}"', src, name)
+
+
 if __name__ == "__main__":
     unittest.main()
