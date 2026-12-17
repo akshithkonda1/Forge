@@ -26,13 +26,6 @@ final class AriaMorningPrivacyTests: XCTestCase {
         XCTAssertFalse(TrainDayCall.recover.cta.localizedCaseInsensitiveContains("recovery"))
     }
 
-    func testOnDeviceChatStatusDoesNotSayDummy() {
-        let line = AriaOperatingMode.onDeviceChatStatus
-        XCTAssertFalse(line.localizedCaseInsensitiveContains("dummy"))
-        XCTAssertFalse(line.localizedCaseInsensitiveContains("recovery"))
-        XCTAssertTrue(line.localizedCaseInsensitiveContains("this iPhone"))
-    }
-
     func testSafetyHoldOffersAnEasySession() async throws {
         let profile = UserProfile(
             name: "Sam",

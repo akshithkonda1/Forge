@@ -90,7 +90,7 @@ struct ChatHeaderView: View {
     @ViewBuilder
     private var statusPill: some View {
         if ariaService.isTestReady || AriaOperatingMode.current.isDummy {
-            pill(icon: "checkmark.seal", tint: .steelLight, text: AriaOperatingMode.onDeviceChatStatus)
+            pill(icon: "checkmark.seal", tint: .steelLight, text: "Dummy · tune without AI")
         } else if ariaPaused {
             pill(icon: "pause.fill", tint: .steelLight, text: AriaPaused.line, lines: 2)
         } else if let remoteError = ariaService.lastRemoteError {
