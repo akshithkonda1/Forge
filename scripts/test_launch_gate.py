@@ -1266,6 +1266,9 @@ class ResourceBudgets(unittest.TestCase):
         self.assertAlmostEqual(lg.parse_cputime_s(" 1:02.50 "), 62.5)
         self.assertAlmostEqual(lg.parse_cputime_s("1:02:03.5"), 3723.5)
         self.assertAlmostEqual(lg.parse_cputime_s("2-00:00:01"), 172801.0)
+        # Linux `ps -o cputime=` is zero-padded hh:mm:ss. Hours may exceed 24.
+        self.assertAlmostEqual(lg.parse_cputime_s("00:00:00"), 0.0)
+        self.assertAlmostEqual(lg.parse_cputime_s("100:00.00"), 6000.0)
         for bad in ("", "  ", "abc", "1:2:3:4"):
             with self.assertRaises(ValueError, msg=bad):
                 lg.parse_cputime_s(bad)
@@ -1273,13 +1276,56 @@ class ResourceBudgets(unittest.TestCase):
     def test_cpu_pct_is_share_of_one_core(self):
         self.assertAlmostEqual(lg.cpu_pct(5.0, 10.0), 50.0)
         self.assertAlmostEqual(lg.cpu_pct(20.0, 10.0), 200.0)
+        # Centisecond rounding can dip the counter; that is still idle.
+        self.assertAlmostEqual(lg.cpu_pct(-0.01, 10.0), 0.0)
+        self.assertAlmostEqual(lg.cpu_pct(-0.05, 10.0), 0.0)
         with self.assertRaises(ValueError):
             lg.cpu_pct(1.0, 0.0)
+        with self.assertRaises(ValueError):
+            lg.cpu_pct(-0.06, 10.0)
+        with self.assertRaises(ValueError):
+            lg.cpu_pct(1.0, -1.0)
+
+    def test_cpu_time_s_reads_a_live_process_and_rejects_a_missing_one(self):
+        self.assertGreaterEqual(lg.cpu_time_s(os.getpid()), 0.0)
+        with self.assertRaises(RuntimeError):
+            lg.cpu_time_s(2**31 - 1)
+
+    def test_measure_cpu_pct_uses_the_injected_clock(self):
+        times = iter([10.0, 21.5])
+        with mock.patch.object(lg, "cpu_time_s", side_effect=[1.0, 1.4]), \
+             mock.patch.object(lg, "pid_alive", return_value=True):
+            pct, wall = lg.measure_cpu_pct(
+                5, 10, sleep=lambda _s: None, now=lambda: next(times)
+            )
+        self.assertAlmostEqual(wall, 11.5)
+        self.assertAlmostEqual(pct, 100.0 * 0.4 / 11.5)
+
+    def test_measure_cpu_pct_when_the_process_exits(self):
+        with mock.patch.object(lg, "cpu_time_s", return_value=1.0), \
+             mock.patch.object(lg, "pid_alive", return_value=False):
+            with self.assertRaises(RuntimeError) as raised:
+                lg.measure_cpu_pct(5, 10, sleep=lambda _s: None, now=lambda: 1.0)
+        self.assertIn("exited", str(raised.exception))
+
+    def test_app_container_requires_an_absolute_path(self):
+        def fake(*args, **_kwargs):
+            return subprocess.CompletedProcess(args, 0, "not-a-path\n", "")
+
+        with mock.patch.object(lg, "simctl", side_effect=fake):
+            with self.assertRaises(RuntimeError):
+                lg.app_container("UDID", "data")
+
+        def ok(*args, **_kwargs):
+            return subprocess.CompletedProcess(args, 0, "/tmp/Forge.app\n", "")
+
+        with mock.patch.object(lg, "simctl", side_effect=ok):
+            self.assertEqual(lg.app_container("UDID", "app"), "/tmp/Forge.app")
 
     def test_dir_size_mb(self):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "blob"), "wb") as fh:
-                fh.write(b"\0" * (3 * 1024 * 1024))
+                fh.write(os.urandom(3 * 1024 * 1024))
             self.assertGreaterEqual(lg.dir_size_mb(d), 3.0)
             self.assertLess(lg.dir_size_mb(d), 4.0)
         with self.assertRaises(RuntimeError):
@@ -1293,14 +1339,24 @@ class ResourceBudgets(unittest.TestCase):
         # Existing memory limits must not be loosened by this change.
         self.assertEqual(lg.T["MEMORY_MAX_MB"], 450.0)
         self.assertEqual(lg.T["MEMORY_GROWTH_MAX_MB"], 80.0)
-        # The CPU window must fit comfortably inside a scenario.
+        # Cold run 50098033652: 4% CPU, 0.3MB data, 170.3MB bundle.
+        # A pegged core is ~100% and must fail. The window stays 10s.
+        self.assertEqual(lg.T["CPU_WINDOW_S"], 10.0)
         self.assertLessEqual(lg.T["CPU_WINDOW_S"], 30)
+        self.assertEqual(lg.T["CPU_STEADY_MAX_PCT"], 50.0)
+        self.assertGreater(lg.cpu_pct(10.0, 10.0), lg.T["CPU_STEADY_MAX_PCT"])
+        self.assertLess(lg.cpu_pct(0.4, 10.0), lg.T["CPU_STEADY_MAX_PCT"])
+        self.assertEqual(lg.T["DATA_MAX_MB"], 20.0)
+        self.assertEqual(lg.T["BUNDLE_MAX_MB"], 250.0)
+        self.assertGreater(lg.T["BUNDLE_MAX_MB"], 170.3)
 
     def test_every_budget_is_checked_in_the_scenario(self):
         src = SCRIPT.read_text(encoding="utf-8")
         for name in ("memory_peak", "memory_growth", "cpu_steady",
                      "data_size", "bundle_size"):
             self.assertIn(f'check("{name}"', src, name)
+        # The scenario must use the monotonic helper, not a wall-clock sample.
+        self.assertIn('measure_cpu_pct(pid, T["CPU_WINDOW_S"])', src)
 
 
 if __name__ == "__main__":
