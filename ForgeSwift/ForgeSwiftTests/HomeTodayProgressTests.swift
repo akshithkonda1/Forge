@@ -383,3 +383,39 @@ final class HomeTodayProgressTests: XCTestCase {
         XCTAssertEqual(inUTC.map { $0.timeIntervalSince(inTokyo!) }, 9 * 3600)
     }
 }
+
+/// Locks the Home hero's one-line "why today" copy (Slice 1).
+@MainActor
+final class HomeWhyTodayCopyTests: XCTestCase {
+
+    private func result(stance: ReadinessBand?, status: BaselineReadiness.Status, headline: String) -> BaselineReadiness.Result {
+        BaselineReadiness.Result(
+            status: status,
+            stance: stance,
+            score: stance == nil ? nil : 72,
+            contributors: [],
+            effort: BaselineReadiness.Effort(todayMinutes: nil, baselineMedianMinutes: nil, historyDays: 0),
+            headline: headline,
+            speechLine: nil,
+            followUpLines: []
+        )
+    }
+
+    func testStanceWordLeadsTheHeadline() {
+        let line = HomeWhyTodayCopy.line(result(stance: .good, status: .ready, headline: "You're in line with your usual."))
+        XCTAssertTrue(line.hasPrefix(ReadinessBand.good.label))
+        XCTAssertTrue(line.hasSuffix("You're in line with your usual."))
+    }
+
+    func testStillFormingShowsTheHeadlineAlone() {
+        let headline = "Your baseline is still forming. 3 of 7 days are in."
+        let line = HomeWhyTodayCopy.line(result(stance: nil, status: .forming(days: 3, needed: 7), headline: headline))
+        XCTAssertEqual(line, headline)
+    }
+
+    func testCopyAvoidsBannedWording() {
+        for text in [HomeWhyTodayCopy.loading] {
+            XCTAssertFalse(text.lowercased().contains("recovery"))
+        }
+    }
+}
