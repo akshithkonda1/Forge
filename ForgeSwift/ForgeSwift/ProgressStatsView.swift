@@ -412,7 +412,7 @@ struct QuickStatsOverviewView: View {
 
             ForgeStatGrid(columns: 3) {
                 rangeStat(.workouts, icon: "figure.strengthtraining.traditional", value: workoutCountText, label: "Workouts")
-                rangeStat(.calories, icon: "flame.fill", value: caloriesText, label: "Calories")
+                rangeStat(.calories, icon: "flame.fill", value: caloriesText, label: "Est. calories")
                 rangeStat(.minutes, icon: "timer", value: avgDurationText, label: "Avg Min")
             }
 

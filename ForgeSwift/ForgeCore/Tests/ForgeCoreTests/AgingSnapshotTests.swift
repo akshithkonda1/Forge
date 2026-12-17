@@ -155,4 +155,15 @@ final class AgingSnapshotTests: XCTestCase {
         XCTAssertEqual(before.confidence, 0.2, accuracy: 0.001)
         XCTAssertEqual(after.confidence, 0.2, accuracy: 0.001)
     }
+
+    func testHRVComponentIsNotNamedRecovery() {
+        let snap = AgingSnapshot.evaluate(
+            chronologicalAge: 36,
+            sexFemale: false,
+            hrv: 55
+        )
+        let names = snap.components.map(\.name)
+        XCTAssertTrue(names.contains("HRV"))
+        XCTAssertFalse(names.contains { $0.localizedCaseInsensitiveContains("recovery") })
+    }
 }

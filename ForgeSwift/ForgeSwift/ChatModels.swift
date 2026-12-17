@@ -286,7 +286,7 @@ enum ChatTranscriptChrome {
             if let story = lifeStory, !story.isEmpty { return story }
             switch mood {
             case .energized: return "You've got a window. We can train if you want."
-            case .focused:   return "I'll use last night and today's load — just talk."
+            case .focused:   return "I'll use last night and how hard you've trained — just talk."
             case .calm:      return "We can keep tonight light."
             case .pushed:    return "We go at your pace. No pressure."
             }

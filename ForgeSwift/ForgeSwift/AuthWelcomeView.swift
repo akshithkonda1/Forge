@@ -227,9 +227,9 @@ private struct AuthHookPage: Identifiable {
         ),
         AuthHookPage(
             id: "readiness",
-            kicker: "Train on signal",
-            title: "Know when to push or protect.",
-            body: "ARIA turns your metrics into a plan that fits today. Progress compounds day to day — each session intentional, never a burden.",
+            kicker: "Train for today",
+            title: "Know when to go hard, and when to ease off.",
+            body: "ARIA turns last night and today's training into a plan that fits. Progress compounds day to day — each session intentional, never a burden.",
             icon: "waveform.path.ecg",
             accent: Color.steel,
             frost: ForgeProgressChrome.plate,

@@ -11,7 +11,10 @@ struct StandByCustomizationView: View {
     @State private var previewNightMode = false
 
     private var snapshot: HomeWidgetSnapshot {
-        HomeWidgetSnapshotStore.load() ?? .preview
+        HomeWidgetSnapshotStore.displaySnapshot(
+            loaded: HomeWidgetSnapshotStore.load(),
+            isPreview: false
+        )
     }
 
     private var available: [StandByMetricKind] {

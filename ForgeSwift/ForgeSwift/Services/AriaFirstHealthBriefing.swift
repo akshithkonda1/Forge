@@ -135,7 +135,7 @@ enum AriaFirstHealthBriefing {
         if let hours = snapshot.sleepHours, hours > 0 {
             let score = snapshot.sleepScore ?? 0
             if hours >= 7.0 && score >= 80 {
-                bits.append("Last night actually rebuilt you")
+                bits.append("Last night looked solid")
             } else if hours >= 6.5 && (score == 0 || score >= 60) {
                 bits.append("Last night was decent — not extra, not empty")
             } else {

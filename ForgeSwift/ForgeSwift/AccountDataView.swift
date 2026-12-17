@@ -25,6 +25,8 @@ struct AccountDataView: View {
                         learnings(archive)
                         health(archive)
                         saveCopy
+                    } else if errorMessage == nil {
+                        ForgeSkeletonWell(message: "Gathering your snapshot…")
                     }
                     if let errorMessage {
                         Text(errorMessage)
@@ -43,7 +45,7 @@ struct AccountDataView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .onAppear { archive = AccountExportGather.archive(purpose: .transparency, store: store, cycle: cycle) }
+            .task { archive = AccountExportGather.archive(purpose: .transparency, store: store, cycle: cycle) }
         }
     }
 

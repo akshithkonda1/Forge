@@ -154,6 +154,10 @@ enum AriaOperatingMode: String, CaseIterable, Identifiable {
     var isLocalTesting: Bool { self == .localTesting }
     var isDummy: Bool { self == .dummy }
 
+    /// Chat header while Dummy is the provider. Dummy stays the engine.
+    /// The word itself is a developer label and does not belong on the coach.
+    static let onDeviceChatStatus = "Answers stay on this iPhone"
+
     var badge: String {
         switch self {
         case .dummy:

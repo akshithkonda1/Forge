@@ -43,7 +43,7 @@ final class TrainingLoadModelTests: XCTestCase {
         let picture = TrainingLoadModel.picture(sessions: sessions)
         XCTAssertNotNil(picture.acwr)
         XCTAssertGreaterThan(picture.acwr ?? 0, 1.5)
-        XCTAssertTrue(picture.acwrVerdict?.contains("Danger zone") ?? false)
+        XCTAssertTrue(picture.acwrVerdict?.contains("Much higher than usual") ?? false)
     }
 
     func testACWRSweetSpot() {
@@ -54,7 +54,7 @@ final class TrainingLoadModelTests: XCTestCase {
         XCTAssertNotNil(picture.acwr)
         let ratio = picture.acwr ?? 0
         XCTAssertTrue((0.8..<1.3).contains(ratio), "ratio was \(ratio)")
-        XCTAssertTrue(picture.acwrVerdict?.contains("Sweet spot") ?? false)
+        XCTAssertTrue(picture.acwrVerdict?.contains("Balanced") ?? false)
     }
 
     func testEWMAMatchesHandComputation() {
@@ -75,7 +75,7 @@ final class TrainingLoadModelTests: XCTestCase {
         let picture = TrainingLoadModel.picture(sessions: sessions)
         let ratio = picture.acwr ?? 0
         XCTAssertEqual(ratio, 1.0, accuracy: 0.01)
-        XCTAssertTrue(picture.acwrVerdict?.contains("Sweet spot") ?? false)
+        XCTAssertTrue(picture.acwrVerdict?.contains("Balanced") ?? false)
     }
 
     func testWeekOffReadsAsDetraining() {
@@ -85,7 +85,20 @@ final class TrainingLoadModelTests: XCTestCase {
         }
         let picture = TrainingLoadModel.picture(sessions: sessions)
         XCTAssertLessThan(picture.acwr ?? 1, 0.8)
-        XCTAssertTrue(picture.acwrVerdict?.contains("Detraining") ?? false)
+        XCTAssertTrue(picture.acwrVerdict?.contains("Below your usual") ?? false)
+    }
+
+    func testLoadCopyStaysCoaching() {
+        for ratio in [0.5, 1.0, 1.4, 2.0] {
+            let verdict = TrainingLoadModel.verdict(for: ratio)
+            let band = TrainingLoadModel.bandLabel(for: ratio)
+            XCTAssertFalse(verdict.localizedCaseInsensitiveContains("recovery"), verdict)
+            XCTAssertFalse(verdict.localizedCaseInsensitiveContains("injury"), verdict)
+            XCTAssertFalse(band.localizedCaseInsensitiveContains("danger"), band)
+            XCTAssertFalse(band.localizedCaseInsensitiveContains("detraining"), band)
+        }
+        XCTAssertEqual(TrainingLoadModel.bandLabel(for: 1.0), "Balanced")
+        XCTAssertEqual(TrainingLoadModel.bandLabel(for: 1.8), "Much higher")
     }
 
     func testChronicLoadIsTheTwentyEightDayMean() {

@@ -216,6 +216,16 @@ public enum HomeWidgetSnapshotStore {
         return try? JSONDecoder().decode(HomeWidgetSnapshot.self, from: data)
     }
 
+    /// What a widget or the in-app board may render.
+    ///
+    /// `HomeWidgetSnapshot.preview` is the gallery sample (84 readiness,
+    /// 7.4 h of sleep). A missing save on a real Home Screen, StandBy face,
+    /// or pinned Home card is an empty snapshot — never those sample numbers.
+    public static func displaySnapshot(loaded: HomeWidgetSnapshot?, isPreview: Bool) -> HomeWidgetSnapshot {
+        if let loaded { return loaded }
+        return isPreview ? .preview : HomeWidgetSnapshot()
+    }
+
     public static func save(_ snapshot: HomeWidgetSnapshot, reloadWidgets: Bool = true) {
         // Same content on the same day: skip the write and the reload. A new
         // day still writes, so `updatedAt` says the numbers are today's.
@@ -313,8 +323,74 @@ public enum HomePinnedWidgetKind: String, Codable, CaseIterable, Identifiable, S
         case .sleep:     return "Last night and the window you are in"
         case .cycle:     return "Phase and day"
         case .workout:   return "Today's session"
-        case .lifestyle: return "QOL and ARIA's top note"
+        case .lifestyle: return "Quality of life and ARIA's top note"
         }
+    }
+
+    /// Two lines for a pinned Home card. `nil` is "nothing saved yet",
+    /// not the gallery preview.
+    public func boardLines(from snapshot: HomeWidgetSnapshot?) -> HomePinnedWidgetLines {
+        guard let snapshot else { return unmeasuredLines }
+        switch self {
+        case .hydration:
+            return HomePinnedWidgetLines(
+                primary: Self.formatMilliliters(snapshot.hydrationMl),
+                secondary: "\(Int((snapshot.hydrationFraction * 100).rounded()))% of need"
+            )
+        case .sleep:
+            if HomeWidgetSleepDisplay.hasHoursToShow(snapshot.sleepHours) {
+                return HomePinnedWidgetLines(
+                    primary: String(format: "%.1f h", snapshot.sleepHours),
+                    secondary: snapshot.sleepWindowTitle ?? "Last night"
+                )
+            }
+            if let score = snapshot.sleepScore {
+                return HomePinnedWidgetLines(primary: "Score \(score)", secondary: "Last night")
+            }
+            return HomePinnedWidgetLines(
+                primary: HomeWidgetSleepDisplay.emptyCopy,
+                secondary: "Last night shows up here"
+            )
+        case .cycle:
+            return HomePinnedWidgetLines(
+                primary: snapshot.cyclePhase?.capitalized ?? "—",
+                secondary: snapshot.cycleDay.map { "Day \($0)" } ?? "Nothing shared yet"
+            )
+        case .workout:
+            let name = snapshot.workoutName
+            return HomePinnedWidgetLines(
+                primary: name ?? "No session yet",
+                secondary: name == nil ? "Ask ARIA to build one" : "Ready when you are"
+            )
+        case .lifestyle:
+            let note = snapshot.topRecommendation ?? "Quality of life"
+            if snapshot.qol > 0 {
+                return HomePinnedWidgetLines(primary: "\(snapshot.qol)", secondary: note)
+            }
+            return HomePinnedWidgetLines(primary: "—", secondary: note)
+        }
+    }
+
+    private var unmeasuredLines: HomePinnedWidgetLines {
+        switch self {
+        case .hydration:
+            return HomePinnedWidgetLines(primary: "—", secondary: "No water logged yet")
+        case .sleep:
+            return HomePinnedWidgetLines(
+                primary: HomeWidgetSleepDisplay.emptyCopy,
+                secondary: "Last night shows up here"
+            )
+        case .cycle:
+            return HomePinnedWidgetLines(primary: "—", secondary: "Nothing shared yet")
+        case .workout:
+            return HomePinnedWidgetLines(primary: "No session yet", secondary: "Ask ARIA to build one")
+        case .lifestyle:
+            return HomePinnedWidgetLines(primary: "—", secondary: "Quality of life")
+        }
+    }
+
+    private static func formatMilliliters(_ ml: Double) -> String {
+        ml >= 1_000 ? String(format: "%.2f L", ml / 1_000) : "\(Int(ml.rounded())) ml"
     }
 
     public var systemImage: String {
@@ -328,6 +404,17 @@ public enum HomePinnedWidgetKind: String, Codable, CaseIterable, Identifiable, S
     }
 
     public static let defaultPins: [HomePinnedWidgetKind] = [.hydration, .sleep, .workout]
+}
+
+/// Primary and secondary lines on one pinned Home widget card.
+public struct HomePinnedWidgetLines: Equatable, Sendable {
+    public var primary: String
+    public var secondary: String
+
+    public init(primary: String, secondary: String) {
+        self.primary = primary
+        self.secondary = secondary
+    }
 }
 
 public enum HomeWidgetBoardStore {
