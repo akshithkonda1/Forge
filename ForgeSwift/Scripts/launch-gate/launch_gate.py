@@ -19,6 +19,11 @@ Checks (thresholds in thresholds.env only):
                 frame is the startup burst and does not fail on its own
   memory        phys_footprint peak <= MEMORY_MAX_MB, early->steady growth
                 <= MEMORY_GROWTH_MAX_MB
+  cpu_steady    whole-process CPU of the settled app over CPU_WINDOW_S, as a
+                share of one core, <= CPU_STEADY_MAX_PCT (runaway loop,
+                busy background thread)
+  data_size     app data container size <= DATA_MAX_MB (runaway caches, logs)
+  bundle_size   installed .app size <= BUNDLE_MAX_MB (models/assets added)
   prep_watchdog (prep_wedge only) handoff flag no longer pending by
                 PREP_WATCHDOG_S of app time (stuck in AriaForgePrep). The
                 flag is read even when the gate clock is already past that
@@ -198,6 +203,54 @@ def footprint_mb(pid):
     if rss:
         return int(rss) / 1024, "rss(footprint unavailable)"
     raise RuntimeError(f"could not read memory for pid {pid}: {r.stderr.strip()}")
+
+
+def parse_cputime_s(text):
+    """`ps -o cputime=` -> seconds. Accepts [[H:]M:]S[.cc] and `D-H:M:S`."""
+    t = text.strip()
+    if not t:
+        raise ValueError("empty cputime")
+    days = 0
+    if "-" in t:
+        d, t = t.split("-", 1)
+        days = int(d)
+    parts = [float(x) for x in t.split(":")]
+    if not 1 <= len(parts) <= 3:
+        raise ValueError(f"unrecognised cputime {text!r}")
+    secs = 0.0
+    for p in parts:
+        secs = secs * 60 + p
+    return days * 86400 + secs
+
+
+def cpu_time_s(pid):
+    r = sh("ps", "-o", "cputime=", "-p", str(pid), check=False)
+    return parse_cputime_s(r.stdout)
+
+
+def cpu_pct(cpu_delta_s, wall_delta_s):
+    """Share of ONE core used over the window (100 = one core fully busy)."""
+    if wall_delta_s <= 0:
+        raise ValueError("non-positive wall window")
+    return 100.0 * cpu_delta_s / wall_delta_s
+
+
+def dir_size_mb(path):
+    """On-disk size of a file or directory tree, in MB (`du -sk`)."""
+    r = sh("du", "-sk", path, check=False, timeout=120)
+    m = re.match(r"\s*(\d+)", r.stdout)
+    if r.returncode != 0 or not m:
+        raise RuntimeError(f"could not size {path}: {r.stderr.strip() or r.stdout.strip()}")
+    return int(m.group(1)) / 1024
+
+
+def app_container(udid, kind):
+    """`simctl get_app_container` path for BUNDLE; kind is 'app' or 'data'."""
+    r = simctl("get_app_container", udid, BUNDLE, kind, check=False)
+    path = r.stdout.strip()
+    if r.returncode != 0 or not path:
+        raise RuntimeError(f"no {kind} container for {BUNDLE}: {r.stderr.strip()}")
+    return path
 
 
 def run_sample(pid, window, path, timeout):
@@ -1239,6 +1292,27 @@ def run_scenario(name, udid, app):
             check("memory_peak", peak <= T["MEMORY_MAX_MB"], f"{peak:.0f}MB ({src})", f"<= {T['MEMORY_MAX_MB']:.0f}MB")
             check("memory_growth", steady - early <= T["MEMORY_GROWTH_MAX_MB"],
                   f"{early:.0f}->{steady:.0f}MB", f"<= +{T['MEMORY_GROWTH_MAX_MB']:.0f}MB")
+
+            # CPU: the settled app should be near idle. Whole-process CPU time
+            # over a wall window, as a share of one core.
+            c0, w0 = cpu_time_s(pid), time.time()
+            time.sleep(T["CPU_WINDOW_S"])
+            if pid_alive(pid):
+                c1, w1 = cpu_time_s(pid), time.time()
+                pct = cpu_pct(c1 - c0, w1 - w0)
+                check("cpu_steady", pct <= T["CPU_STEADY_MAX_PCT"],
+                      f"{pct:.0f}% of one core over {w1 - w0:.0f}s",
+                      f"<= {T['CPU_STEADY_MAX_PCT']:.0f}%")
+            else:
+                check("cpu_steady", False, "app exited during the CPU window", "alive")
+
+            # Storage: what the app wrote, and what it installed.
+            data_mb = dir_size_mb(app_container(udid, "data"))
+            check("data_size", data_mb <= T["DATA_MAX_MB"],
+                  f"{data_mb:.1f}MB", f"<= {T['DATA_MAX_MB']:.0f}MB")
+            bundle_mb = dir_size_mb(app_container(udid, "app"))
+            check("bundle_size", bundle_mb <= T["BUNDLE_MAX_MB"],
+                  f"{bundle_mb:.1f}MB", f"<= {T['BUNDLE_MAX_MB']:.0f}MB")
 
         if name == "prep_wedge":
             # Always read the flag, even when the gate clock is already past
