@@ -89,6 +89,7 @@ def compute(
     follow_complete: float | None = None,
     follow_skip: float | None = None,
     follow_observations: int | None = None,
+    acwr: float | None = None,
 ) -> dict[str, Any]:
     """Build the sidecar native Home / Watch / Lifestyle screens decode."""
     moment = now or datetime.now(timezone.utc)
@@ -339,6 +340,7 @@ def compute(
             follow_complete=follow_complete,
             follow_skip=follow_skip,
             follow_observations=follow_observations,
+            acwr=acwr,
         ),
     }
 
@@ -405,6 +407,7 @@ def from_aria_context(
         weight_kg=getattr(body, "weight_kg", None) if body else None,
         exercise_minutes=getattr(training, "last_workout_duration_minutes", None) if training else None,
         safety_band=safety_band,
+        acwr=getattr(training, "acwr", None) if training else None,
         readiness_history=getattr(ctx, "readiness_history", None),
         sleep_score_history=getattr(ctx, "sleep_score_history", None),
         sleep_hour_history=getattr(ctx, "sleep_hour_history", None),
@@ -584,6 +587,7 @@ def _predictive_bundle(
     follow_complete: float | None,
     follow_skip: float | None,
     follow_observations: int | None,
+    acwr: float | None = None,
 ) -> dict[str, Any]:
     current = watch.readiness_overall if isinstance(watch.readiness_overall, int) else 0
     specialist = None
@@ -595,6 +599,7 @@ def _predictive_bundle(
             hrv_baseline_ms=hrv_baseline_ms,
             resting_hr=int(resting_hr) if resting_hr else 0,
             resting_hr_baseline=resting_hr_baseline,
+            acwr=acwr,
         )
     follow = None
     if follow_complete is not None and follow_skip is not None:

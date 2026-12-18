@@ -71,6 +71,22 @@ class SeriesForecastTests(unittest.TestCase):
         self.assertEqual(item.direction, "flat")
         self.assertEqual(item.point, 70.0)
 
+    def test_noisy_hold_stays_firm(self):
+        item = predictive.forecast_series(
+            "sleep_hours", [7.0, 7.4, 6.9, 7.3, 7.1, 7.5, 6.8, 7.2]
+        )
+        self.assertTrue(item.firm)
+        self.assertEqual(item.direction, "flat")
+        self.assertIn("holding", predictive.forecast_bundle(
+            {"sleep_hours": [7.0, 7.4, 6.9, 7.3, 7.1, 7.5, 6.8, 7.2]}
+        ).line())
+
+    def test_projection_past_the_scale_is_withheld(self):
+        item = predictive.forecast_series("readiness", [20, 40, 60, 80, 100])
+        self.assertFalse(item.firm)
+        self.assertEqual(item.reason, "beyond_scale")
+        self.assertIsNone(item.point)
+
     def test_wide_interval_is_not_a_point(self):
         item = predictive.forecast_series("readiness", [10, 90, 10, 90, 10, 90, 10, 90])
         self.assertFalse(item.firm)
@@ -111,6 +127,36 @@ class SpecialistAndFollowTests(unittest.TestCase):
         self.assertEqual(zero.reason, "no_today_score")
         self.assertIsNone(missing.point)
         self.assertIsNone(zero.point)
+
+    def test_measured_night_firms_without_the_full_specialist_checklist(self):
+        # Chat context carries today, sleep, and HRV versus baseline.
+        # Stress and a personal readiness baseline are not on that payload.
+        item = predictive.forecast_tomorrow(rf.ForecastInput(
+            current_readiness=72,
+            sleep_minutes=430,
+            hrv_ms=58,
+            hrv_baseline_ms=62,
+        ))
+        self.assertTrue(item.firm)
+        self.assertIsNotNone(item.point)
+        self.assertIsNotNone(item.posture)
+
+    def test_today_alone_stays_withheld(self):
+        item = predictive.forecast_tomorrow(rf.ForecastInput(
+            current_readiness=72, sleep_minutes=0,
+        ))
+        self.assertFalse(item.firm)
+        self.assertIsNone(item.point)
+
+    def test_live_context_fields_reach_the_specialist(self):
+        ctx = SimpleNamespace(
+            readiness=SimpleNamespace(recovery_score=74, hrv_30day_baseline=60),
+            sleep=SimpleNamespace(duration_minutes=450, hrv=55, resting_hr=58),
+            training=SimpleNamespace(acwr=1.1),
+        )
+        bundle = predictive.from_turn(ctx, None)
+        tomorrow = _target(bundle, "readiness_tomorrow")
+        self.assertTrue(tomorrow.firm)
 
     def test_low_coverage_withholds_tomorrows_point(self):
         item = predictive.forecast_tomorrow(rf.ForecastInput(
@@ -260,6 +306,7 @@ class CoachPackageTests(unittest.TestCase):
             all(not tag.startswith("predictive:") for tag in out["pictureAriaTags"])
         )
         self.assertIn("sleep_score", out["predictiveModel"]["firm"])
+        self.assertIn("sleep_hours", out["predictiveModel"]["firm"])
         block = coach_context.context_to_prompt_block(out)
         self.assertIn("predictiveModel", block)
         self.assertIn("pictureAriaTags", block)

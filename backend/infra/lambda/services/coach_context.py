@@ -219,9 +219,13 @@ def _attach_predictions(context: dict[str, Any]) -> dict[str, Any]:
     ))
 
     scores: list[int] = []
+    sleep_hours: list[float] = []
     weekday: list[float] = []
     weekend: list[float] = []
     for row in sleep_rows:
+        duration = row.get("totalHours")
+        if isinstance(duration, (int, float)) and not isinstance(duration, bool):
+            sleep_hours.append(float(duration))
         score = row.get("score")
         if isinstance(score, (int, float)) and not isinstance(score, bool):
             scores.append(int(score))
@@ -287,7 +291,10 @@ def _attach_predictions(context: dict[str, Any]) -> dict[str, Any]:
     from aria_core import predictive as predictive_model
 
     context["predictiveModel"] = predictive_model.forecast_bundle(
-        {"sleep_score": [float(score) for score in scores]},
+        {
+            "sleep_score": [float(score) for score in scores],
+            "sleep_hours": sleep_hours,
+        },
         newest_first=True,
         readiness=rf.ForecastInput(
             current_readiness=overall or 0,
