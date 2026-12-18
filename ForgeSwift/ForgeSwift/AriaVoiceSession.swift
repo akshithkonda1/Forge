@@ -646,7 +646,9 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
 
     private func publishLiveChunk(_ samples: [Int16]) {
         let level = AriaSpeechLevelEnvelope.int16Level(samples: samples, sampleRate: 16_000)
-        let now = ProcessInfo.processInfo.systemUptime
+        // Wall clock, not system boot time. This file opens URLSession, and
+        // 35F9.1 forbids boot time leaving the device.
+        let now = Date().timeIntervalSinceReferenceDate
         guard AriaSpeechLevelEnvelope.shouldPublish(now: now, lastPublish: lastLiveOutputPublish) else { return }
         lastLiveOutputPublish = now
         AriaPresence.shared.setOutputLevel(level)
