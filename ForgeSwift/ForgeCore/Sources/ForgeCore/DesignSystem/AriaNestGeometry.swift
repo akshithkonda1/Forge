@@ -66,9 +66,16 @@ public enum AriaNestGeometry: Sendable {
     /// just under speaking so the four states stay ordered.
     public static let listeningOrbitScale: Double = 1.15
     public static let processingOrbitScale: Double = 0.92
-    /// Halo diameter as a fraction of the canvas. 0.86 leaves a margin after
-    /// the hero breath (1.028) so the glow cannot clip the frame.
-    public static let glowDiameterCeiling: Double = 0.86
+    /// Halo diameter as a fraction of the canvas, before the nest-path
+    /// overshoot and the energy stroke. Painters must stay under this.
+    public static let glowDiameterCeiling: Double = 0.74
+    /// Energy ring is slightly flatter than the width it is given.
+    public static let energyHeightScale: Double = 0.94
+    /// Floor for the energy stroke as a fraction of the canvas. The compact
+    /// stroke width wins when it is thicker.
+    public static let energyStrokeFraction: Double = 0.011
+    /// `nestRingPoints` stays under this radius. The frame check uses it.
+    public static let pathRadiusCap: Double = 1.12
 
     /// Tight nest around the sun — `#274` / `#275` radii.
     public static let radii: [Double] = [0.46, 0.52, 0.58]
@@ -351,25 +358,25 @@ public enum AriaNestGeometry: Sendable {
         case .idle:
             hue = 0.28
             glow = 0.42 + 0.14 * breath
-            glowDiameter = 0.74
+            glowDiameter = 0.68
             sheen = 0.15 * breath
             coreHeat = 0.10 + 0.08 * breath
         case .listening:
             hue = 0.62
             glow = 0.50 + 0.38 * energy
-            glowDiameter = 0.76 + 0.04 * energy
+            glowDiameter = 0.68 + 0.02 * energy
             sheen = 0.20 + 0.25 * energy
             coreHeat = 0.22 + 0.32 * energy
         case .processing:
             hue = 0.78
             glow = 0.58 + 0.10 * breath
-            glowDiameter = 0.78
+            glowDiameter = 0.70
             sheen = 0.5 + 0.5 * sin(time * 0.42 * .pi * 2)
             coreHeat = 0.32
         case .speaking:
             hue = 1
             glow = 0.64 + 0.22 * cadence * max(0.35, energy)
-            glowDiameter = 0.80 + 0.04 * cadence
+            glowDiameter = 0.70 + 0.02 * cadence
             sheen = cadence
             coreHeat = 0.40 + 0.16 * cadence
         }
@@ -382,17 +389,73 @@ public enum AriaNestGeometry: Sendable {
         )
     }
 
-    /// True when the glow and the outer ring, plus half a stroke and the
-    /// hero breath, stay inside the square. Compact sizes included.
+    public struct RGB: Equatable, Sendable {
+        public var r: Double
+        public var g: Double
+        public var b: Double
+    }
+
+    public static func rgb(hex: String) -> RGB {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var value: UInt64 = 0
+        Scanner(string: cleaned).scanHexInt64(&value)
+        let r, g, b: UInt64
+        switch cleaned.count {
+        case 6:
+            r = value >> 16
+            g = (value >> 8) & 0xFF
+            b = value & 0xFF
+        default:
+            r = 255
+            g = 255
+            b = 255
+        }
+        return RGB(r: Double(r) / 255, g: Double(g) / 255, b: Double(b) / 255)
+    }
+
+    /// One color for one stroke. Split translucent strokes composite under
+    /// the authored opacity and can fall through the contrast floor.
+    public static func mix(_ from: RGB, _ to: RGB, _ t: Double) -> RGB {
+        let u = clamp01(t)
+        if u <= 0 { return from }
+        if u >= 1 { return to }
+        return RGB(
+            r: from.r + (to.r - from.r) * u,
+            g: from.g + (to.g - from.g) * u,
+            b: from.b + (to.b - from.b) * u
+        )
+    }
+
+    public static func ringAccentHex(index: Int, lightField: Bool) -> String {
+        if lightField {
+            if ringIsPearl(index) { return lightInkHex }
+            if ringIsOrangeAccent(index) { return forgeOrangeHex }
+            return lightFrostHex
+        }
+        return ringHex(at: index)
+    }
+
+    public static func energyStrokeWidth(size: Double) -> Double {
+        max(strokeWidth(size: size), size * energyStrokeFraction)
+    }
+
+    /// True when the nest rings and the energy path, including path overshoot,
+    /// half the energy stroke, and the hero breath, stay inside the square.
     public static func inkStaysInsideFrame(size: Double, glowDiameter: Double) -> Bool {
         guard size >= 2 else { return true }
-        let glowRadius = min(glowDiameterCeiling, max(0, glowDiameter)) * size / 2
-        if glowRadius > size / 2 - 0.5 { return false }
-        let outer = radii[ringCount - 1] * (1 + eccentricity[ringCount - 1])
-        let ringRadius = outer * 1.12 * size / 2
-        let stroke = strokeWidth(size: size) / 2
+        let half = size / 2
         let breath = size >= heroMinimumSize ? 1.028 : 1.0
-        return (ringRadius + stroke) * breath < size / 2 - 0.25
+        let margin = 0.25
+        let outer = radii[ringCount - 1] * (1 + eccentricity[ringCount - 1])
+        let ringRadius = outer * pathRadiusCap * size / 2
+        let ringStroke = strokeWidth(size: size) / 2
+        if (ringRadius + ringStroke) * breath >= half - margin { return false }
+        let glow = max(0, glowDiameter)
+        if glow > glowDiameterCeiling { return false }
+        if glow <= 0 { return true }
+        let energyRadius = glow * pathRadiusCap * size / 2
+        let energyStroke = energyStrokeWidth(size: size) / 2
+        return (energyRadius + energyStroke) * breath < half - margin
     }
 
     public static func strokeWidth(size: Double, index: Int = 0) -> Double {

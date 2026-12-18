@@ -230,7 +230,7 @@ final class AriaSigilTests: XCTestCase {
         XCTAssertTrue(paint.contains("let stroke = pearl"))
         XCTAssertTrue(paint.contains("AriaNestGeometry.lightInkHex"))
         XCTAssertEqual(AriaNestGeometry.lightInkHex, "241C18")
-        XCTAssertEqual(AriaNestGeometry.glowDiameterCeiling, 0.86, accuracy: 0.0001)
+        XCTAssertEqual(AriaNestGeometry.glowDiameterCeiling, 0.74, accuracy: 0.0001)
     }
 
     func testBrandMarkIsBENestNotRingField() {

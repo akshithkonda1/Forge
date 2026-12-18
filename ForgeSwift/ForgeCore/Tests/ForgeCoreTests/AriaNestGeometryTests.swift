@@ -319,6 +319,22 @@ final class AriaNestGeometryTests: XCTestCase {
             }
             XCTAssertTrue(AriaNestGeometry.inkStaysInsideFrame(size: size, glowDiameter: 0))
         }
+        XCTAssertFalse(
+            AriaNestGeometry.inkStaysInsideFrame(size: 14, glowDiameter: 0.95),
+            "an oversized energy path must fail the frame check"
+        )
+    }
+
+    func testMixIsOneStrokeColor() {
+        let pearl = AriaNestGeometry.rgb(hex: AriaNestGeometry.pearlHex)
+        let orange = AriaNestGeometry.rgb(hex: AriaNestGeometry.forgeOrangeHex)
+        XCTAssertEqual(AriaNestGeometry.mix(pearl, orange, 0), pearl)
+        XCTAssertEqual(AriaNestGeometry.mix(pearl, orange, 1), orange)
+        let mid = AriaNestGeometry.mix(pearl, orange, 0.5)
+        XCTAssertEqual(mid.r, (pearl.r + orange.r) / 2, accuracy: 0.0001)
+        XCTAssertEqual(mid.g, (pearl.g + orange.g) / 2, accuracy: 0.0001)
+        XCTAssertEqual(AriaNestGeometry.ringAccentHex(index: 2, lightField: false), AriaNestGeometry.forgeOrangeHex)
+        XCTAssertEqual(AriaNestGeometry.ringAccentHex(index: 0, lightField: true), AriaNestGeometry.lightInkHex)
     }
 
     func testStrokeNeverDropsBelowCompactFloor() {

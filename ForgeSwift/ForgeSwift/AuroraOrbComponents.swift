@@ -226,8 +226,6 @@ enum AriaNestCanvas {
         let orange = Color(hex: AriaNestGeometry.forgeOrangeHex)
         let pearl = Color(hex: AriaNestGeometry.pearlHex)
         let pearlHot = Color(hex: AriaNestGeometry.pearlHotHex)
-        let frost = Color(hex: lightField ? AriaNestGeometry.lightFrostHex : AriaNestGeometry.nestFrostHex)
-        let ink = Color(hex: AriaNestGeometry.lightInkHex)
         let life = AriaNestGeometry.nestLife(
             presence: presence,
             amplitude: amplitude,
@@ -264,10 +262,14 @@ enum AriaNestCanvas {
                     lineWidth: line
                 )
             } else {
-                let base = lightField ? ink : stroke
-                let accent = ringAccent(index: index, pearl: pearl, frost: frost, orange: orange, ink: ink, lightField: lightField)
-                context.stroke(path, with: .color(base.opacity(opacity * (1 - life.hue))), lineWidth: line)
-                context.stroke(path, with: .color(accent.opacity(opacity * life.hue)), lineWidth: line)
+                let baseHex = lightField ? AriaNestGeometry.lightInkHex : AriaNestGeometry.pearlHex
+                let mixed = AriaNestGeometry.mix(
+                    AriaNestGeometry.rgb(hex: baseHex),
+                    AriaNestGeometry.rgb(hex: AriaNestGeometry.ringAccentHex(index: index, lightField: lightField)),
+                    life.hue
+                )
+                let tint = Color(red: mixed.r, green: mixed.g, blue: mixed.b)
+                context.stroke(path, with: .color(tint.opacity(opacity)), lineWidth: line)
             }
             // Outer energy ring: same nest path, just outside the weave, so it
             // stays on the stroke shader the launch canvas already compiled.
@@ -275,7 +277,7 @@ enum AriaNestCanvas {
                 let energy = nestPath(
                     center: center,
                     width: s * life.glowDiameter,
-                    height: s * life.glowDiameter * 0.94,
+                    height: s * life.glowDiameter * AriaNestGeometry.energyHeightScale,
                     rotation: pose.rotation,
                     wavePhase: pose.wavePhase,
                     waveAmp: min(0.02, pose.waveAmp)
@@ -283,7 +285,7 @@ enum AriaNestCanvas {
                 context.stroke(
                     energy,
                     with: .color(orange.opacity(min(0.92, 0.4 + life.glow * 0.4))),
-                    lineWidth: max(line, s * 0.011)
+                    lineWidth: CGFloat(AriaNestGeometry.energyStrokeWidth(size: Double(s)))
                 )
             }
         }
@@ -301,24 +303,6 @@ enum AriaNestCanvas {
             pearlHot: pearlHot,
             orange: orange
         )
-    }
-
-    private static func ringAccent(
-        index: Int,
-        pearl: Color,
-        frost: Color,
-        orange: Color,
-        ink: Color,
-        lightField: Bool
-    ) -> Color {
-        if lightField {
-            if AriaNestGeometry.ringIsPearl(index) { return ink }
-            if AriaNestGeometry.ringIsOrangeAccent(index) { return orange }
-            return frost
-        }
-        if AriaNestGeometry.ringIsPearl(index) { return pearl }
-        if AriaNestGeometry.ringIsOrangeAccent(index) { return orange }
-        return frost
     }
 
     private static func nestPath(

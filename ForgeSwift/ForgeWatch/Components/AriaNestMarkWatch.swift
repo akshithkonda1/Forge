@@ -49,7 +49,6 @@ struct AriaNestMarkWatch: View {
         let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
         let orange = Color(forgeHex: AriaNestGeometry.forgeOrangeHex)
         let pearl = Color(forgeHex: AriaNestGeometry.pearlHex)
-        let frost = Color(forgeHex: AriaNestGeometry.nestFrostHex)
         let life = AriaNestGeometry.nestLife(
             presence: presence,
             amplitude: amplitude,
@@ -77,16 +76,19 @@ struct AriaNestMarkWatch: View {
             if life.hue <= 0 {
                 context.stroke(path, with: .color(stroke.opacity(min(1, pose.opacity))), lineWidth: line)
             } else {
-                let accent = AriaNestGeometry.ringIsOrangeAccent(index) ? orange
-                    : (AriaNestGeometry.ringIsPearl(index) ? pearl : frost)
-                context.stroke(path, with: .color(stroke.opacity(pose.opacity * (1 - life.hue))), lineWidth: line)
-                context.stroke(path, with: .color(accent.opacity(pose.opacity * life.hue)), lineWidth: line)
+                let mixed = AriaNestGeometry.mix(
+                    AriaNestGeometry.rgb(hex: AriaNestGeometry.pearlHex),
+                    AriaNestGeometry.rgb(hex: AriaNestGeometry.ringAccentHex(index: index, lightField: false)),
+                    life.hue
+                )
+                let tint = Color(red: mixed.r, green: mixed.g, blue: mixed.b)
+                context.stroke(path, with: .color(tint.opacity(pose.opacity)), lineWidth: line)
             }
             if AriaNestGeometry.ringIsOrangeAccent(index) && life.glow > 0.01 {
                 let energy = nestPath(
                     center: center,
                     width: s * life.glowDiameter,
-                    height: s * life.glowDiameter * 0.94,
+                    height: s * life.glowDiameter * AriaNestGeometry.energyHeightScale,
                     rotation: pose.rotation,
                     wavePhase: pose.wavePhase,
                     waveAmp: min(0.02, pose.waveAmp)
@@ -94,7 +96,7 @@ struct AriaNestMarkWatch: View {
                 context.stroke(
                     energy,
                     with: .color(orange.opacity(min(0.92, 0.4 + life.glow * 0.4))),
-                    lineWidth: max(line, s * 0.011)
+                    lineWidth: CGFloat(AriaNestGeometry.energyStrokeWidth(size: Double(s)))
                 )
             }
         }
