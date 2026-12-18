@@ -138,6 +138,8 @@ class SpecialistAndFollowTests(unittest.TestCase):
             hrv_baseline_ms=62,
         ))
         self.assertTrue(item.firm)
+        self.assertEqual(item.confidence, "medium")
+        self.assertNotIn("low confidence", predictive.Bundle(forecasts=[item]).line())
         self.assertIsNotNone(item.point)
         self.assertIsNotNone(item.posture)
 

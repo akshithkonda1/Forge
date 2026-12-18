@@ -345,6 +345,12 @@ def forecast_tomorrow(inp: rf.ForecastInput | None) -> Forecast:
         return _abstain("readiness_tomorrow", "specialist", "no_today_score", 0, "readiness_carry_over")
     result = rf.forecast(inp)
     firm = result.confidence in ("medium", "high") or _corroborating_signals(inp) >= 2
+    # The specialist's seven-signal grade stays "low" when stress and a
+    # personal baseline are absent. A firm point is usable, so the label
+    # the line and the tag share is at least medium.
+    confidence = result.confidence
+    if firm and confidence == "low":
+        confidence = "medium"
     return Forecast(
         target="readiness_tomorrow",
         kind="specialist",
@@ -354,7 +360,7 @@ def forecast_tomorrow(inp: rf.ForecastInput | None) -> Forecast:
         upper=None,
         horizon=[],
         direction="unknown",
-        confidence=result.confidence,
+        confidence=confidence,
         method="readiness_carry_over",
         reason="ok" if firm else "low_confidence",
         n=1,
