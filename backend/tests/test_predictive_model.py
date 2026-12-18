@@ -7,7 +7,11 @@ import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+# The import configures sys.path before aria_core loads. Read it so the
+# side effect is a real use, not an unused import.
+assert _bootstrap.__name__ == "_bootstrap"
 
 from aria_core import contextual_learner  # noqa: E402
 from aria_core import predictive  # noqa: E402
