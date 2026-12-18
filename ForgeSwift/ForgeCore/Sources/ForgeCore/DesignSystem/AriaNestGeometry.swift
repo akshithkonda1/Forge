@@ -284,12 +284,100 @@ public enum AriaNestGeometry: Sendable {
         return pose
     }
 
-    /// Metal sun. Idle is a quiet pearl; speaking is a soft voice, not mercury.
+    /// Uniform swell while speaking. 1.00 at rest, at most +8%, never a squash.
+    public static let speakingScaleCeiling: Double = 0.08
+    /// Knee of the soft clamp. Stressed syllables land near +5–6%, peaks at +8%.
+    public static let speakingScaleKnee: Double = 1.0
+
+    public static func speakingPhraseDrive(time: Double) -> Double {
+        let phrasing = sin(time * 0.55 * .pi * 2)
+        let slower = sin(time * 0.37 * .pi * 2 + 1.3)
+        return clamp01(0.5 + 0.30 * phrasing + 0.20 * slower)
+    }
+
+    public static func speakingScale(envelope: Double) -> Double {
+        let e = clamp01(envelope)
+        let k = speakingScaleKnee
+        let norm = 1 - exp(-k)
+        let shaped = (1 - exp(-k * e)) / norm
+        return 1 + speakingScaleCeiling * shaped
+    }
+
+    /// Inverse of `speakingScale`, so a scale rate-limit can step the envelope.
+    public static func envelope(forSpeakingScale scale: Double) -> Double {
+        let k = speakingScaleKnee
+        let norm = 1 - exp(-k)
+        let shaped = clamp01((scale - 1) / speakingScaleCeiling)
+        let inside = 1 - shaped * norm
+        if inside <= 0.000001 { return 1 }
+        return clamp01(-log(inside) / k)
+    }
+
+    /// One-pole speech envelope. Attack is quicker than release. The same
+    /// timestamp is idempotent so a view body can sample it twice.
+    public struct SpeechEnvelopeFollower: Equatable, Sendable {
+        public static let attackSeconds: Double = 0.08
+        public static let releaseSeconds: Double = 0.22
+        /// 1.5% of core scale per 12 Hz frame.
+        public static let maxScaleStep: Double = 0.015
+
+        public var level: Double
+        public var lastTime: Double
+
+        public init(level: Double = 0, lastTime: Double = 0) {
+            self.level = level
+            self.lastTime = lastTime
+        }
+
+        public mutating func advance(time: Double, target: Double) -> Double {
+            if time == lastTime { return level }
+            if lastTime != 0, time < lastTime {
+                lastTime = time
+                return level
+            }
+            let dt = lastTime == 0
+                ? AriaNestGeometry.tickInterval
+                : min(0.25, time - lastTime)
+            lastTime = time
+            let clampedTarget = clamp01(target)
+            let tau = clampedTarget > level ? Self.attackSeconds : Self.releaseSeconds
+            let alpha = dt <= 0 ? 0 : (1 - exp(-dt / tau))
+            var next = level + (clampedTarget - level) * alpha
+            let currentScale = AriaNestGeometry.speakingScale(envelope: level)
+            let proposed = AriaNestGeometry.speakingScale(envelope: next)
+            let limited = min(
+                currentScale + Self.maxScaleStep,
+                max(currentScale - Self.maxScaleStep, proposed)
+            )
+            if abs(limited - proposed) > 1e-9 {
+                next = AriaNestGeometry.envelope(forSpeakingScale: limited)
+            }
+            level = clamp01(next)
+            return level
+        }
+    }
+
+    /// Keeps the speaking envelope across frames. Class storage so two view
+    /// updates at one timestamp do not advance the filter twice.
+    public final class SpeechEnvelopeClock {
+        public var follower = SpeechEnvelopeFollower()
+
+        public init() {}
+
+        public func level(time: Double, speaking: Bool) -> Double {
+            let target = speaking ? AriaNestGeometry.speakingPhraseDrive(time: time) : 0
+            return follower.advance(time: time, target: target)
+        }
+    }
+
+    /// Metal sun. Idle is a quiet pearl. Speaking swells evenly with the
+    /// speech envelope and does not squash or dip below rest size.
     public static func orbCore(
         time: Double,
         presence: Presence,
         amplitude: Double,
-        reduceMotion: Bool
+        reduceMotion: Bool,
+        speechEnvelope: Double = 0
     ) -> OrbCorePose {
         let diameter: Double
         switch presence {
@@ -301,6 +389,14 @@ public enum AriaNestGeometry: Sendable {
                 sx: 1, sy: 1, glow: 0.48, highlight: 0.66,
                 ripple: 0.08, sheenAngle: 0.55, metalWarp: 0,
                 diameter: orbDiameterIdle
+            )
+        }
+        if presence == .speaking {
+            let scale = speakingScale(envelope: speechEnvelope)
+            return OrbCorePose(
+                sx: scale, sy: scale, glow: 0.44 + 0.16 * clamp01(speechEnvelope),
+                highlight: 0.66, ripple: 0.08, sheenAngle: 0, metalWarp: 0,
+                diameter: orbDiameterSpeaking
             )
         }
         let drive = waveformDrive(presence: presence, amplitude: amplitude)
@@ -332,7 +428,8 @@ public enum AriaNestGeometry: Sendable {
         presence: Presence,
         amplitude: Double,
         time: Double,
-        reduceMotion: Bool
+        reduceMotion: Bool,
+        speechEnvelope: Double = 0
     ) -> NestLife {
         if reduceMotion {
             switch presence {
@@ -348,7 +445,6 @@ public enum AriaNestGeometry: Sendable {
         }
         let energy = clamp01(amplitude)
         let breath = 0.5 + 0.5 * sin(time * 0.42 * .pi * 2)
-        let cadence = 0.5 + 0.5 * sin(time * waveformHz * .pi * 2)
         let hue: Double
         let glow: Double
         let glowDiameter: Double
@@ -374,11 +470,12 @@ public enum AriaNestGeometry: Sendable {
             sheen = 0.5 + 0.5 * sin(time * 0.42 * .pi * 2)
             coreHeat = 0.32
         case .speaking:
+            let voiced = clamp01(speechEnvelope)
             hue = 1
-            glow = 0.64 + 0.22 * cadence * max(0.35, energy)
-            glowDiameter = 0.70 + 0.02 * cadence
-            sheen = cadence
-            coreHeat = 0.40 + 0.16 * cadence
+            glow = 0.64 + 0.22 * voiced
+            glowDiameter = 0.70 + 0.02 * voiced
+            sheen = 0
+            coreHeat = 0.40 + 0.12 * voiced
         }
         return NestLife(
             hue: hue,

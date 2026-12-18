@@ -133,12 +133,18 @@ final class AriaNestGeometryTests: XCTestCase {
                 && abs(a.rotation - b.rotation) < 0.00001
         )
         let coreA = AriaNestGeometry.orbCore(
-            time: 0.2, presence: .speaking, amplitude: 0.95, reduceMotion: false
+            time: 0.2, presence: .speaking, amplitude: 0.95, reduceMotion: false, speechEnvelope: 0.25
         )
         let coreB = AriaNestGeometry.orbCore(
-            time: 0.55, presence: .speaking, amplitude: 0.95, reduceMotion: false
+            time: 0.55, presence: .speaking, amplitude: 0.95, reduceMotion: false, speechEnvelope: 0.8
         )
-        XCTAssertFalse(abs(coreA.sx - coreB.sx) < 0.00001 && abs(coreA.sy - coreB.sy) < 0.00001)
+        XCTAssertEqual(coreA.sx, coreA.sy, accuracy: 0.0001)
+        XCTAssertEqual(coreB.sx, coreB.sy, accuracy: 0.0001)
+        XCTAssertGreaterThan(coreA.sx, 1)
+        XCTAssertLessThanOrEqual(coreA.sx, 1.08)
+        XCTAssertGreaterThan(coreB.sx, coreA.sx)
+        XCTAssertLessThanOrEqual(coreB.sx, 1.08)
+        XCTAssertEqual(coreA.diameter, AriaNestGeometry.orbDiameterSpeaking, accuracy: 0.0001)
         let still = AriaNestGeometry.orbCore(
             time: 99, presence: .speaking, amplitude: 0.95, reduceMotion: true
         )
@@ -323,6 +329,45 @@ final class AriaNestGeometryTests: XCTestCase {
             AriaNestGeometry.inkStaysInsideFrame(size: 14, glowDiameter: 0.95),
             "an oversized energy path must fail the frame check"
         )
+    }
+
+    func testSpeakingSwellStaysUniformAndInsideEightPercent() {
+        for envelope in [0.0, 0.25, 0.55, 0.7, 1.0] {
+            let core = AriaNestGeometry.orbCore(
+                time: 3.2, presence: .speaking, amplitude: 0.95,
+                reduceMotion: false, speechEnvelope: envelope
+            )
+            XCTAssertEqual(core.sx, core.sy, accuracy: 0.0001)
+            XCTAssertGreaterThanOrEqual(core.sx, 1)
+            XCTAssertLessThanOrEqual(core.sx, 1.08)
+            XCTAssertEqual(core.diameter, AriaNestGeometry.orbDiameterSpeaking, accuracy: 0.0001)
+        }
+        let rest = AriaNestGeometry.speakingScale(envelope: 0)
+        let full = AriaNestGeometry.speakingScale(envelope: 1)
+        XCTAssertEqual(rest, 1, accuracy: 0.0001)
+        XCTAssertEqual(full, 1.08, accuracy: 0.0001)
+        let life = AriaNestGeometry.nestLife(
+            presence: .speaking, amplitude: 0.9, time: 1.2, reduceMotion: false, speechEnvelope: 1
+        )
+        XCTAssertEqual(life.sheen, 0, accuracy: 0.0001)
+        XCTAssertEqual(life.coreHeat, 0.52, accuracy: 0.0001)
+        XCTAssertLessThanOrEqual(life.coreHeat, AriaNestGeometry.hearthSpecularMax)
+    }
+
+    func testSpeechEnvelopeAttacksFasterThanItReleases() {
+        let dt = AriaNestGeometry.tickInterval
+        var rising = AriaNestGeometry.SpeechEnvelopeFollower(level: 0.4, lastTime: 1)
+        let up = rising.advance(time: 1 + dt, target: 0.5)
+        var falling = AriaNestGeometry.SpeechEnvelopeFollower(level: 0.5, lastTime: 1)
+        let down = falling.advance(time: 1 + dt, target: 0.4)
+        XCTAssertGreaterThan(up - 0.4, 0.5 - down)
+        var clock = AriaNestGeometry.SpeechEnvelopeFollower(level: 0, lastTime: 0)
+        let once = clock.advance(time: 2, target: 1)
+        let twice = clock.advance(time: 2, target: 1)
+        XCTAssertEqual(once, twice, accuracy: 0.0001)
+        let phraseA = AriaNestGeometry.speakingPhraseDrive(time: 0.4)
+        let phraseB = AriaNestGeometry.speakingPhraseDrive(time: 0.4 + 1 / 0.55)
+        XCTAssertNotEqual(phraseA, phraseB, accuracy: 0.02)
     }
 
     func testMixIsOneStrokeColor() {

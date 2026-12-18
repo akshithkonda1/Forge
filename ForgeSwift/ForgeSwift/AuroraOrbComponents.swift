@@ -52,6 +52,9 @@ struct AuroraOrbView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.forgeMinimalAnimation) private var minimalAnimation
     @Environment(\.scenePhase) private var scenePhase
+    /// Phrase envelope for the speaking core. A class so a TimelineView
+    /// sample at the same timestamp does not step the filter twice.
+    @State private var speechClock = AriaNestGeometry.SpeechEnvelopeClock()
 
     private var resolvedState: AROrbState {
         followPresence && presence.orbState != .idle ? presence.orbState : state
@@ -83,19 +86,22 @@ struct AuroraOrbView: View {
             let t = holdPose
                 ? AriaNestGeometry.stillPose
                 : timeline.date.timeIntervalSinceReferenceDate
+            let speaking = AriaNestGeometry.presence(from: resolvedState) == .speaking && !lifeStill && !holdPose
+            let speechEnvelope = speechClock.level(time: t, speaking: speaking)
             AriaNestFieldView(
                 time: t,
                 presence: AriaNestGeometry.presence(from: resolvedState),
                 amplitude: amplitude,
                 size: size,
                 reduceMotion: lifeStill,
-                holdPose: holdPose
+                holdPose: holdPose,
+                speechEnvelope: speechEnvelope
             )
             .scaleEffect(
                 AriaSigilLife.breathScale(
                     time: t,
                     hero: size >= AriaSigilGeometry.heroMinimumSize,
-                    reduceMotion: holdPose
+                    reduceMotion: holdPose || speaking
                 )
             )
         }
@@ -184,6 +190,7 @@ private struct AriaNestFieldView: View {
     let reduceMotion: Bool
     /// Compact and still poses skip the orbit. Life can still tint.
     let holdPose: Bool
+    var speechEnvelope: Double = 0
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -200,7 +207,8 @@ private struct AriaNestFieldView: View {
                 amplitude: energy,
                 reduceMotion: reduceMotion,
                 holdPose: holdPose,
-                lightField: scheme == .light
+                lightField: scheme == .light,
+                speechEnvelope: speechEnvelope
             )
         }
         .frame(width: size, height: size)
@@ -218,7 +226,8 @@ enum AriaNestCanvas {
         amplitude: Double,
         reduceMotion: Bool,
         holdPose: Bool = false,
-        lightField: Bool = false
+        lightField: Bool = false,
+        speechEnvelope: Double = 0
     ) {
         let s = min(canvasSize.width, canvasSize.height)
         guard s >= 2 else { return }
@@ -230,7 +239,8 @@ enum AriaNestCanvas {
             presence: presence,
             amplitude: amplitude,
             time: time,
-            reduceMotion: reduceMotion
+            reduceMotion: reduceMotion,
+            speechEnvelope: speechEnvelope
         )
         let poseHeld = reduceMotion || holdPose
         // Idle + Reduce Motion stays the launch still pose: pearl lines, flat
@@ -301,7 +311,8 @@ enum AriaNestCanvas {
             life: life,
             pearl: pearl,
             pearlHot: pearlHot,
-            orange: orange
+            orange: orange,
+            speechEnvelope: speechEnvelope
         )
     }
 
@@ -348,13 +359,15 @@ enum AriaNestCanvas {
         life: AriaNestGeometry.NestLife,
         pearl: Color,
         pearlHot: Color,
-        orange: Color
+        orange: Color,
+        speechEnvelope: Double
     ) {
         let core = AriaNestGeometry.orbCore(
             time: time,
             presence: presence,
             amplitude: amplitude,
-            reduceMotion: reduceMotion
+            reduceMotion: reduceMotion,
+            speechEnvelope: speechEnvelope
         )
         let diameter = size * core.diameter
         let bodyW = diameter * core.sx
@@ -365,8 +378,25 @@ enum AriaNestCanvas {
             width: bodyW,
             height: bodyH
         )
-        // Flat accent core. The launch still pose stops here.
-        context.fill(Path(ellipseIn: body), with: .color(orange))
+        // Flat accent core. Speaking warms toward the lighter brand hue
+        // with the same envelope. The launch still pose stays Forge orange.
+        let coreFill: Color
+        if presence == .speaking && !reduceMotion {
+            let mixed = AriaNestGeometry.mix(
+                AriaNestGeometry.rgb(hex: AriaNestGeometry.forgeOrangeHex),
+                AriaNestGeometry.rgb(hex: AriaNestGeometry.brandHueLightHex),
+                speechEnvelope
+            )
+            coreFill = Color(red: mixed.r, green: mixed.g, blue: mixed.b)
+        } else {
+            coreFill = orange
+        }
+        if presence == .speaking && !reduceMotion {
+            context.fill(Path(ellipseIn: body), with: .color(coreFill))
+        } else {
+            // Flat accent core. The launch still pose stops here.
+            context.fill(Path(ellipseIn: body), with: .color(orange))
+        }
         let heat = min(AriaNestGeometry.hearthSpecularMax, life.coreHeat)
         if heat > 0.01 {
             let hotW = bodyW * 0.42

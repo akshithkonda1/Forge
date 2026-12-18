@@ -17,6 +17,7 @@ struct AriaNestMarkWatch: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var luminanceReduced
     @Environment(\.forgeMinimalAnimation) private var minimalAnimation
+    @State private var speechClock = AriaNestGeometry.SpeechEnvelopeClock()
 
     private var lifeStill: Bool {
         reduceMotion || minimalAnimation || luminanceReduced
@@ -35,15 +36,27 @@ struct AriaNestMarkWatch: View {
             let t = frozen
                 ? AriaNestGeometry.stillPose
                 : timeline.date.timeIntervalSinceReferenceDate
+            let speaking = presence == .speaking && !frozen
+            let speechEnvelope = speechClock.level(time: t, speaking: speaking)
             Canvas { context, canvasSize in
-                paint(context: &context, canvasSize: canvasSize, time: t)
+                paint(
+                    context: &context,
+                    canvasSize: canvasSize,
+                    time: t,
+                    speechEnvelope: speechEnvelope
+                )
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 
-    private func paint(context: inout GraphicsContext, canvasSize: CGSize, time: Double) {
+    private func paint(
+        context: inout GraphicsContext,
+        canvasSize: CGSize,
+        time: Double,
+        speechEnvelope: Double
+    ) {
         let s = min(canvasSize.width, canvasSize.height)
         guard s >= 2 else { return }
         let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
@@ -53,7 +66,8 @@ struct AriaNestMarkWatch: View {
             presence: presence,
             amplitude: amplitude,
             time: time,
-            reduceMotion: lifeStill
+            reduceMotion: lifeStill,
+            speechEnvelope: speechEnvelope
         )
         for index in AriaNestGeometry.visibleRingIndices(size: Double(s)).reversed() {
             let pose = AriaNestGeometry.livingHex(
@@ -105,7 +119,8 @@ struct AriaNestMarkWatch: View {
             time: time,
             presence: presence,
             amplitude: amplitude,
-            reduceMotion: frozen
+            reduceMotion: frozen,
+            speechEnvelope: speechEnvelope
         )
         let diameter = s * core.diameter
         let body = CGRect(
