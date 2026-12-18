@@ -122,6 +122,7 @@ path, including the deterministic (Bedrock-off) envelope.
 | `soul.py` / `rails.py` | Personalities + output rails |
 | `untrusted.py` / `privacy.py` | Isolation, health opt-in, log redaction |
 | `ai_router.py` | `BedrockGateway.converse` choke point + ladder |
+| `predictive.py` | General forecast contract: series, tomorrow, follow-through. Abstains when history is thin. |
 
 ## Cost mix
 
