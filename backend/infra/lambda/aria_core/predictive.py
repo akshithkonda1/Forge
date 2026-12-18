@@ -630,8 +630,10 @@ def observe_action(
     """One real user action. Decays older mass, then adds this outcome."""
     model = _ensure_model(state)
     _decay_pair(model["global"], ACTION_FORGET)
-    _decay_map(model["slots"], ACTION_FORGET)
     _decay_map(model["domains"], ACTION_FORGET)
+    # An action with no time of day must not shrink the learned session slot.
+    if slot in ALLOWED_SLOTS:
+        _decay_map(model["slots"], ACTION_FORGET)
     # The context that just happened forgets quickly. Other contexts fade
     # slowly, so a morning pattern survives an evening streak.
     for key, row in model["cells"].items():
@@ -644,7 +646,7 @@ def observe_action(
         cell[arm] = round(float(cell.get(arm, 0.0)) + 1.0, 4)
         if len(model["cells"]) > 24:
             ranked = sorted(
-                model["cells"],
+                (key for key in model["cells"] if key != context),
                 key=lambda key: float(model["cells"][key]["complete"]) + float(model["cells"][key]["skip"]),
             )
             for key in ranked[: len(model["cells"]) - 24]:
@@ -1117,8 +1119,8 @@ def from_turn(ctx: Any, persona: Any = None, context_key: str | None = None) -> 
     if persona is not None and isinstance(getattr(persona, "action_model", None), dict):
         candidate = sanitize_action_model(persona.action_model)
         if int(candidate["n_actions"]) or int(candidate["n_talk"]):
-            persona.action_model = candidate
-            model = persona.action_model
+            # Detached copy. adapt() stays a read; outcome paths write the model.
+            model = candidate
     follow = follow_from_persona(persona)
     return forecast_bundle(
         _series_from_ctx(ctx),
