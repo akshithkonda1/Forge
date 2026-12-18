@@ -7,7 +7,7 @@ import os
 /// Dynamic framework mouth. The app embeds this image and does not link it.
 /// `AriaVoiceEngineRegistry` loads it on first speak via `Bundle.load`.
 @objc(AriaKokoroRuntimePrincipal)
-public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKokoroHydrating {
+public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKokoroHydrating, AriaVoiceOutputLevelProviding {
     public let id = AriaVoiceEngineID.kokoro
     private static let logger = Logger(subsystem: "com.forge.aria", category: "kokoro.runtime")
 
@@ -15,6 +15,10 @@ public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKo
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
     private var playGeneration = 0
+    private let playbackLock = NSLock()
+    private let outputLevels = AriaKokoroOutputLevelTap()
+    private let interruptionStop = AriaKokoroStopHook()
+    private var interruptionObserver: Any?
 
     public override init() {
         super.init()
@@ -22,19 +26,37 @@ public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKo
 
     public func speak(_ text: String, voiceID: String, speed: Double) async -> Bool {
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !line.isEmpty else { return false }
-        guard await loadEngine() else { return false }
+        guard !line.isEmpty else {
+            outputLevels.end()
+            return false
+        }
+        guard await loadEngine() else {
+            outputLevels.end()
+            return false
+        }
         let samples = await renderPCM(line, voiceID: voiceID, speed: speed)
-        guard AriaKokoroAudioPolicy.shouldPlay(samples) else { return false }
+        guard AriaKokoroAudioPolicy.shouldPlay(samples) else {
+            outputLevels.end()
+            return false
+        }
         return await play(samples: samples, sampleRate: 24_000)
     }
 
+    public func setOutputLevelHandler(_ handler: (@Sendable (Double?) -> Void)?) {
+        outputLevels.setHandler(handler)
+    }
+
     public func stop() {
+        playbackLock.lock()
         playGeneration += 1
+        let player = self.player
+        let engine = self.engine
+        self.player = nil
+        self.engine = nil
+        playbackLock.unlock()
+        outputLevels.end()
         player?.stop()
         engine?.stop()
-        player = nil
-        engine = nil
     }
 
     public func hydrateHuggingFace(cacheDirectory: URL) async -> Bool {
@@ -104,6 +126,7 @@ public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKo
     }
 
     private func play(samples: [Float], sampleRate: Double) async -> Bool {
+        let windows = AriaSpeechLevelEnvelope.floatWindows(samples: samples, sampleRate: sampleRate)
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: sampleRate,
@@ -112,7 +135,10 @@ public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKo
         ), let buffer = AVAudioPCMBuffer(
             pcmFormat: format,
             frameCapacity: AVAudioFrameCount(samples.count)
-        ) else { return false }
+        ) else {
+            outputLevels.end()
+            return false
+        }
         buffer.frameLength = AVAudioFrameCount(samples.count)
         samples.withUnsafeBufferPointer { src in
             if let dst = buffer.floatChannelData?[0], let base = src.baseAddress {
@@ -128,6 +154,7 @@ public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKo
             do {
                 try engine.connectNode(player, to: engine.mainMixerNode, format: format)
             } catch {
+                outputLevels.end()
                 return false
             }
         } else {
@@ -137,35 +164,88 @@ public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKo
             engine.prepare()
             try engine.start()
         } catch {
+            outputLevels.end()
             return false
         }
-        self.engine = engine
-        self.player = player
+        ensureInterruptionObserver()
+        playbackLock.lock()
         playGeneration += 1
         let playID = playGeneration
+        self.engine = engine
+        self.player = player
+        playbackLock.unlock()
+        let probe = AriaKokoroPlaybackProbe(player: player)
+        let levelID = outputLevels.begin(windows: windows, probe: probe)
+        let resumeGate = OSAllocatedUnfairLock(initialState: false)
+        let played = OSAllocatedUnfairLock(initialState: true)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let resumeOnce: @Sendable () -> Void = {
+                let first = resumeGate.withLock { flag -> Bool in
+                    if flag { return false }
+                    flag = true
+                    return true
+                }
+                if first { continuation.resume() }
+            }
             player.scheduleBuffer(buffer) {
-                continuation.resume()
+                resumeOnce()
             }
             if #available(iOS 27, *) {
                 do {
                     try player.playAudio()
                 } catch {
-                    continuation.resume()
+                    played.withLock { $0 = false }
+                    resumeOnce()
                 }
             } else {
                 player.play()
             }
         }
-        if playID == playGeneration {
+        playbackLock.lock()
+        let stillCurrent = playID == playGeneration
+        playbackLock.unlock()
+        let didPlay = played.withLock { $0 }
+        if stillCurrent {
+            outputLevels.finish(levelID)
             player.stop()
             engine.stop()
+            playbackLock.lock()
             if self.player === player {
                 self.player = nil
                 self.engine = nil
             }
+            playbackLock.unlock()
         }
-        return true
+        return stillCurrent && didPlay
+    }
+
+    private func ensureInterruptionObserver() {
+        interruptionStop.set { [weak self] in
+            self?.stop()
+        }
+        if interruptionObserver != nil { return }
+        interruptionObserver = Self.makeInterruptionObserver(interruptionStop)
+    }
+
+    private static func makeInterruptionObserver(_ hook: AriaKokoroStopHook) -> Any {
+        let session = AVAudioSession.sharedInstance()
+        if #available(iOS 27, *) {
+            return NotificationCenter.default.addObserver(
+                of: session,
+                for: AVAudioSession.DidBecomeInactiveMessage.self
+            ) { @MainActor _ in
+                hook.fire()
+            }
+        }
+        return NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: session,
+            queue: nil
+        ) { note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
+            hook.fire()
+        }
     }
 
     private func runtimeRoot() -> URL? {
@@ -197,5 +277,135 @@ public final class AriaKokoroRuntimePrincipal: NSObject, AriaVoiceEngine, AriaKo
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return AriaKokoroDelivery.applicationSupportRoot(base: base)
+    }
+}
+
+/// Holds the interruption callback without making the principal `Sendable`.
+private final class AriaKokoroStopHook: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: (() -> Void)?
+
+    func set(_ handler: @escaping () -> Void) {
+        lock.lock()
+        self.handler = handler
+        lock.unlock()
+    }
+
+    func fire() {
+        lock.lock()
+        let handler = self.handler
+        lock.unlock()
+        handler?()
+    }
+}
+
+/// Thread-safe read of the player timeline. `playerTime(forNodeTime:)` is
+/// documented as safe to call from any thread.
+private final class AriaKokoroPlaybackProbe: @unchecked Sendable {
+    private let player: AVAudioPlayerNode
+    private let started = Date()
+
+    init(player: AVAudioPlayerNode) {
+        self.player = player
+    }
+
+    func elapsed() -> Double {
+        let playerTime = player.lastRenderTime.flatMap { player.playerTime(forNodeTime: $0) }
+        return AriaSpeechLevelEnvelope.playbackElapsed(
+            playerSampleTime: playerTime.map(\.sampleTime),
+            playerSampleRate: playerTime?.sampleRate ?? 0,
+            wallElapsed: Date().timeIntervalSince(started)
+        )
+    }
+}
+
+/// Precomputed 12 Hz windows, polled while the player is running.
+/// Publishes through the installed handler and sends `nil` when playback ends.
+private final class AriaKokoroOutputLevelTap: @unchecked Sendable {
+    private let lock = NSLock()
+    private let queue = DispatchQueue(label: "com.forge.aria.kokoro.outputLevel")
+    private var handler: (@Sendable (Double?) -> Void)?
+    private var generation = 0
+    private var task: Task<Void, Never>?
+
+    func setHandler(_ handler: (@Sendable (Double?) -> Void)?) {
+        lock.lock()
+        self.handler = handler
+        lock.unlock()
+    }
+
+    func begin(windows: [Double], probe: AriaKokoroPlaybackProbe) -> Int {
+        lock.lock()
+        generation += 1
+        let playID = generation
+        let previous = task
+        task = nil
+        lock.unlock()
+        previous?.cancel()
+
+        let task = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let level = AriaSpeechLevelEnvelope.level(atElapsed: probe.elapsed(), windows: windows)
+                self.publish(level, playID: playID)
+                try? await Task.sleep(nanoseconds: AriaSpeechLevelEnvelope.publishIntervalNanoseconds)
+            }
+        }
+        lock.lock()
+        if generation == playID {
+            self.task = task
+        } else {
+            task.cancel()
+        }
+        lock.unlock()
+        return playID
+    }
+
+    func finish(_ playID: Int) {
+        lock.lock()
+        guard generation == playID else {
+            lock.unlock()
+            return
+        }
+        generation += 1
+        let silenceID = generation
+        let task = self.task
+        self.task = nil
+        lock.unlock()
+        task?.cancel()
+        publishSilence(silenceID)
+    }
+
+    func end() {
+        lock.lock()
+        generation += 1
+        let silenceID = generation
+        let task = self.task
+        self.task = nil
+        lock.unlock()
+        task?.cancel()
+        publishSilence(silenceID)
+    }
+
+    private func publish(_ level: Double, playID: Int) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let current = self.generation == playID
+            let handler = self.handler
+            self.lock.unlock()
+            if current { handler?(level) }
+        }
+    }
+
+    private func publishSilence(_ playID: Int) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let still = self.generation == playID
+            let handler = self.handler
+            self.lock.unlock()
+            if still { handler?(nil) }
+        }
     }
 }

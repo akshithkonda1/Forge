@@ -224,6 +224,7 @@ final class AriaVoiceSession {
                 applyPhase(.idle)
                 speech?.voiceState = .idle
                 AriaPresence.shared.markSpeaking(false)
+                AriaPresence.shared.setOutputLevel(nil)
             }
         }
     }
@@ -423,6 +424,9 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
     private var onEvent: ((Event) -> Void)?
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
+    private var livePlaybackChunks = 0
+    private var livePlaybackGeneration = 0
+    private var lastLiveOutputPublish: TimeInterval?
     private let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)
     private let micSender = ConvAIMicSender()
 
@@ -484,6 +488,8 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
         reason: Data?
     ) {
         Task { @MainActor in
+            self.player?.stop()
+            self.clearLiveOutputLevel()
             self.onEvent?(.closed)
         }
     }
@@ -532,6 +538,7 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
             onEvent?(.audio)
         case "interruption":
             player?.stop()
+            clearLiveOutputLevel()
             onEvent?(.interrupted)
         case "client_tool_call":
             if let call = obj["client_tool_call"] as? [String: Any] {
@@ -601,6 +608,7 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
         engine?.stop()
         engine = nil
         player = nil
+        clearLiveOutputLevel()
     }
 
     private func playBase64Audio(_ b64: String) {
@@ -609,13 +617,55 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
         guard frameCount > 0,
               let buffer = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: frameCount) else { return }
         buffer.frameLength = frameCount
+        let frames = Int(frameCount)
+        let samples: [Int16] = data.withUnsafeBytes { raw in
+            Array(raw.bindMemory(to: Int16.self).prefix(frames))
+        }
         data.withUnsafeBytes { raw in
             if let dst = buffer.int16ChannelData?[0], let src = raw.bindMemory(to: Int16.self).baseAddress {
-                dst.update(from: src, count: Int(frameCount))
+                dst.update(from: src, count: frames)
             }
         }
-        player.scheduleBuffer(buffer, completionHandler: nil)
+        if livePlaybackChunks == 0 {
+            AriaOutputLevelGate.bump()
+        }
+        publishLiveChunk(samples)
+        livePlaybackChunks += 1
+        let generation = livePlaybackGeneration
+        player.scheduleBuffer(buffer) { [weak self] in
+            Task { @MainActor in
+                guard let self, self.livePlaybackGeneration == generation else { return }
+                self.livePlaybackChunks = max(0, self.livePlaybackChunks - 1)
+                if self.livePlaybackChunks == 0 {
+                    self.finishLiveOutputLevel(generation: generation)
+                }
+            }
+        }
         AriaPresence.shared.markSpeaking(true)
+    }
+
+    private func publishLiveChunk(_ samples: [Int16]) {
+        let level = AriaSpeechLevelEnvelope.int16Level(samples: samples, sampleRate: 16_000)
+        let now = ProcessInfo.processInfo.systemUptime
+        guard AriaSpeechLevelEnvelope.shouldPublish(now: now, lastPublish: lastLiveOutputPublish) else { return }
+        lastLiveOutputPublish = now
+        AriaPresence.shared.setOutputLevel(level)
+    }
+
+    /// Queue drained on its own. A newer playback (`livePlaybackGeneration`)
+    /// is left alone.
+    private func finishLiveOutputLevel(generation: Int) {
+        guard livePlaybackGeneration == generation else { return }
+        lastLiveOutputPublish = nil
+        AriaPresence.shared.setOutputLevel(nil)
+    }
+
+    /// Stop, socket close, or interruption. Stale buffer completions no-op.
+    private func clearLiveOutputLevel() {
+        livePlaybackGeneration += 1
+        livePlaybackChunks = 0
+        lastLiveOutputPublish = nil
+        AriaPresence.shared.setOutputLevel(nil)
     }
 
     nonisolated private static func int16MonoData(from buffer: AVAudioPCMBuffer) -> Data? {
