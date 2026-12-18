@@ -410,6 +410,48 @@ class ActionLearningTests(unittest.TestCase):
         self.assertTrue(holt.firm)
         self.assertLess(abs(holt.point - 78), abs(ols - 78))
 
+    def test_thin_action_model_keeps_a_firm_workout_posterior(self):
+        state = self._state()
+        state.n_workout = 5
+        state.follow = {"complete": 9.0, "skip": 2.0}
+        predictive.note_talk(state, ["training"])
+        brief = contextual_learner.adapt("hey", _ctx(), state)
+        self.assertIn("follow_through", brief.predictions["firm"])
+
+    def test_same_length_window_still_updates_calibration(self):
+        memory = predictive.empty_action_model()
+        predictive.forecast_series("readiness", [60] * 8, memory=memory)
+        held = memory["bias_frac"]["readiness"]
+        predictive.forecast_series("readiness", [60] * 7 + [90], memory=memory)
+        self.assertNotEqual(memory["bias_frac"]["readiness"], held)
+        stable = memory["bias_frac"]["readiness"]
+        predictive.forecast_series("readiness", [60] * 7 + [90], memory=memory)
+        self.assertEqual(memory["bias_frac"]["readiness"], stable)
+
+    def test_domain_chat_does_not_erode_the_session_slot(self):
+        state = self._state()
+        for _ in range(4):
+            predictive.observe_action(
+                state, completed=True, slot="evening", domain="training",
+                context="clear|mixed|evening|proceed",
+            )
+        before = state.action_model["slots"]["evening"]
+        for _ in range(8):
+            predictive.note_talk(state, ["nutrition"])
+        self.assertEqual(state.action_model["slots"]["evening"], before)
+        self.assertEqual(predictive.forecast_next_slot(state.action_model).mode, "evening")
+
+    def test_hourless_action_is_readable_at_the_preferred_slot(self):
+        state = self._state()
+        state.last_bucket = "clear|mixed"
+        state.last_stance = "proceed"
+        for _ in range(4):
+            contextual_learner.observe_workout(state, completed=False)
+        self.assertFalse(any("|unknown|" in key for key in state.action_model["cells"]))
+        key = f"clear|mixed|{state.preferred_slot()}|proceed"
+        item = predictive.forecast_follow_model(state.action_model, key)
+        self.assertEqual(item.mode, "skip")
+
     def test_health_series_never_land_on_the_persona(self):
         state = self._state()
         for _ in range(4):

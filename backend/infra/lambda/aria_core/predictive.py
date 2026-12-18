@@ -35,6 +35,7 @@ packages keep the newest night at index 0; pass ``newest_first=True``.
 
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass, field
 from typing import Any
@@ -347,12 +348,12 @@ def forecast_series(
     if raw_point < lo or raw_point > hi:
         withheld = _abstain(target, "series", "beyond_scale", len(window), "damped_holt")
         withheld.direction = direction
-        _remember_series(memory, target, len(window), residuals, span)
+        _remember_series(memory, target, len(window), residuals, span, window)
         return withheld
     if relative > WIDE_RELATIVE:
         withheld = _abstain(target, "series", "interval_too_wide", len(window), "damped_holt")
         withheld.direction = direction
-        _remember_series(memory, target, len(window), residuals, span)
+        _remember_series(memory, target, len(window), residuals, span, window)
         return withheld
 
     horizon: list[dict[str, Any]] = []
@@ -372,7 +373,7 @@ def forecast_series(
     head = horizon[0]
     level = _confidence(len(window), relative, float(fit.r2), regime, direction)
     firm = level != "low"
-    _remember_series(memory, target, len(window), residuals, span)
+    _remember_series(memory, target, len(window), residuals, span, window)
     return Forecast(
         target=target,
         kind="series",
@@ -508,6 +509,7 @@ def empty_action_model() -> dict[str, Any]:
         "bias_frac": {target: 0.0 for target in SERIES_TARGETS},
         "scale": {target: 1.0 for target in SERIES_TARGETS},
         "series_seen": {target: 0 for target in SERIES_TARGETS},
+        "series_sig": {target: "" for target in SERIES_TARGETS},
         "follow_bias": 0.0,
         "follow_abs": 0.0,
         "follow_scale": 1.0,
@@ -559,6 +561,11 @@ def sanitize_action_model(raw: Any) -> dict[str, Any]:
     seen = raw.get("series_seen") if isinstance(raw.get("series_seen"), dict) else {}
     for target in SERIES_TARGETS:
         clean["series_seen"][target] = min(MAX_SERIES, _count(seen.get(target)))
+    signatures = raw.get("series_sig") if isinstance(raw.get("series_sig"), dict) else {}
+    for target in SERIES_TARGETS:
+        token = signatures.get(target)
+        if isinstance(token, str) and len(token) == 16 and all(ch in "0123456789abcdef" for ch in token):
+            clean["series_sig"][target] = token
     for name, lo, hi in (("follow_bias", -1.0, 1.0), ("follow_abs", 0.0, 1.0), ("follow_scale", 0.7, 2.4)):
         number = _finite(raw.get(name))
         if number is not None:
@@ -653,15 +660,18 @@ def note_talk(state: Any, domains: list[str] | None = None, *, slot: str | None 
     """Conversation cues. Lighter than a logged workout, same decay family."""
     model = _ensure_model(state)
     named = [item for item in (domains or []) if item in ALLOWED_DOMAINS]
-    if not named and slot not in ALLOWED_SLOTS:
+    named_slot = slot if slot in ALLOWED_SLOTS else None
+    if not named and named_slot is None:
         return model
-    _decay_map(model["domains"], TALK_FORGET)
-    _decay_map(model["slots"], TALK_FORGET)
     model["n_talk"] = int(model["n_talk"]) + 1
-    for domain in named:
-        model["domains"][domain] = round(float(model["domains"].get(domain, 0.0)) + 0.45, 4)
-    if slot in ALLOWED_SLOTS:
-        model["slots"][slot] = round(float(model["slots"].get(slot, 0.0)) + 0.35, 4)
+    if named:
+        _decay_map(model["domains"], TALK_FORGET)
+        for domain in named:
+            model["domains"][domain] = round(float(model["domains"].get(domain, 0.0)) + 0.45, 4)
+    # A domain cue with no time of day must not erode the learned session slot.
+    if named_slot is not None:
+        _decay_map(model["slots"], TALK_FORGET)
+        model["slots"][named_slot] = round(float(model["slots"].get(named_slot, 0.0)) + 0.35, 4)
     return model
 
 
@@ -699,19 +709,29 @@ def _series_calibration(memory: dict[str, Any] | None, target: str) -> tuple[flo
     return float(clean["bias_frac"].get(target, 0.0)), float(clean["scale"].get(target, 1.0))
 
 
+def _window_signature(values: list[float]) -> str:
+    payload = ",".join(f"{value:.2f}" for value in values)
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+
 def _remember_series(
     memory: dict[str, Any] | None,
     target: str,
     n_points: int,
     residuals: list[float],
     span: float,
+    window: list[float] | None = None,
 ) -> None:
-    """Update unitless bias and interval scale. The series itself is not stored."""
+    """Update unitless bias and interval scale. The series itself is not stored.
+
+    The same window (including a rolling history that stays 28 points long)
+    is applied once. A different window of the same length still updates.
+    """
     if not isinstance(memory, dict) or target not in SERIES_TARGETS or not residuals or span <= 0:
         return
     clean = sanitize_action_model(memory)
-    seen = int(clean["series_seen"].get(target, 0))
-    if n_points <= seen:
+    signature = _window_signature(window or [])
+    if signature and signature == clean["series_sig"].get(target):
         memory.clear()
         memory.update(clean)
         return
@@ -723,6 +743,8 @@ def _remember_series(
     clean["bias_frac"][target] = round(_clip(bias, -0.25, 0.25), 4)
     clean["scale"][target] = round(_clip(scale, 0.55, 2.8), 4)
     clean["series_seen"][target] = n_points
+    if signature:
+        clean["series_sig"][target] = signature
     memory.clear()
     memory.update(clean)
 
@@ -737,10 +759,35 @@ def _parent_probability(model: dict[str, Any]) -> float:
     return _clip(nudged, 0.05, 0.95)
 
 
+def _lookup_cell(model: dict[str, Any], context: str | None) -> dict[str, float] | None:
+    """Exact key, then the same calendar/body situation if the slot label differs."""
+    cells = model.get("cells") if isinstance(model.get("cells"), dict) else {}
+    if context and isinstance(cells.get(context), dict):
+        return cells[context]
+    parts = (context or "").split("|")
+    if len(parts) != 4:
+        return None
+    cal, body, _slot, stance = parts
+    best: dict[str, float] | None = None
+    best_score = -1.0
+    for key, row in cells.items():
+        bits = str(key).split("|")
+        if len(bits) != 4 or not isinstance(row, dict):
+            continue
+        if bits[0] != cal or bits[1] != body:
+            continue
+        mass = float(row.get("complete", 0.0)) + float(row.get("skip", 0.0))
+        score = mass + (10.0 if bits[3] == stance else 0.0)
+        if score > best_score:
+            best = row
+            best_score = score
+    return best
+
+
 def _cell_probability(model: dict[str, Any], context: str | None) -> tuple[float, float]:
     """Shrunk complete-probability and the cell's own decayed count."""
     parent = _parent_probability(model)
-    row = model["cells"].get(context or "") if context else None
+    row = _lookup_cell(model, context)
     if not isinstance(row, dict):
         return parent, 0.0
     complete = float(row.get("complete", 0.0))
@@ -882,11 +929,20 @@ def forecast_bundle(
     ]
     tomorrow = forecast_tomorrow(readiness)
     learned = forecast_follow_model(model, context_key) if model is not None else None
-    if learned is None:
-        learned = (
-            forecast_follow_through(*follow)
-            if follow is not None
-            else _abstain("follow_through", "categorical", "no_observations", 0, "dirichlet_prior")
+    established = (
+        forecast_follow_through(*follow)
+        if follow is not None
+        else None
+    )
+    # A thin action model must not hide a follow-through the workout posterior
+    # already supports. Context shrinkage wins only once it is firm.
+    if learned is not None and learned.firm:
+        pass
+    elif established is not None and established.firm:
+        learned = established
+    elif learned is None:
+        learned = established or _abstain(
+            "follow_through", "categorical", "no_observations", 0, "dirichlet_prior"
         )
     posture, why = _nudge_posture(tomorrow.posture, learned)
     if tomorrow.firm and posture != tomorrow.posture:
@@ -1063,7 +1119,7 @@ def from_turn(ctx: Any, persona: Any = None, context_key: str | None = None) -> 
         if int(candidate["n_actions"]) or int(candidate["n_talk"]):
             persona.action_model = candidate
             model = persona.action_model
-    follow = None if model is not None else follow_from_persona(persona)
+    follow = follow_from_persona(persona)
     return forecast_bundle(
         _series_from_ctx(ctx),
         readiness=readiness_input_from_ctx(ctx),
