@@ -55,7 +55,7 @@ struct AIOptimizationContent: View {
             OptimizationGoalsCard(vm: vm)
 
             if let stats = vm.healthStats {
-                RecoveryMetricsCard(stats: stats)
+                RecoveryMetricsCard(stats: stats, trends: vm.weeklyTrends)
             }
         }
         .transition(expandTransition)

@@ -7,7 +7,7 @@
     { "id": "peak", "label": "Peak", "min": 85, "hex": "22C55E", "token": "vitality" },
     { "id": "good", "label": "Good", "min": 70, "hex": "F5A524", "token": "amber" },
     { "id": "fair", "label": "Fair", "min": 50, "hex": "5B8DEF", "token": "steel" },
-    { "id": "low", "label": "Low", "min": 0, "hex": "EF4444", "token": "alert" }
+    { "id": "low", "label": "Low", "min": 0, "hex": "7BA6F7", "token": "miss" }
   ],
   "chrome": {
     "plateHex": "7EC8FF",

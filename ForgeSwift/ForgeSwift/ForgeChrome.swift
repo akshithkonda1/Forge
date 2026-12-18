@@ -158,7 +158,7 @@ struct ForgeStatTile: View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundStyle(energy)
                     .accessibilityHidden(true)
             }
@@ -172,9 +172,10 @@ struct ForgeStatTile: View {
                         .minimumScaleFactor(ForgeLayout.valueMinScale)
                         .contentTransition(.numericText())
                     if let unit, !unit.isEmpty {
+                        // Units stay neutral so the icon carries the domain tint and the value leads.
                         Text(unit)
                             .font(HomeType.label)
-                            .foregroundStyle(energy)
+                            .foregroundStyle(Color.textTertiary)
                             .lineLimit(1)
                     }
                 }
@@ -188,7 +189,7 @@ struct ForgeStatTile: View {
         .frame(maxWidth: .infinity, maxHeight: fillsCell ? CGFloat.infinity : nil, alignment: .topLeading)
         .forgeWell()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label) \(value) \(unit ?? "")")
+        .accessibilityLabel(unit.map { "\(label) \(value) \($0)" } ?? "\(label) \(value)")
     }
 }
 

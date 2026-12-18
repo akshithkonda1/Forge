@@ -134,6 +134,7 @@ struct StatsMosaicCard: View {
         let snap = mosaic
         VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
             mosaicHeader(snap)
+            mosaicTesseraStrip(snap.tiles)
             mosaicTiles(snap.tiles)
             if let selectedTrack, let tile = snap.tiles.first(where: { $0.track == selectedTrack }) {
                 let beat = SurfaceTalk.mosaic(
@@ -219,13 +220,29 @@ struct StatsMosaicCard: View {
         }
     }
 
-    private func tileDotColor(_ tile: StatsMosaic.Tile) -> Color {
-        if tile.almostThere { return ForgeProgressChrome.plate }
-        return tile.source == .empty ? ForgeProgressChrome.miss.opacity(0.35) : Color.ember
+    private func tileIcon(for track: StatsMosaic.Track) -> String {
+        switch track {
+        case .sleep:  return "moon.zzz.fill"
+        case .train:  return "figure.strengthtraining.traditional"
+        case .water:  return "drop.fill"
+        case .move:   return "figure.walk"
+        case .habits: return "checkmark"
+        }
+    }
+
+    private func tileIsLit(_ tile: StatsMosaic.Tile) -> Bool {
+        tile.source != .empty && tile.progress >= 1.0
+    }
+
+    private func tileEnergy(_ tile: StatsMosaic.Tile) -> Color {
+        if tileIsLit(tile) { return Color.ember }
+        if tile.almostThere || tile.source != .empty { return ForgeProgressChrome.plate }
+        return ForgeProgressChrome.miss
     }
 
     private func tileBarTint(_ tile: StatsMosaic.Tile) -> Color {
-        if !tile.almostThere && tile.source == .empty { return ForgeProgressChrome.miss }
+        if tileIsLit(tile) { return Color.ember }
+        if tile.source == .empty { return ForgeProgressChrome.miss }
         return ForgeProgressChrome.plate
     }
 
@@ -235,6 +252,60 @@ struct StatsMosaicCard: View {
         if tile.almostThere { return ForgeProgressChrome.plate.opacity(0.50) }
         if tile.source == .empty { return ForgeProgressChrome.miss.opacity(0.16) }
         return Color.clear
+    }
+
+    /// Unified five-tesserae strip matching Home's `ForgeMosaicStrip` grammar.
+    /// Each tessera is interactive and focuses its matching track detail below.
+    private func mosaicTesseraStrip(_ tiles: [StatsMosaic.Tile]) -> some View {
+        HStack(spacing: ForgeLayout.tileGap) {
+            ForEach(tiles) { tile in
+                let lit = tileIsLit(tile)
+                let selected = selectedTrack == tile.track
+                Button {
+                    focus(tile)
+                } label: {
+                    VStack(spacing: FDS.Spacing.xs) {
+                        ForgeTessera(
+                            lit: lit,
+                            energy: tileEnergy(tile),
+                            closing: tile.almostThere,
+                            size: 36,
+                            systemImage: tileIcon(for: tile.track)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
+                                .stroke(
+                                    selected ? Color.textPrimary.opacity(0.55) : Color.clear,
+                                    lineWidth: ForgeUX.stroke
+                                )
+                        )
+                        Text(tile.track.title)
+                            .font(HomeType.micro)
+                            .foregroundStyle(
+                                lit || tile.almostThere || selected
+                                    ? Color.textPrimary
+                                    : Color.textTertiary
+                            )
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        if !typeSize.isAccessibilitySize {
+                            Text(tile.source == .empty ? "—" : tile.headline)
+                                .font(HomeType.micro)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.textTertiary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(ForgePressStyle())
+                .accessibilityLabel("\(tile.track.title), \(lit ? "lit" : (tile.source == .empty ? "open" : "in progress")), \(tile.headline)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
     }
 
     private func focus(_ tile: StatsMosaic.Tile) {
@@ -261,20 +332,24 @@ struct StatsMosaicCard: View {
             focus(tile)
         } label: {
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.xs) {
+                HStack(alignment: .center, spacing: FDS.Spacing.xs) {
                     Text(tile.track.title)
                         .font(HomeType.micro)
                         .foregroundStyle(Color.textTertiary)
                         .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
                     Spacer(minLength: 0)
-                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                        .fill(tileDotColor(tile))
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
+                    ForgeTessera(
+                        lit: tileIsLit(tile),
+                        energy: tileEnergy(tile),
+                        closing: tile.almostThere,
+                        size: 22,
+                        systemImage: tileIcon(for: tile.track)
+                    )
                 }
                 Text(tile.headline)
                     .font(HomeType.metric)
-                    .foregroundStyle(Color.textPrimary)
+                    .monospacedDigit()
+                    .foregroundStyle(tile.source == .empty ? Color.textTertiary : Color.textPrimary)
                     .forgeSingleLine()
                     .contentTransition(.numericText())
                 Text(tile.almostThere ? "Almost there · \(tile.detail)" : tile.detail)
@@ -282,7 +357,7 @@ struct StatsMosaicCard: View {
                     .foregroundStyle(tile.almostThere ? ForgeProgressChrome.plate : Color.textTertiary)
                     .lineLimit(2)
                 Spacer(minLength: FDS.Spacing.xs)
-                ForgeProgressBar(fraction: tile.progress, tint: tileBarTint(tile), height: 5)
+                ForgeProgressBar(fraction: tile.progress, tint: tileBarTint(tile), height: 4)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .forgeWell()
