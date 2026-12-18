@@ -30,6 +30,11 @@ The online model:
   * A **self-training critic** (``self_trainer.py``): ARIA predicts at
     commit, self-labels conversation, judges right/wrong, and tunes her
     own step size. Dummy never owns this.
+  * A **predictive bundle** (``predictive.py``): forward series, tomorrow's
+    readiness when today was measured, and follow-through. The generalized
+    path (no calendar, no body) still gets the bundle and abstains when
+    history is thin. Health series stay on the request; they are not
+    written onto the persona.
   * A **supervision plan** (``context_plan.py``): raw data is evaluated
     (including aging pace — wear vs repair, not a diagnosis) into a plan
     stored as context. ARIA coaches from that plan. Outcomes credit the
@@ -1443,6 +1448,7 @@ class Adaptation:
     stress_state: str = "unknown"
     ask_next: str = ""
     better_life: dict[str, Any] | None = None
+    predictions: dict[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -1487,6 +1493,7 @@ class Adaptation:
             "stress_state": self.stress_state,
             "ask_next": self.ask_next,
             "better_life": dict(self.better_life) if self.better_life else None,
+            "predictive": dict(self.predictions) if self.predictions else None,
             "years_claimed": None,
             "supervision_plan": {
                 "aging_pace": self.aging_pace,
@@ -1563,7 +1570,20 @@ class Adaptation:
             "(sleep, stress, a gathering, work). Never say they aged N years. "
             "Ask only ask_next. Follow better_life pillars for a better life, "
             "not a hero week. "
+            + self._predictive_instructions()
             + extra
+        )
+
+    def _predictive_instructions(self) -> str:
+        if not isinstance(self.predictions, dict):
+            return ""
+        line = str(self.predictions.get("line") or "").strip()
+        if not line:
+            return ""
+        return (
+            f"- predictive: {line}\n"
+            "Use a predictive target only when it is firm. When it is withheld, "
+            "say the history is too thin and do not invent a score or a trend. "
         )
 
 
@@ -1644,6 +1664,9 @@ def adapt(
             plan_fields = context_plan.draft_plan(message, ctx, state).as_dict()
         except Exception:
             plan_fields = {}
+    from . import predictive
+
+    predictions = predictive.from_turn(ctx, state).to_dict()
     return Adaptation(
         stance=stance,
         lead_domain=lead,
@@ -1692,6 +1715,7 @@ def adapt(
         better_life=dict(plan_fields.get("better_life"))
         if isinstance(plan_fields.get("better_life"), dict)
         else None,
+        predictions=predictions,
     )
 
 

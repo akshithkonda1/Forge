@@ -255,6 +255,28 @@ These modules are new in `aria_core` and are imported directly (nothing under
 
 See `docs/aria-core.md` for the ladder, prompts, cost mix, and owner decisions.
 
+## Predictive model
+
+`predictive.py` is the general forecast contract for the generalized learner
+and the coach sidecar. It does not replace `readiness_forecast` or
+`user_working_model`.
+
+- Series targets (`readiness`, `sleep_score`, `sleep_hours`) use an OLS
+  projection and a residual interval. Under three in-range points, or an
+  interval wider than 70% of the span, the point is withheld.
+- A regime shift refits on the new window.
+- Tomorrow's readiness is attached only when today's score was measured,
+  and only at medium or high coverage. Unknown today is not a score of 75.
+- Follow-through uses the persona's Dirichlet posterior. The cold-start
+  prior is not a personal forecast.
+- `line` is qualitative. Points stay on the JSON card.
+- Health series are computed for the request. They are not stored on the
+  persona Dynamo item.
+
+`adapt()` puts the bundle on `Adaptation.predictions`. `shared_intelligence`
+exposes it as `predictive`. Coach context exposes `predictiveModel` beside
+the existing picture tags.
+
 ## What's still pending
 
 Everything mapped in `ARIA_INTELLIGENCE_PLAN.md` P0-6 has moved.

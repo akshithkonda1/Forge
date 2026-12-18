@@ -29,6 +29,7 @@ from . import sleep_story_engine
 from . import sleep_wind_down_notice
 from . import smart_stack_relevance
 from . import workout_suggestion
+from . import predictive
 from .quality_of_life import QualityOfLifeInputs, score as qol_score
 from .watch_context import WatchContext
 
@@ -82,6 +83,12 @@ def compute(
     active_workout_phase: str | None = None,
     already_fired_desk_nudge: bool = False,
     sensor_source: str = "wearable",
+    readiness_history: list[float] | None = None,
+    sleep_score_history: list[float] | None = None,
+    sleep_hour_history: list[float] | None = None,
+    follow_complete: float | None = None,
+    follow_skip: float | None = None,
+    follow_observations: int | None = None,
 ) -> dict[str, Any]:
     """Build the sidecar native Home / Watch / Lifestyle screens decode."""
     moment = now or datetime.now(timezone.utc)
@@ -320,6 +327,19 @@ def compute(
         "keepLight": personal.keep_light or (event.keep_light if event else False) or (
             qol_plan.keep_light if qol_plan else False
         ),
+        "predictive": _predictive_bundle(
+            watch=ctx,
+            hrv_ms=hrv_ms,
+            hrv_baseline_ms=hrv_baseline_ms,
+            resting_hr=resting_hr,
+            resting_hr_baseline=resting_hr_baseline,
+            readiness_history=readiness_history,
+            sleep_score_history=sleep_score_history,
+            sleep_hour_history=sleep_hour_history,
+            follow_complete=follow_complete,
+            follow_skip=follow_skip,
+            follow_observations=follow_observations,
+        ),
     }
 
 
@@ -385,6 +405,9 @@ def from_aria_context(
         weight_kg=getattr(body, "weight_kg", None) if body else None,
         exercise_minutes=getattr(training, "last_workout_duration_minutes", None) if training else None,
         safety_band=safety_band,
+        readiness_history=getattr(ctx, "readiness_history", None),
+        sleep_score_history=getattr(ctx, "sleep_score_history", None),
+        sleep_hour_history=getattr(ctx, "sleep_hour_history", None),
     )
 
 
@@ -427,6 +450,12 @@ def from_payload(payload: dict[str, Any] | None) -> dict[str, Any]:
         already_fired_desk_nudge=bool(raw.get("alreadyFiredDeskNudge")),
         sensor_source=source,
         awake_minutes=_float(raw.get("awakeMinutes")),
+        readiness_history=_num_list(raw.get("readinessHistory")),
+        sleep_score_history=_num_list(raw.get("sleepScoreHistory")),
+        sleep_hour_history=_num_list(raw.get("sleepHourHistory")),
+        follow_complete=_float(raw.get("followComplete")),
+        follow_skip=_float(raw.get("followSkip")),
+        follow_observations=_int(raw.get("followObservations")),
     )
 
 
@@ -462,6 +491,21 @@ def from_dashboard(
     if sleep_quality is None and night is not None:
         sleep_quality = _int(night.get("score"))
 
+    score_history: list[float] = []
+    hour_history: list[float] = []
+    for row in reversed(list(recent_sleep or [])):
+        if not isinstance(row, dict):
+            continue
+        score = _float(row.get("score"))
+        if score is not None:
+            score_history.append(score)
+        hours = _float(row.get("totalHours"))
+        if hours is None:
+            minutes = _float(row.get("durationMinutes") or row.get("totalMinutes"))
+            hours = minutes / 60.0 if minutes is not None else None
+        if hours is not None:
+            hour_history.append(hours)
+
     watch = WatchContext(
         timestamp=now or datetime.now(timezone.utc),
         readiness_overall=overall,
@@ -486,6 +530,9 @@ def from_dashboard(
         active_calories=calories,
         now=watch.timestamp,
         sensor_source="wearable",
+        sleep_score_history=score_history,
+        sleep_hour_history=hour_history,
+        readiness_history=[float(overall)] if overall else None,
     )
 
 
@@ -516,3 +563,52 @@ def _float(value: Any) -> float | None:
 def _int(value: Any) -> int | None:
     number = _float(value)
     return int(number) if number is not None else None
+
+
+def _num_list(value: Any) -> list[float]:
+    if not isinstance(value, list):
+        return []
+    return list(value)
+
+
+def _predictive_bundle(
+    *,
+    watch: WatchContext,
+    hrv_ms: float | None,
+    hrv_baseline_ms: float | None,
+    resting_hr: float | None,
+    resting_hr_baseline: float | None,
+    readiness_history: list[float] | None,
+    sleep_score_history: list[float] | None,
+    sleep_hour_history: list[float] | None,
+    follow_complete: float | None,
+    follow_skip: float | None,
+    follow_observations: int | None,
+) -> dict[str, Any]:
+    current = watch.readiness_overall if isinstance(watch.readiness_overall, int) else 0
+    specialist = None
+    if current > 0:
+        specialist = predictive.measured_today(
+            current_readiness=current,
+            sleep_minutes=int(watch.sleep_minutes) if watch.sleep_minutes else 0,
+            hrv_ms=int(hrv_ms) if hrv_ms else 0,
+            hrv_baseline_ms=hrv_baseline_ms,
+            resting_hr=int(resting_hr) if resting_hr else 0,
+            resting_hr_baseline=resting_hr_baseline,
+        )
+    follow = None
+    if follow_complete is not None and follow_skip is not None:
+        follow = (
+            float(follow_complete),
+            float(follow_skip),
+            int(follow_observations or 0),
+        )
+    return predictive.forecast_bundle(
+        {
+            "readiness": list(readiness_history or []),
+            "sleep_score": list(sleep_score_history or []),
+            "sleep_hours": list(sleep_hour_history or []),
+        },
+        readiness=specialist,
+        follow=follow,
+    ).to_dict()

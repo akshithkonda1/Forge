@@ -281,6 +281,25 @@ def _attach_predictions(context: dict[str, Any]) -> dict[str, Any]:
     picture_tags.extend(budgets.aria_tags)
     context["pictureAriaTags"] = picture_tags
 
+    # General predictive contract. Picture tags stay on the Home vocab
+    # (forecast / working / tomorrow_budget). This bundle can withhold a
+    # point the legacy card still shows at low confidence.
+    from aria_core import predictive as predictive_model
+
+    context["predictiveModel"] = predictive_model.forecast_bundle(
+        {"sleep_score": [float(score) for score in scores]},
+        newest_first=True,
+        readiness=rf.ForecastInput(
+            current_readiness=overall or 0,
+            sleep_minutes=sleep_minutes,
+            hrv_ms=int(hrv) if isinstance(hrv, (int, float)) and not isinstance(hrv, bool) else 0,
+            resting_hr=int(rhr) if isinstance(rhr, (int, float)) and not isinstance(rhr, bool) else 0,
+            today_strain=today_strain,
+            planned_strain=planned,
+            stress_level=None,
+        ),
+    ).to_dict()
+
     # Slice 1: Dummy/Chat also read lifestyle.recentPatterns. Deduped inject
     # of the same picture tags Home already shows — no hobby tags.
     lifestyle = context.get("lifestyle")
@@ -360,6 +379,12 @@ def context_to_prompt_block(context: dict[str, Any]) -> str:
     picture_tags = context.get("pictureAriaTags") or []
     if picture_tags:
         compact["pictureAriaTags"] = picture_tags
+    model = context.get("predictiveModel") or {}
+    if isinstance(model, dict) and model.get("line"):
+        compact["predictiveModel"] = {
+            "line": model.get("line"),
+            "firm": list(model.get("firm") or []),
+        }
     compact["ariaSoul"] = {
         "version": ARIA_SOUL_VERSION,
         "rails": list(ARIA_SOUL_RAILS),
