@@ -32,7 +32,10 @@ final class WorkoutDurabilityTests: XCTestCase {
     }
 
     func testSnapshotResumableOnlySameDayWithWork() {
-        let now = Date()
+        // Pin to midday: with `Date()`, a run shortly after midnight makes
+        // "one hour ago" fall on the previous day and the same-day check flips.
+        let calendar = Calendar.current
+        let now = calendar.date(byAdding: .hour, value: 12, to: calendar.startOfDay(for: Date()))!
         let today = WorkoutSessionSnapshot(
             startedAt: now.addingTimeInterval(-3600), workoutName: "Push",
             currentExerciseIndex: 0, currentSet: 2,
