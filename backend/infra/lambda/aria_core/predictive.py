@@ -8,14 +8,15 @@ the shared contract both paths speak.
 
 Three model kinds, one bundle:
 
-* **series** — OLS projection with a residual prediction interval
-  (``biometrics.statistics.forecast``). A detected regime shift refits on
-  the new window instead of dragging the old level forward.
-* **specialist** — tomorrow's readiness, and only when today's score was
-  actually measured. Low coverage withholds the point. A missing today
-  is not a score of 75.
-* **categorical** — follow-through from the Dirichlet posterior already
-  on the persona. The cold-start prior is not a personal forecast.
+* **series** — damped Holt local trend, recency-weighted, with a residual
+  interval. A change point refits on the new window. Extreme slopes are
+  damped so a few steep steps do not run off the scale.
+* **specialist** — tomorrow's readiness when today was measured, nudged
+  by this person's learned follow-through when that read is firm.
+* **categorical** — follow-through shrunk toward the global posterior
+  inside the current context cell, plus the next likely slot and domain.
+  Counts decay so a change in habit overtakes old mass. The cold-start
+  prior is not a personal forecast.
 
 Rules:
 
@@ -47,6 +48,24 @@ MIN_FIRM = 3
 MIN_FOLLOW = 3
 MAX_SERIES = 28
 HORIZON = 3
+# Each new action keeps 82% of older mass. Three fresh actions outweigh
+# a long earlier run, so a habit change shows up instead of sticking.
+ACTION_FORGET = 0.70
+TALK_FORGET = 0.94
+# Pseudo-counts of the parent posterior mixed into a sparse context cell.
+SHRINK_KAPPA = 4.0
+HOLT_ALPHA = 0.82
+HOLT_BETA = 0.35
+HOLT_PHI = 0.80
+PRIOR_COMPLETE = 2.0
+PRIOR_SKIP = 1.0
+SLOT_PRIOR = {"morning": 1.0, "midday": 1.0, "evening": 1.4}
+ALLOWED_SLOTS = frozenset(SLOT_PRIOR)
+ALLOWED_DOMAINS = frozenset({
+    "sleep", "readiness", "training", "nutrition", "lifestyle", "progress", "body", "cycle",
+})
+ALLOWED_STANCES = frozenset({"protect", "proceed", "fuel", "clarify", "unknown"})
+_POSTURE_DOWN = {rf.PUSH: rf.STEADY, rf.STEADY: rf.PROTECT}
 # An interval this wide relative to the target span is not a point forecast.
 WIDE_RELATIVE = 0.70
 SERIES_TARGETS = ("readiness", "sleep_score", "sleep_hours")
@@ -61,6 +80,8 @@ _LABEL = {
     "sleep_hours": "Sleep length",
     "readiness_tomorrow": "Tomorrow",
     "follow_through": "Follow-through",
+    "next_slot": "Next session",
+    "next_domain": "The pattern",
 }
 _DIRECTION_WORD = {"rising": "rising", "falling": "falling", "flat": "holding"}
 _POSTURE_WORD = {
@@ -133,7 +154,15 @@ class Bundle:
             if not item.firm:
                 continue
             label = _LABEL.get(item.target, item.target)
-            if item.kind == "categorical" and item.mode:
+            if item.target == "next_slot" and item.mode:
+                parts.append(
+                    f"{label} leans toward the {item.mode} ({item.confidence} confidence)."
+                )
+            elif item.target == "next_domain" and item.mode:
+                parts.append(
+                    f"{label} leans toward {item.mode} ({item.confidence} confidence)."
+                )
+            elif item.kind == "categorical" and item.mode:
                 lean = "finishing" if item.mode == "complete" else "skipping"
                 parts.append(
                     f"{label} leans toward {lean} ({item.confidence} confidence)."
@@ -238,15 +267,45 @@ def _confidence(
     return "low"
 
 
-def forecast_series(target: str, values: list[Any] | None, *, newest_first: bool = False) -> Forecast:
+def _holt(values: list[float]) -> tuple[float, float, list[float]]:
+    """Damped Holt level, trend, and one-step residuals. Deterministic."""
+    level = values[0]
+    trend = values[1] - values[0] if len(values) > 1 else 0.0
+    residuals: list[float] = []
+    for observed in values[1:]:
+        pred = level + HOLT_PHI * trend
+        residuals.append(observed - pred)
+        previous = level
+        level = HOLT_ALPHA * observed + (1.0 - HOLT_ALPHA) * (level + HOLT_PHI * trend)
+        trend = HOLT_BETA * (level - previous) + (1.0 - HOLT_BETA) * HOLT_PHI * trend
+    return level, trend, residuals
+
+
+def _holt_step(level: float, trend: float, step: int) -> float:
+    """Damped h-step forecast. Slope contribution shrinks as phi^i."""
+    acc = 0.0
+    phi_power = 1.0
+    for _ in range(max(1, step)):
+        phi_power *= HOLT_PHI
+        acc += phi_power
+    return level + trend * acc
+
+
+def forecast_series(
+    target: str,
+    values: list[Any] | None,
+    *,
+    newest_first: bool = False,
+    memory: dict[str, Any] | None = None,
+) -> Forecast:
     """Project one numeric target. Abstains until the history can support it."""
     if target not in BOUNDS:
-        return _abstain(target, "series", "unknown_target", 0, "ols_interval")
+        return _abstain(target, "series", "unknown_target", 0, "damped_holt")
     cleaned, early = _clean(values, target, newest_first)
     if early is not None and early != "thin_history":
-        return _abstain(target, "series", early, len(cleaned), "ols_interval")
+        return _abstain(target, "series", early, len(cleaned), "damped_holt")
     if early == "thin_history":
-        return _abstain(target, "series", "thin_history", len(cleaned), "ols_interval")
+        return _abstain(target, "series", "thin_history", len(cleaned), "damped_holt")
 
     window = cleaned
     reason = "ok"
@@ -259,32 +318,49 @@ def forecast_series(target: str, values: list[Any] | None, *, newest_first: bool
             reason = "regime_shift"
             regime = True
 
-    projected = st.forecast(window, horizon=HORIZON, confidence=0.80)
+    level_now, trend, residuals = _holt(window)
+    fit = st.linear_trend(window)
     lo, hi = BOUNDS[target]
     span = hi - lo or 1.0
+    bias_frac, scale = _series_calibration(memory, target)
+    # Bias is a fraction of the span, never a stored biometric.
+    level_now += bias_frac * span
+    if abs(trend) < 0.003 * span:
+        direction = "flat"
+    elif trend > 0:
+        direction = "rising"
+    else:
+        direction = "falling"
+    se = math.sqrt(sum(err * err for err in residuals) / len(residuals)) if residuals else 0.0
+    z = 1.2816
+    raw_points: list[float] = []
+    raw_widths: list[float] = []
+    for step in range(1, HORIZON + 1):
+        point = _holt_step(level_now, trend, step)
+        spread = se * math.sqrt(1.0 + 0.25 * step) * scale * z
+        raw_points.append(point)
+        raw_widths.append(2.0 * spread)
+    raw_point = raw_points[0]
+    relative = raw_widths[0] / span
     # Firmness uses the raw interval. Clamping to the scale afterwards
     # would shrink a wide or out-of-range forecast and make it look certain.
-    raw_point = projected.projected[0]
-    raw_width = abs(projected.upper[0] - projected.lower[0])
-    relative = raw_width / span
-    r2 = float(projected.trend.r2)
-    direction = projected.trend.direction
     if raw_point < lo or raw_point > hi:
-        withheld = _abstain(target, "series", "beyond_scale", len(window), "ols_interval")
+        withheld = _abstain(target, "series", "beyond_scale", len(window), "damped_holt")
         withheld.direction = direction
+        _remember_series(memory, target, len(window), residuals, span)
         return withheld
     if relative > WIDE_RELATIVE:
-        withheld = _abstain(target, "series", "interval_too_wide", len(window), "ols_interval")
+        withheld = _abstain(target, "series", "interval_too_wide", len(window), "damped_holt")
         withheld.direction = direction
+        _remember_series(memory, target, len(window), residuals, span)
         return withheld
 
     horizon: list[dict[str, Any]] = []
-    for step, point, lower, upper in zip(
-        range(1, HORIZON + 1), projected.projected, projected.lower, projected.upper
-    ):
+    for step, point, width in zip(range(1, HORIZON + 1), raw_points, raw_widths):
+        half = width / 2.0
         bounded_point = _round_for(target, max(lo, min(hi, point)))
-        bounded_lower = _round_for(target, max(lo, min(hi, lower)))
-        bounded_upper = _round_for(target, max(lo, min(hi, upper)))
+        bounded_lower = _round_for(target, max(lo, min(hi, point - half)))
+        bounded_upper = _round_for(target, max(lo, min(hi, point + half)))
         if bounded_lower > bounded_upper:
             bounded_lower, bounded_upper = bounded_upper, bounded_lower
         horizon.append({
@@ -294,9 +370,9 @@ def forecast_series(target: str, values: list[Any] | None, *, newest_first: bool
             "upper": bounded_upper,
         })
     head = horizon[0]
-
-    level = _confidence(len(window), relative, r2, regime, direction)
+    level = _confidence(len(window), relative, float(fit.r2), regime, direction)
     firm = level != "low"
+    _remember_series(memory, target, len(window), residuals, span)
     return Forecast(
         target=target,
         kind="series",
@@ -307,7 +383,7 @@ def forecast_series(target: str, values: list[Any] | None, *, newest_first: bool
         horizon=horizon if firm else [],
         direction=direction if firm else "unknown",
         confidence=level,
-        method="ols_interval",
+        method="damped_holt",
         reason=reason if firm else "low_confidence",
         n=len(window),
     )
@@ -417,27 +493,419 @@ def forecast_follow_through(complete: float, skip: float, n_observations: int) -
     )
 
 
+def _clip(value: float, lo: float, hi: float) -> float:
+    return lo if value < lo else hi if value > hi else value
+
+
+def empty_action_model() -> dict[str, Any]:
+    return {
+        "n_actions": 0,
+        "n_talk": 0,
+        "global": {"complete": 0.0, "skip": 0.0},
+        "cells": {},
+        "slots": {slot: 0.0 for slot in ALLOWED_SLOTS},
+        "domains": {domain: 0.0 for domain in sorted(ALLOWED_DOMAINS)},
+        "bias_frac": {target: 0.0 for target in SERIES_TARGETS},
+        "scale": {target: 1.0 for target in SERIES_TARGETS},
+        "series_seen": {target: 0 for target in SERIES_TARGETS},
+        "follow_bias": 0.0,
+        "follow_abs": 0.0,
+        "follow_scale": 1.0,
+        "last_follow_p": None,
+    }
+
+
+def sanitize_action_model(raw: Any) -> dict[str, Any]:
+    """Keep behavioral aggregates. Drop lists, series, and unknown keys."""
+    clean = empty_action_model()
+    if not isinstance(raw, dict):
+        return clean
+    try:
+        clean["n_actions"] = max(0, int(raw.get("n_actions") or 0))
+        clean["n_talk"] = max(0, int(raw.get("n_talk") or 0))
+    except (TypeError, ValueError):
+        pass
+    global_mass = raw.get("global") if isinstance(raw.get("global"), dict) else {}
+    for key in ("complete", "skip"):
+        number = _finite(global_mass.get(key))
+        if number is not None and number >= 0:
+            clean["global"][key] = round(min(number, 64.0), 4)
+    cells = raw.get("cells") if isinstance(raw.get("cells"), dict) else {}
+    kept: dict[str, dict[str, float]] = {}
+    for key, row in list(cells.items())[:32]:
+        if not isinstance(row, dict) or not _context_key_ok(str(key)):
+            continue
+        cell = {}
+        for arm in ("complete", "skip"):
+            number = _finite(row.get(arm))
+            if number is not None and number >= 0:
+                cell[arm] = round(min(number, 64.0), 4)
+        if cell:
+            kept[str(key)] = {"complete": cell.get("complete", 0.0), "skip": cell.get("skip", 0.0)}
+    clean["cells"] = kept
+    slots = raw.get("slots") if isinstance(raw.get("slots"), dict) else {}
+    for slot in ALLOWED_SLOTS:
+        number = _finite(slots.get(slot))
+        if number is not None and number >= 0:
+            clean["slots"][slot] = round(min(number, 64.0), 4)
+    domains = raw.get("domains") if isinstance(raw.get("domains"), dict) else {}
+    for domain in ALLOWED_DOMAINS:
+        number = _finite(domains.get(domain))
+        if number is not None and number >= 0:
+            clean["domains"][domain] = round(min(number, 64.0), 4)
+    for store, lo, hi in (("bias_frac", -0.25, 0.25), ("scale", 0.55, 2.8)):
+        blob = raw.get(store) if isinstance(raw.get(store), dict) else {}
+        for target in SERIES_TARGETS:
+            number = _finite(blob.get(target))
+            if number is not None:
+                clean[store][target] = round(_clip(number, lo, hi), 4)
+    seen = raw.get("series_seen") if isinstance(raw.get("series_seen"), dict) else {}
+    for target in SERIES_TARGETS:
+        try:
+            clean["series_seen"][target] = max(0, min(MAX_SERIES, int(seen.get(target) or 0)))
+        except (TypeError, ValueError):
+            pass
+    for name, lo, hi in (("follow_bias", -1.0, 1.0), ("follow_abs", 0.0, 1.0), ("follow_scale", 0.7, 2.4)):
+        number = _finite(raw.get(name))
+        if number is not None:
+            clean[name] = round(_clip(number, lo, hi), 4)
+    last_p = _finite(raw.get("last_follow_p"))
+    if last_p is not None:
+        clean["last_follow_p"] = round(_clip(last_p, 0.0, 1.0), 4)
+    return clean
+
+
+def _context_key_ok(key: str) -> bool:
+    parts = key.split("|")
+    if len(parts) != 4:
+        return False
+    cal, body, slot, stance = parts
+    return (
+        cal in {"clear", "evening_busy", "headline"}
+        and body in {"depleted", "mixed", "recovered"}
+        and slot in {"morning", "midday", "evening", "unknown"}
+        and stance in ALLOWED_STANCES
+    )
+
+
+def _ensure_model(state: Any) -> dict[str, Any]:
+    current = getattr(state, "action_model", None) if state is not None else None
+    clean = sanitize_action_model(current)
+    if state is not None:
+        try:
+            state.action_model = clean
+        except Exception:
+            pass
+    return clean
+
+
+def _decay_pair(row: dict[str, float], factor: float) -> None:
+    row["complete"] = round(float(row.get("complete", 0.0)) * factor, 4)
+    row["skip"] = round(float(row.get("skip", 0.0)) * factor, 4)
+
+
+def _decay_map(weights: dict[str, float], factor: float) -> None:
+    for key in list(weights):
+        weights[key] = round(float(weights.get(key, 0.0)) * factor, 4)
+
+
+def observe_action(
+    state: Any,
+    *,
+    completed: bool,
+    slot: str | None = None,
+    domain: str | None = None,
+    context: str | None = None,
+) -> dict[str, Any]:
+    """One real user action. Decays older mass, then adds this outcome."""
+    model = _ensure_model(state)
+    _decay_pair(model["global"], ACTION_FORGET)
+    _decay_map(model["slots"], ACTION_FORGET)
+    _decay_map(model["domains"], ACTION_FORGET)
+    # The context that just happened forgets quickly. Other contexts fade
+    # slowly, so a morning pattern survives an evening streak.
+    for key, row in model["cells"].items():
+        _decay_pair(row, ACTION_FORGET if key == context else 0.95)
+    arm = "complete" if completed else "skip"
+    model["global"][arm] = round(model["global"][arm] + 1.0, 4)
+    model["n_actions"] = int(model["n_actions"]) + 1
+    if context and _context_key_ok(context):
+        cell = model["cells"].setdefault(context, {"complete": 0.0, "skip": 0.0})
+        cell[arm] = round(float(cell.get(arm, 0.0)) + 1.0, 4)
+        if len(model["cells"]) > 24:
+            ranked = sorted(
+                model["cells"],
+                key=lambda key: float(model["cells"][key]["complete"]) + float(model["cells"][key]["skip"]),
+            )
+            for key in ranked[: len(model["cells"]) - 24]:
+                del model["cells"][key]
+    if slot in ALLOWED_SLOTS:
+        model["slots"][slot] = round(float(model["slots"].get(slot, 0.0)) + 1.0, 4)
+    if domain in ALLOWED_DOMAINS:
+        model["domains"][domain] = round(float(model["domains"].get(domain, 0.0)) + 1.0, 4)
+    return model
+
+
+def note_talk(state: Any, domains: list[str] | None = None, *, slot: str | None = None) -> dict[str, Any]:
+    """Conversation cues. Lighter than a logged workout, same decay family."""
+    model = _ensure_model(state)
+    named = [item for item in (domains or []) if item in ALLOWED_DOMAINS]
+    if not named and slot not in ALLOWED_SLOTS:
+        return model
+    _decay_map(model["domains"], TALK_FORGET)
+    _decay_map(model["slots"], TALK_FORGET)
+    model["n_talk"] = int(model["n_talk"]) + 1
+    for domain in named:
+        model["domains"][domain] = round(float(model["domains"].get(domain, 0.0)) + 0.45, 4)
+    if slot in ALLOWED_SLOTS:
+        model["slots"][slot] = round(float(model["slots"].get(slot, 0.0)) + 0.35, 4)
+    return model
+
+
+def score_follow(state: Any, actual: float) -> None:
+    """Compare the last follow-through probability to what the person did."""
+    model = _ensure_model(state)
+    predicted = model.get("last_follow_p")
+    if predicted is None:
+        return
+    try:
+        actual_value = 1.0 if float(actual) >= 0.5 else 0.0
+        pred = float(predicted)
+    except (TypeError, ValueError):
+        return
+    error = actual_value - pred
+    model["follow_bias"] = round(0.65 * float(model["follow_bias"]) + 0.35 * error, 4)
+    model["follow_abs"] = round(0.65 * float(model["follow_abs"]) + 0.35 * abs(error), 4)
+    # Erratic outcomes widen the margin we require. Steady ones sharpen it.
+    model["follow_scale"] = round(_clip(0.75 + 1.7 * float(model["follow_abs"]), 0.7, 2.4), 4)
+    model["last_follow_p"] = None
+
+
+def remember_follow(state: Any, probability: float | None) -> None:
+    model = _ensure_model(state)
+    if probability is None:
+        model["last_follow_p"] = None
+        return
+    model["last_follow_p"] = round(_clip(float(probability), 0.0, 1.0), 4)
+
+
+def _series_calibration(memory: dict[str, Any] | None, target: str) -> tuple[float, float]:
+    if not isinstance(memory, dict):
+        return 0.0, 1.0
+    clean = sanitize_action_model(memory)
+    return float(clean["bias_frac"].get(target, 0.0)), float(clean["scale"].get(target, 1.0))
+
+
+def _remember_series(
+    memory: dict[str, Any] | None,
+    target: str,
+    n_points: int,
+    residuals: list[float],
+    span: float,
+) -> None:
+    """Update unitless bias and interval scale. The series itself is not stored."""
+    if not isinstance(memory, dict) or target not in SERIES_TARGETS or not residuals or span <= 0:
+        return
+    clean = sanitize_action_model(memory)
+    seen = int(clean["series_seen"].get(target, 0))
+    if n_points <= seen:
+        memory.clear()
+        memory.update(clean)
+        return
+    mean_err = sum(residuals) / len(residuals)
+    mean_abs = sum(abs(err) for err in residuals) / len(residuals)
+    bias = 0.7 * float(clean["bias_frac"][target]) + 0.3 * (mean_err / span)
+    scale_obs = (mean_abs / span) / 0.04
+    scale = 0.7 * float(clean["scale"][target]) + 0.3 * scale_obs
+    clean["bias_frac"][target] = round(_clip(bias, -0.25, 0.25), 4)
+    clean["scale"][target] = round(_clip(scale, 0.55, 2.8), 4)
+    clean["series_seen"][target] = n_points
+    memory.clear()
+    memory.update(clean)
+
+
+def _parent_probability(model: dict[str, Any]) -> float:
+    observed = max(0, int(model.get("n_actions") or 0))
+    fade = 3.0 / (3.0 + observed)
+    complete = float(model["global"]["complete"]) + PRIOR_COMPLETE * fade
+    skip = float(model["global"]["skip"]) + PRIOR_SKIP * fade
+    # Online bias shifts the parent a little toward what recently happened.
+    nudged = complete / (complete + skip) + 0.12 * float(model.get("follow_bias") or 0.0)
+    return _clip(nudged, 0.05, 0.95)
+
+
+def _cell_probability(model: dict[str, Any], context: str | None) -> tuple[float, float]:
+    """Shrunk complete-probability and the cell's own decayed count."""
+    parent = _parent_probability(model)
+    row = model["cells"].get(context or "") if context else None
+    if not isinstance(row, dict):
+        return parent, 0.0
+    complete = float(row.get("complete", 0.0))
+    skip = float(row.get("skip", 0.0))
+    count = complete + skip
+    # One fresh outcome cannot overturn the parent. A cell with real mass can.
+    kappa = SHRINK_KAPPA if count < 1.5 else 1.2
+    probability = (complete + kappa * parent) / (count + kappa)
+    return _clip(probability, 0.02, 0.98), count
+
+
+def forecast_follow_model(model: dict[str, Any] | None, context: str | None = None) -> Forecast:
+    """Context-conditioned follow-through. A prior with no actions stays withheld."""
+    clean = sanitize_action_model(model)
+    observed = int(clean["n_actions"])
+    if observed < MIN_FOLLOW:
+        return _abstain("follow_through", "categorical", "prior_only", observed, "context_shrinkage")
+    probability, _cell_n = _cell_probability(clean, context)
+    margin = abs(probability - 0.5) / max(float(clean["follow_scale"]), 0.7)
+    if observed >= 8 and margin >= 0.16:
+        level = "high"
+    elif margin >= 0.06:
+        level = "medium"
+    else:
+        level = "low"
+    firm = level != "low"
+    mode = "complete" if probability >= 0.5 else "skip"
+    return Forecast(
+        target="follow_through",
+        kind="categorical",
+        firm=firm,
+        point=None,
+        lower=None,
+        upper=None,
+        horizon=[],
+        direction="unknown",
+        confidence=level,
+        method="context_shrinkage",
+        reason="ok" if firm else "low_margin",
+        n=observed,
+        probabilities={
+            "complete": round(probability, 4),
+            "skip": round(1.0 - probability, 4),
+        } if firm else None,
+        mode=mode if firm else None,
+    )
+
+
+def _weighted_mode(
+    weights: dict[str, float],
+    prior: dict[str, float] | None,
+    n_obs: int,
+    target: str,
+    *,
+    method: str,
+) -> Forecast:
+    if n_obs < MIN_FOLLOW:
+        return _abstain(target, "categorical", "prior_only", n_obs, method)
+    scored = dict(weights)
+    if prior:
+        for key, mass in prior.items():
+            scored[key] = float(scored.get(key, 0.0)) + float(mass) * 0.15
+    total = sum(float(value) for value in scored.values())
+    observed_total = sum(float(value) for value in weights.values())
+    if total <= 0 or observed_total <= 0:
+        return _abstain(target, "categorical", "no_observations", n_obs, method)
+    mode = max(scored, key=lambda key: float(scored[key]))
+    share = float(weights.get(mode, 0.0)) / observed_total
+    if share >= 0.55 and n_obs >= 6:
+        level = "high"
+    elif share >= 0.4:
+        level = "medium"
+    else:
+        level = "low"
+    firm = level != "low"
+    return Forecast(
+        target=target,
+        kind="categorical",
+        firm=firm,
+        point=None,
+        lower=None,
+        upper=None,
+        horizon=[],
+        direction="unknown",
+        confidence=level,
+        method=method,
+        reason="ok" if firm else "low_margin",
+        n=n_obs,
+        mode=mode if firm else None,
+        probabilities={key: round(float(scored[key]) / total, 4) for key in scored} if firm else None,
+    )
+
+
+def forecast_next_slot(model: dict[str, Any] | None) -> Forecast:
+    clean = sanitize_action_model(model)
+    return _weighted_mode(
+        clean["slots"], SLOT_PRIOR, int(clean["n_actions"]), "next_slot", method="recency_slot",
+    )
+
+
+def forecast_next_domain(model: dict[str, Any] | None) -> Forecast:
+    clean = sanitize_action_model(model)
+    observed = int(clean["n_actions"]) + int(clean["n_talk"])
+    return _weighted_mode(
+        clean["domains"], None, observed, "next_domain", method="recency_domain",
+    )
+
+
+def _nudge_posture(posture: str | None, follow: Forecast) -> tuple[str | None, str]:
+    if not follow.firm or not posture or not follow.mode:
+        return posture, "ok" if follow.firm else "low_confidence"
+    if follow.mode == "skip" and posture in _POSTURE_DOWN:
+        return _POSTURE_DOWN[posture], "action_calibrated"
+    if follow.mode == "complete" and posture == rf.REST:
+        return rf.PROTECT, "action_calibrated"
+    return posture, "ok"
+
+
 def forecast_bundle(
     series: dict[str, list[Any]] | None = None,
     *,
     newest_first: bool = False,
     readiness: rf.ForecastInput | None = None,
     follow: tuple[float, float, int] | None = None,
+    memory: dict[str, Any] | None = None,
+    context_key: str | None = None,
 ) -> Bundle:
     """One bundle covering every registered target, firm or withheld."""
     provided = series or {}
+    model = sanitize_action_model(memory) if memory is not None else None
+    # Mutate the caller's dict so unitless calibration can persist on the persona.
+    if isinstance(memory, dict):
+        memory.clear()
+        memory.update(model or empty_action_model())
+        model = memory
     forecasts = [
-        forecast_series(target, provided.get(target), newest_first=newest_first)
+        forecast_series(target, provided.get(target), newest_first=newest_first, memory=model)
         for target in SERIES_TARGETS
     ]
-    forecasts.append(forecast_tomorrow(readiness))
-    if follow is None:
-        forecasts.append(_abstain(
-            "follow_through", "categorical", "no_observations", 0, "dirichlet_prior"
-        ))
-    else:
-        forecasts.append(forecast_follow_through(*follow))
+    tomorrow = forecast_tomorrow(readiness)
+    learned = forecast_follow_model(model, context_key) if model is not None else None
+    if learned is None:
+        learned = (
+            forecast_follow_through(*follow)
+            if follow is not None
+            else _abstain("follow_through", "categorical", "no_observations", 0, "dirichlet_prior")
+        )
+    posture, why = _nudge_posture(tomorrow.posture, learned)
+    if tomorrow.firm and posture != tomorrow.posture:
+        tomorrow.posture = posture
+        tomorrow.reason = why
+    forecasts.append(tomorrow)
+    forecasts.append(learned)
+    if model is not None:
+        forecasts.append(forecast_next_slot(model))
+        forecasts.append(forecast_next_domain(model))
+        probability = None
+        if learned.firm and learned.probabilities:
+            probability = learned.probabilities.get("complete")
+        remember_follow_memory(model, probability)
     return Bundle(forecasts=forecasts)
+
+
+def remember_follow_memory(model: dict[str, Any], probability: float | None) -> None:
+    if probability is None:
+        model["last_follow_p"] = None
+    else:
+        model["last_follow_p"] = round(_clip(float(probability), 0.0, 1.0), 4)
 
 
 def _positive(value: Any) -> float | None:
@@ -584,10 +1052,19 @@ def follow_from_persona(persona: Any) -> tuple[float, float, int] | None:
     return complete, skip, max(0, observed)
 
 
-def from_turn(ctx: Any, persona: Any = None) -> Bundle:
+def from_turn(ctx: Any, persona: Any = None, context_key: str | None = None) -> Bundle:
     """What ``adapt`` attaches. Generalized turns still get this bundle."""
+    model = None
+    if persona is not None and isinstance(getattr(persona, "action_model", None), dict):
+        candidate = sanitize_action_model(persona.action_model)
+        if int(candidate["n_actions"]) or int(candidate["n_talk"]):
+            persona.action_model = candidate
+            model = persona.action_model
+    follow = None if model is not None else follow_from_persona(persona)
     return forecast_bundle(
         _series_from_ctx(ctx),
         readiness=readiness_input_from_ctx(ctx),
-        follow=follow_from_persona(persona),
+        follow=follow,
+        memory=model,
+        context_key=context_key,
     )

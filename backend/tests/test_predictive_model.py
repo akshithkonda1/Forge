@@ -82,7 +82,7 @@ class SeriesForecastTests(unittest.TestCase):
         ).line())
 
     def test_projection_past_the_scale_is_withheld(self):
-        item = predictive.forecast_series("readiness", [20, 40, 60, 80, 100])
+        item = predictive.forecast_series("readiness", [40, 60, 80, 100])
         self.assertFalse(item.firm)
         self.assertEqual(item.reason, "beyond_scale")
         self.assertIsNone(item.point)
@@ -284,6 +284,154 @@ class SidecarTests(unittest.TestCase):
         )
         self.assertTrue(sleep["firm"])
         self.assertEqual(sleep["direction"], "falling")
+
+
+class ActionLearningTests(unittest.TestCase):
+    def _state(self):
+        return contextual_learner.PersonaState()
+
+    def test_two_actions_stay_withheld(self):
+        state = self._state()
+        for _ in range(2):
+            predictive.observe_action(
+                state, completed=True, slot="evening", domain="training",
+                context="clear|mixed|evening|proceed",
+            )
+        item = predictive.forecast_follow_model(state.action_model, "clear|mixed|evening|proceed")
+        slot = predictive.forecast_next_slot(state.action_model)
+        self.assertFalse(item.firm)
+        self.assertEqual(item.reason, "prior_only")
+        self.assertFalse(slot.firm)
+
+    def test_context_cells_disagree(self):
+        state = self._state()
+        for _ in range(6):
+            predictive.observe_action(
+                state, completed=True, slot="morning", domain="training",
+                context="clear|recovered|morning|proceed",
+            )
+        for _ in range(6):
+            predictive.observe_action(
+                state, completed=False, slot="evening", domain="training",
+                context="evening_busy|depleted|evening|protect",
+            )
+        morning = predictive.forecast_follow_model(
+            state.action_model, "clear|recovered|morning|proceed",
+        )
+        evening = predictive.forecast_follow_model(
+            state.action_model, "evening_busy|depleted|evening|protect",
+        )
+        self.assertEqual(morning.mode, "complete")
+        self.assertEqual(evening.mode, "skip")
+        self.assertEqual(predictive.forecast_next_slot(state.action_model).mode, "evening")
+
+    def test_one_sample_does_not_overfit_a_cell(self):
+        state = self._state()
+        for _ in range(6):
+            predictive.observe_action(
+                state, completed=True, slot="morning", domain="training",
+                context="clear|mixed|morning|proceed",
+            )
+        predictive.observe_action(
+            state, completed=False, slot="evening", domain="training",
+            context="clear|mixed|evening|protect",
+        )
+        fresh = predictive.forecast_follow_model(
+            state.action_model, "clear|mixed|evening|protect",
+        )
+        self.assertFalse(fresh.firm and fresh.mode == "skip")
+
+    def test_recent_flip_overtakes_an_old_streak(self):
+        state = self._state()
+        for _ in range(8):
+            predictive.observe_action(
+                state, completed=True, slot="evening", domain="training",
+                context="clear|mixed|evening|proceed",
+            )
+        for _ in range(4):
+            predictive.observe_action(
+                state, completed=False, slot="evening", domain="training",
+                context="clear|mixed|evening|proceed",
+            )
+        item = predictive.forecast_follow_model(
+            state.action_model, "clear|mixed|evening|proceed",
+        )
+        self.assertTrue(item.firm)
+        self.assertEqual(item.mode, "skip")
+
+    def test_three_workouts_name_the_next_slot_and_domain(self):
+        state = self._state()
+        for hour in (19, 20, 18):
+            contextual_learner.observe_workout(state, completed=True, hour=hour)
+        contextual_learner.observe_conversation(state, "let's train again tonight")
+        bundle = predictive.from_turn(object(), state, context_key="clear|mixed|evening|proceed")
+        self.assertIn("next_slot", bundle.to_dict()["firm"])
+        self.assertIn("next_domain", bundle.to_dict()["firm"])
+        self.assertIn("evening", bundle.line())
+        self.assertIn("training", bundle.line())
+        self.assertIsNone(_NO_DIGIT.search(bundle.line()))
+
+    def test_error_widens_then_a_steady_run_sharpens(self):
+        state = self._state()
+        state.action_model = predictive.empty_action_model()
+        state.action_model["last_follow_p"] = 0.9
+        for actual in (0.0, 0.0, 0.0):
+            state.action_model["last_follow_p"] = 0.9
+            predictive.score_follow(state, actual)
+        wide = state.action_model["follow_scale"]
+        self.assertGreater(wide, 1.2)
+        for _ in range(6):
+            state.action_model["last_follow_p"] = 0.2
+            predictive.score_follow(state, 0.0)
+        self.assertLess(state.action_model["follow_scale"], wide)
+
+    def test_series_bias_moves_the_point_and_scale_can_withhold(self):
+        steady = [60] * 8
+        base = predictive.forecast_series("readiness", steady)
+        memory = predictive.empty_action_model()
+        memory["bias_frac"]["readiness"] = 0.08
+        memory["series_seen"]["readiness"] = 8
+        nudged = predictive.forecast_series("readiness", steady, memory=memory)
+        self.assertGreater(nudged.point, base.point)
+        mild = [50, 62, 48, 64, 52, 60, 47, 63]
+        wild = predictive.empty_action_model()
+        wild["scale"]["readiness"] = 2.8
+        wild["series_seen"]["readiness"] = 8
+        withheld = predictive.forecast_series("readiness", mild, memory=wild)
+        self.assertFalse(withheld.firm)
+        self.assertEqual(withheld.reason, "interval_too_wide")
+
+    def test_damped_trend_stays_closer_to_a_recent_level_than_ols(self):
+        from aria_core.biometrics import statistics as stats
+
+        values = [40, 48, 56, 64, 70, 74, 76, 77, 77, 78, 78, 78]
+        holt = predictive.forecast_series("readiness", values)
+        ols = stats.forecast(values, horizon=1).projected[0]
+        self.assertTrue(holt.firm)
+        self.assertLess(abs(holt.point - 78), abs(ols - 78))
+
+    def test_health_series_never_land_on_the_persona(self):
+        state = self._state()
+        for _ in range(4):
+            predictive.observe_action(
+                state, completed=True, slot="morning", domain="training",
+                context="clear|mixed|morning|proceed",
+            )
+        state.action_model["readiness_history"] = [40, 50, 60, 70]
+        state.action_model["sleep_hours"] = [7.1, 6.4, 8.0]
+        ctx = _ctx(sleep_minutes=400, recovery=55)
+        ctx.sleep_hour_history = [7.1, 6.4, 8.0, 7.5]
+        brief = contextual_learner.adapt("train tonight?", ctx, state)
+        stripped = strip_health_from_persona(state, ctx)
+        saved = stripped.as_dict()["action_model"]
+        blob = str(saved)
+        self.assertNotIn("readiness_history", saved)
+        self.assertNotIn("sleep_hours", saved)
+        self.assertNotIn("[40", blob)
+        self.assertNotIn("7.1", blob)
+        self.assertTrue(all(not isinstance(value, list) for value in saved.values()))
+        self.assertIsNone(_NO_DIGIT.search(brief.predictions["line"]))
+        self.assertNotIn("recovery", brief.predictions["line"].lower())
 
 
 class CoachPackageTests(unittest.TestCase):
