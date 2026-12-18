@@ -487,7 +487,7 @@ enum AriaSigilEmberLegacy: Sendable {
 
 #Preview("ARIA states") {
     ZStack {
-        Color(hex: "09090B").ignoresSafeArea()
+        Color.background.ignoresSafeArea()
         HStack(spacing: 28) {
             stateMark(.idle, 0.2, "Idle")
             stateMark(.listening, 0.85, "Listen")
@@ -500,7 +500,7 @@ enum AriaSigilEmberLegacy: Sendable {
 
 #Preview("ARIA light") {
     ZStack {
-        Color(hex: "F7F4F0").ignoresSafeArea()
+        Color.paper.ignoresSafeArea()
         HStack(spacing: 28) {
             AuroraOrbView(state: .idle, amplitude: 0.2, size: 96, followPresence: false)
             AuroraOrbView(state: .listening, amplitude: 0.8, size: 96, followPresence: false)
@@ -516,7 +516,7 @@ private func stateMark(_ state: AROrbState, _ amplitude: Float, _ title: String)
         AuroraOrbView(state: state, amplitude: amplitude, size: 96, followPresence: false)
         Text(title)
             .font(.caption)
-            .foregroundStyle(Color(hex: "F7F4F0"))
+            .foregroundStyle(Color.paper)
     }
 }
 
