@@ -78,7 +78,7 @@ public enum TranslationCatalog: Sendable {
         bullets: [
             "Daytime load",
             "Mindfulness minutes",
-            "Recovery",
+            "Rest",
             "Night wind-down",
         ]
     )

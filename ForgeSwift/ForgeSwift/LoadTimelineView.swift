@@ -39,7 +39,7 @@ struct LoadTimelineView: View {
             if let verdict = pic.acwrVerdict, let acwr = pic.acwr {
                 verdictRow(acwr: acwr, verdict: verdict)
             } else {
-                Text("Log 8+ sessions and the load ratio appears — it compares this week against your 4-week average, the way pro teams manage injury risk.")
+                Text("Log 8 or more sessions and a load ratio appears. It compares this week with your last four weeks.")
                     .font(HomeType.body)
                     .foregroundColor(.textTertiary)
                     .forgeWrapping()
@@ -53,7 +53,7 @@ struct LoadTimelineView: View {
                         .foregroundStyle(Color.amber)
                         .font(.system(size: 13))
                         .accessibilityHidden(true)
-                    Text("\(pic.heavyStreak) heavy days in a row — the forecast expects fatigue to compound.")
+                    Text("\(pic.heavyStreak) heavy days in a row. Ease the next one so fatigue does not stack.")
                         .font(HomeType.body)
                         .foregroundColor(.textSecondary)
                         .forgeWrapping()
@@ -148,12 +148,7 @@ struct LoadTimelineView: View {
     }
 
     private func acwrLabel(ratio: Double) -> String {
-        switch ratio {
-        case ..<0.8: return "DETRAINING"
-        case 0.8..<1.3: return "SWEET SPOT"
-        case 1.3...1.5: return "AGGRESSIVE"
-        default: return "DANGER ZONE"
-        }
+        TrainingLoadModel.bandLabel(for: ratio)
     }
 
     private func acwrColor(ratio: Double) -> Color {

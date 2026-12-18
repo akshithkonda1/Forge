@@ -273,5 +273,7 @@ struct HomeSupportPulseCard: View {
             .forgeContentCard()
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Supporting \(pulsePerson?.displayName ?? cycleStore.partnerSettings.displayName). \(pulseSnapshot.phase.shortLabel). \(pulseBriefLine)")
+        .accessibilityHint("Opens cycle support")
     }
 }

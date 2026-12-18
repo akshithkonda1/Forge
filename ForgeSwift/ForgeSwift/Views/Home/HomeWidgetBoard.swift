@@ -13,8 +13,10 @@ struct HomeWidgetBoard: View {
     @State private var pins: [HomePinnedWidgetKind] = HomeWidgetBoardStore.load()
     @State private var editing = false
 
-    private var snapshot: HomeWidgetSnapshot {
-        HomeWidgetSnapshotStore.load() ?? .preview
+    /// A missing save stays empty. `.preview` is the widget gallery sample
+    /// (7.4 h, 1.42 L) and must not appear as this person's day.
+    private var snapshot: HomeWidgetSnapshot? {
+        HomeWidgetSnapshotStore.load()
     }
 
     var body: some View {
@@ -84,9 +86,11 @@ struct HomeWidgetBoard: View {
 private struct HomePinnedWidgetCard: View {
     @EnvironmentObject var store: AppStore
     let kind: HomePinnedWidgetKind
-    let snapshot: HomeWidgetSnapshot
+    let snapshot: HomeWidgetSnapshot?
     let editing: Bool
     let onRemove: () -> Void
+
+    private var lines: HomePinnedWidgetLines { kind.boardLines(from: snapshot) }
 
     var body: some View {
         Button(action: open) {
@@ -108,6 +112,7 @@ private struct HomePinnedWidgetCard: View {
             .forgeContentCard(padding: FDS.Spacing.md)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(kind.title). \(lines.primary). \(lines.secondary)")
         .accessibilityHint(editing ? "" : "Opens \(kind.title)")
         .accessibilityRemoveTraits(editing ? .isButton : [])
         .overlay(alignment: .topTrailing) {
@@ -126,46 +131,14 @@ private struct HomePinnedWidgetCard: View {
         }
     }
 
-    @ViewBuilder
     private var content: some View {
-        switch kind {
-        case .hydration:
-            Text(formatMl(snapshot.hydrationMl))
-                .font(FDS.TypeScale.Dynamic.metric)
+        VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+            Text(lines.primary)
+                .font(kind == .workout ? ForgeType.bodyStrong : FDS.TypeScale.Dynamic.metric)
                 .foregroundColor(.textPrimary)
-            Text("\(Int((snapshot.hydrationFraction * 100).rounded()))% of need")
-                .font(ForgeFont.sans(11, relativeTo: .caption2))
-                .foregroundColor(.textSecondary)
-        case .sleep:
-            Text(String(format: "%.1f h", snapshot.sleepHours))
-                .font(FDS.TypeScale.Dynamic.metric)
-                .foregroundColor(.textPrimary)
-            Text(snapshot.sleepWindowTitle ?? "Last night")
-                .font(ForgeFont.sans(11, relativeTo: .caption2))
-                .foregroundColor(.textSecondary)
-                .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
-        case .cycle:
-            Text(snapshot.cyclePhase?.capitalized ?? "—")
-                .font(FDS.TypeScale.Dynamic.metric)
-                .foregroundColor(.textPrimary)
-            if let day = snapshot.cycleDay {
-                Text("Day \(day)")
-                    .font(ForgeFont.sans(11, relativeTo: .caption2))
-                    .foregroundColor(.textSecondary)
-            }
-        case .workout:
-            Text(snapshot.workoutName ?? "No session yet")
-                .font(ForgeType.bodyStrong)
-                .foregroundColor(.textPrimary)
-                .lineLimit(2)
-            Text(snapshot.workoutName == nil ? "Ask ARIA to build one" : "Ready when you are")
-                .font(ForgeFont.sans(11, relativeTo: .caption2))
-                .foregroundColor(.textSecondary)
-        case .lifestyle:
-            Text("\(snapshot.qol)")
-                .font(FDS.TypeScale.Dynamic.metric)
-                .foregroundColor(.textPrimary)
-            Text(snapshot.topRecommendation ?? "Quality of life")
+                .lineLimit(kind == .workout ? 2 : 1)
+                .minimumScaleFactor(ForgeLayout.labelMinScale)
+            Text(lines.secondary)
                 .font(ForgeFont.sans(11, relativeTo: .caption2))
                 .foregroundColor(.textSecondary)
                 .lineLimit(2)
@@ -193,7 +166,4 @@ private struct HomePinnedWidgetCard: View {
         }
     }
 
-    private func formatMl(_ ml: Double) -> String {
-        ml >= 1_000 ? String(format: "%.2f L", ml / 1_000) : "\(Int(ml.rounded())) ml"
-    }
 }

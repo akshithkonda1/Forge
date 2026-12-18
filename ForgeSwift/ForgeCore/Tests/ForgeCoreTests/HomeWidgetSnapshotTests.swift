@@ -289,4 +289,36 @@ final class HomeWidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(content.snapshot?.qol, snap.qol)
         XCTAssertEqual(content.snapshot?.topTitle, snap.topTitle)
     }
+
+    func testMissingSnapshotIsEmptyOutsideTheGallery() {
+        let live = HomeWidgetSnapshotStore.displaySnapshot(loaded: nil, isPreview: false)
+        XCTAssertEqual(live.readiness, 0)
+        XCTAssertEqual(live.sleepHours, 0)
+        XCTAssertNotEqual(live, .preview)
+        XCTAssertEqual(
+            HomeWidgetSnapshotStore.displaySnapshot(loaded: nil, isPreview: true),
+            .preview
+        )
+        let saved = HomeWidgetSnapshot(readiness: 61, sleepHours: 6.5, hydrationMl: 400)
+        XCTAssertEqual(
+            HomeWidgetSnapshotStore.displaySnapshot(loaded: saved, isPreview: false).readiness,
+            61
+        )
+    }
+
+    func testPinnedCardsDoNotBorrowGalleryNumbers() {
+        let previewBits = ["1.42", "7.4", "Lower Body", "81", "follicular"]
+        for kind in HomePinnedWidgetKind.allCases {
+            let lines = kind.boardLines(from: nil)
+            let blob = "\(lines.primary) \(lines.secondary)"
+            for bit in previewBits {
+                XCTAssertFalse(blob.contains(bit), "\(kind) showed \(bit)")
+            }
+            XCTAssertFalse(blob.localizedCaseInsensitiveContains("recovery"))
+        }
+        let sleep = HomePinnedWidgetKind.sleep.boardLines(from: HomeWidgetSnapshot(sleepHours: 0))
+        XCTAssertEqual(sleep.primary, HomeWidgetSleepDisplay.emptyCopy)
+        let water = HomePinnedWidgetKind.hydration.boardLines(from: HomeWidgetSnapshot(hydrationMl: 1_420))
+        XCTAssertEqual(water.primary, "1.42 L")
+    }
 }

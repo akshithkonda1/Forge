@@ -26,6 +26,47 @@ final class AriaMorningPrivacyTests: XCTestCase {
         XCTAssertFalse(TrainDayCall.recover.cta.localizedCaseInsensitiveContains("recovery"))
     }
 
+    func testSafetyHoldOffersAnEasySession() async throws {
+        let profile = UserProfile(
+            name: "Sam",
+            gender: .male,
+            fitnessGoals: [.buildMuscle],
+            experienceLevel: .intermediate,
+            preferredWorkouts: [.strength],
+            coachingStyle: .balanced,
+            connectedDevices: [],
+            weeklySchedule: [1, 3, 5],
+            trainingEquipment: .commercialGym
+        )
+        let context = TrainerContext(
+            userProfile: profile,
+            readiness: ReadinessData(overall: 40, sleepQuality: 45, recoveryScore: 38, stressLevel: 70, energyBank: 30),
+            dailyMetrics: DailyMetrics(steps: 2000, activeCalories: 80, hrv: 32, restingHR: 68, deepSleep: 20, totalSleep: 240),
+            sleepData: [],
+            workoutHistory: [],
+            currentTime: Date(),
+            conversationHistory: []
+        )
+        let response = try await RuleBasedResponseGenerator().generateResponse(
+            for: "I want to train hard today",
+            context: context
+        )
+        XCTAssertFalse(response.content.localizedCaseInsensitiveContains("recovery"))
+        XCTAssertTrue(response.content.localizedCaseInsensitiveContains("easy session"))
+        XCTAssertFalse(response.content.localizedCaseInsensitiveContains("diagnos"))
+    }
+
+    func testStaleHealthReadingCanRefresh() {
+        let now = Date()
+        let fresh = now.addingTimeInterval(-30 * 60)
+        let stale = now.addingTimeInterval(-(HomeHealthStatus.staleAfter + 60))
+        XCTAssertFalse(HomeHealthStatus.readingIsStale(updatedAt: fresh, now: now))
+        XCTAssertTrue(HomeHealthStatus.readingIsStale(updatedAt: stale, now: now))
+        XCTAssertFalse(HomeHealthStatus.pillCanRefresh(isLive: true, updatedAt: fresh, now: now))
+        XCTAssertTrue(HomeHealthStatus.pillCanRefresh(isLive: true, updatedAt: stale, now: now))
+        XCTAssertTrue(HomeHealthStatus.pillCanRefresh(isLive: false, updatedAt: fresh, now: now))
+    }
+
     func testServerVoiceDefaultsOffAndGymLabelsStayPlain() {
         XCTAssertFalse(AriaCompanionPreferences.default.serverVoiceEnabled)
         XCTAssertEqual(AriaCompanionPreferences.default.talkativeness, .balanced)

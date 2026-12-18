@@ -60,10 +60,10 @@ struct AuthSignUpFlowView: View {
         var detail: String {
             switch self {
             case .buildMuscle: return "Progressive strength + protein"
-            case .loseFat: return "Readiness-aware deficit"
-            case .energy: return "Sleep + lifestyle load"
-            case .performance: return "Peak windows from signal"
-            case .recovery: return "HRV, cycle, wind-down"
+            case .loseFat: return "A lighter intake on hard days"
+            case .energy: return "Sleep and the shape of the day"
+            case .performance: return "Train when the day can take it"
+            case .recovery: return "Sleep, cycle, and wind-down"
             }
         }
 

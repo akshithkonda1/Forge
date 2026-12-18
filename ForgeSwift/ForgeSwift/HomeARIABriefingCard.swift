@@ -240,7 +240,7 @@ struct HomeARIABriefingCard: View {
                 Text(label).font(FDS.TypeScale.Dynamic.caption)
             }
             .foregroundColor(emphasized ? .ember : .textSecondary)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
             .padding(.vertical, FDS.Spacing.sm)
             .background(emphasized ? Color.ember.opacity(0.12) : Color.white.opacity(0.05))
             .clipShape(Capsule())
@@ -249,6 +249,8 @@ struct HomeARIABriefingCard: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityHint("Opens a chat with ARIA about this")
     }
 
     private func startTypewriterIfNeeded() {

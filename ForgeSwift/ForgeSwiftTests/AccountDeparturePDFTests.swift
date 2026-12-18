@@ -35,6 +35,6 @@ final class AccountDeparturePDFTests: XCTestCase {
         let note = AccountDepartureCopy.pdfNote
         XCTAssertFalse(note.lowercased().contains("export"))
         XCTAssertTrue(note.contains("same passphrase"))
-        XCTAssertNil(ForgeDesignTokens.containsBannedPhrase(note))
+        XCTAssertNil(ForgeDesignTokens.containsBannedPhrase(note), note)
     }
 }

@@ -662,7 +662,7 @@ struct HealthComposer: View {
     }
 
     private var healthContinueTitle: String {
-        healthHasConnection ? "Continue" : "Skip"
+        healthHasConnection ? "Continue" : "Skip for now"
     }
 
     private var healthStatus: String {
@@ -1064,6 +1064,10 @@ struct HabitsComposer: View {
                 }
             }
 
+            if coordinator.profile.friendHabits.count >= 3 {
+                OnboardingFootnote("Three is the maximum. Remove one to pick a different habit.")
+            }
+
             ForgePrimaryButton(
                 title: coordinator.profile.friendHabits.isEmpty ? "Skip" : "Continue",
                 icon: "arrow.right",
@@ -1090,6 +1094,7 @@ struct HabitsComposer: View {
         .buttonStyle(ForgePressStyle())
         .disabled(atLimit)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(atLimit ? "Three is the maximum. Remove one to choose this." : "")
     }
 }
 
@@ -1225,6 +1230,15 @@ struct ReadyComposer: View {
                 action: onFinish
             )
             .disabled(coordinator.isCompleting || !coordinator.canFinish)
+            if !coordinator.profile.isPreferredNameValid {
+                Text("Add a name to continue. Go back to the name step.")
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textTertiary)
+                    .multilineTextAlignment(.center)
+                    .forgeWrapping()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Add a name to continue. Go back to the name step.")
+            }
             if !coordinator.hasAgreedToTerms {
                 Text("Please agree to the Terms to continue.")
                     .font(HomeType.body)
@@ -1268,7 +1282,8 @@ struct ReadyComposer: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Agree to the Terms of Use. \(onboardingTermsCopy)")
+        .accessibilityLabel("Agree to the Terms of Use")
+        .accessibilityHint("The full terms are in this row.")
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(agreed ? "Checked" : "Unchecked")
     }

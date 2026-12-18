@@ -216,7 +216,7 @@ struct HomeLifestylePreviewCard: View {
                         .forgeSectionLabel()
                     Spacer()
                     if let snap = QualityOfLifeLivingStore.load() {
-                        Text("QoL \(snap.overall) · \(snap.qualityBand.label)")
+                        Text("Life score \(snap.overall) · \(snap.qualityBand.label)")
                             .font(FDS.TypeScale.Dynamic.caption)
                             .foregroundStyle(snap.qualityBand.color)
                     } else {
@@ -645,40 +645,53 @@ struct HomeTrendSection: View {
         store.health.dataLoadState == .loading && store.health.sleepData.isEmpty
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: FDS.Spacing.md) {
+    /// An empty week is a label, not a disabled button that still says it opens detail.
+    @ViewBuilder
+    private var trendHeader: some View {
+        let title = HStack {
+            Text(HomeTrendSeries.headerTitle)
+                .forgeSectionLabel()
+            Spacer()
+            if isLoading {
+                ProgressView().controlSize(.mini)
+                    .accessibilityLabel("Loading trends")
+            } else if let caption = HomeTrendSeries.averageCaption(trendData) {
+                Text(caption)
+                    .font(HomeType.micro)
+                    .foregroundColor(.textTertiary)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.ember)
+                    .rotationEffect(.degrees(isExpanded ? 180 : 0))
+            }
+        }
+        .frame(minHeight: ForgeUX.minTap)
+        .contentShape(Rectangle())
+
+        if trendData.isEmpty {
+            title
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(HomeTrendSeries.headerTitle)
+                .accessibilityHint("Needs a few nights of sleep before it can open")
+        } else {
             Button {
-                guard !trendData.isEmpty else { return }
                 withAnimation(reduceMotion ? .easeOut(duration: 0.15) : ForgeMotion.smooth) {
                     isExpanded.toggle()
                 }
                 if !isExpanded { scrubDate = nil }
             } label: {
-                HStack {
-                    Text(HomeTrendSeries.headerTitle)
-                        .forgeSectionLabel()
-                    Spacer()
-                    if isLoading {
-                        ProgressView().controlSize(.mini)
-                            .accessibilityLabel("Loading trends")
-                    } else if let caption = HomeTrendSeries.averageCaption(trendData) {
-                        Text(caption)
-                            .font(HomeType.micro)
-                            .foregroundColor(.textTertiary)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.ember)
-                            .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                    }
-                }
-                .frame(minHeight: ForgeUX.minTap)
-                .contentShape(Rectangle())
+                title
             }
             .buttonStyle(.plain)
-            .disabled(trendData.isEmpty)
             .accessibilityLabel(HomeTrendSeries.headerTitle)
             .accessibilityHint(HomeTrendSeries.expandHint)
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.md) {
+            trendHeader
 
             if isLoading {
                 RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
