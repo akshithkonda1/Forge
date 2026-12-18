@@ -23,6 +23,9 @@ public enum AriaNestGeometry: Sendable {
     public static let hearthGlowHex = "3A0E12"
     public static let metalCoolHex = "E8EEF4"
     public static let metalMidHex = "C9D2DC"
+    /// Ink for the nest lines on a light field. Pearl disappears on paper.
+    public static let lightInkHex = "241C18"
+    public static let lightFrostHex = "3D5E78"
     /// Inner pearl, mid frost, outer Forge orange accent.
     public static let ringHex: [String] = ["F7F4F0", "A9D8FF", "FF4D00"]
     public static let hearthSpecularMax: Double = 0.55
@@ -59,6 +62,13 @@ public enum AriaNestGeometry: Sendable {
     public static let hexBiasAmount: Double = 0.06
     /// Path sample count — enough for a rounded hex, cheap on Watch.
     public static let pathSamples = 48
+    /// Listening sits between idle and the thinking orbit. Processing is
+    /// just under speaking so the four states stay ordered.
+    public static let listeningOrbitScale: Double = 1.15
+    public static let processingOrbitScale: Double = 0.92
+    /// Halo diameter as a fraction of the canvas. 0.86 leaves a margin after
+    /// the hero breath (1.028) so the glow cannot clip the frame.
+    public static let glowDiameterCeiling: Double = 0.86
 
     /// Tight nest around the sun — `#274` / `#275` radii.
     public static let radii: [Double] = [0.46, 0.52, 0.58]
@@ -93,6 +103,24 @@ public enum AriaNestGeometry: Sendable {
     public struct RingPoint: Equatable, Sendable {
         public var x: Double
         public var y: Double
+    }
+
+    /// How alive the nest looks. Reduce Motion idle is all zeros so the
+    /// launch still pose stays a flat core and pearl lines.
+    public struct NestLife: Equatable, Sendable {
+        public var hue: Double
+        public var glow: Double
+        public var glowDiameter: Double
+        public var sheen: Double
+        public var coreHeat: Double
+
+        public init(hue: Double, glow: Double, glowDiameter: Double, sheen: Double, coreHeat: Double) {
+            self.hue = hue
+            self.glow = glow
+            self.glowDiameter = glowDiameter
+            self.sheen = sheen
+            self.coreHeat = coreHeat
+        }
     }
 
     public enum Presence: Equatable, Sendable {
@@ -154,8 +182,10 @@ public enum AriaNestGeometry: Sendable {
     public static func orbitHz(index: Int, presence: Presence) -> Double {
         let i = clampedIndex(index)
         switch presence {
-        case .speaking, .processing: return speakingOrbitHz[i]
-        case .idle, .listening: return idleOrbitHz[i]
+        case .speaking: return speakingOrbitHz[i]
+        case .processing: return speakingOrbitHz[i] * processingOrbitScale
+        case .listening: return idleOrbitHz[i] * listeningOrbitScale
+        case .idle: return idleOrbitHz[i]
         }
     }
 
@@ -284,6 +314,85 @@ public enum AriaNestGeometry: Sendable {
             metalWarp: warp * drive * 0.55,
             diameter: diameter * (1.0 + 0.02 * drive * wave)
         )
+    }
+
+    /// Visual life for one frame. Motion-free when `reduceMotion` is set:
+    /// idle matches the launch still pose (no halo, no hue). Listening,
+    /// thinking, and speaking keep a static tint so the state is still readable.
+    /// Compact marks pass a frozen clock and `reduceMotion: false` to show
+    /// that tint without starting a TimelineView.
+    public static func nestLife(
+        presence: Presence,
+        amplitude: Double,
+        time: Double,
+        reduceMotion: Bool
+    ) -> NestLife {
+        if reduceMotion {
+            switch presence {
+            case .idle:
+                return NestLife(hue: 0, glow: 0, glowDiameter: 0, sheen: 0, coreHeat: 0)
+            case .listening:
+                return NestLife(hue: 0.35, glow: 0, glowDiameter: 0, sheen: 0, coreHeat: 0.08)
+            case .processing:
+                return NestLife(hue: 0.55, glow: 0, glowDiameter: 0, sheen: 0.35, coreHeat: 0.12)
+            case .speaking:
+                return NestLife(hue: 0.70, glow: 0, glowDiameter: 0, sheen: 0, coreHeat: 0.18)
+            }
+        }
+        let energy = clamp01(amplitude)
+        let breath = 0.5 + 0.5 * sin(time * 0.42 * .pi * 2)
+        let cadence = 0.5 + 0.5 * sin(time * waveformHz * .pi * 2)
+        let hue: Double
+        let glow: Double
+        let glowDiameter: Double
+        let sheen: Double
+        let coreHeat: Double
+        switch presence {
+        case .idle:
+            hue = 0.28
+            glow = 0.42 + 0.14 * breath
+            glowDiameter = 0.74
+            sheen = 0.15 * breath
+            coreHeat = 0.10 + 0.08 * breath
+        case .listening:
+            hue = 0.62
+            glow = 0.50 + 0.38 * energy
+            glowDiameter = 0.76 + 0.04 * energy
+            sheen = 0.20 + 0.25 * energy
+            coreHeat = 0.22 + 0.32 * energy
+        case .processing:
+            hue = 0.78
+            glow = 0.58 + 0.10 * breath
+            glowDiameter = 0.78
+            sheen = 0.5 + 0.5 * sin(time * 0.42 * .pi * 2)
+            coreHeat = 0.32
+        case .speaking:
+            hue = 1
+            glow = 0.64 + 0.22 * cadence * max(0.35, energy)
+            glowDiameter = 0.80 + 0.04 * cadence
+            sheen = cadence
+            coreHeat = 0.40 + 0.16 * cadence
+        }
+        return NestLife(
+            hue: hue,
+            glow: glow,
+            glowDiameter: min(glowDiameterCeiling, glowDiameter),
+            sheen: sheen,
+            coreHeat: coreHeat
+        )
+    }
+
+    /// True when the glow and the outer ring, plus half a stroke and the
+    /// hero breath, stay inside the square. Compact sizes included.
+    public static func inkStaysInsideFrame(size: Double, glowDiameter: Double) -> Bool {
+        guard size >= 2 else { return true }
+        let glowRadius = min(glowDiameterCeiling, max(0, glowDiameter)) * size / 2
+        if glowRadius > size / 2 - 0.5 { return false }
+        let outer = radii[ringCount - 1] * (1 + eccentricity[ringCount - 1])
+        let ringRadius = outer * 1.12 * size / 2
+        let stroke = strokeWidth(size: size) / 2
+        let breath = size >= heroMinimumSize ? 1.028 : 1.0
+        return (ringRadius + stroke) * breath < size / 2 - 0.25
     }
 
     public static func strokeWidth(size: Double, index: Int = 0) -> Double {

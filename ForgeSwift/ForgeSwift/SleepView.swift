@@ -235,7 +235,7 @@ struct SleepHeaderView: View {
                 .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: ForgeUX.stroke))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AriaNestPressStyle())
         .accessibilityLabel("Ask ARIA about sleep")
     }
 }

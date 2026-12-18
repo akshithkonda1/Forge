@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import UIKit
 @testable import ForgeSwift
 import ForgeCore
 
@@ -134,6 +136,101 @@ final class AriaSigilTests: XCTestCase {
         XCTAssertNotEqual(AriaSigilEmberLegacy.hearthHex, AriaSigilGeometry.forgeOrangeHex)
         XCTAssertNotEqual(AriaSigilEmberLegacy.lobeCount, AriaSigilGeometry.ellipseCount)
         XCTAssertNotEqual(AriaSigilEmberLegacy.lobeCount, AriaNestGeometry.ringCount)
+    }
+
+    @MainActor
+    func testInteractiveNestRendersEachStateInsideItsFrame() throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("aria-nest-shots", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let states: [(AROrbState, Float, String)] = [
+            (.idle, 0.22, "idle"),
+            (.listening, 0.92, "listening"),
+            (.processing, 0.45, "thinking"),
+            (.speaking, 0.9, "speaking"),
+        ]
+        for (state, amplitude, name) in states {
+            let image = try Self.renderNest(state: state, amplitude: amplitude, size: 180, light: false, reduceMotion: false)
+            XCTAssertEqual(image.size.width, 180, accuracy: 1)
+            XCTAssertEqual(image.size.height, 180, accuracy: 1)
+            XCTAssertGreaterThan(Self.brightness(image, x: 0.5, y: 0.5), Self.brightness(image, x: 0.02, y: 0.02))
+            try Self.writePNG(image, to: dir.appendingPathComponent("\(name).png"))
+        }
+        let compact = try Self.renderNest(state: .listening, amplitude: 0.8, size: 32, light: false, reduceMotion: false)
+        XCTAssertEqual(compact.size.width, 32, accuracy: 1)
+        XCTAssertGreaterThan(Self.brightness(compact, x: 0.5, y: 0.5), 0.05)
+        try Self.writePNG(compact, to: dir.appendingPathComponent("compact-listening.png"))
+
+        let light = try Self.renderNest(state: .speaking, amplitude: 0.8, size: 120, light: true, reduceMotion: false)
+        let center = Self.sample(light, x: 0.5, y: 0.5)
+        XCTAssertGreaterThan(center.r, center.b)
+        try Self.writePNG(light, to: dir.appendingPathComponent("light-speaking.png"))
+
+        let still = try Self.renderNest(state: .idle, amplitude: 0.3, size: 180, light: false, reduceMotion: true)
+        try Self.writePNG(still, to: dir.appendingPathComponent("reduce-motion.png"))
+        print("ARIA nest shots: \(dir.path)")
+    }
+
+    @MainActor
+    private static func renderNest(
+        state: AROrbState,
+        amplitude: Float,
+        size: CGFloat,
+        light: Bool,
+        reduceMotion: Bool
+    ) throws -> UIImage {
+        let view = AuroraOrbView(state: state, amplitude: amplitude, size: size, followPresence: false)
+            .frame(width: size, height: size)
+            .background(Color(hex: light ? "F7F4F0" : "09090B"))
+            .environment(\.forgeMinimalAnimation, reduceMotion)
+            .environment(\.colorScheme, light ? .light : .dark)
+        let renderer = ImageRenderer(content: view)
+        renderer.proposedSize = ProposedViewSize(width: size, height: size)
+        renderer.scale = 2
+        return try XCTUnwrap(renderer.uiImage, "nest did not render \(state)")
+    }
+
+    private static func writePNG(_ image: UIImage, to url: URL) throws {
+        try XCTUnwrap(image.pngData()).write(to: url)
+    }
+
+    private static func brightness(_ image: UIImage, x: CGFloat, y: CGFloat) -> CGFloat {
+        let sample = sample(image, x: x, y: y)
+        return (sample.r + sample.g + sample.b) / 3
+    }
+
+    private static func sample(_ image: UIImage, x: CGFloat, y: CGFloat) -> (r: CGFloat, g: CGFloat, b: CGFloat) {
+        guard let cg = image.cgImage else { return (0, 0, 0) }
+        let px = min(cg.width - 1, max(0, Int((x * CGFloat(cg.width)).rounded(.down))))
+        let py = min(cg.height - 1, max(0, Int((y * CGFloat(cg.height)).rounded(.down))))
+        guard let data = cg.dataProvider?.data, let ptr = CFDataGetBytePtr(data) else { return (0, 0, 0) }
+        let bpp = max(1, cg.bitsPerPixel / 8)
+        let i = py * cg.bytesPerRow + px * bpp
+        let a = CGFloat(ptr[i]) / 255
+        let b = CGFloat(ptr[i + 1]) / 255
+        let c = CGFloat(ptr[i + 2]) / 255
+        if cg.bitmapInfo.contains(.byteOrder32Little) || cg.alphaInfo == .premultipliedFirst || cg.alphaInfo == .first {
+            return (c, b, a)
+        }
+        return (a, b, c)
+    }
+
+    func testInteractiveNestPressAndFlatGlow() throws {
+        XCTAssertEqual(AriaNestPress.scale, 0.92, accuracy: 0.0001)
+        XCTAssertEqual(AriaNestPress.haptic, .press)
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift/AuroraOrbComponents.swift")
+        let src = try String(contentsOf: url, encoding: .utf8)
+        let paint = src.split(separator: "enum AriaNestCanvas").dropFirst().first.map(String.init) ?? ""
+        XCTAssertFalse(paint.contains(".blur"))
+        XCTAssertFalse(paint.contains("radialGradient"))
+        XCTAssertTrue(paint.contains("context.fill(Path(ellipseIn: body), with: .color(orange))"))
+        XCTAssertTrue(paint.contains("let stroke = pearl"))
+        XCTAssertTrue(paint.contains("AriaNestGeometry.lightInkHex"))
+        XCTAssertEqual(AriaNestGeometry.lightInkHex, "241C18")
+        XCTAssertEqual(AriaNestGeometry.glowDiameterCeiling, 0.86, accuracy: 0.0001)
     }
 
     func testBrandMarkIsBENestNotRingField() {

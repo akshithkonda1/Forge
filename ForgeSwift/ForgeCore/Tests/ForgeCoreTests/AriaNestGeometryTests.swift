@@ -237,6 +237,90 @@ final class AriaNestGeometryTests: XCTestCase {
         XCTAssertLessThanOrEqual(AriaNestGeometry.StandBy.idleAmplitude, 0.22)
     }
 
+    func testNestLifeIdleStillPoseIsFlat() {
+        let still = AriaNestGeometry.nestLife(
+            presence: .idle, amplitude: 0.9, time: 40, reduceMotion: true
+        )
+        XCTAssertEqual(still.hue, 0, accuracy: 0.0001)
+        XCTAssertEqual(still.glow, 0, accuracy: 0.0001)
+        XCTAssertEqual(still.glowDiameter, 0, accuracy: 0.0001)
+        XCTAssertEqual(still.sheen, 0, accuracy: 0.0001)
+        XCTAssertEqual(still.coreHeat, 0, accuracy: 0.0001)
+        let later = AriaNestGeometry.nestLife(
+            presence: .idle, amplitude: 0.2, time: 1, reduceMotion: true
+        )
+        XCTAssertEqual(still, later)
+    }
+
+    func testNestLifeStatesAreOrderedAndVoiceReactive() {
+        let idle = AriaNestGeometry.nestLife(presence: .idle, amplitude: 0.4, time: 0, reduceMotion: false)
+        let listen = AriaNestGeometry.nestLife(presence: .listening, amplitude: 0.2, time: 0, reduceMotion: false)
+        let think = AriaNestGeometry.nestLife(presence: .processing, amplitude: 0.4, time: 0, reduceMotion: false)
+        let speak = AriaNestGeometry.nestLife(presence: .speaking, amplitude: 0.4, time: 0, reduceMotion: false)
+        XCTAssertLessThan(idle.hue, listen.hue)
+        XCTAssertLessThan(listen.hue, think.hue)
+        XCTAssertLessThan(think.hue, speak.hue)
+        XCTAssertLessThan(idle.glow, listen.glow)
+        XCTAssertLessThan(listen.glow, think.glow)
+        XCTAssertLessThan(think.glow, speak.glow)
+        let quiet = AriaNestGeometry.nestLife(presence: .listening, amplitude: 0.05, time: 0.2, reduceMotion: false)
+        let loud = AriaNestGeometry.nestLife(presence: .listening, amplitude: 0.95, time: 0.2, reduceMotion: false)
+        XCTAssertGreaterThan(loud.glow, quiet.glow)
+        XCTAssertGreaterThan(loud.glowDiameter, quiet.glowDiameter)
+        for life in [idle, listen, think, speak, quiet, loud] {
+            XCTAssertLessThanOrEqual(life.glowDiameter, AriaNestGeometry.glowDiameterCeiling)
+        }
+    }
+
+    func testNestLifeBreathesAndThinkingSheenMoves() {
+        let idleA = AriaNestGeometry.nestLife(presence: .idle, amplitude: 0.2, time: 0.1, reduceMotion: false)
+        let idleB = AriaNestGeometry.nestLife(presence: .idle, amplitude: 0.2, time: 1.3, reduceMotion: false)
+        XCTAssertNotEqual(idleA.glow, idleB.glow)
+        let thinkA = AriaNestGeometry.nestLife(presence: .processing, amplitude: 0.4, time: 0.1, reduceMotion: false)
+        let thinkB = AriaNestGeometry.nestLife(presence: .processing, amplitude: 0.4, time: 1.4, reduceMotion: false)
+        XCTAssertNotEqual(thinkA.sheen, thinkB.sheen)
+        let heldA = AriaNestGeometry.nestLife(presence: .processing, amplitude: 0.4, time: 0.1, reduceMotion: true)
+        let heldB = AriaNestGeometry.nestLife(presence: .processing, amplitude: 0.4, time: 9, reduceMotion: true)
+        XCTAssertEqual(heldA.sheen, heldB.sheen, accuracy: 0.0001)
+        XCTAssertEqual(heldA.glow, 0, accuracy: 0.0001)
+        XCTAssertGreaterThan(heldA.hue, 0)
+    }
+
+    func testOrbitsStepFromIdleToSpeaking() {
+        XCTAssertEqual(AriaNestGeometry.listeningOrbitScale, 1.15, accuracy: 0.0001)
+        XCTAssertEqual(AriaNestGeometry.processingOrbitScale, 0.92, accuracy: 0.0001)
+        for index in 0..<AriaNestGeometry.ringCount {
+            let idle = abs(AriaNestGeometry.orbitHz(index: index, presence: .idle))
+            let listen = abs(AriaNestGeometry.orbitHz(index: index, presence: .listening))
+            let think = abs(AriaNestGeometry.orbitHz(index: index, presence: .processing))
+            let speak = abs(AriaNestGeometry.orbitHz(index: index, presence: .speaking))
+            XCTAssertLessThan(idle, listen)
+            XCTAssertLessThan(listen, think)
+            XCTAssertLessThan(think, speak)
+        }
+    }
+
+    func testInkStaysInsideCompactAndHeroFrames() {
+        let sizes = [14.0, 16, 18, 22, 28, 32, 36, 40, 56, 96, 132, 160, 220]
+        for size in sizes {
+            for presence in [
+                AriaNestGeometry.Presence.idle,
+                .listening,
+                .processing,
+                .speaking,
+            ] {
+                let life = AriaNestGeometry.nestLife(
+                    presence: presence, amplitude: 1, time: 0.4, reduceMotion: false
+                )
+                XCTAssertTrue(
+                    AriaNestGeometry.inkStaysInsideFrame(size: size, glowDiameter: life.glowDiameter),
+                    "clipped at \(size) \(presence)"
+                )
+            }
+            XCTAssertTrue(AriaNestGeometry.inkStaysInsideFrame(size: size, glowDiameter: 0))
+        }
+    }
+
     func testStrokeNeverDropsBelowCompactFloor() {
         for index in 0..<AriaNestGeometry.ringCount {
             XCTAssertGreaterThanOrEqual(
