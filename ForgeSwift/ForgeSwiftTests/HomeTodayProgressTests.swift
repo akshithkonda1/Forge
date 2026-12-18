@@ -190,7 +190,7 @@ final class HomeTodayProgressTests: XCTestCase {
         XCTAssertEqual(HomeReadiness.color(90).forgeHexString, "22C55E")
         XCTAssertEqual(HomeReadiness.color(72).forgeHexString, "F5A524")
         XCTAssertEqual(HomeReadiness.color(60).forgeHexString, "5B8DEF")
-        XCTAssertEqual(HomeReadiness.color(40).forgeHexString, "EF4444")
+        XCTAssertEqual(HomeReadiness.color(40).forgeHexString, "7BA6F7")
     }
 
     func testNestGeometryUntouchedAndNotUsedAsProgressChrome() {

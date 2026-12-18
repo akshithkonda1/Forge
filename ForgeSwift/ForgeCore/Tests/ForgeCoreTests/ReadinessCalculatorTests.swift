@@ -85,8 +85,9 @@ final class ReadinessCalculatorTests: XCTestCase {
         XCTAssertEqual(ReadinessBand(score: 60).label, "Fair")
         XCTAssertEqual(ReadinessBand(score: 40).label, "Low")
         XCTAssertEqual(ReadinessBand(score: 40).hex, HomeReadinessTokens.Band.low.hex)
-        XCTAssertEqual(ReadinessBand(score: 40).hex, "EF4444")
-        XCTAssertNotEqual(HomeReadinessTokens.missHex, HomeReadinessTokens.Band.low.hex)
+        XCTAssertEqual(ReadinessBand(score: 40).hex, "7BA6F7")
+        XCTAssertEqual(HomeReadinessTokens.Band.low.hex, HomeReadinessTokens.missHex)
+        XCTAssertNotEqual(HomeReadinessTokens.Band.low.hex, ForgeDesignTokens.ColorHex.alert)
         for label in ReadinessBand.allCases.map(\.label) {
             XCTAssertFalse(HomeReadinessTokens.foreignBandLabels.contains(label), label)
         }

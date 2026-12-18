@@ -278,8 +278,8 @@ struct WorkoutIdleView: View {
 
     private func factStrip(workout: WorkoutPlan) -> some View {
         ForgeStatGrid(columns: 3) {
-            ForgeStatTile(label: "Duration", value: "\(workout.duration)", unit: "min", energy: .ember, icon: "clock.fill")
-            ForgeStatTile(label: "Exercises", value: "\(workout.exercises.count)", energy: .ember, icon: "list.bullet")
+            ForgeStatTile(label: "Duration", value: "\(workout.duration)", unit: "min", energy: .steel, icon: "clock.fill")
+            ForgeStatTile(label: "Exercises", value: "\(workout.exercises.count)", energy: .steel, icon: "list.bullet")
             ForgeStatTile(label: "Intensity", value: workout.intensity.label, energy: TrainIntensityChrome.tone(workout.intensity), icon: "flame.fill")
         }
     }
