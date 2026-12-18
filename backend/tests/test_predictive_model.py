@@ -1,0 +1,282 @@
+"""General predictive framework: series, tomorrow, follow-through, abstain."""
+
+from __future__ import annotations
+
+import re
+import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import _bootstrap  # noqa: F401
+
+from aria_core import contextual_learner  # noqa: E402
+from aria_core import predictive  # noqa: E402
+from aria_core import readiness_forecast as rf  # noqa: E402
+from aria_core import shared_intelligence as si  # noqa: E402
+from aria_core.health_privacy import strip_health_from_persona  # noqa: E402
+
+
+_NO_DIGIT = re.compile(r"\d")
+_BANNED = re.compile(r"(?i)recovery|diagnos|injury")
+
+
+def _target(bundle: predictive.Bundle, name: str) -> predictive.Forecast:
+    for item in bundle.forecasts:
+        if item.target == name:
+            return item
+    raise AssertionError(name)
+
+
+class SeriesForecastTests(unittest.TestCase):
+    def test_thin_history_withholds_the_point(self):
+        item = predictive.forecast_series("readiness", [40, 80])
+        self.assertFalse(item.firm)
+        self.assertIsNone(item.point)
+        self.assertEqual(item.reason, "thin_history")
+        self.assertEqual(item.n, 2)
+
+    def test_no_observations_is_distinct_from_thin(self):
+        item = predictive.forecast_series("sleep_hours", [])
+        self.assertEqual(item.reason, "no_observations")
+        self.assertEqual(item.n, 0)
+
+    def test_out_of_range_values_are_dropped(self):
+        item = predictive.forecast_series("readiness", [140, 180, 200, -5])
+        self.assertEqual(item.reason, "out_of_range")
+        self.assertFalse(item.firm)
+
+    def test_interval_widens_further_out(self):
+        item = predictive.forecast_series("readiness", [50, 55, 52, 58, 56, 62, 60, 66])
+        self.assertTrue(item.firm)
+        widths = [step["upper"] - step["lower"] for step in item.horizon]
+        self.assertGreater(widths[-1], widths[0])
+
+    def test_rising_series_projects_up_and_stays_in_bounds(self):
+        item = predictive.forecast_series("readiness", [50, 52, 54, 56, 58, 60, 62, 64])
+        self.assertTrue(item.firm)
+        self.assertEqual(item.direction, "rising")
+        self.assertGreater(item.point, 64)
+        self.assertLessEqual(item.point, 100)
+        self.assertEqual(len(item.horizon), 3)
+        self.assertLess(item.horizon[0]["lower"], item.horizon[-1]["upper"] + 1)
+        self.assertEqual(item.confidence, "high")
+
+    def test_flat_series_holds(self):
+        item = predictive.forecast_series("sleep_score", [70, 70, 70, 70, 70, 70])
+        self.assertTrue(item.firm)
+        self.assertEqual(item.direction, "flat")
+        self.assertEqual(item.point, 70.0)
+
+    def test_wide_interval_is_not_a_point(self):
+        item = predictive.forecast_series("readiness", [10, 90, 10, 90, 10, 90, 10, 90])
+        self.assertFalse(item.firm)
+        self.assertEqual(item.reason, "interval_too_wide")
+        self.assertIsNone(item.point)
+
+    def test_newest_first_matches_oldest_first(self):
+        oldest = [40, 45, 50, 55, 60, 65, 70, 75]
+        forward = predictive.forecast_series("readiness", oldest)
+        backward = predictive.forecast_series("readiness", list(reversed(oldest)), newest_first=True)
+        self.assertEqual(forward.point, backward.point)
+        self.assertEqual(forward.direction, backward.direction)
+
+    def test_regime_shift_follows_the_new_window(self):
+        item = predictive.forecast_series("readiness", [50, 50, 50, 50, 50, 50, 82, 84, 86, 88])
+        self.assertTrue(item.firm)
+        self.assertEqual(item.reason, "regime_shift")
+        self.assertGreaterEqual(item.point, 80)
+
+    def test_deterministic(self):
+        values = [48, 50, 53, 55, 58, 60, 63]
+        first = predictive.forecast_series("sleep_hours", [v / 10 for v in values]).to_dict()
+        second = predictive.forecast_series("sleep_hours", [v / 10 for v in values]).to_dict()
+        self.assertEqual(first, second)
+
+    def test_line_has_no_digits_or_clinical_words(self):
+        bundle = predictive.forecast_bundle({"readiness": [50, 52, 54, 56, 58, 60, 62, 64]})
+        text = bundle.line() + " " + " ".join(bundle.to_dict()["tags"])
+        self.assertIsNone(_NO_DIGIT.search(bundle.line()))
+        self.assertIsNone(_BANNED.search(text))
+
+
+class SpecialistAndFollowTests(unittest.TestCase):
+    def test_unknown_today_is_not_a_default_score(self):
+        missing = predictive.forecast_tomorrow(None)
+        zero = predictive.forecast_tomorrow(rf.ForecastInput(current_readiness=0, sleep_minutes=480))
+        self.assertEqual(missing.reason, "no_today_score")
+        self.assertEqual(zero.reason, "no_today_score")
+        self.assertIsNone(missing.point)
+        self.assertIsNone(zero.point)
+
+    def test_low_coverage_withholds_tomorrows_point(self):
+        item = predictive.forecast_tomorrow(rf.ForecastInput(
+            current_readiness=62, sleep_minutes=430,
+        ))
+        self.assertFalse(item.firm)
+        self.assertEqual(item.reason, "low_confidence")
+        self.assertIsNone(item.point)
+        self.assertIsNone(item.posture)
+
+    def test_covered_today_is_firm(self):
+        item = predictive.forecast_tomorrow(rf.ForecastInput(
+            current_readiness=75,
+            sleep_minutes=480,
+            hrv_ms=60,
+            hrv_baseline_ms=60,
+            resting_hr=55,
+            resting_hr_baseline=55,
+            readiness_baseline=78,
+            acwr=1.0,
+        ))
+        self.assertTrue(item.firm)
+        self.assertEqual(item.method, "readiness_carry_over")
+        self.assertIsNotNone(item.posture)
+        self.assertGreaterEqual(item.point, 5)
+        self.assertLessEqual(item.point, 98)
+
+    def test_prior_follow_through_is_not_personal(self):
+        cold = predictive.forecast_follow_through(2.0, 1.0, 0)
+        self.assertFalse(cold.firm)
+        self.assertEqual(cold.reason, "prior_only")
+        self.assertIsNone(cold.mode)
+
+    def test_observed_follow_through_can_be_firm(self):
+        item = predictive.forecast_follow_through(0.8, 0.2, 4)
+        self.assertTrue(item.firm)
+        self.assertEqual(item.mode, "complete")
+        self.assertEqual(item.method, "dirichlet_posterior")
+
+
+class GeneralizedPathTests(unittest.TestCase):
+    def test_empty_turn_abstains_and_stays_generalized(self):
+        brief = contextual_learner.adapt("hey", _ctx())
+        self.assertEqual(brief.grounding, "generalized")
+        self.assertEqual(brief.predictions["firm"], [])
+        self.assertIn("too thin", brief.predictions["line"])
+        self.assertIn("predictive:", brief.aria_instructions())
+        self.assertIsNone(_NO_DIGIT.search(brief.predictions["line"]))
+
+    def test_history_on_a_generalized_turn_can_firm_a_series(self):
+        ctx = _ctx()
+        ctx.readiness_history = [50, 52, 54, 56, 58, 60, 62, 64]
+        brief = contextual_learner.adapt("hey", ctx)
+        self.assertEqual(brief.grounding, "generalized")
+        self.assertIn("readiness", brief.predictions["firm"])
+        self.assertIn("rising", brief.predictions["line"])
+        self.assertNotIn("readiness_tomorrow", brief.predictions["firm"])
+
+    def test_workout_counts_firm_follow_through_without_storing_series(self):
+        state = contextual_learner.PersonaState()
+        state.n_workout = 5
+        state.follow = {"complete": 9.0, "skip": 2.0}
+        ctx = _ctx()
+        ctx.sleep_hour_history = [7.0, 7.2, 7.4, 7.5, 7.6, 7.8]
+        brief = contextual_learner.adapt("should I train?", ctx, state)
+        self.assertIn("follow_through", brief.predictions["firm"])
+        self.assertIn("finishing", brief.predictions["line"])
+        saved = state.as_dict()
+        self.assertNotIn("predictive", saved)
+        self.assertNotIn("sleep_hour_history", saved)
+        stripped = strip_health_from_persona(state, ctx)
+        self.assertNotIn("predictive", stripped.as_dict())
+
+    def test_measured_today_can_firm_tomorrow_on_the_same_bundle(self):
+        ctx = SimpleNamespace(
+            readiness=SimpleNamespace(
+                recovery_score=75,
+                hrv_30day_baseline=60,
+                resting_hr_baseline=None,
+            ),
+            sleep=SimpleNamespace(duration_minutes=480, hrv=60, resting_hr=55),
+            training=SimpleNamespace(acwr=1.0),
+        )
+        # Resting baseline is missing, so coverage stays under the firm line
+        # unless the baseline is present. Supply it.
+        ctx.readiness.resting_hr_baseline = 55
+        bundle = predictive.from_turn(ctx, contextual_learner.PersonaState())
+        self.assertTrue(_target(bundle, "readiness_tomorrow").firm)
+
+
+class SidecarTests(unittest.TestCase):
+    def test_empty_sidecar_abstains(self):
+        payload = si.compute(now=datetime(2026, 9, 20, 10, 0, tzinfo=timezone.utc))
+        model = payload["predictive"]
+        self.assertEqual(model["schemaVersion"], 1)
+        self.assertEqual(model["source"], "aria_core.predictive")
+        self.assertEqual(model["firm"], [])
+        self.assertIn("too thin", model["line"])
+        self.assertEqual(len(model["forecasts"]), 5)
+
+    def test_payload_history_is_oldest_first(self):
+        payload = si.from_payload({
+            "timestamp": "2026-09-20T10:00:00+00:00",
+            "readinessHistory": [50, 52, 54, 56, 58, 60, 62, 64],
+        })
+        self.assertIn("readiness", payload["predictive"]["firm"])
+        self.assertIn("rising", payload["predictive"]["line"])
+
+    def test_dashboard_nights_are_newest_first(self):
+        nights = [
+            {"date": f"2026-10-{day:02d}", "score": score, "totalHours": 7.5}
+            for day, score in (
+                (8, 50), (7, 55), (6, 60), (5, 66), (4, 72), (3, 78), (2, 84), (1, 90),
+            )
+        ]
+        payload = si.from_dashboard(
+            recent_sleep=nights,
+            readiness={"overall": 70},
+            now=datetime(2026, 10, 8, 12, 0, tzinfo=timezone.utc),
+        )
+        sleep = next(
+            item for item in payload["predictive"]["forecasts"] if item["target"] == "sleep_score"
+        )
+        self.assertTrue(sleep["firm"])
+        self.assertEqual(sleep["direction"], "falling")
+
+
+class CoachPackageTests(unittest.TestCase):
+    def test_picture_tags_stay_on_the_home_vocab(self):
+        from services import coach_context
+
+        ctx = {
+            "readiness": {"overall": 74, "hrv": 60, "restingHR": 55},
+            "recentSleep": [
+                {"date": f"2026-10-{8 - i:02d}", "score": 80 - i * 3, "totalHours": 7.5}
+                for i in range(8)
+            ],
+            "recentWorkouts": [],
+        }
+        out = coach_context._attach_predictions(ctx)
+        for tag in out["pictureAriaTags"]:
+            self.assertTrue(
+                tag.startswith(("forecast:", "working:", "tomorrow_budget:")),
+                tag,
+            )
+        self.assertTrue(
+            all(not tag.startswith("predictive:") for tag in out["pictureAriaTags"])
+        )
+        self.assertIn("sleep_score", out["predictiveModel"]["firm"])
+        block = coach_context.context_to_prompt_block(out)
+        self.assertIn("predictiveModel", block)
+        self.assertIn("pictureAriaTags", block)
+        self.assertIsNone(_BANNED.search(out["predictiveModel"]["line"]))
+
+
+def _ctx(**kwargs):
+    lifestyle = SimpleNamespace(tags=list(kwargs.pop("tags", [])), recent_patterns=[], goals=[])
+    sleep = SimpleNamespace(duration_minutes=kwargs.pop("sleep_minutes", None))
+    readiness = SimpleNamespace(recovery_score=kwargs.pop("recovery", None))
+    return SimpleNamespace(
+        lifestyle=lifestyle,
+        sleep=sleep,
+        readiness=readiness,
+        missing_fields=[],
+        has_sleep=sleep.duration_minutes is not None,
+        last_insights=[],
+        constraints=[],
+        current_goals=[],
+    )
+
+
+if __name__ == "__main__":
+    unittest.main()
