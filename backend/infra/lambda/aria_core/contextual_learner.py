@@ -672,7 +672,8 @@ def _action_context(state: PersonaState, slot: str | None) -> str:
     cal = parts[0] if parts and parts[0] in {"clear", "evening_busy", "headline"} else "clear"
     body = parts[1] if len(parts) > 1 and parts[1] in {"depleted", "mixed", "recovered"} else "mixed"
     stance = state.last_stance if state.last_stance in {"protect", "proceed", "fuel", "clarify"} else "unknown"
-    when = slot if slot in {"morning", "midday", "evening"} else "unknown"
+    # Match the slot adapt() will look up. `unknown` is never that slot.
+    when = slot if slot in {"morning", "midday", "evening"} else state.preferred_slot()
     return f"{cal}|{body}|{when}|{stance}"
 
 
