@@ -295,6 +295,13 @@ public enum AriaNestGeometry: Sendable {
         return clamp01(0.5 + 0.30 * phrasing + 0.20 * slower)
     }
 
+    /// Fades the hero breath out as the speech swell comes in, so the mark
+    /// does not jump when speaking starts or ends.
+    public static func heroBreathWhileSpeaking(breath: Double, speechEnvelope: Double) -> Double {
+        let eased = clamp01(speechEnvelope)
+        return 1 + (breath - 1) * (1 - eased)
+    }
+
     public static func speakingScale(envelope: Double) -> Double {
         let e = clamp01(envelope)
         let k = speakingScaleKnee
@@ -330,25 +337,22 @@ public enum AriaNestGeometry: Sendable {
         }
 
         public mutating func advance(time: Double, target: Double) -> Double {
-            if time == lastTime { return level }
-            if lastTime != 0, time < lastTime {
-                lastTime = time
-                return level
-            }
-            let dt = lastTime == 0
-                ? AriaNestGeometry.tickInterval
-                : min(0.25, time - lastTime)
-            lastTime = time
+            let quantum = AriaNestGeometry.tickInterval
+            let bucket = (time / quantum).rounded(.down) * quantum
+            // One step per 12 Hz frame. Extra SwiftUI renders in the same
+            // bucket must not spend another rate-limit.
+            if lastTime != 0, bucket <= lastTime { return level }
+            let dt = lastTime == 0 ? quantum : min(0.25, bucket - lastTime)
+            let frames = max(1, (dt / quantum).rounded())
+            lastTime = bucket
             let clampedTarget = clamp01(target)
             let tau = clampedTarget > level ? Self.attackSeconds : Self.releaseSeconds
             let alpha = dt <= 0 ? 0 : (1 - exp(-dt / tau))
             var next = level + (clampedTarget - level) * alpha
             let currentScale = AriaNestGeometry.speakingScale(envelope: level)
             let proposed = AriaNestGeometry.speakingScale(envelope: next)
-            let limited = min(
-                currentScale + Self.maxScaleStep,
-                max(currentScale - Self.maxScaleStep, proposed)
-            )
+            let allowance = Self.maxScaleStep * frames
+            let limited = min(currentScale + allowance, max(currentScale - allowance, proposed))
             if abs(limited - proposed) > 1e-9 {
                 next = AriaNestGeometry.envelope(forSpeakingScale: limited)
             }

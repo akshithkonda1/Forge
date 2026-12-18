@@ -98,10 +98,13 @@ struct AuroraOrbView: View {
                 speechEnvelope: speechEnvelope
             )
             .scaleEffect(
-                AriaSigilLife.breathScale(
-                    time: t,
-                    hero: size >= AriaSigilGeometry.heroMinimumSize,
-                    reduceMotion: holdPose || speaking
+                AriaNestGeometry.heroBreathWhileSpeaking(
+                    breath: Double(AriaSigilLife.breathScale(
+                        time: t,
+                        hero: size >= AriaSigilGeometry.heroMinimumSize,
+                        reduceMotion: holdPose
+                    )),
+                    speechEnvelope: speechEnvelope
                 )
             )
         }
