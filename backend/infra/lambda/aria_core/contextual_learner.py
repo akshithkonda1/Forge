@@ -256,6 +256,8 @@ class PersonaState:
     last_plan: dict[str, Any] | None = None
     last_plan_choice: str | None = None
     last_aging_pace: str | None = None
+    # Behavioral aggregates only. Never a health series. See predictive.sanitize_action_model.
+    action_model: dict[str, Any] = field(default_factory=dict)
 
     @property
     def n(self) -> int:
@@ -319,6 +321,7 @@ class PersonaState:
             "last_plan": dict(self.last_plan) if self.last_plan else None,
             "last_plan_choice": self.last_plan_choice,
             "last_aging_pace": self.last_aging_pace,
+            "action_model": _safe_action_model(self.action_model),
             "n": self.n,
             "confidence": self.confidence(),
             "preferred_slot": self.preferred_slot(),
@@ -485,7 +488,14 @@ class PersonaState:
         state.last_aging_pace = (
             str(pace) if pace in ("faster", "on_pace", "slower", "unknown") else None
         )
+        state.action_model = _safe_action_model(data.get("action_model"))
         return state
+
+
+def _safe_action_model(raw: Any) -> dict[str, Any]:
+    from . import predictive
+
+    return predictive.sanitize_action_model(raw)
 
 
 # --- Online updates ----------------------------------------------------------
@@ -513,12 +523,25 @@ def observe_conversation(state: PersonaState, message: str) -> PersonaState:
     text = (message or "").lower()
     state.n_chat += 1
     hit = False
+    hits: list[str] = []
     for domain, cues in _DOMAIN_CUES.items():
         if any(c in text for c in cues):
             _bump(state.domain, domain, 1.0)
+            hits.append(domain)
             hit = True
     if not hit:
         _bump(state.domain, "lifestyle", 0.3)
+    else:
+        from . import predictive
+
+        slot = None
+        if "morning" in text:
+            slot = "morning"
+        elif "tonight" in text or "evening" in text:
+            slot = "evening"
+        elif "afternoon" in text or "midday" in text or "lunch" in text:
+            slot = "midday"
+        predictive.note_talk(state, hits, slot=slot)
     return state
 
 
@@ -609,6 +632,9 @@ def observe_workout(
     del intensity  # reserved: intensity-given-readiness head
     state.n_workout += 1
     _bump(state.follow, "complete" if completed else "skip", 1.0)
+    from . import predictive
+
+    predictive.score_follow(state, 1.0 if completed else 0.0)
     if hour is not None:
         if hour < 12:
             slot = "morning"
@@ -623,12 +649,45 @@ def observe_workout(
             state.complete_when_evening_busy += 1.0
         else:
             state.skip_when_evening_busy += 1.0
+    slot = None
+    if hour is not None:
+        if hour < 12:
+            slot = "morning"
+        elif hour < 17:
+            slot = "midday"
+        else:
+            slot = "evening"
+    predictive.observe_action(
+        state,
+        completed=completed,
+        slot=slot,
+        domain="training",
+        context=_action_context(state, slot),
+    )
     return state
+
+
+def _action_context(state: PersonaState, slot: str | None) -> str:
+    parts = str(state.last_bucket or "clear|mixed").split("|")
+    cal = parts[0] if parts and parts[0] in {"clear", "evening_busy", "headline"} else "clear"
+    body = parts[1] if len(parts) > 1 and parts[1] in {"depleted", "mixed", "recovered"} else "mixed"
+    stance = state.last_stance if state.last_stance in {"protect", "proceed", "fuel", "clarify"} else "unknown"
+    when = slot if slot in {"morning", "midday", "evening"} else "unknown"
+    return f"{cal}|{body}|{when}|{stance}"
 
 
 def observe_sleep_nudge(state: PersonaState, *, followed: bool) -> PersonaState:
     """A wind-down / bedtime nudge landed or didn't — same follow axis as workouts."""
     _bump(state.follow, "complete" if followed else "skip", 0.6)
+    from . import predictive
+
+    predictive.score_follow(state, 1.0 if followed else 0.0)
+    predictive.observe_action(
+        state,
+        completed=followed,
+        domain="sleep",
+        context=_action_context(state, None),
+    )
     _bump(state.ingest, "sleep", 0.8)
     _bump(state.domain, "sleep", 0.4)
     state.n_ingest += 1
@@ -1666,7 +1725,11 @@ def adapt(
             plan_fields = {}
     from . import predictive
 
-    predictions = predictive.from_turn(ctx, state).to_dict()
+    predictions = predictive.from_turn(
+        ctx,
+        state,
+        context_key=f"{key}|{state.preferred_slot()}|{stance}",
+    ).to_dict()
     return Adaptation(
         stance=stance,
         lead_domain=lead,

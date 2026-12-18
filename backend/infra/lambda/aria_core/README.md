@@ -271,8 +271,13 @@ and the coach sidecar. It does not replace `readiness_forecast` or
   medium or high. Unknown today is withheld. A series point past the
   target's bounds is withheld before the interval is clamped to the scale.
   A narrow interval on a noisy hold is a firm "holding" read.
-- Follow-through uses the persona's Dirichlet posterior. The cold-start
+- Follow-through is shrunk toward the global posterior inside the current
+  context cell (calendar bucket, body bucket, slot, stance). Counts decay
+  so a change of habit overtakes older mass. The next likely slot and
+  domain firm after three real actions or conversation cues. The cold-start
   prior is not a personal forecast.
+- Series use a damped Holt trend. Unitless bias and interval scale may
+  persist on the persona. The series itself does not.
 - `line` is qualitative. Points stay on the JSON card.
 - Health series are computed for the request. They are not stored on the
   persona Dynamo item.
