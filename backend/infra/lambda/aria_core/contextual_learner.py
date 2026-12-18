@@ -678,17 +678,11 @@ def _action_context(state: PersonaState, slot: str | None) -> str:
 
 
 def observe_sleep_nudge(state: PersonaState, *, followed: bool) -> PersonaState:
-    """A wind-down / bedtime nudge landed or didn't — same follow axis as workouts."""
+    """A wind-down nudge. It does not score or rewrite workout follow-through."""
     _bump(state.follow, "complete" if followed else "skip", 0.6)
     from . import predictive
 
-    predictive.score_follow(state, 1.0 if followed else 0.0)
-    predictive.observe_action(
-        state,
-        completed=followed,
-        domain="sleep",
-        context=_action_context(state, None),
-    )
+    predictive.note_talk(state, ["sleep"])
     _bump(state.ingest, "sleep", 0.8)
     _bump(state.domain, "sleep", 0.4)
     state.n_ingest += 1
@@ -1941,6 +1935,7 @@ def apply_chat_turn(
         ctx=ctx,
     )
     brief = adapt(message, ctx, state)
+    _remember_follow_forecast(state, brief)
     commit_action(
         state,
         brief.bucket_key,
@@ -1952,6 +1947,20 @@ def apply_chat_turn(
         sources=brief.sources,
     )
     return brief
+
+
+def _remember_follow_forecast(state: PersonaState, brief: Adaptation) -> None:
+    """Store the follow-through probability after adapt, without changing adapt."""
+    from . import predictive
+
+    probability = None
+    forecasts = (brief.predictions or {}).get("forecasts") if isinstance(brief.predictions, dict) else None
+    for item in forecasts or []:
+        if not isinstance(item, dict) or item.get("target") != "follow_through" or not item.get("firm"):
+            continue
+        probs = item.get("probabilities") if isinstance(item.get("probabilities"), dict) else {}
+        probability = probs.get("complete")
+    predictive.remember_follow(state, probability)
 
 
 def apply_workout_outcome(

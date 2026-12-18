@@ -452,6 +452,80 @@ class ActionLearningTests(unittest.TestCase):
         item = predictive.forecast_follow_model(state.action_model, key)
         self.assertEqual(item.mode, "skip")
 
+    def test_new_context_cell_is_not_pruned(self):
+        state = self._state()
+        keys = [
+            f"{cal}|{body}|{slot}|{stance}"
+            for cal in ("clear", "evening_busy", "headline")
+            for body in ("depleted", "mixed", "recovered")
+            for slot in ("morning", "midday", "evening")
+            for stance in ("protect", "proceed", "fuel", "clarify")
+        ]
+        for key in keys[:24]:
+            predictive.observe_action(
+                state, completed=True, slot="evening", domain="training", context=key,
+            )
+            predictive.observe_action(
+                state, completed=True, slot="evening", domain="training", context=key,
+            )
+        fresh = keys[24]
+        predictive.observe_action(
+            state, completed=True, slot="morning", domain="training", context=fresh,
+        )
+        self.assertIn(fresh, state.action_model["cells"])
+        self.assertLessEqual(len(state.action_model["cells"]), 24)
+
+    def test_sleep_nudge_does_not_rewrite_workout_follow_through(self):
+        state = self._state()
+        state.action_model = predictive.empty_action_model()
+        state.action_model["last_follow_p"] = 0.8
+        for _ in range(4):
+            predictive.observe_action(
+                state, completed=True, slot="evening", domain="training",
+                context="clear|mixed|evening|proceed",
+            )
+        before = predictive.forecast_follow_model(
+            state.action_model, "clear|mixed|evening|proceed",
+        ).mode
+        state.action_model["last_follow_p"] = 0.8
+        contextual_learner.observe_sleep_nudge(state, followed=False)
+        self.assertEqual(state.action_model["last_follow_p"], 0.8)
+        self.assertEqual(
+            predictive.forecast_follow_model(
+                state.action_model, "clear|mixed|evening|proceed",
+            ).mode,
+            before,
+        )
+
+    def test_slotless_action_does_not_erase_the_session_slot(self):
+        state = self._state()
+        for _ in range(4):
+            predictive.observe_action(
+                state, completed=True, slot="evening", domain="training",
+                context="clear|mixed|evening|proceed",
+            )
+        before = state.action_model["slots"]["evening"]
+        predictive.observe_action(
+            state, completed=False, slot=None, domain="training",
+            context="clear|mixed|evening|proceed",
+        )
+        self.assertEqual(state.action_model["slots"]["evening"], before)
+
+    def test_adapt_does_not_change_on_repeat(self):
+        state = self._state()
+        for _ in range(4):
+            predictive.observe_action(
+                state, completed=True, slot="evening", domain="training",
+                context="clear|mixed|evening|proceed",
+            )
+        ctx = _ctx()
+        ctx.readiness_history = [50, 55, 60, 62, 64, 66, 68, 70]
+        first = contextual_learner.adapt("hey", ctx, state)
+        saved = predictive.sanitize_action_model(state.action_model)
+        second = contextual_learner.adapt("hey", ctx, state)
+        self.assertEqual(first.predictions, second.predictions)
+        self.assertEqual(predictive.sanitize_action_model(state.action_model), saved)
+
     def test_health_series_never_land_on_the_persona(self):
         state = self._state()
         for _ in range(4):
