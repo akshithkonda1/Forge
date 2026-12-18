@@ -520,11 +520,8 @@ def sanitize_action_model(raw: Any) -> dict[str, Any]:
     clean = empty_action_model()
     if not isinstance(raw, dict):
         return clean
-    try:
-        clean["n_actions"] = max(0, int(raw.get("n_actions") or 0))
-        clean["n_talk"] = max(0, int(raw.get("n_talk") or 0))
-    except (TypeError, ValueError):
-        pass
+    clean["n_actions"] = _count(raw.get("n_actions"))
+    clean["n_talk"] = _count(raw.get("n_talk"))
     global_mass = raw.get("global") if isinstance(raw.get("global"), dict) else {}
     for key in ("complete", "skip"):
         number = _finite(global_mass.get(key))
@@ -561,10 +558,7 @@ def sanitize_action_model(raw: Any) -> dict[str, Any]:
                 clean[store][target] = round(_clip(number, lo, hi), 4)
     seen = raw.get("series_seen") if isinstance(raw.get("series_seen"), dict) else {}
     for target in SERIES_TARGETS:
-        try:
-            clean["series_seen"][target] = max(0, min(MAX_SERIES, int(seen.get(target) or 0)))
-        except (TypeError, ValueError):
-            pass
+        clean["series_seen"][target] = min(MAX_SERIES, _count(seen.get(target)))
     for name, lo, hi in (("follow_bias", -1.0, 1.0), ("follow_abs", 0.0, 1.0), ("follow_scale", 0.7, 2.4)):
         number = _finite(raw.get(name))
         if number is not None:
@@ -591,12 +585,21 @@ def _context_key_ok(key: str) -> bool:
 def _ensure_model(state: Any) -> dict[str, Any]:
     current = getattr(state, "action_model", None) if state is not None else None
     clean = sanitize_action_model(current)
-    if state is not None:
-        try:
-            state.action_model = clean
-        except Exception:
-            pass
+    if state is None:
+        return clean
+    try:
+        state.action_model = clean
+    except AttributeError:
+        # A frozen stand-in cannot store the model. The caller still uses `clean`.
+        return clean
     return clean
+
+
+def _count(value: Any) -> int:
+    number = _finite(value)
+    if number is None or number < 0:
+        return 0
+    return int(number)
 
 
 def _decay_pair(row: dict[str, float], factor: float) -> None:
