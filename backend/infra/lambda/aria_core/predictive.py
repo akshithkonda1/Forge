@@ -220,10 +220,20 @@ def _clean(values: list[Any] | None, target: str, newest_first: bool) -> tuple[l
     return kept, None
 
 
-def _confidence(n: int, relative_width: float, r2: float, regime: bool) -> str:
-    if n >= 8 and relative_width <= 0.22 and r2 >= 0.35 and not regime:
+def _confidence(
+    n: int, relative_width: float, r2: float, regime: bool, direction: str
+) -> str:
+    """Narrow interval can be a firm hold. A rising or falling call still needs r².
+
+    A stable series has little linear trend, so r² stays low while the
+    interval is tight. That is a hold, not a withheld forecast. A slope
+    only counts as rising or falling when the fit actually explains the
+    series (``Trend.direction`` already requires r² ≥ 0.1).
+    """
+    hold = direction == "flat"
+    if n >= 8 and relative_width <= 0.22 and (r2 >= 0.35 or hold) and not regime:
         return "high"
-    if n >= 3 and relative_width <= 0.45 and r2 >= 0.15:
+    if n >= 3 and relative_width <= 0.45 and (r2 >= 0.15 or hold):
         return "medium"
     return "low"
 
@@ -252,6 +262,22 @@ def forecast_series(target: str, values: list[Any] | None, *, newest_first: bool
     projected = st.forecast(window, horizon=HORIZON, confidence=0.80)
     lo, hi = BOUNDS[target]
     span = hi - lo or 1.0
+    # Firmness uses the raw interval. Clamping to the scale afterwards
+    # would shrink a wide or out-of-range forecast and make it look certain.
+    raw_point = projected.projected[0]
+    raw_width = abs(projected.upper[0] - projected.lower[0])
+    relative = raw_width / span
+    r2 = float(projected.trend.r2)
+    direction = projected.trend.direction
+    if raw_point < lo or raw_point > hi:
+        withheld = _abstain(target, "series", "beyond_scale", len(window), "ols_interval")
+        withheld.direction = direction
+        return withheld
+    if relative > WIDE_RELATIVE:
+        withheld = _abstain(target, "series", "interval_too_wide", len(window), "ols_interval")
+        withheld.direction = direction
+        return withheld
+
     horizon: list[dict[str, Any]] = []
     for step, point, lower, upper in zip(
         range(1, HORIZON + 1), projected.projected, projected.lower, projected.upper
@@ -268,17 +294,9 @@ def forecast_series(target: str, values: list[Any] | None, *, newest_first: bool
             "upper": bounded_upper,
         })
     head = horizon[0]
-    width = float(head["upper"]) - float(head["lower"])
-    relative = width / span
-    r2 = float(projected.trend.r2)
-    if relative > WIDE_RELATIVE:
-        withheld = _abstain(target, "series", "interval_too_wide", len(window), "ols_interval")
-        withheld.direction = projected.trend.direction
-        return withheld
 
-    level = _confidence(len(window), relative, r2, regime)
+    level = _confidence(len(window), relative, r2, regime, direction)
     firm = level != "low"
-    direction = projected.trend.direction
     return Forecast(
         target=target,
         kind="series",
@@ -295,16 +313,38 @@ def forecast_series(target: str, values: list[Any] | None, *, newest_first: bool
     )
 
 
+def _corroborating_signals(inp: rf.ForecastInput) -> int:
+    """Signals a chat or watch payload can actually carry.
+
+    The specialist's own coverage also counts stress and a personal
+    readiness baseline. Those are often absent on the live context, so
+    firmness here uses sleep, HRV versus baseline, resting HR versus
+    baseline, and the load ratio.
+    """
+    count = 0
+    if inp.sleep_minutes > 0:
+        count += 1
+    if inp.hrv_ms > 0 and inp.hrv_baseline_ms and inp.hrv_baseline_ms > 0:
+        count += 1
+    if inp.resting_hr > 0 and inp.resting_hr_baseline and inp.resting_hr_baseline > 0:
+        count += 1
+    if inp.acwr is not None:
+        count += 1
+    return count
+
+
 def forecast_tomorrow(inp: rf.ForecastInput | None) -> Forecast:
     """Tomorrow's readiness from the carry-over specialist.
 
-    Withholds the point unless today's score exists and coverage is at
-    least medium. Unknown today does not become the default baseline.
+    Unknown today is withheld. A measured today is firm when two
+    corroborating signals are present, or when the specialist's own
+    coverage is already medium or high. One number plus an empty log
+    is not a posture.
     """
     if inp is None or inp.current_readiness <= 0:
         return _abstain("readiness_tomorrow", "specialist", "no_today_score", 0, "readiness_carry_over")
     result = rf.forecast(inp)
-    firm = result.confidence in ("medium", "high")
+    firm = result.confidence in ("medium", "high") or _corroborating_signals(inp) >= 2
     return Forecast(
         target="readiness_tomorrow",
         kind="specialist",
@@ -413,6 +453,18 @@ def _whole(value: Any) -> int:
     return int(round(number))
 
 
+def _finite(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
 def measured_today(
     *,
     current_readiness: int,
@@ -421,8 +473,12 @@ def measured_today(
     hrv_baseline_ms: float | None = None,
     resting_hr: int = 0,
     resting_hr_baseline: float | None = None,
+    acwr: float | None = None,
+    readiness_baseline: int | None = None,
 ) -> rf.ForecastInput:
     """Specialist input from numbers the caller already holds. Stress stays unknown."""
+    load = _finite(acwr)
+    baseline = _whole(readiness_baseline)
     return rf.ForecastInput(
         current_readiness=max(0, int(current_readiness or 0)),
         sleep_minutes=max(0, int(sleep_minutes or 0)),
@@ -432,6 +488,8 @@ def measured_today(
         resting_hr_baseline=(
             resting_hr_baseline if resting_hr_baseline and resting_hr_baseline > 0 else None
         ),
+        acwr=load,
+        readiness_baseline=baseline if baseline > 0 else None,
         stress_level=None,
     )
 
@@ -459,21 +517,21 @@ def readiness_input_from_ctx(ctx: Any) -> rf.ForecastInput | None:
     current = _whole(_field(readiness, "recovery_score", "overall"))
     if current <= 0:
         return None
-    acwr = _field(training, "acwr")
-    try:
-        acwr_value = float(acwr) if acwr is not None and not isinstance(acwr, bool) else None
-    except (TypeError, ValueError):
-        acwr_value = None
-    if acwr_value is not None and not math.isfinite(acwr_value):
-        acwr_value = None
+    resting_baseline = _positive(_field(readiness, "resting_hr_baseline"))
+    if resting_baseline is None:
+        resting_baseline = _positive(_field(sleep, "resting_hr_baseline"))
+    readiness_baseline = _whole(
+        _field(readiness, "readiness_baseline", "readinessBaseline")
+    )
     return rf.ForecastInput(
         current_readiness=current,
         sleep_minutes=_whole(_field(sleep, "duration_minutes", "sleep_minutes")),
-        hrv_ms=_whole(_field(sleep, "hrv")),
+        hrv_ms=_whole(_field(sleep, "hrv") or _field(readiness, "hrv")),
         hrv_baseline_ms=_positive(_field(readiness, "hrv_30day_baseline", "hrv_baseline_ms")),
         resting_hr=_whole(_field(sleep, "resting_hr")),
-        resting_hr_baseline=_positive(_field(readiness, "resting_hr_baseline")),
-        acwr=acwr_value,
+        resting_hr_baseline=resting_baseline,
+        acwr=_finite(_field(training, "acwr")),
+        readiness_baseline=readiness_baseline if readiness_baseline > 0 else None,
         stress_level=None,
     )
 

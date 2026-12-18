@@ -265,8 +265,12 @@ and the coach sidecar. It does not replace `readiness_forecast` or
   projection and a residual interval. Under three in-range points, or an
   interval wider than 70% of the span, the point is withheld.
 - A regime shift refits on the new window.
-- Tomorrow's readiness is attached only when today's score was measured,
-  and only at medium or high coverage. Unknown today is not a score of 75.
+- Tomorrow's readiness is attached when today's score was measured and at
+  least two of sleep, HRV versus baseline, resting HR versus baseline, and
+  load ratio are present, or when the specialist's own coverage is already
+  medium or high. Unknown today is withheld. A series point past the
+  target's bounds is withheld before the interval is clamped to the scale.
+  A narrow interval on a noisy hold is a firm "holding" read.
 - Follow-through uses the persona's Dirichlet posterior. The cold-start
   prior is not a personal forecast.
 - `line` is qualitative. Points stay on the JSON card.
