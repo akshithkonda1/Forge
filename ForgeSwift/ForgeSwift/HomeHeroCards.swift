@@ -79,6 +79,7 @@ struct HomeTodayHero: View {
     @State private var eventGlow = false
     @State private var pulseTrackID: String?
     @State private var selectedTrackID: String?
+    @State private var showWhyDetail = false
 
     private var showInArcMeta: Bool {
         HomeReadinessTokens.showsInArcMeta(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
@@ -169,6 +170,21 @@ struct HomeTodayHero: View {
                     .accessibilityHidden(true)
             }
 
+            // Forge's edge in one glance: ARIA's one-line why, directly under
+            // the hero. Tap opens the contributors in place.
+            HomeWhyTodayLine(
+                picture: store.health.baselinePicture,
+                isLoading: store.health.dataLoadState == .loading,
+                expanded: showWhyDetail
+            ) {
+                withForgeMotion(ForgeMotion.smooth) { showWhyDetail.toggle() }
+            }
+
+            if showWhyDetail, let picture = store.health.baselinePicture {
+                WhyTodayCard(picture: picture)
+                    .forgeTransition(.opacity.combined(with: .move(edge: .top)))
+            }
+
             if store.hasMeaningfulLifeSignal || store.health.readiness.overall > 0 {
                 HomeVitalsRow(
                     sleep: lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil,
@@ -241,10 +257,6 @@ struct HomeTodayHero: View {
             if showScore {
                 HomeReadinessDetailStrip()
                     .forgeTransition(.opacity.combined(with: .move(edge: .top)))
-            }
-
-            if let picture = store.health.baselinePicture {
-                WhyTodayCard(picture: picture)
             }
 
             HomePrimaryCTA(action: action)
@@ -378,6 +390,7 @@ private struct WhyTodayCard: View {
                 Text("Why today")
                     .font(HomeType.label)
                     .foregroundColor(.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
                 if let stance = picture.readiness.stance {
                     Text(stance.label)
                         .font(HomeType.micro)
@@ -415,7 +428,7 @@ private struct WhyTodayCard: View {
             }
         }
         .forgeWell()
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private func icon(for signal: BaselineReadiness.Signal) -> String {
@@ -425,6 +438,57 @@ private struct WhyTodayCard: View {
         case .sleepDuration: return "moon"
         case .sleepTiming: return "clock"
         }
+    }
+}
+
+/// The one-line "why today" under the Home hero. Uses BaselineReadiness's own
+/// headline (it already covers the still-forming and nothing-measured cases),
+/// led by the stance word when there is one. Holds its row while the morning
+/// read is loading so the hero does not jump when the picture lands.
+private struct HomeWhyTodayLine: View {
+    let picture: BaselinePicture?
+    let isLoading: Bool
+    let expanded: Bool
+    let onToggle: () -> Void
+
+    var body: some View {
+        if let picture {
+            Button(action: onToggle) {
+                HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
+                    Text(HomeWhyTodayCopy.line(picture.readiness))
+                        .font(HomeType.status)
+                        .foregroundColor(.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: FDS.Spacing.xs)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                        .foregroundColor(.textSecondary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Why today. \(HomeWhyTodayCopy.line(picture.readiness))")
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            .accessibilityHint("Shows the signals behind today's readiness")
+        } else if isLoading {
+            Text(HomeWhyTodayCopy.loading)
+                .font(HomeType.status)
+                .foregroundColor(.textTertiary)
+                .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+        }
+    }
+}
+
+enum HomeWhyTodayCopy {
+    static let loading = "Reading last night's signals"
+
+    static func line(_ readiness: BaselineReadiness.Result) -> String {
+        guard let stance = readiness.stance else { return readiness.headline }
+        return "\(stance.label) \u{00B7} \(readiness.headline)"
     }
 }
 

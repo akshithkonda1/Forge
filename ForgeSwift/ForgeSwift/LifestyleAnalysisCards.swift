@@ -122,7 +122,7 @@ struct AILifeAnalysisCard: View {
         guard let score = today.readiness, score > 0 else {
             return ("heart.fill", "Readiness", "No readiness yet", "75+", .good)
         }
-        return ("heart.fill", "Readiness", "Score \(score)", "75+",
+        return ("heart.fill", "Readiness", "Readiness \(score)", "75+",
                 score >= 75 ? .excellent : score >= 50 ? .good : .warning)
     }
 

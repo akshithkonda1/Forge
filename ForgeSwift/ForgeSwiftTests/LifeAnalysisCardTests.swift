@@ -100,7 +100,7 @@ final class LifeAnalysisCardTests: XCTestCase {
 
     func testRecoveryReadsTodaysReadiness() {
         XCTAssertEqual(row("Readiness", analysis(metrics: metrics(), stepTarget: 8_000, hrv: 60, today: today(readiness: 82))).status, .excellent)
-        XCTAssertEqual(row("Readiness", analysis(metrics: metrics(), stepTarget: 8_000, hrv: 60, today: today(readiness: 60))).current, "Score 60")
+        XCTAssertEqual(row("Readiness", analysis(metrics: metrics(), stepTarget: 8_000, hrv: 60, today: today(readiness: 60))).current, "Readiness 60")
         XCTAssertEqual(row("Readiness", analysis(metrics: metrics(), stepTarget: 8_000, hrv: 60, today: today(readiness: 40))).status, .warning)
         XCTAssertFalse(row("Readiness", analysis(metrics: metrics(), stepTarget: 8_000, hrv: 60, today: today(readiness: 60))).label.localizedCaseInsensitiveContains("recovery"))
     }

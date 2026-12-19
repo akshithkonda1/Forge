@@ -44,7 +44,7 @@ public enum HomeReadinessTokens: Sendable {
     public static let liveGlowDefault = false
     public static let brackets = false
     public static let scanlines = false
-    /// Miss / open states stay steel — never the Low alert red.
+    /// Miss / open / Low states stay calm steel — never alert red.
     public static let missHex = "7BA6F7"
     public static let glowRadius: Double = 5
     public static let tickMajorWidth: Double = 0
@@ -86,7 +86,7 @@ public enum HomeReadinessTokens: Sendable {
             case .peak: return "22C55E"
             case .good: return "F5A524"
             case .fair: return "5B8DEF"
-            case .low: return "EF4444"
+            case .low: return "7BA6F7"
             }
         }
 

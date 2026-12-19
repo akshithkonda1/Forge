@@ -1,12 +1,36 @@
 import SwiftUI
 import Charts
+import Accessibility
 import HealthKit
 import ForgeCore
 
-/// Today's Apple Health numbers plus the 7-day chart. Two zones split by one
-/// hairline: today's stat tiles, then the weekly trend. Tile colors use the
-/// domain tokens (steps vitality as on Home, active ember, sleep steel) and
-/// match the chart's metric colors so a tile and its bars read as one series.
+// MARK: - Personal Biometric Baseline (computed from real 7-day series only)
+
+/// Personal baseline range derived strictly from observed non-zero readings.
+/// Returns `nil` when fewer than 3 readings exist so the UI never fabricates
+/// a personal range.
+fileprivate struct BiometricBaseline: Equatable {
+    let low: Double
+    let high: Double
+    let mean: Double
+
+    static func compute(from values: [Double]) -> BiometricBaseline? {
+        let valid = values.filter { $0.isFinite && $0 > 0 }
+        guard valid.count >= 3 else { return nil }
+        let mean = valid.reduce(0, +) / Double(valid.count)
+        let variance = valid.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(valid.count)
+        let sd = max(sqrt(variance), mean * 0.06)
+        return BiometricBaseline(
+            low: max(0, mean - sd),
+            high: mean + sd,
+            mean: mean
+        )
+    }
+}
+
+/// Today's Apple Health numbers plus the 7-day trend. Two zones split by one
+/// hairline: today's stat tiles with unified stat anatomy, then the weekly
+/// chart with personal baseline band and VoiceOver audio graph.
 struct LiveHealthDashboard: View {
     let stats: DailyHealthStats
     let trends: [WeeklyHealthTrend]
@@ -30,6 +54,7 @@ struct LiveHealthDashboard: View {
                     icon: "flame.fill",
                     label: "Active Cal",
                     value: stats.activeCalories > 0 ? "\(stats.activeCalories)" : "—",
+                    unit: stats.activeCalories > 0 ? "cal" : nil,
                     target: "600",
                     progress: Double(stats.activeCalories) / 600.0,
                     color: Color.ember
@@ -38,7 +63,8 @@ struct LiveHealthDashboard: View {
                 HealthMetricTile(
                     icon: "moon.zzz.fill",
                     label: "Sleep",
-                    value: stats.sleepHours > 0 ? String(format: "%.1fh", stats.sleepHours) : "—",
+                    value: stats.sleepHours > 0 ? String(format: "%.1f", stats.sleepHours) : "—",
+                    unit: stats.sleepHours > 0 ? "h" : nil,
                     target: "8h",
                     progress: stats.sleepHours / 8.0,
                     color: Color.steel
@@ -48,6 +74,7 @@ struct LiveHealthDashboard: View {
                     icon: "waveform.path.ecg",
                     label: "HRV",
                     value: stats.hrv > 0 ? "\(Int(stats.hrv))" : "—",
+                    unit: stats.hrv > 0 ? "ms" : nil,
                     target: "50+",
                     progress: stats.hrv / 50.0,
                     color: Color.aurora
@@ -69,7 +96,8 @@ struct LiveHealthDashboard: View {
                     HealthMetricTile(
                         icon: "figure.run",
                         label: "Exercise",
-                        value: "\(Int(stats.exerciseMinutes))m",
+                        value: "\(Int(stats.exerciseMinutes))",
+                        unit: "min",
                         target: "30m",
                         progress: stats.exerciseMinutes / 30.0,
                         color: Color.amber
@@ -77,7 +105,7 @@ struct LiveHealthDashboard: View {
                 }
             }
 
-            // Weekly Trend Chart (Swift Charts — interactive, multi-metric)
+            // Weekly Trend Chart (Swift Charts — flat, interactive, audio-graph accessible)
             if !trends.isEmpty {
                 Divider().background(Color.white.opacity(0.08))
                 WeeklyTrendChart(trends: trends)
@@ -140,6 +168,22 @@ private enum TrendMetric: String, CaseIterable, Identifiable {
         }
     }
 
+    var isContinuousSignal: Bool {
+        switch self {
+        case .sleep, .hrv: return true
+        case .steps, .activeCalories: return false
+        }
+    }
+
+    var unitTitle: String {
+        switch self {
+        case .steps:          return "steps"
+        case .activeCalories: return "cal"
+        case .sleep:          return "hours"
+        case .hrv:            return "ms"
+        }
+    }
+
     func value(_ t: WeeklyHealthTrend) -> Double {
         switch self {
         case .steps:          return Double(t.steps)
@@ -159,13 +203,56 @@ private enum TrendMetric: String, CaseIterable, Identifiable {
     }
 }
 
-/// Interactive 7-day chart replacing the old steps-only sparkline. Toggles between
-/// Steps / Active Cal / Sleep / HRV and supports tap-to-read on any day.
+/// VoiceOver Audio Graph descriptor for 7-day biometric trends.
+private struct WeeklyTrendAudioGraph: AXChartDescriptorRepresentable {
+    let trends: [WeeklyHealthTrend]
+    let metric: TrendMetric
+
+    func makeChartDescriptor() -> AXChartDescriptor {
+        let labels = trends.map { $0.date.formatted(.dateTime.weekday(.abbreviated)) }
+        let values = trends.map { metric.value($0) }
+        let maxVal = max(values.max() ?? 1, 1)
+
+        var seen = Set<String>()
+        let uniqueLabels = labels.filter { seen.insert($0).inserted }
+        let xAxis = AXCategoricalDataAxisDescriptor(
+            title: "Day",
+            categoryOrder: uniqueLabels
+        )
+        let yAxis = AXNumericDataAxisDescriptor(
+            title: metric.rawValue,
+            range: 0...maxVal,
+            gridlinePositions: []
+        ) { value in
+            metric.format(value)
+        }
+        let points = zip(labels, values).map { label, val in
+            AXDataPoint(x: label, y: val, label: "\(label), \(metric.format(val))")
+        }
+        let series = AXDataSeriesDescriptor(
+            name: metric.rawValue,
+            isContinuous: metric.isContinuousSignal,
+            dataPoints: points
+        )
+        return AXChartDescriptor(
+            title: "7-Day \(metric.rawValue) Trend",
+            summary: "Seven days of \(metric.rawValue.lowercased()) readings in \(metric.unitTitle).",
+            xAxis: xAxis,
+            yAxis: yAxis,
+            additionalAxes: [],
+            series: [series]
+        )
+    }
+}
+
+/// Interactive 7-day chart. Toggles between Steps / Active / Sleep / HRV, renders
+/// flat zero-gradient marks with an optional shaded 7-day personal baseline band,
+/// and exposes a VoiceOver Audio Graph.
 struct WeeklyTrendChart: View {
     let trends: [WeeklyHealthTrend]
     @State private var metric: TrendMetric = .steps
     @State private var selectedDate: Date?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(.accessibilityReduceMotion) private var reduceMotion
     /// Plot height grows with Dynamic Type so the micro axis labels keep room.
     @ScaledMetric(relativeTo: .caption) private var trendPlotSize: CGFloat = 150
 
@@ -174,6 +261,10 @@ struct WeeklyTrendChart: View {
         return trends.min {
             abs($0.date.timeIntervalSince(selectedDate)) < abs($1.date.timeIntervalSince(selectedDate))
         }
+    }
+
+    private var baseline: BiometricBaseline? {
+        BiometricBaseline.compute(from: trends.map { metric.value($0) })
     }
 
     private var metricOptions: [ForgeSegmentOption<TrendMetric>] {
@@ -201,6 +292,12 @@ struct WeeklyTrendChart: View {
                         .monospacedDigit()
                         .lineLimit(1)
                         .transition(.opacity)
+                } else if let baseline {
+                    Text("Typical \(metric.format(baseline.low))–\(metric.format(baseline.high))")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .monospacedDigit()
+                        .lineLimit(1)
                 }
             }
 
@@ -217,14 +314,51 @@ struct WeeklyTrendChart: View {
     }
 
     private var trendChart: some View {
-        Chart(trends) { t in
-            BarMark(
-                x: .value("Day", t.date, unit: .day),
-                y: .value(metric.rawValue, metric.value(t))
-            )
-            .foregroundStyle(metric.color.gradient)
-            .cornerRadius(FDS.Radius.xs) // Charts mark API (continuous by default), not View.cornerRadius
-            .opacity(selectedTrend == nil || selectedTrend?.id == t.id ? 1 : 0.35)
+        Chart {
+            // Shaded personal baseline band when >= 3 observed days exist.
+            if let baseline {
+                RectangleMark(
+                    yStart: .value("Typical low", baseline.low),
+                    yEnd: .value("Typical high", baseline.high)
+                )
+                .foregroundStyle(metric.color.opacity(0.09))
+                .accessibilityHidden(true)
+
+                RuleMark(y: .value("Typical mean", baseline.mean))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .foregroundStyle(Color.white.opacity(0.16))
+                    .accessibilityHidden(true)
+            }
+
+            if metric.isContinuousSignal {
+                ForEach(trends) { t in
+                    LineMark(
+                        x: .value("Day", t.date, unit: .day),
+                        y: .value(metric.rawValue, metric.value(t))
+                    )
+                    .interpolationMethod(.catmullRom)
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(metric.color)
+
+                    PointMark(
+                        x: .value("Day", t.date, unit: .day),
+                        y: .value(metric.rawValue, metric.value(t))
+                    )
+                    .symbolSize(selectedTrend?.id == t.id ? 48 : 26)
+                    .foregroundStyle(metric.color)
+                    .opacity(selectedTrend == nil || selectedTrend?.id == t.id ? 1 : 0.35)
+                }
+            } else {
+                ForEach(trends) { t in
+                    BarMark(
+                        x: .value("Day", t.date, unit: .day),
+                        y: .value(metric.rawValue, metric.value(t))
+                    )
+                    .foregroundStyle(metric.color)
+                    .cornerRadius(FDS.Radius.xs) // Charts mark API (continuous by default), not View.cornerRadius
+                    .opacity(selectedTrend == nil || selectedTrend?.id == t.id ? 1 : 0.35)
+                }
+            }
         }
         .chartXSelection(value: $selectedDate)
         .chartXAxis {
@@ -245,19 +379,20 @@ struct WeeklyTrendChart: View {
         }
         .frame(height: ForgeLayout.scaledCap(trendPlotSize, base: 150))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: metric)
+        .accessibilityChartDescriptor(WeeklyTrendAudioGraph(trends: trends, metric: metric))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(chartSummary)
     }
 }
 
 /// `ForgeStatTile` anatomy (Home's lifestyleChip in a well) plus a clamped
-/// progress bar and its target. The target sits under the bar instead of on
-/// the value line, so a five-digit value never collides with it in a narrow
-/// two-column cell. Fills its `ForgeStatGrid` row so wells line up.
+/// progress bar and its target. Units stay neutral so the icon carries the
+/// domain tint and the value leads. Fills its `ForgeStatGrid` row cleanly.
 struct HealthMetricTile: View {
     let icon: String
     let label: String
     let value: String
+    var unit: String? = nil
     let target: String
     let progress: Double
     let color: Color
@@ -279,12 +414,20 @@ struct HealthMetricTile: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
-                Text(value)
-                    .font(FDS.TypeScale.Dynamic.headline)
-                    .monospacedDigit()
-                    .foregroundStyle(Color.textPrimary)
-                    .forgeSingleLine()
-                    .contentTransition(.numericText())
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(value)
+                        .font(FDS.TypeScale.Dynamic.headline)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.textPrimary)
+                        .forgeSingleLine()
+                        .contentTransition(.numericText())
+                    if let unit, !unit.isEmpty {
+                        Text(unit)
+                            .font(HomeType.label)
+                            .foregroundStyle(Color.textTertiary)
+                            .lineLimit(1)
+                    }
+                }
                 Text(label)
                     .font(HomeType.micro)
                     .foregroundStyle(Color.textTertiary)
@@ -304,94 +447,354 @@ struct HealthMetricTile: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .forgeWell()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label) \(value) of \(target)")
+        .accessibilityLabel("\(label) \(value)\(unit.map { " \($0)" } ?? "") of \(target)")
         .accessibilityValue("\(percent) percent")
     }
 }
 
-/// Recovery read-out: eyebrow with the status band, the score ring beside the
-/// training call (answer first), then the three contributing readings as
-/// agenda-style rows.
+// MARK: - Biometrics Baseline Band & Flat Sparkline
+
+/// Compact Oura-style horizontal personal baseline band with a crisp current-value
+/// marker. Only rendered when a real personal baseline exists (>= 3 observed days).
+private struct BiometricRangeBand: View {
+    let current: Double
+    let baseline: BiometricBaseline
+    let accent: Color
+    let rangeCaption: String
+
+    private var domainMin: Double {
+        let span = max(baseline.high - baseline.low, 1)
+        return max(0, min(baseline.low, current) - span * 0.45)
+    }
+
+    private var domainMax: Double {
+        let span = max(baseline.high - baseline.low, 1)
+        return max(baseline.high, current) + span * 0.45
+    }
+
+    private func position(for value: Double, in width: CGFloat) -> CGFloat {
+        let span = max(domainMax - domainMin, 0.0001)
+        let frac = min(1, max(0, (value - domainMin) / span))
+        return CGFloat(frac) * width
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+            GeometryReader { geo in
+                let w = max(geo.size.width, 1)
+                let bandStart = position(for: baseline.low, in: w)
+                let bandEnd = position(for: baseline.high, in: w)
+                let bandWidth = max(bandEnd - bandStart, 10)
+                let markerX = min(max(position(for: current, in: w), 5), w - 5)
+
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.06))
+                        .frame(height: 6)
+
+                    Capsule()
+                        .fill(Color.steel.opacity(0.24))
+                        .overlay(
+                            Capsule().stroke(Color.steel.opacity(0.45), lineWidth: ForgeUX.hairline)
+                        )
+                        .frame(width: bandWidth, height: 6)
+                        .offset(x: bandStart)
+
+                    Circle()
+                        .fill(accent)
+                        .overlay(Circle().stroke(Color.surface, lineWidth: 1.5))
+                        .frame(width: 10, height: 10)
+                        .offset(x: markerX - 5)
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+            }
+            .frame(height: 12)
+            .accessibilityHidden(true)
+
+            Text(rangeCaption)
+                .font(HomeType.micro)
+                .monospacedDigit()
+                .foregroundStyle(Color.textTertiary)
+                .lineLimit(1)
+        }
+    }
+}
+
+fileprivate struct BiometricSparklinePoint: Identifiable {
+    let id: Int
+    let label: String
+    let value: Double
+}
+
+private struct BiometricSparklineAudioGraph: AXChartDescriptorRepresentable {
+    let title: String
+    let unit: String
+    let points: [BiometricSparklinePoint]
+
+    func makeChartDescriptor() -> AXChartDescriptor {
+        let maxVal = max(points.map(\.value).max() ?? 1, 1)
+        var seen = Set<String>()
+        let uniqueLabels = points.map(\.label).filter { seen.insert($0).inserted }
+        let xAxis = AXCategoricalDataAxisDescriptor(
+            title: "Day",
+            categoryOrder: uniqueLabels
+        )
+        let yAxis = AXNumericDataAxisDescriptor(
+            title: title,
+            range: 0...maxVal,
+            gridlinePositions: []
+        ) { value in
+            "\(Int(value.rounded())) \(unit)"
+        }
+        let series = AXDataSeriesDescriptor(
+            name: title,
+            isContinuous: true,
+            dataPoints: points.map { AXDataPoint(x: $0.label, y: $0.value) }
+        )
+        return AXChartDescriptor(
+            title: "\(title) 7-Day Trend",
+            summary: "Seven-day \(title.lowercased()) readings in \(unit).",
+            xAxis: xAxis,
+            yAxis: yAxis,
+            additionalAxes: [],
+            series: [series]
+        )
+    }
+}
+
+/// Quiet, flat Swift Charts sparkline (zero gradient, zero glow) with optional
+/// shaded personal baseline band and VoiceOver Audio Graph support.
+private struct BiometricSparkline: View {
+    let title: String
+    let unit: String
+    let points: [BiometricSparklinePoint]
+    let baseline: BiometricBaseline?
+    let accent: Color
+
+    var body: some View {
+        Chart {
+            if let baseline {
+                RectangleMark(
+                    yStart: .value("Typical low", baseline.low),
+                    yEnd: .value("Typical high", baseline.high)
+                )
+                .foregroundStyle(Color.steel.opacity(0.12))
+                .accessibilityHidden(true)
+            }
+            ForEach(points) { point in
+                LineMark(
+                    x: .value("Day", point.id),
+                    y: .value(title, point.value)
+                )
+                .interpolationMethod(.catmullRom)
+                .lineStyle(StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                .foregroundStyle(accent)
+            }
+            if let last = points.last {
+                PointMark(
+                    x: .value("Day", last.id),
+                    y: .value(title, last.value)
+                )
+                .symbolSize(24)
+                .foregroundStyle(accent)
+            }
+        }
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
+        .frame(height: 28)
+        .accessibilityChartDescriptor(
+            BiometricSparklineAudioGraph(title: title, unit: unit, points: points)
+        )
+        .accessibilityLabel("\(title) 7-day trend")
+    }
+}
+
+/// Readiness & biometrics breakdown: eyebrow with the status band, the score
+/// ring beside the training call (answer first), then each contributing signal
+/// with personal baseline range band and 7-day sparkline where observed data exists.
 struct RecoveryMetricsCard: View {
     let stats: DailyHealthStats
-    @ScaledMetric(relativeTo: .title3) private var recoveryRingSize: CGFloat = 96
+    var trends: [WeeklyHealthTrend] = []
+    @ScaledMetric(relativeTo: .title3) private var readinessRingSize: CGFloat = 96
 
     var recoveryScore: Int {
         var score = 0
-        
+
         // HRV component (40% weight). Clamp the Double first — Int() of a
         // huge finite HRV still traps if min(..., 100) runs after the convert.
         let hrv = stats.hrv.isFinite ? stats.hrv : 0
         let hrvScaled = min(100, max(0, hrv * 1.5)).rounded()
         let hrvScore = hrvScaled.isFinite ? Int(hrvScaled) : 0
         score += Int(Double(hrvScore) * 0.4)
-        
+
         // Resting HR component (30% weight)
         let resting = stats.restingHeartRate
         let hrScore = resting > 0 && resting.isFinite
             ? max(100 - Int(((resting - 60) * 2).rounded()), 0)
             : 70
         score += Int(Double(hrScore) * 0.3)
-        
+
         // Sleep component (30% weight)
         let sleepHours = stats.sleepHours.isFinite ? stats.sleepHours : 0
         let sleepScore = Int(min(100, max(0, (sleepHours / 8.0) * 100)).rounded())
         score += Int(Double(sleepScore) * 0.3)
-        
+
         return min(score, 100)
     }
-    
-    /// Status map (spec §5): excellent vitality, good steel, moderate amber,
-    /// low steel-miss. Never alert red for a body state.
+
+    /// Status map: Peak vitality, Good amber, Fair steel, Low calm steel-miss.
+    /// Never alert red for a body state.
     var recoveryStatus: (label: String, color: Color) {
-        switch recoveryScore {
-        case 80...: return ("Excellent", Color.vitality)
-        case 60..<80: return ("Good", Color.steel)
-        case 40..<60: return ("Moderate", Color.amber)
-        default: return ("Low", ForgeProgressChrome.miss)
+        let band = HomeReadinessTokens.band(for: recoveryScore)
+        switch band {
+        case .peak: return (band.label, Color.vitality)
+        case .good: return (band.label, Color.amber)
+        case .fair: return (band.label, Color.steel)
+        case .low:  return (band.label, ForgeProgressChrome.miss)
         }
     }
 
-    private typealias Reading = (value: String, status: String, color: Color)
+    private struct Reading {
+        let value: String
+        let unit: String?
+        let status: String
+        let color: Color
+        let current: Double?
+        let baseline: BiometricBaseline?
+        let rangeCaption: String?
+        let sparkline: [BiometricSparklinePoint]
+    }
 
-    private var isReadyToTrain: Bool { recoveryScore > 70 }
+    private var isReadyToTrain: Bool { recoveryScore >= 70 }
 
-    // Readings. Same thresholds and labels as before; colors follow the §5
-    // status map. A missing reading shows an em dash and no status at all,
-    // so an absent resting heart rate never reads "Excellent" and an absent
-    // HRV or sleep never reads "Low".
+    private var hrvSeries: [BiometricSparklinePoint] {
+        trends.enumerated().compactMap { idx, t in
+            guard t.avgHRV > 0 else { return nil }
+            return BiometricSparklinePoint(
+                id: idx,
+                label: t.date.formatted(.dateTime.weekday(.abbreviated)),
+                value: t.avgHRV
+            )
+        }
+    }
 
-    private var missingReading: Reading { ("—", "", Color.textTertiary) }
+    private var sleepSeries: [BiometricSparklinePoint] {
+        trends.enumerated().compactMap { idx, t in
+            guard t.sleepHours > 0 else { return nil }
+            return BiometricSparklinePoint(
+                id: idx,
+                label: t.date.formatted(.dateTime.weekday(.abbreviated)),
+                value: t.sleepHours
+            )
+        }
+    }
+
+    private var missingReading: Reading {
+        Reading(value: "—", unit: nil, status: "", color: Color.textTertiary, current: nil, baseline: nil, rangeCaption: nil, sparkline: [])
+    }
 
     private var hrvReading: Reading {
         guard stats.hrv > 0 else { return missingReading }
-        let value = "\(Int(stats.hrv)) ms"
-        if stats.hrv > 50 { return (value, "Optimal", Color.vitality) }
-        if stats.hrv > 30 { return (value, "Good", Color.steel) }
-        return (value, "Low", ForgeProgressChrome.miss)
+        let baseline = BiometricBaseline.compute(from: hrvSeries.map(\.value))
+        let status: String
+        let color: Color
+        if let baseline {
+            if stats.hrv > baseline.high {
+                status = "Above typical"
+                color = Color.vitality
+            } else if stats.hrv < baseline.low {
+                status = "Below typical"
+                color = ForgeProgressChrome.miss
+            } else {
+                status = "In range"
+                color = Color.steel
+            }
+        } else {
+            if stats.hrv > 50 { status = "In range"; color = Color.vitality }
+            else if stats.hrv > 30 { status = "Steady"; color = Color.steel }
+            else { status = "Below typical"; color = ForgeProgressChrome.miss }
+        }
+        let caption = baseline.map { "Typical \(Int($0.low.rounded()))–\(Int($0.high.rounded())) ms" }
+        return Reading(
+            value: "\(Int(stats.hrv))",
+            unit: "ms",
+            status: status,
+            color: color,
+            current: stats.hrv,
+            baseline: baseline,
+            rangeCaption: caption,
+            sparkline: hrvSeries.count >= 3 ? hrvSeries : []
+        )
     }
 
+    /// Resting Heart Rate currently degrades honestly to a single-reading row
+    /// because `WeeklyHealthTrend` does not yet carry a 7-day RHR series.
     private var restingHeartRateReading: Reading {
         guard stats.restingHeartRate > 0 else { return missingReading }
-        let value = "\(Int(stats.restingHeartRate)) bpm"
-        if stats.restingHeartRate < 60 { return (value, "Excellent", Color.vitality) }
-        if stats.restingHeartRate < 70 { return (value, "Good", Color.steel) }
-        return (value, "Elevated", Color.amber)
+        let status: String
+        let color: Color
+        if stats.restingHeartRate < 60 {
+            status = "In range"
+            color = Color.vitality
+        } else if stats.restingHeartRate < 70 {
+            status = "Steady"
+            color = Color.steel
+        } else {
+            status = "Above typical"
+            color = Color.amber
+        }
+        return Reading(
+            value: "\(Int(stats.restingHeartRate))",
+            unit: "bpm",
+            status: status,
+            color: color,
+            current: stats.restingHeartRate,
+            baseline: nil,
+            rangeCaption: nil,
+            sparkline: []
+        )
     }
 
     private var sleepReading: Reading {
         guard stats.sleepHours > 0 else { return missingReading }
-        let value = String(format: "%.1f hours", stats.sleepHours)
-        if stats.sleepHours >= 8 { return (value, "Optimal", Color.vitality) }
-        if stats.sleepHours >= 7 { return (value, "Good", Color.steel) }
-        return (value, "Low", ForgeProgressChrome.miss)
+        let baseline = BiometricBaseline.compute(from: sleepSeries.map(\.value))
+        let status: String
+        let color: Color
+        if let baseline {
+            if stats.sleepHours > baseline.high {
+                status = "Above typical"
+                color = Color.vitality
+            } else if stats.sleepHours < baseline.low {
+                status = "Below typical"
+                color = ForgeProgressChrome.miss
+            } else {
+                status = "In range"
+                color = Color.steel
+            }
+        } else {
+            if stats.sleepHours >= 8 { status = "In range"; color = Color.vitality }
+            else if stats.sleepHours >= 7 { status = "Steady"; color = Color.steel }
+            else { status = "Below typical"; color = ForgeProgressChrome.miss }
+        }
+        let caption = baseline.map { String(format: "Typical %.1f–%.1f h", $0.low, $0.high) }
+        return Reading(
+            value: String(format: "%.1f", stats.sleepHours),
+            unit: "h",
+            status: status,
+            color: color,
+            current: stats.sleepHours,
+            baseline: baseline,
+            rangeCaption: caption,
+            sparkline: sleepSeries.count >= 3 ? sleepSeries : []
+        )
     }
 
     var body: some View {
         let status = recoveryStatus
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Readiness", meta: status.label, metaColor: status.color)
+            ForgeCardHeader("Readiness & Vitals", meta: status.label, metaColor: status.color)
             summary(status)
+            Divider().background(Color.white.opacity(0.08))
             metricRows
         }
         .forgeContentCard(tint: .steel)
@@ -404,7 +807,7 @@ struct RecoveryMetricsCard: View {
             ForgeProgressRing(
                 progress: recoveryScore,
                 energy: status.color,
-                size: ForgeLayout.scaledCap(recoveryRingSize, base: 96),
+                size: ForgeLayout.scaledCap(readinessRingSize, base: 96),
                 stroke: ForgeProgressChrome.compactStroke
             ) {
                 Text("\(recoveryScore)")
@@ -447,76 +850,126 @@ struct RecoveryMetricsCard: View {
         let hrv = hrvReading
         let resting = restingHeartRateReading
         let sleep = sleepReading
-        return VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+        return VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
             RecoveryMetricRow(
                 icon: "waveform.path.ecg",
                 label: "Heart Rate Variability",
                 value: hrv.value,
+                unit: hrv.unit,
                 status: hrv.status,
-                color: hrv.color
+                color: hrv.color,
+                current: hrv.current,
+                baseline: hrv.baseline,
+                rangeCaption: hrv.rangeCaption,
+                sparkline: hrv.sparkline
             )
             RecoveryMetricRow(
                 icon: "heart.fill",
                 label: "Resting Heart Rate",
                 value: resting.value,
+                unit: resting.unit,
                 status: resting.status,
-                color: resting.color
+                color: resting.color,
+                current: resting.current,
+                baseline: resting.baseline,
+                rangeCaption: resting.rangeCaption,
+                sparkline: resting.sparkline
             )
             RecoveryMetricRow(
                 icon: "bed.double.fill",
                 label: "Sleep Duration",
                 value: sleep.value,
+                unit: sleep.unit,
                 status: sleep.status,
-                color: sleep.color
+                color: sleep.color,
+                current: sleep.current,
+                baseline: sleep.baseline,
+                rangeCaption: sleep.rangeCaption,
+                sparkline: sleep.sparkline
             )
         }
     }
 }
 
-/// Agenda-row anatomy for one recovery reading: icon well, a stat label over
-/// the value, and a tinted status chip. At accessibility sizes the chip
-/// drops under the value so neither the label nor the chip is squeezed.
-/// An empty `status` (a missing reading) shows no chip.
+/// Biometric signal row inside a calm `forgeWell`: unified stat anatomy
+/// (domain icon well, quiet micro label, tabular value with neutral unit, calm
+/// status pill) plus an optional personal baseline range band and flat 7-day
+/// sparkline when observed series data is available.
 struct RecoveryMetricRow: View {
     let icon: String
     let label: String
     let value: String
+    var unit: String? = nil
     let status: String
     let color: Color
+    fileprivate var current: Double? = nil
+    fileprivate var baseline: BiometricBaseline? = nil
+    fileprivate var rangeCaption: String? = nil
+    fileprivate var sparkline: [BiometricSparklinePoint] = []
 
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(.dynamicTypeSize) private var typeSize
 
     private var showsChip: Bool { !status.isEmpty }
 
     var body: some View {
-        HStack(alignment: .center, spacing: ForgeLayout.rowGap) {
-            ForgeIconWell(systemImage: icon, tint: color)
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            HStack(alignment: .center, spacing: ForgeLayout.rowGap) {
+                ForgeIconWell(systemImage: icon, tint: color)
 
-            VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
-                Text(label)
-                    .font(HomeType.micro)
-                    .foregroundStyle(Color.textTertiary)
-                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                    .minimumScaleFactor(ForgeLayout.labelMinScale)
-                Text(value)
-                    .font(HomeType.metric)
-                    .foregroundStyle(Color.textPrimary)
-                    .forgeSingleLine()
-                    .contentTransition(.numericText())
-                if showsChip && typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
+                    Text(label)
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                        .minimumScaleFactor(ForgeLayout.labelMinScale)
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(value)
+                            .font(HomeType.metric)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.textPrimary)
+                            .forgeSingleLine()
+                            .contentTransition(.numericText())
+                        if let unit, !unit.isEmpty {
+                            Text(unit)
+                                .font(HomeType.label)
+                                .foregroundStyle(Color.textTertiary)
+                                .lineLimit(1)
+                        }
+                    }
+                    if showsChip && typeSize.isAccessibilitySize {
+                        statusChip
+                    }
+                }
+                .layoutPriority(1)
+
+                Spacer(minLength: FDS.Spacing.sm)
+
+                if showsChip && !typeSize.isAccessibilitySize {
                     statusChip
                 }
             }
-            .layoutPriority(1)
 
-            Spacer(minLength: FDS.Spacing.sm)
+            if let current, let baseline, let rangeCaption {
+                BiometricRangeBand(
+                    current: current,
+                    baseline: baseline,
+                    accent: color,
+                    rangeCaption: rangeCaption
+                )
+            }
 
-            if showsChip && !typeSize.isAccessibilitySize {
-                statusChip
+            if sparkline.count >= 3 {
+                BiometricSparkline(
+                    title: label,
+                    unit: unit ?? "",
+                    points: sparkline,
+                    baseline: baseline,
+                    accent: color
+                )
             }
         }
-        .padding(.vertical, ForgeLayout.rowVerticalPadding)
-        .accessibilityElement(children: .combine)
+        .forgeWell()
+        .accessibilityElement(children: sparkline.count >= 3 ? .contain : .combine)
     }
 
     private var statusChip: some View {

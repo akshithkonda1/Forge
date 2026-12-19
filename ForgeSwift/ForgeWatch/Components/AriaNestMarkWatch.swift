@@ -3,9 +3,9 @@ import ForgeCore
 
 // MARK: - AriaNestMarkWatch
 //
-// Wrist identity mark — nest lines + flat ember core. One Canvas inside
-// one TimelineView at ≤12 Hz. Watch Home readiness is `ReadinessRing`
-// only (no ember orb behind the score). This view is the brand mark.
+// Wrist identity mark — the same nest life as the phone. One Canvas inside
+// one TimelineView at ≤12 Hz. Glow is two flat fills, no blur. Watch Home
+// readiness is `ReadinessRing` only. This view is the brand mark.
 //
 // Geometry is `AriaNestGeometry` in ForgeCore. Do not invent a second nest.
 
@@ -17,11 +17,14 @@ struct AriaNestMarkWatch: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var luminanceReduced
     @Environment(\.forgeMinimalAnimation) private var minimalAnimation
+    @State private var speechClock = AriaNestGeometry.SpeechEnvelopeClock()
+
+    private var lifeStill: Bool {
+        reduceMotion || minimalAnimation || luminanceReduced
+    }
 
     private var frozen: Bool {
-        reduceMotion
-            || minimalAnimation
-            || luminanceReduced
+        lifeStill
             || !AriaNestGeometry.shouldOrbit(size: Double(size), reduceMotion: false)
     }
 
@@ -33,23 +36,39 @@ struct AriaNestMarkWatch: View {
             let t = frozen
                 ? AriaNestGeometry.stillPose
                 : timeline.date.timeIntervalSinceReferenceDate
+            let speaking = presence == .speaking && !frozen
+            let speechEnvelope = speechClock.level(time: t, speaking: speaking)
             Canvas { context, canvasSize in
-                paint(context: &context, canvasSize: canvasSize, time: t)
+                paint(
+                    context: &context,
+                    canvasSize: canvasSize,
+                    time: t,
+                    speechEnvelope: speechEnvelope
+                )
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 
-    private func paint(context: inout GraphicsContext, canvasSize: CGSize, time: Double) {
+    private func paint(
+        context: inout GraphicsContext,
+        canvasSize: CGSize,
+        time: Double,
+        speechEnvelope: Double
+    ) {
         let s = min(canvasSize.width, canvasSize.height)
         guard s >= 2 else { return }
         let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
         let orange = Color(forgeHex: AriaNestGeometry.forgeOrangeHex)
         let pearl = Color(forgeHex: AriaNestGeometry.pearlHex)
-        // Same treatment as the phone mark: monochrome lines, flat ember core,
-        // no wash.
-
+        let life = AriaNestGeometry.nestLife(
+            presence: presence,
+            amplitude: amplitude,
+            time: time,
+            reduceMotion: lifeStill,
+            speechEnvelope: speechEnvelope
+        )
         for index in AriaNestGeometry.visibleRingIndices(size: Double(s)).reversed() {
             let pose = AriaNestGeometry.livingHex(
                 index: index,
@@ -67,18 +86,41 @@ struct AriaNestMarkWatch: View {
                 wavePhase: pose.wavePhase,
                 waveAmp: pose.waveAmp
             )
-            context.stroke(
-                path,
-                with: .color(stroke.opacity(min(1, pose.opacity))),
-                lineWidth: CGFloat(AriaNestGeometry.strokeWidth(size: Double(s), index: index))
-            )
+            let line = CGFloat(AriaNestGeometry.strokeWidth(size: Double(s), index: index))
+            if life.hue <= 0 {
+                context.stroke(path, with: .color(stroke.opacity(min(1, pose.opacity))), lineWidth: line)
+            } else {
+                let mixed = AriaNestGeometry.mix(
+                    AriaNestGeometry.rgb(hex: AriaNestGeometry.pearlHex),
+                    AriaNestGeometry.rgb(hex: AriaNestGeometry.ringAccentHex(index: index, lightField: false)),
+                    life.hue
+                )
+                let tint = Color(red: mixed.r, green: mixed.g, blue: mixed.b)
+                context.stroke(path, with: .color(tint.opacity(pose.opacity)), lineWidth: line)
+            }
+            if AriaNestGeometry.ringIsOrangeAccent(index) && life.glow > 0.01 {
+                let energy = nestPath(
+                    center: center,
+                    width: s * life.glowDiameter,
+                    height: s * life.glowDiameter * AriaNestGeometry.energyHeightScale,
+                    rotation: pose.rotation,
+                    wavePhase: pose.wavePhase,
+                    waveAmp: min(0.02, pose.waveAmp)
+                )
+                context.stroke(
+                    energy,
+                    with: .color(orange.opacity(min(0.92, 0.4 + life.glow * 0.4))),
+                    lineWidth: CGFloat(AriaNestGeometry.energyStrokeWidth(size: Double(s)))
+                )
+            }
         }
 
         let core = AriaNestGeometry.orbCore(
             time: time,
             presence: presence,
             amplitude: amplitude,
-            reduceMotion: frozen
+            reduceMotion: frozen,
+            speechEnvelope: speechEnvelope
         )
         let diameter = s * core.diameter
         let body = CGRect(
@@ -88,6 +130,19 @@ struct AriaNestMarkWatch: View {
             height: diameter * core.sy
         )
         context.fill(Path(ellipseIn: body), with: .color(orange))
+        let heat = min(AriaNestGeometry.hearthSpecularMax, life.coreHeat)
+        if heat > 0.01 {
+            let hot = diameter * 0.42
+            context.fill(
+                Path(ellipseIn: CGRect(
+                    x: center.x - hot / 2,
+                    y: center.y - hot / 2,
+                    width: hot,
+                    height: hot
+                )),
+                with: .color(Color(forgeHex: AriaNestGeometry.pearlHotHex).opacity(heat))
+            )
+        }
     }
 
     private func nestPath(

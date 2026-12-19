@@ -766,7 +766,7 @@ enum AriaVoiceEngine {
         let read: String
         switch r {
         case ..<40:   read = "running close to empty"
-        case 40..<55: read = "under-recovered"
+        case 40..<55: read = "running a bit low"
         case 55..<70: read = "workable, not sharp"
         case 70..<85: read = "in good shape"
         default:      read = "primed"

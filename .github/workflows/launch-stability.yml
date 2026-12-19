@@ -64,10 +64,12 @@ jobs:
   launch-gate:
     name: launch-stability
     runs-on: xcode-27
-    # Recent successful executions: 22-31m (queue excluded). 40m fails a
-    # hung simulator/build fast and frees the scarce xcode-27 runner
-    # without squeezing a legitimate cold run.
-    timeout-minutes: 35
+    # Successful executions take 22-33m (queue excluded): about 11m of
+    # fixtures, 14m of build and 6m of gate. On a slow runner the fixtures
+    # step alone took 17.5m and the job was cancelled at 35m before the gate
+    # finished (run 50096714903, PR 713). 45m leaves about 12m over a normal
+    # run and still fails a hung simulator/build fast.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ForgeSwift

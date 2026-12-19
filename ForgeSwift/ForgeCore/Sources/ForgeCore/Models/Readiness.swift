@@ -52,8 +52,8 @@ public enum ReadinessBand: String, Codable, CaseIterable, Equatable, Sendable {
         }
     }
 
-    /// Home band hex. Low is the alert color on the ring; miss / rest
-    /// chrome still uses steel (`HomeReadinessTokens.missHex`).
+    /// Home band hex. Low uses calm steel (`HomeReadinessTokens.missHex`),
+    /// never alert red — ember is energy, never guilt.
     public var color: Color {
         Color(forgeHex: HomeReadinessTokens.hex(for: minScore))
     }

@@ -101,8 +101,9 @@ final class WatchHomeReadinessTests: XCTestCase {
 
         let low = WatchHomeReadiness.glance(score: 40, confidence: 1)
         XCTAssertEqual(low.bandLabel, "Low")
-        XCTAssertEqual(low.bandHex, "EF4444")
-        XCTAssertNotEqual(low.bandHex, HomeReadinessTokens.missHex)
+        XCTAssertEqual(low.bandHex, "7BA6F7")
+        XCTAssertEqual(low.bandHex, HomeReadinessTokens.missHex)
+        XCTAssertNotEqual(low.bandHex, ForgeDesignTokens.ColorHex.alert)
     }
 
     func testLowConfidenceIsAnEstimateAndOutOfRangeClamps() {

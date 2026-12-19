@@ -190,7 +190,7 @@ final class HomeTodayProgressTests: XCTestCase {
         XCTAssertEqual(HomeReadiness.color(90).forgeHexString, "22C55E")
         XCTAssertEqual(HomeReadiness.color(72).forgeHexString, "F5A524")
         XCTAssertEqual(HomeReadiness.color(60).forgeHexString, "5B8DEF")
-        XCTAssertEqual(HomeReadiness.color(40).forgeHexString, "EF4444")
+        XCTAssertEqual(HomeReadiness.color(40).forgeHexString, "7BA6F7")
     }
 
     func testNestGeometryUntouchedAndNotUsedAsProgressChrome() {
@@ -381,5 +381,41 @@ final class HomeTodayProgressTests: XCTestCase {
         let inUTC = WorkoutHistoryDate.dayKey("2026-12-13", calendar: utc)
         let inTokyo = WorkoutHistoryDate.dayKey("2026-12-13", calendar: tokyo)
         XCTAssertEqual(inUTC.map { $0.timeIntervalSince(inTokyo!) }, 9 * 3600)
+    }
+}
+
+/// Locks the Home hero's one-line "why today" copy (Slice 1).
+@MainActor
+final class HomeWhyTodayCopyTests: XCTestCase {
+
+    private func result(stance: ReadinessBand?, status: BaselineReadiness.Status, headline: String) -> BaselineReadiness.Result {
+        BaselineReadiness.Result(
+            status: status,
+            stance: stance,
+            score: stance == nil ? nil : 72,
+            contributors: [],
+            effort: BaselineReadiness.Effort(todayMinutes: nil, baselineMedianMinutes: nil, historyDays: 0),
+            headline: headline,
+            speechLine: nil,
+            followUpLines: []
+        )
+    }
+
+    func testStanceWordLeadsTheHeadline() {
+        let line = HomeWhyTodayCopy.line(result(stance: .good, status: .ready, headline: "You're in line with your usual."))
+        XCTAssertTrue(line.hasPrefix(ReadinessBand.good.label))
+        XCTAssertTrue(line.hasSuffix("You're in line with your usual."))
+    }
+
+    func testStillFormingShowsTheHeadlineAlone() {
+        let headline = "Your baseline is still forming. 3 of 7 days are in."
+        let line = HomeWhyTodayCopy.line(result(stance: nil, status: .forming(days: 3, needed: 7), headline: headline))
+        XCTAssertEqual(line, headline)
+    }
+
+    func testCopyAvoidsBannedWording() {
+        for text in [HomeWhyTodayCopy.loading] {
+            XCTAssertFalse(text.lowercased().contains("recovery"))
+        }
     }
 }
