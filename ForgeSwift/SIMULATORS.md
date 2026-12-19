@@ -124,6 +124,45 @@ the same step without launching Apple Calendar. A physical phone
 classifies EventKit the same way. Real Calendar ingest (Test-Ready
 off) still reads EventKit.
 
+## PosterBoard `SIGSEGV` (wallpaper / Lock Screen service)
+
+`com.apple.PosterBoard` is Apple's wallpaper and Lock Screen service in
+the simulator, not Forge. Forge has no poster, wallpaper or
+`PosterKit` code, so nothing in this repo can cause or catch it.
+
+Signature in the crash report:
+
+- `EXC_BAD_ACCESS (SIGSEGV)` / `KERN_INVALID_ADDRESS` at a garbage,
+  non-canonical address, `Triggered by Thread` on the queue
+  `PBFPosterDescriptorStoreCoordinator-accessQueue_…`.
+- Crashed frame `objc_retain_x8` inside
+  `+[PFPosterPath _temporaryDirectoryURLWithBasenamePrefix:error:]`
+  (`PosterFoundation`), reached from
+  `-[PBFPosterModelStoreCoordinator addNewVersionWithContents:error:]`.
+  PosterBoard retained an object that was already freed or never
+  initialised — a bug inside Apple's framework.
+- Other threads parked in synchronous XPC calls
+  (`-[PRUpdatingService updateDescriptors:sessionInfo:completion:]`) to
+  poster extensions such as `PridePoster`, `PhotosUIPrivate.Photos…` and
+  `MercuryPoster`.
+- `Coalition` names the same `SimDevice.<DEVICE-ID>` as other stock-app
+  crashes (for example the MobileCal `0x8BADF00D` above).
+
+Treat it as the same wedged-device symptom as "Tell: other apps crash
+too", usually on a beta host OS or after the simulator has been up a
+long time. Reset in this order and stop when it clears:
+
+```bash
+xcrun simctl shutdown all
+xcrun simctl erase <DEVICE-ID>
+xcrun simctl runtime dyld_shared_cache update --all   # check `xcrun simctl runtime --help` first
+```
+
+Still crashing on a freshly created simulator → restart the Mac, and
+confirm the Xcode and simulator runtime match the host macOS build. If
+it persists on matching versions, file a Feedback Assistant report with
+the crash log attached; there is nothing to fix on the Forge side.
+
 ## Fast, reliable Forge launch
 
 Home must paint before any Test-Ready rewrite. On Simulator:
