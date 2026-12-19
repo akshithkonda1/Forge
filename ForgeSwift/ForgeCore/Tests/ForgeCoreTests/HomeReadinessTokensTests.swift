@@ -220,7 +220,9 @@ final class HomeReadinessTokensTests: XCTestCase {
         XCTAssertFalse(HomeReadinessTokens.scanlines, "no HUD scanlines")
         XCTAssertEqual(HomeReadinessTokens.tickCount, 0, "no tick dial")
         XCTAssertEqual(HomeReadinessTokens.missHex, HomeReadinessTokens.emberSteelHex)
-        XCTAssertNotEqual(HomeReadinessTokens.missHex, HomeReadinessTokens.Band.low.hex)
+        // Low is calm steel (Slice 2A), the same colour as a miss: neither is a
+        // red alarm. This used to assert they differed.
+        XCTAssertEqual(HomeReadinessTokens.missHex, HomeReadinessTokens.Band.low.hex)
         XCTAssertTrue(HomeReadinessTokens.isAlmostThere(percent: 80, remaining: 1))
         XCTAssertTrue(HomeReadinessTokens.isAlmostThere(percent: 80, remaining: 2))
         XCTAssertTrue(HomeReadinessTokens.isAlmostThere(percent: 60, remaining: 1))
