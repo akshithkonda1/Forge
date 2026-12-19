@@ -274,6 +274,7 @@ let package = Package(
                 "AriaKokoroDeliveryTests.swift",
                 "AriaKokoroLexiconTests.swift",
                 "AriaKokoroAudioPolicyTests.swift",
+                "AriaSpeechLevelEnvelopeTests.swift",
                 "AriaVoiceEngineRegistryTests.swift",
                 "AriaTTSPrivacyTests.swift",
                 "AriaVoiceCatalogTests.swift",
