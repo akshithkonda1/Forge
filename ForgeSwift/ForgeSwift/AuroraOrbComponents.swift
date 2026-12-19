@@ -30,10 +30,12 @@ struct ARIAIdentityMark: View {
     }
 }
 
-/// Procedural nest: thin soft-hex lines + a flat `#FF4D00` core. No glow.
+/// Procedural nest: the Forge soft-hex mark, alive per ARIA's state.
 /// One TimelineView. Soft orbit/wave. Reduce Motion / `forgeMinimalAnimation`
-/// freeze at `AriaNestGeometry.stillPose`. Idle ticks 4–6 Hz; Chat/voice
-/// may use the 12 Hz ceiling. No PNG. No fire splash.
+/// freeze at `AriaNestGeometry.stillPose`. Compact marks (≤32 pt) hold that
+/// pose too, and paint a static state tint instead of ticking. Idle ticks
+/// 4–6 Hz; Chat/voice may use the 12 Hz ceiling. The extra energy ring is
+/// one more stroke on the same shader — no blur, no second pipeline. No PNG.
 struct AuroraOrbView: View {
     let state: AROrbState
     let amplitude: Float
@@ -50,42 +52,59 @@ struct AuroraOrbView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.forgeMinimalAnimation) private var minimalAnimation
     @Environment(\.scenePhase) private var scenePhase
+    /// Phrase envelope for the speaking core. A class so a TimelineView
+    /// sample at the same timestamp does not step the filter twice.
+    @State private var speechClock = AriaNestGeometry.SpeechEnvelopeClock()
 
     private var resolvedState: AROrbState {
         followPresence && presence.orbState != .idle ? presence.orbState : state
     }
 
-    private var frozen: Bool {
-        reduceMotion
-            || minimalAnimation
+    /// Accessibility and the launch-quiet flag. Background only pauses the
+    /// clock (`holdPose`); it does not flatten the ember, so one static frame
+    /// still reads the state. Compact size is not included.
+    private var lifeStill: Bool {
+        reduceMotion || minimalAnimation
+    }
+
+    /// No orbit, and no TimelineView. Compact and a background scene stay here.
+    private var holdPose: Bool {
+        lifeStill
             || scenePhase != .active
             || !AriaNestGeometry.shouldOrbit(size: Double(size), reduceMotion: false)
     }
 
     private var tick: Double {
-        if frozen { return 1 }
+        if holdPose { return 1 }
         if resolvedState == .idle { return Self.idleTickInterval }
         return AriaNestGeometry.tickInterval
     }
 
     var body: some View {
         let _ = mood
-        TimelineView(.animation(minimumInterval: tick, paused: frozen)) { timeline in
-            let t = frozen
+        TimelineView(.animation(minimumInterval: tick, paused: holdPose)) { timeline in
+            let t = holdPose
                 ? AriaNestGeometry.stillPose
                 : timeline.date.timeIntervalSinceReferenceDate
+            let speaking = AriaNestGeometry.presence(from: resolvedState) == .speaking && !lifeStill && !holdPose
+            let speechEnvelope = speechClock.level(time: t, speaking: speaking)
             AriaNestFieldView(
                 time: t,
                 presence: AriaNestGeometry.presence(from: resolvedState),
                 amplitude: amplitude,
                 size: size,
-                reduceMotion: frozen
+                reduceMotion: lifeStill,
+                holdPose: holdPose,
+                speechEnvelope: speechEnvelope
             )
             .scaleEffect(
-                AriaSigilLife.breathScale(
-                    time: t,
-                    hero: size >= AriaSigilGeometry.heroMinimumSize,
-                    reduceMotion: frozen
+                AriaNestGeometry.heroBreathWhileSpeaking(
+                    breath: Double(AriaSigilLife.breathScale(
+                        time: t,
+                        hero: size >= AriaSigilGeometry.heroMinimumSize,
+                        reduceMotion: holdPose
+                    )),
+                    speechEnvelope: speechEnvelope
                 )
             )
         }
@@ -117,19 +136,22 @@ struct AriaNestSplashMark: View {
     @Environment(\.forgeMinimalAnimation) private var minimalAnimation
     @Environment(\.scenePhase) private var scenePhase
 
-    private var frozen: Bool {
-        reduceMotion
-            || minimalAnimation
+    private var lifeStill: Bool {
+        reduceMotion || minimalAnimation
+    }
+
+    private var holdPose: Bool {
+        lifeStill
             || scenePhase != .active
             || !AriaNestGeometry.shouldOrbit(size: Double(size), reduceMotion: false)
     }
 
     var body: some View {
         TimelineView(.animation(
-            minimumInterval: frozen ? 1 : AuroraOrbView.idleTickInterval,
-            paused: frozen
+            minimumInterval: holdPose ? 1 : AuroraOrbView.idleTickInterval,
+            paused: holdPose
         )) { timeline in
-            let t = frozen
+            let t = holdPose
                 ? AriaNestGeometry.stillPose
                 : timeline.date.timeIntervalSinceReferenceDate
             AriaNestFieldView(
@@ -137,13 +159,14 @@ struct AriaNestSplashMark: View {
                 presence: AriaNestGeometry.presence(from: .idle),
                 amplitude: amplitude,
                 size: size,
-                reduceMotion: frozen
+                reduceMotion: lifeStill,
+                holdPose: holdPose
             )
             .scaleEffect(
                 AriaSigilLife.breathScale(
                     time: t,
                     hero: size >= AriaSigilGeometry.heroMinimumSize,
-                    reduceMotion: frozen
+                    reduceMotion: holdPose
                 )
             )
         }
@@ -160,17 +183,24 @@ struct AriaNestSplashMark: View {
 /// orb and the Today hero mark), about 130 of 468 samples in the 2.82s
 /// prep_wedge main_thread window on 7e26bde0. Async presentation keeps the
 /// same paint, geometry and timing source; only where the pixels are
-/// encoded changes.
+/// encoded changes. Life is extra flat fills on that same shader.
 private struct AriaNestFieldView: View {
     let time: TimeInterval
     let presence: AriaNestGeometry.Presence
     let amplitude: Float
     let size: CGFloat
+    /// Accessibility / background / minimal. Not compact size.
     let reduceMotion: Bool
+    /// Compact and still poses skip the orbit. Life can still tint.
+    let holdPose: Bool
+    var speechEnvelope: Double = 0
+
+    @Environment(\.colorScheme) private var colorScheme
 
     private var energy: Double { max(0, min(1, Double(amplitude))) }
 
     var body: some View {
+        let scheme = colorScheme
         Canvas(rendersAsynchronously: true) { context, canvasSize in
             AriaNestCanvas.paint(
                 context: &context,
@@ -178,7 +208,10 @@ private struct AriaNestFieldView: View {
                 time: time,
                 presence: presence,
                 amplitude: energy,
-                reduceMotion: reduceMotion
+                reduceMotion: reduceMotion,
+                holdPose: holdPose,
+                lightField: scheme == .light,
+                speechEnvelope: speechEnvelope
             )
         }
         .frame(width: size, height: size)
@@ -194,7 +227,10 @@ enum AriaNestCanvas {
         time: Double,
         presence: AriaNestGeometry.Presence,
         amplitude: Double,
-        reduceMotion: Bool
+        reduceMotion: Bool,
+        holdPose: Bool = false,
+        lightField: Bool = false,
+        speechEnvelope: Double = 0
     ) {
         let s = min(canvasSize.width, canvasSize.height)
         guard s >= 2 else { return }
@@ -202,10 +238,16 @@ enum AriaNestCanvas {
         let orange = Color(hex: AriaNestGeometry.forgeOrangeHex)
         let pearl = Color(hex: AriaNestGeometry.pearlHex)
         let pearlHot = Color(hex: AriaNestGeometry.pearlHotHex)
-        let metalCool = Color(hex: AriaNestGeometry.metalCoolHex)
-        let metalMid = Color(hex: AriaNestGeometry.metalMidHex)
-        // Premium refresh: no hearth wash, no halo. The mark is crisp nested
-        // lines around a solid core — ARIA reads as a quiet signature, not an orb.
+        let life = AriaNestGeometry.nestLife(
+            presence: presence,
+            amplitude: amplitude,
+            time: time,
+            reduceMotion: reduceMotion,
+            speechEnvelope: speechEnvelope
+        )
+        let poseHeld = reduceMotion || holdPose
+        // Idle + Reduce Motion stays the launch still pose: pearl lines, flat
+        // core, no halo. Every other state tints the same three rings.
 
         for index in AriaNestGeometry.visibleRingIndices(size: Double(s)).reversed() {
             let pose = AriaNestGeometry.livingHex(
@@ -213,9 +255,8 @@ enum AriaNestCanvas {
                 time: time,
                 presence: presence,
                 amplitude: amplitude,
-                reduceMotion: reduceMotion
+                reduceMotion: poseHeld
             )
-            // Monochrome lines; the core carries the single accent.
             let stroke = pearl
             let line = CGFloat(AriaNestGeometry.strokeWidth(size: Double(s), index: index))
             let path = nestPath(
@@ -226,11 +267,40 @@ enum AriaNestCanvas {
                 wavePhase: pose.wavePhase,
                 waveAmp: pose.waveAmp
             )
-            context.stroke(
-                path,
-                with: .color(stroke.opacity(min(1, pose.opacity + 0.06))),
-                lineWidth: line
-            )
+            let opacity = min(1, pose.opacity + 0.06)
+            if life.hue <= 0 && !lightField {
+                context.stroke(
+                    path,
+                    with: .color(stroke.opacity(min(1, pose.opacity + 0.06))),
+                    lineWidth: line
+                )
+            } else {
+                let baseHex = lightField ? AriaNestGeometry.lightInkHex : AriaNestGeometry.pearlHex
+                let mixed = AriaNestGeometry.mix(
+                    AriaNestGeometry.rgb(hex: baseHex),
+                    AriaNestGeometry.rgb(hex: AriaNestGeometry.ringAccentHex(index: index, lightField: lightField)),
+                    life.hue
+                )
+                let tint = Color(red: mixed.r, green: mixed.g, blue: mixed.b)
+                context.stroke(path, with: .color(tint.opacity(opacity)), lineWidth: line)
+            }
+            // Outer energy ring: same nest path, just outside the weave, so it
+            // stays on the stroke shader the launch canvas already compiled.
+            if AriaNestGeometry.ringIsOrangeAccent(index) && life.glow > 0.01 {
+                let energy = nestPath(
+                    center: center,
+                    width: s * life.glowDiameter,
+                    height: s * life.glowDiameter * AriaNestGeometry.energyHeightScale,
+                    rotation: pose.rotation,
+                    wavePhase: pose.wavePhase,
+                    waveAmp: min(0.02, pose.waveAmp)
+                )
+                context.stroke(
+                    energy,
+                    with: .color(orange.opacity(min(0.92, 0.4 + life.glow * 0.4))),
+                    lineWidth: CGFloat(AriaNestGeometry.energyStrokeWidth(size: Double(s)))
+                )
+            }
         }
 
         paintSun(
@@ -240,12 +310,12 @@ enum AriaNestCanvas {
             time: time,
             presence: presence,
             amplitude: amplitude,
-            reduceMotion: reduceMotion,
+            reduceMotion: poseHeld,
+            life: life,
             pearl: pearl,
             pearlHot: pearlHot,
-            metalCool: metalCool,
-            metalMid: metalMid,
-            orange: orange
+            orange: orange,
+            speechEnvelope: speechEnvelope
         )
     }
 
@@ -289,17 +359,18 @@ enum AriaNestCanvas {
         presence: AriaNestGeometry.Presence,
         amplitude: Double,
         reduceMotion: Bool,
+        life: AriaNestGeometry.NestLife,
         pearl: Color,
         pearlHot: Color,
-        metalCool: Color,
-        metalMid: Color,
-        orange: Color
+        orange: Color,
+        speechEnvelope: Double
     ) {
         let core = AriaNestGeometry.orbCore(
             time: time,
             presence: presence,
             amplitude: amplitude,
-            reduceMotion: reduceMotion
+            reduceMotion: reduceMotion,
+            speechEnvelope: speechEnvelope
         )
         let diameter = size * core.diameter
         let bodyW = diameter * core.sx
@@ -310,8 +381,77 @@ enum AriaNestCanvas {
             width: bodyW,
             height: bodyH
         )
-        // One flat accent core. No specular, no glow radius.
-        context.fill(Path(ellipseIn: body), with: .color(orange))
+        // Flat accent core. Speaking warms toward the lighter brand hue
+        // with the same envelope. The launch still pose stays Forge orange.
+        let coreFill: Color
+        if presence == .speaking && !reduceMotion {
+            let mixed = AriaNestGeometry.mix(
+                AriaNestGeometry.rgb(hex: AriaNestGeometry.forgeOrangeHex),
+                AriaNestGeometry.rgb(hex: AriaNestGeometry.brandHueLightHex),
+                speechEnvelope
+            )
+            coreFill = Color(red: mixed.r, green: mixed.g, blue: mixed.b)
+        } else {
+            coreFill = orange
+        }
+        if presence == .speaking && !reduceMotion {
+            context.fill(Path(ellipseIn: body), with: .color(coreFill))
+        } else {
+            // Flat accent core. The launch still pose stops here.
+            context.fill(Path(ellipseIn: body), with: .color(orange))
+        }
+        let heat = min(AriaNestGeometry.hearthSpecularMax, life.coreHeat)
+        if heat > 0.01 {
+            let hotW = bodyW * 0.42
+            let hotH = bodyH * 0.42
+            context.fill(
+                Path(ellipseIn: CGRect(x: center.x - hotW / 2, y: center.y - hotH / 2, width: hotW, height: hotH)),
+                with: .color(pearlHot.opacity(heat))
+            )
+        }
+        if life.sheen > 0.02 {
+            let angle = life.sheen * .pi * 2
+            let reach = bodyW * 0.22
+            let dot = min(bodyW, bodyH) * 0.28
+            let hx = center.x + CGFloat(cos(angle)) * reach - dot / 2
+            let hy = center.y + CGFloat(sin(angle)) * reach - dot / 2
+            context.fill(
+                Path(ellipseIn: CGRect(x: hx, y: hy, width: dot, height: dot)),
+                with: .color(pearl.opacity(0.35 * life.sheen))
+            )
+        }
+    }
+}
+
+// MARK: - Press
+
+/// Spring and haptic for controls whose hit target is the nest itself.
+/// 0.92 reads on a 32–160 pt mark. Reduce Motion holds scale at 1.
+enum AriaNestPress {
+    static let scale: CGFloat = 0.92
+    static let haptic: ForgeHaptic = .press
+}
+
+struct AriaNestPressStyle: ButtonStyle {
+    var haptic: Bool = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        AriaNestPressBody(configuration: configuration, haptic: haptic)
+    }
+}
+
+private struct AriaNestPressBody: View {
+    let configuration: ButtonStyleConfiguration
+    let haptic: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? AriaNestPress.scale : 1)
+            .animation(reduceMotion ? nil : ForgeMotion.snappy, value: configuration.isPressed)
+            .forgeHaptic(AriaNestPress.haptic, trigger: configuration.isPressed) { _, pressed in
+                haptic && pressed
+            }
     }
 }
 
@@ -360,5 +500,40 @@ enum AriaSigilEmberLegacy: Sendable {
             .environment(\.forgeMinimalAnimation, true)
     }
     .preferredColorScheme(.dark)
+}
+
+#Preview("ARIA states") {
+    ZStack {
+        Color.background.ignoresSafeArea()
+        HStack(spacing: 28) {
+            stateMark(.idle, 0.2, "Idle")
+            stateMark(.listening, 0.85, "Listen")
+            stateMark(.processing, 0.4, "Think")
+            stateMark(.speaking, 0.9, "Speak")
+        }
+    }
+    .preferredColorScheme(.dark)
+}
+
+#Preview("ARIA light") {
+    ZStack {
+        Color.paper.ignoresSafeArea()
+        HStack(spacing: 28) {
+            AuroraOrbView(state: .idle, amplitude: 0.2, size: 96, followPresence: false)
+            AuroraOrbView(state: .listening, amplitude: 0.8, size: 96, followPresence: false)
+            AuroraOrbView(state: .speaking, amplitude: 0.85, size: 32, followPresence: false)
+        }
+    }
+    .preferredColorScheme(.light)
+}
+
+@ViewBuilder
+private func stateMark(_ state: AROrbState, _ amplitude: Float, _ title: String) -> some View {
+    VStack(spacing: 8) {
+        AuroraOrbView(state: state, amplitude: amplitude, size: 96, followPresence: false)
+        Text(title)
+            .font(.caption)
+            .foregroundStyle(Color.paper)
+    }
 }
 

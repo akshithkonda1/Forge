@@ -133,12 +133,18 @@ final class AriaNestGeometryTests: XCTestCase {
                 && abs(a.rotation - b.rotation) < 0.00001
         )
         let coreA = AriaNestGeometry.orbCore(
-            time: 0.2, presence: .speaking, amplitude: 0.95, reduceMotion: false
+            time: 0.2, presence: .speaking, amplitude: 0.95, reduceMotion: false, speechEnvelope: 0.25
         )
         let coreB = AriaNestGeometry.orbCore(
-            time: 0.55, presence: .speaking, amplitude: 0.95, reduceMotion: false
+            time: 0.55, presence: .speaking, amplitude: 0.95, reduceMotion: false, speechEnvelope: 0.8
         )
-        XCTAssertFalse(abs(coreA.sx - coreB.sx) < 0.00001 && abs(coreA.sy - coreB.sy) < 0.00001)
+        XCTAssertEqual(coreA.sx, coreA.sy, accuracy: 0.0001)
+        XCTAssertEqual(coreB.sx, coreB.sy, accuracy: 0.0001)
+        XCTAssertGreaterThan(coreA.sx, 1)
+        XCTAssertLessThanOrEqual(coreA.sx, 1.08)
+        XCTAssertGreaterThan(coreB.sx, coreA.sx)
+        XCTAssertLessThanOrEqual(coreB.sx, 1.08)
+        XCTAssertEqual(coreA.diameter, AriaNestGeometry.orbDiameterSpeaking, accuracy: 0.0001)
         let still = AriaNestGeometry.orbCore(
             time: 99, presence: .speaking, amplitude: 0.95, reduceMotion: true
         )
@@ -235,6 +241,155 @@ final class AriaNestGeometryTests: XCTestCase {
             accuracy: 0.0001
         )
         XCTAssertLessThanOrEqual(AriaNestGeometry.StandBy.idleAmplitude, 0.22)
+    }
+
+    func testNestLifeIdleStillPoseIsFlat() {
+        let still = AriaNestGeometry.nestLife(
+            presence: .idle, amplitude: 0.9, time: 40, reduceMotion: true
+        )
+        XCTAssertEqual(still.hue, 0, accuracy: 0.0001)
+        XCTAssertEqual(still.glow, 0, accuracy: 0.0001)
+        XCTAssertEqual(still.glowDiameter, 0, accuracy: 0.0001)
+        XCTAssertEqual(still.sheen, 0, accuracy: 0.0001)
+        XCTAssertEqual(still.coreHeat, 0, accuracy: 0.0001)
+        let later = AriaNestGeometry.nestLife(
+            presence: .idle, amplitude: 0.2, time: 1, reduceMotion: true
+        )
+        XCTAssertEqual(still, later)
+    }
+
+    func testNestLifeStatesAreOrderedAndVoiceReactive() {
+        let idle = AriaNestGeometry.nestLife(presence: .idle, amplitude: 0.4, time: 0, reduceMotion: false)
+        let listen = AriaNestGeometry.nestLife(presence: .listening, amplitude: 0.2, time: 0, reduceMotion: false)
+        let think = AriaNestGeometry.nestLife(presence: .processing, amplitude: 0.4, time: 0, reduceMotion: false)
+        let speak = AriaNestGeometry.nestLife(presence: .speaking, amplitude: 0.4, time: 0, reduceMotion: false)
+        XCTAssertLessThan(idle.hue, listen.hue)
+        XCTAssertLessThan(listen.hue, think.hue)
+        XCTAssertLessThan(think.hue, speak.hue)
+        XCTAssertLessThan(idle.glow, listen.glow)
+        XCTAssertLessThan(listen.glow, think.glow)
+        XCTAssertLessThan(think.glow, speak.glow)
+        let quiet = AriaNestGeometry.nestLife(presence: .listening, amplitude: 0.05, time: 0.2, reduceMotion: false)
+        let loud = AriaNestGeometry.nestLife(presence: .listening, amplitude: 0.95, time: 0.2, reduceMotion: false)
+        XCTAssertGreaterThan(loud.glow, quiet.glow)
+        XCTAssertGreaterThan(loud.glowDiameter, quiet.glowDiameter)
+        for life in [idle, listen, think, speak, quiet, loud] {
+            XCTAssertLessThanOrEqual(life.glowDiameter, AriaNestGeometry.glowDiameterCeiling)
+        }
+    }
+
+    func testNestLifeBreathesAndThinkingSheenMoves() {
+        let idleA = AriaNestGeometry.nestLife(presence: .idle, amplitude: 0.2, time: 0.1, reduceMotion: false)
+        let idleB = AriaNestGeometry.nestLife(presence: .idle, amplitude: 0.2, time: 1.3, reduceMotion: false)
+        XCTAssertNotEqual(idleA.glow, idleB.glow)
+        let thinkA = AriaNestGeometry.nestLife(presence: .processing, amplitude: 0.4, time: 0.1, reduceMotion: false)
+        let thinkB = AriaNestGeometry.nestLife(presence: .processing, amplitude: 0.4, time: 1.4, reduceMotion: false)
+        XCTAssertNotEqual(thinkA.sheen, thinkB.sheen)
+        let heldA = AriaNestGeometry.nestLife(presence: .processing, amplitude: 0.4, time: 0.1, reduceMotion: true)
+        let heldB = AriaNestGeometry.nestLife(presence: .processing, amplitude: 0.4, time: 9, reduceMotion: true)
+        XCTAssertEqual(heldA.sheen, heldB.sheen, accuracy: 0.0001)
+        XCTAssertEqual(heldA.glow, 0, accuracy: 0.0001)
+        XCTAssertGreaterThan(heldA.hue, 0)
+    }
+
+    func testOrbitsStepFromIdleToSpeaking() {
+        XCTAssertEqual(AriaNestGeometry.listeningOrbitScale, 1.15, accuracy: 0.0001)
+        XCTAssertEqual(AriaNestGeometry.processingOrbitScale, 0.92, accuracy: 0.0001)
+        for index in 0..<AriaNestGeometry.ringCount {
+            let idle = abs(AriaNestGeometry.orbitHz(index: index, presence: .idle))
+            let listen = abs(AriaNestGeometry.orbitHz(index: index, presence: .listening))
+            let think = abs(AriaNestGeometry.orbitHz(index: index, presence: .processing))
+            let speak = abs(AriaNestGeometry.orbitHz(index: index, presence: .speaking))
+            XCTAssertLessThan(idle, listen)
+            XCTAssertLessThan(listen, think)
+            XCTAssertLessThan(think, speak)
+        }
+    }
+
+    func testInkStaysInsideCompactAndHeroFrames() {
+        let sizes = [14.0, 16, 18, 22, 28, 32, 36, 40, 56, 96, 132, 160, 220]
+        for size in sizes {
+            for presence in [
+                AriaNestGeometry.Presence.idle,
+                .listening,
+                .processing,
+                .speaking,
+            ] {
+                let life = AriaNestGeometry.nestLife(
+                    presence: presence, amplitude: 1, time: 0.4, reduceMotion: false
+                )
+                XCTAssertTrue(
+                    AriaNestGeometry.inkStaysInsideFrame(size: size, glowDiameter: life.glowDiameter),
+                    "clipped at \(size) \(presence)"
+                )
+            }
+            XCTAssertTrue(AriaNestGeometry.inkStaysInsideFrame(size: size, glowDiameter: 0))
+        }
+        XCTAssertFalse(
+            AriaNestGeometry.inkStaysInsideFrame(size: 14, glowDiameter: 0.95),
+            "an oversized energy path must fail the frame check"
+        )
+    }
+
+    func testSpeakingSwellStaysUniformAndInsideEightPercent() {
+        for envelope in [0.0, 0.25, 0.55, 0.7, 1.0] {
+            let core = AriaNestGeometry.orbCore(
+                time: 3.2, presence: .speaking, amplitude: 0.95,
+                reduceMotion: false, speechEnvelope: envelope
+            )
+            XCTAssertEqual(core.sx, core.sy, accuracy: 0.0001)
+            XCTAssertGreaterThanOrEqual(core.sx, 1)
+            XCTAssertLessThanOrEqual(core.sx, 1.08)
+            XCTAssertEqual(core.diameter, AriaNestGeometry.orbDiameterSpeaking, accuracy: 0.0001)
+        }
+        let rest = AriaNestGeometry.speakingScale(envelope: 0)
+        let full = AriaNestGeometry.speakingScale(envelope: 1)
+        XCTAssertEqual(rest, 1, accuracy: 0.0001)
+        XCTAssertEqual(full, 1.08, accuracy: 0.0001)
+        let life = AriaNestGeometry.nestLife(
+            presence: .speaking, amplitude: 0.9, time: 1.2, reduceMotion: false, speechEnvelope: 1
+        )
+        XCTAssertEqual(life.sheen, 0, accuracy: 0.0001)
+        XCTAssertEqual(life.coreHeat, 0.52, accuracy: 0.0001)
+        XCTAssertLessThanOrEqual(life.coreHeat, AriaNestGeometry.hearthSpecularMax)
+    }
+
+    func testSpeechEnvelopeAttacksFasterThanItReleases() {
+        let dt = AriaNestGeometry.tickInterval
+        var rising = AriaNestGeometry.SpeechEnvelopeFollower(level: 0.4, lastTime: 1)
+        let up = rising.advance(time: 1 + dt, target: 0.5)
+        var falling = AriaNestGeometry.SpeechEnvelopeFollower(level: 0.5, lastTime: 1)
+        let down = falling.advance(time: 1 + dt, target: 0.4)
+        XCTAssertGreaterThan(up - 0.4, 0.5 - down)
+        var clock = AriaNestGeometry.SpeechEnvelopeFollower(level: 0, lastTime: 0)
+        let once = clock.advance(time: 2, target: 1)
+        let twice = clock.advance(time: 2, target: 1)
+        XCTAssertEqual(once, twice, accuracy: 0.0001)
+        let tick = AriaNestGeometry.tickInterval
+        var framed = AriaNestGeometry.SpeechEnvelopeFollower(level: 0, lastTime: 0)
+        let frame = framed.advance(time: 10, target: 1)
+        let redraw = framed.advance(time: 10 + tick * 0.4, target: 1)
+        XCTAssertEqual(frame, redraw, accuracy: 0.0001)
+        let later = framed.advance(time: 10 + tick, target: 1)
+        XCTAssertGreaterThan(later, frame)
+        XCTAssertEqual(AriaNestGeometry.heroBreathWhileSpeaking(breath: 1.028, speechEnvelope: 0), 1.028, accuracy: 0.0001)
+        XCTAssertEqual(AriaNestGeometry.heroBreathWhileSpeaking(breath: 1.028, speechEnvelope: 1), 1, accuracy: 0.0001)
+        XCTAssertEqual(AriaNestGeometry.heroBreathWhileSpeaking(breath: 0.972, speechEnvelope: 0.5), 0.986, accuracy: 0.0001)
+        let phraseA = AriaNestGeometry.speakingPhraseDrive(time: 0.4)
+        let phraseB = AriaNestGeometry.speakingPhraseDrive(time: 0.4 + 1 / 0.55)
+        XCTAssertNotEqual(phraseA, phraseB, accuracy: 0.02)
+    }
+
+    func testMixIsOneStrokeColor() {
+        let pearl = AriaNestGeometry.rgb(hex: AriaNestGeometry.pearlHex)
+        let orange = AriaNestGeometry.rgb(hex: AriaNestGeometry.forgeOrangeHex)
+        XCTAssertEqual(AriaNestGeometry.mix(pearl, orange, 0), pearl)
+        XCTAssertEqual(AriaNestGeometry.mix(pearl, orange, 1), orange)
+        let mid = AriaNestGeometry.mix(pearl, orange, 0.5)
+        XCTAssertEqual(mid.r, (pearl.r + orange.r) / 2, accuracy: 0.0001)
+        XCTAssertEqual(mid.g, (pearl.g + orange.g) / 2, accuracy: 0.0001)
+        XCTAssertEqual(AriaNestGeometry.ringAccentHex(index: 2, lightField: false), AriaNestGeometry.forgeOrangeHex)
+        XCTAssertEqual(AriaNestGeometry.ringAccentHex(index: 0, lightField: true), AriaNestGeometry.lightInkHex)
     }
 
     func testStrokeNeverDropsBelowCompactFloor() {

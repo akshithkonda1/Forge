@@ -68,18 +68,19 @@ struct VoiceOrbOverlay: View {
     }
 
     private var orb: some View {
-        AuroraOrbView(
-            state:     speech.voiceState.orbState,
-            amplitude: max(speech.amplitude, 0.35),
-            mood:      mood,
-            size:      orbSize,
-            followPresence: true
-        )
-        .environment(\.forgeMinimalAnimation, reduceMotion || !orbIsLive)
-        .frame(height: orbSize + FDS.Spacing.lg)
-        .contentShape(Circle())
-        .onTapGesture { handleOrbTap() }
-        .accessibilityAddTraits(.isButton)
+        Button(action: handleOrbTap) {
+            AuroraOrbView(
+                state:     speech.voiceState.orbState,
+                amplitude: max(speech.amplitude, 0.35),
+                mood:      mood,
+                size:      orbSize,
+                followPresence: true
+            )
+            .environment(\.forgeMinimalAnimation, reduceMotion || !orbIsLive)
+            .frame(height: orbSize + FDS.Spacing.lg)
+            .contentShape(Circle())
+        }
+        .buttonStyle(AriaNestPressStyle())
         .accessibilityLabel(speech.voiceState.label)
         .accessibilityHint(speech.voiceState.sublabel)
     }

@@ -216,7 +216,7 @@ struct AriaInterviewLayout: View {
             .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AriaNestPressStyle())
         .accessibilityLabel("Replay ARIA")
         .accessibilityHint("Plays her last line")
         .accessibilityValue(spokenMuted ? "Voice is muted" : "")

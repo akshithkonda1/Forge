@@ -754,7 +754,7 @@ struct ARIATabButton: View {
             .frame(minHeight: ShellTabStyle.rowHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AriaNestPressStyle(haptic: false))
         .onLongPressGesture(minimumDuration: 0.55) {
             toggleVoiceMode()
         }
