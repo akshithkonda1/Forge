@@ -30,6 +30,11 @@ The online model:
   * A **self-training critic** (``self_trainer.py``): ARIA predicts at
     commit, self-labels conversation, judges right/wrong, and tunes her
     own step size. Dummy never owns this.
+  * A **predictive bundle** (``predictive.py``): forward series, tomorrow's
+    readiness when today was measured, and follow-through. The generalized
+    path (no calendar, no body) still gets the bundle and abstains when
+    history is thin. Health series stay on the request; they are not
+    written onto the persona.
   * A **supervision plan** (``context_plan.py``): raw data is evaluated
     (including aging pace — wear vs repair, not a diagnosis) into a plan
     stored as context. ARIA coaches from that plan. Outcomes credit the
@@ -251,6 +256,8 @@ class PersonaState:
     last_plan: dict[str, Any] | None = None
     last_plan_choice: str | None = None
     last_aging_pace: str | None = None
+    # Behavioral aggregates only. Never a health series. See predictive.sanitize_action_model.
+    action_model: dict[str, Any] = field(default_factory=dict)
 
     @property
     def n(self) -> int:
@@ -314,6 +321,7 @@ class PersonaState:
             "last_plan": dict(self.last_plan) if self.last_plan else None,
             "last_plan_choice": self.last_plan_choice,
             "last_aging_pace": self.last_aging_pace,
+            "action_model": _safe_action_model(self.action_model),
             "n": self.n,
             "confidence": self.confidence(),
             "preferred_slot": self.preferred_slot(),
@@ -480,7 +488,14 @@ class PersonaState:
         state.last_aging_pace = (
             str(pace) if pace in ("faster", "on_pace", "slower", "unknown") else None
         )
+        state.action_model = _safe_action_model(data.get("action_model"))
         return state
+
+
+def _safe_action_model(raw: Any) -> dict[str, Any]:
+    from . import predictive
+
+    return predictive.sanitize_action_model(raw)
 
 
 # --- Online updates ----------------------------------------------------------
@@ -508,12 +523,25 @@ def observe_conversation(state: PersonaState, message: str) -> PersonaState:
     text = (message or "").lower()
     state.n_chat += 1
     hit = False
+    hits: list[str] = []
     for domain, cues in _DOMAIN_CUES.items():
         if any(c in text for c in cues):
             _bump(state.domain, domain, 1.0)
+            hits.append(domain)
             hit = True
     if not hit:
         _bump(state.domain, "lifestyle", 0.3)
+    else:
+        from . import predictive
+
+        slot = None
+        if "morning" in text:
+            slot = "morning"
+        elif "tonight" in text or "evening" in text:
+            slot = "evening"
+        elif "afternoon" in text or "midday" in text or "lunch" in text:
+            slot = "midday"
+        predictive.note_talk(state, hits, slot=slot)
     return state
 
 
@@ -604,6 +632,9 @@ def observe_workout(
     del intensity  # reserved: intensity-given-readiness head
     state.n_workout += 1
     _bump(state.follow, "complete" if completed else "skip", 1.0)
+    from . import predictive
+
+    predictive.score_follow(state, 1.0 if completed else 0.0)
     if hour is not None:
         if hour < 12:
             slot = "morning"
@@ -618,12 +649,40 @@ def observe_workout(
             state.complete_when_evening_busy += 1.0
         else:
             state.skip_when_evening_busy += 1.0
+    slot = None
+    if hour is not None:
+        if hour < 12:
+            slot = "morning"
+        elif hour < 17:
+            slot = "midday"
+        else:
+            slot = "evening"
+    predictive.observe_action(
+        state,
+        completed=completed,
+        slot=slot,
+        domain="training",
+        context=_action_context(state, slot),
+    )
     return state
 
 
+def _action_context(state: PersonaState, slot: str | None) -> str:
+    parts = str(state.last_bucket or "clear|mixed").split("|")
+    cal = parts[0] if parts and parts[0] in {"clear", "evening_busy", "headline"} else "clear"
+    body = parts[1] if len(parts) > 1 and parts[1] in {"depleted", "mixed", "recovered"} else "mixed"
+    stance = state.last_stance if state.last_stance in {"protect", "proceed", "fuel", "clarify"} else "unknown"
+    # Match the slot adapt() will look up. `unknown` is never that slot.
+    when = slot if slot in {"morning", "midday", "evening"} else state.preferred_slot()
+    return f"{cal}|{body}|{when}|{stance}"
+
+
 def observe_sleep_nudge(state: PersonaState, *, followed: bool) -> PersonaState:
-    """A wind-down / bedtime nudge landed or didn't — same follow axis as workouts."""
+    """A wind-down nudge. It does not score or rewrite workout follow-through."""
     _bump(state.follow, "complete" if followed else "skip", 0.6)
+    from . import predictive
+
+    predictive.note_talk(state, ["sleep"])
     _bump(state.ingest, "sleep", 0.8)
     _bump(state.domain, "sleep", 0.4)
     state.n_ingest += 1
@@ -1443,6 +1502,7 @@ class Adaptation:
     stress_state: str = "unknown"
     ask_next: str = ""
     better_life: dict[str, Any] | None = None
+    predictions: dict[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -1487,6 +1547,7 @@ class Adaptation:
             "stress_state": self.stress_state,
             "ask_next": self.ask_next,
             "better_life": dict(self.better_life) if self.better_life else None,
+            "predictive": dict(self.predictions) if self.predictions else None,
             "years_claimed": None,
             "supervision_plan": {
                 "aging_pace": self.aging_pace,
@@ -1563,7 +1624,20 @@ class Adaptation:
             "(sleep, stress, a gathering, work). Never say they aged N years. "
             "Ask only ask_next. Follow better_life pillars for a better life, "
             "not a hero week. "
+            + self._predictive_instructions()
             + extra
+        )
+
+    def _predictive_instructions(self) -> str:
+        if not isinstance(self.predictions, dict):
+            return ""
+        line = str(self.predictions.get("line") or "").strip()
+        if not line:
+            return ""
+        return (
+            f"- predictive: {line}\n"
+            "Use a predictive target only when it is firm. When it is withheld, "
+            "say the history is too thin and do not invent a score or a trend. "
         )
 
 
@@ -1644,6 +1718,13 @@ def adapt(
             plan_fields = context_plan.draft_plan(message, ctx, state).as_dict()
         except Exception:
             plan_fields = {}
+    from . import predictive
+
+    predictions = predictive.from_turn(
+        ctx,
+        state,
+        context_key=f"{key}|{state.preferred_slot()}|{stance}",
+    ).to_dict()
     return Adaptation(
         stance=stance,
         lead_domain=lead,
@@ -1692,6 +1773,7 @@ def adapt(
         better_life=dict(plan_fields.get("better_life"))
         if isinstance(plan_fields.get("better_life"), dict)
         else None,
+        predictions=predictions,
     )
 
 
@@ -1853,6 +1935,7 @@ def apply_chat_turn(
         ctx=ctx,
     )
     brief = adapt(message, ctx, state)
+    _remember_follow_forecast(state, brief)
     commit_action(
         state,
         brief.bucket_key,
@@ -1864,6 +1947,20 @@ def apply_chat_turn(
         sources=brief.sources,
     )
     return brief
+
+
+def _remember_follow_forecast(state: PersonaState, brief: Adaptation) -> None:
+    """Store the follow-through probability after adapt, without changing adapt."""
+    from . import predictive
+
+    probability = None
+    forecasts = (brief.predictions or {}).get("forecasts") if isinstance(brief.predictions, dict) else None
+    for item in forecasts or []:
+        if not isinstance(item, dict) or item.get("target") != "follow_through" or not item.get("firm"):
+            continue
+        probs = item.get("probabilities") if isinstance(item.get("probabilities"), dict) else {}
+        probability = probs.get("complete")
+    predictive.remember_follow(state, probability)
 
 
 def apply_workout_outcome(
