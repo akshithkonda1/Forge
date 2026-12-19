@@ -120,9 +120,9 @@ struct AILifeAnalysisCard: View {
     /// Today's readiness. 0 means "not measured", so it says so instead of "Low".
     static func recovery(_ today: LifeBreakdownInput) -> Row {
         guard let score = today.readiness, score > 0 else {
-            return ("heart.fill", "Recovery", "No readiness yet", "75+", .good)
+            return ("heart.fill", "Readiness", "No readiness yet", "75+", .good)
         }
-        return ("heart.fill", "Recovery", "Readiness \(score)", "75+",
+        return ("heart.fill", "Readiness", "Readiness \(score)", "75+",
                 score >= 75 ? .excellent : score >= 50 ? .good : .warning)
     }
 

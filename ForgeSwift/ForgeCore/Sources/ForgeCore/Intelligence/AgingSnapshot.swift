@@ -145,7 +145,7 @@ public struct AgingSnapshot: Sendable, Equatable {
         if let chrono, let hrvMs = positive(hrv) {
             let years = estimatedAutonomicAge(fromHRV: hrvMs, chronologicalAge: chrono)
             estimated["autonomic_age_est"] = (years, 0.5, "hrv")
-            components.append(AgingComponent(name: "Recovery", years: years, state: deltaState(years - chrono), source: "HRV"))
+            components.append(AgingComponent(name: "Heart rate variability", years: years, state: deltaState(years - chrono), source: "HRV"))
         }
         if let chrono, let hours = positive(sleepHours) {
             let years = estimatedSleepAge(fromHours: hours, chronologicalAge: chrono)
