@@ -208,7 +208,7 @@ final class AriaVoiceSession {
         let deferredListen = listenAfterInterruption
         pendingInterruptionTurn = 0
         listenAfterInterruption = false
-        guard isActive, !AriaPresence.shared.isSpeaking else { return }
+        guard isActive, !AriaPresence.shared.isSpeaking, phase != .thinking else { return }
         let sameTurn = pending != 0 && pending == interruptionTurn && phase == .speaking
         guard sameTurn || deferredListen else { return }
         markListening()
@@ -224,14 +224,28 @@ final class AriaVoiceSession {
     private func retireInterruptionResume() {
         interruptionTurn += 1
         pendingInterruptionTurn = 0
+        listenAfterInterruption = false
     }
 
-    func markListening() {
+    /// Kokoro produced audio, so the session is usable again even if the
+    /// interruption-ended event never arrived.
+    func noteAudiblePlayback() {
+        sessionInterrupted = false
+        micHeldForInterruption = false
+        listenAfterInterruption = false
+        pendingInterruptionTurn = 0
+    }
+
+    func markListening(userInitiated: Bool = false) {
         guard isActive else { return }
-        if sessionInterrupted || micHeldForInterruption {
+        if !userInitiated && (sessionInterrupted || micHeldForInterruption) {
             listenAfterInterruption = true
             return
         }
+        sessionInterrupted = false
+        micHeldForInterruption = false
+        listenAfterInterruption = false
+        pendingInterruptionTurn = 0
         applyPhase(.listening)
         speech?.voiceState = .listening
         if capturesMic, transport?.usesOnDeviceBrain == true {

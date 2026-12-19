@@ -285,6 +285,7 @@ final class AriaPresence {
             )
             guard generation == kokoroGeneration else { return }
             if started {
+                AriaVoiceSession.shared.noteAudiblePlayback()
                 return
             }
             // Kokoro failed: leave the text on screen. Never allocate or
