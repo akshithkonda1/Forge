@@ -36,6 +36,7 @@ enum AriaKokoroEngine {
         guard !line.isEmpty else { return false }
         guard !AriaKokoroVoice.allowsNetworkAtSpeakTime else { return false }
         registerDefaultEngine()
+        ensurePlaybackInterruptionObserver()
         return await AriaVoiceEngineRegistry.shared.speak(
             line,
             voiceID: AriaKokoroVoice.sanitizePreset(voiceID),
@@ -49,6 +50,39 @@ enum AriaKokoroEngine {
 
     static func noteRuntimeBecameAvailable() {
         AriaKokoroRuntimeSynthesizer.shared.allowRetryAfterLoad()
+    }
+
+    /// System interruptions only. An app-requested session deactivation,
+    /// including speech recognition releasing the session, must not cut off
+    /// a Kokoro line. `stopSpeaking` bumps the presence generation so the
+    /// in-flight `speak` is not reported as a failed mouth.
+    private static var interruptionObserver: Any?
+
+    private static func ensurePlaybackInterruptionObserver() {
+        guard interruptionObserver == nil else { return }
+        let session = AVAudioSession.sharedInstance()
+        if #available(iOS 27, *) {
+            interruptionObserver = NotificationCenter.default.addObserver(
+                of: session,
+                for: AVAudioSession.DidBecomeInactiveMessage.self
+            ) { message in
+                if case .systemInterruption = message.deactivationResult {
+                    AriaPresence.shared.stopSpeaking()
+                }
+            }
+        } else {
+            interruptionObserver = NotificationCenter.default.addObserver(
+                forName: AVAudioSession.interruptionNotification,
+                object: session,
+                queue: .main
+            ) { note in
+                let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
+                MainActor.assumeIsolated {
+                    AriaPresence.shared.stopSpeaking()
+                }
+            }
+        }
     }
 }
 
@@ -117,7 +151,6 @@ final class AriaKokoroRuntimeSynthesizer {
     private var playGeneration = 0
     private var speakGeneration = 0
     private var levelTask: Task<Void, Never>?
-    private var interruptionObserver: Any?
     private var testBackend: AriaKokoroEngineTestBackend?
 
     private init() {}
@@ -261,7 +294,6 @@ final class AriaKokoroRuntimeSynthesizer {
             AriaPresence.shared.setOutputLevel(nil)
             return false
         }
-        ensureInterruptionObserver()
         self.engine = engine
         self.player = player
         playGeneration += 1
@@ -311,31 +343,6 @@ final class AriaKokoroRuntimeSynthesizer {
                 guard self.playGeneration == playID else { return }
                 AriaPresence.shared.setOutputLevel(level)
                 try? await Task.sleep(nanoseconds: AriaSpeechLevelEnvelope.publishIntervalNanoseconds)
-            }
-        }
-    }
-
-    private func ensureInterruptionObserver() {
-        guard interruptionObserver == nil else { return }
-        let session = AVAudioSession.sharedInstance()
-        if #available(iOS 27, *) {
-            interruptionObserver = NotificationCenter.default.addObserver(
-                of: session,
-                for: AVAudioSession.DidBecomeInactiveMessage.self
-            ) { [weak self] _ in
-                self?.stop()
-            }
-        } else {
-            interruptionObserver = NotificationCenter.default.addObserver(
-                forName: AVAudioSession.interruptionNotification,
-                object: session,
-                queue: .main
-            ) { [weak self] note in
-                let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
-                MainActor.assumeIsolated {
-                    self?.stop()
-                }
             }
         }
     }
