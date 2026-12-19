@@ -38,6 +38,9 @@ final class AriaVoiceSession {
     /// Set by `speakAndEnd`: the session stops once this line is spoken.
     @ObservationIgnored
     private var endsAfterSpeaking = false
+    /// The system owns the audio session. Do not open the mic until it ends.
+    @ObservationIgnored
+    private var micHeldForInterruption = false
 
     var activeTransport: AriaVoiceTransport? { isActive ? transport : nil }
 
@@ -78,6 +81,7 @@ final class AriaVoiceSession {
 
     func stop() {
         endsAfterSpeaking = false
+        micHeldForInterruption = false
         startGeneration += 1
         liveSocket?.close()
         liveSocket = nil
@@ -159,8 +163,8 @@ final class AriaVoiceSession {
 
     /// The system took the audio session while ARIA was speaking.
     /// A safety line that should end the session still ends it. Any other
-    /// turn leaves listening without opening the mic; the interruption
-    /// still owns the session.
+    /// turn keeps the speaking affordance and does not open the mic until
+    /// `mouthInterruptionEnded`.
     func mouthInterrupted() {
         if endsAfterSpeaking {
             endsAfterSpeaking = false
@@ -168,8 +172,16 @@ final class AriaVoiceSession {
             return
         }
         guard isActive, phase == .speaking else { return }
-        applyPhase(.listening)
-        speech?.voiceState = .listening
+        micHeldForInterruption = capturesMic && transport?.usesOnDeviceBrain == true
+    }
+
+    /// The interruption released the session. Open the mic only when the
+    /// system says playback may resume and this turn was waiting to listen.
+    func mouthInterruptionEnded(shouldResume: Bool) {
+        let held = micHeldForInterruption
+        micHeldForInterruption = false
+        guard held, isActive, shouldResume else { return }
+        markListening()
     }
 
     func markThinking() {
@@ -179,7 +191,7 @@ final class AriaVoiceSession {
     }
 
     func markListening() {
-        guard isActive else { return }
+        guard isActive, !micHeldForInterruption else { return }
         applyPhase(.listening)
         speech?.voiceState = .listening
         if capturesMic, transport?.usesOnDeviceBrain == true {

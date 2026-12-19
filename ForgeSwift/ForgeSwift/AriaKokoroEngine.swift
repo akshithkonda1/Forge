@@ -54,34 +54,56 @@ enum AriaKokoroEngine {
 
     /// System interruptions only. An app-requested session deactivation,
     /// including speech recognition releasing the session, must not cut off
-    /// a Kokoro line. Stopping the mouth also ends a safety line and leaves
-    /// any other turn listening without opening the mic.
-    private static var interruptionObserver: Any?
+    /// a Kokoro line. The mic stays closed until the interruption ends and
+    /// the system says listening may resume.
+    private static var interruptionObservers: [Any] = []
 
     private static func ensurePlaybackInterruptionObserver() {
-        guard interruptionObserver == nil else { return }
+        guard interruptionObservers.isEmpty else { return }
         let session = AVAudioSession.sharedInstance()
         if #available(iOS 27, *) {
-            interruptionObserver = NotificationCenter.default.addObserver(
-                of: session,
-                for: AVAudioSession.DidBecomeInactiveMessage.self
-            ) { message in
-                if case .systemInterruption = message.deactivationResult {
-                    Self.noteSystemInterruption()
+            interruptionObservers.append(
+                NotificationCenter.default.addObserver(
+                    of: session,
+                    for: AVAudioSession.DidBecomeInactiveMessage.self
+                ) { message in
+                    if case .systemInterruption = message.deactivationResult {
+                        Self.noteSystemInterruption()
+                    }
                 }
-            }
+            )
+            interruptionObservers.append(
+                NotificationCenter.default.addObserver(
+                    of: session,
+                    for: AVAudioSession.ResumptionRecommendationMessage.self
+                ) { message in
+                    AriaVoiceSession.shared.mouthInterruptionEnded(
+                        shouldResume: message.recommendation == .shouldResume
+                    )
+                }
+            )
         } else {
-            interruptionObserver = NotificationCenter.default.addObserver(
-                forName: AVAudioSession.interruptionNotification,
-                object: session,
-                queue: .main
-            ) { note in
-                let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
-                MainActor.assumeIsolated {
-                    Self.noteSystemInterruption()
+            interruptionObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: AVAudioSession.interruptionNotification,
+                    object: session,
+                    queue: .main
+                ) { note in
+                    let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                    let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+                    MainActor.assumeIsolated {
+                        if type == AVAudioSession.InterruptionType.began.rawValue {
+                            Self.noteSystemInterruption()
+                            return
+                        }
+                        guard type == AVAudioSession.InterruptionType.ended.rawValue else { return }
+                        AriaVoiceSession.shared.mouthInterruptionEnded(
+                            shouldResume: AVAudioSession.InterruptionOptions(rawValue: options)
+                                .contains(.shouldResume)
+                        )
+                    }
                 }
-            }
+            )
         }
     }
 
