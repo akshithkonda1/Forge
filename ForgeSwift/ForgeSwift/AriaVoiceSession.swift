@@ -39,8 +39,16 @@ final class AriaVoiceSession {
     @ObservationIgnored
     private var endsAfterSpeaking = false
     /// The system owns the audio session. Do not open the mic until it ends.
+    /// A newer reply may retire the resume turn without clearing this.
+    @ObservationIgnored
+    private var sessionInterrupted = false
     @ObservationIgnored
     private var micHeldForInterruption = false
+    /// `markListening()` was asked for while the interruption still owned
+    /// the session. Open the mic when the interruption ends, unless a new
+    /// Kokoro line is already playing.
+    @ObservationIgnored
+    private var listenAfterInterruption = false
     /// Bumped when a newer turn replaces the interrupted one, so the end
     /// event cannot open the mic over that newer line.
     @ObservationIgnored
@@ -87,7 +95,9 @@ final class AriaVoiceSession {
 
     func stop() {
         endsAfterSpeaking = false
+        sessionInterrupted = false
         micHeldForInterruption = false
+        listenAfterInterruption = false
         pendingInterruptionTurn = 0
         startGeneration += 1
         liveSocket?.close()
@@ -180,6 +190,7 @@ final class AriaVoiceSession {
             return
         }
         guard isActive, phase == .speaking else { return }
+        sessionInterrupted = true
         interruptionTurn += 1
         pendingInterruptionTurn = interruptionTurn
         micHeldForInterruption = capturesMic && transport?.usesOnDeviceBrain == true
@@ -191,10 +202,15 @@ final class AriaVoiceSession {
     /// advice about that interrupted audio, which this mouth does not restart.
     func mouthInterruptionEnded(shouldResume: Bool) {
         _ = shouldResume
-        let pending = pendingInterruptionTurn
-        pendingInterruptionTurn = 0
+        sessionInterrupted = false
         micHeldForInterruption = false
-        guard pending != 0, pending == interruptionTurn, isActive, phase == .speaking else { return }
+        let pending = pendingInterruptionTurn
+        let deferredListen = listenAfterInterruption
+        pendingInterruptionTurn = 0
+        listenAfterInterruption = false
+        guard isActive, !AriaPresence.shared.isSpeaking else { return }
+        let sameTurn = pending != 0 && pending == interruptionTurn && phase == .speaking
+        guard sameTurn || deferredListen else { return }
         markListening()
     }
 
@@ -208,11 +224,14 @@ final class AriaVoiceSession {
     private func retireInterruptionResume() {
         interruptionTurn += 1
         pendingInterruptionTurn = 0
-        micHeldForInterruption = false
     }
 
     func markListening() {
-        guard isActive, !micHeldForInterruption else { return }
+        guard isActive else { return }
+        if sessionInterrupted || micHeldForInterruption {
+            listenAfterInterruption = true
+            return
+        }
         applyPhase(.listening)
         speech?.voiceState = .listening
         if capturesMic, transport?.usesOnDeviceBrain == true {
