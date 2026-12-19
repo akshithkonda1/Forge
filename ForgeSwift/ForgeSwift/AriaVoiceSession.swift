@@ -208,7 +208,7 @@ final class AriaVoiceSession {
         let deferredListen = listenAfterInterruption
         pendingInterruptionTurn = 0
         listenAfterInterruption = false
-        guard isActive, !AriaPresence.shared.isSpeaking, phase != .thinking else { return }
+        guard isActive, !AriaPresence.shared.isSpeaking, phase != .thinking, phase != .listening else { return }
         let sameTurn = pending != 0 && pending == interruptionTurn && phase == .speaking
         guard sameTurn || deferredListen else { return }
         markListening()
@@ -236,21 +236,17 @@ final class AriaVoiceSession {
 
     func markListening(userInitiated: Bool = false) {
         guard isActive else { return }
-        let blocked = sessionInterrupted || micHeldForInterruption
-        if blocked && !userInitiated {
+        if !userInitiated && (sessionInterrupted || micHeldForInterruption) {
             listenAfterInterruption = true
             return
         }
-        if blocked {
-            // The tap can try now. Keep the end event so a failed start
-            // still restores listening when the system releases the session.
-            listenAfterInterruption = true
-        } else {
-            sessionInterrupted = false
-            micHeldForInterruption = false
-            listenAfterInterruption = false
-            pendingInterruptionTurn = 0
-        }
+        // A user tap takes the turn. Clear the hold so a missed end event
+        // cannot block the next automatic listen, and drop the deferred
+        // listen so that end event cannot restart recognition.
+        sessionInterrupted = false
+        micHeldForInterruption = false
+        listenAfterInterruption = false
+        pendingInterruptionTurn = 0
         applyPhase(.listening)
         speech?.voiceState = .listening
         if capturesMic, transport?.usesOnDeviceBrain == true {
