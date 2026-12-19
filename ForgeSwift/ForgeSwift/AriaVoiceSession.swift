@@ -157,6 +157,21 @@ final class AriaVoiceSession {
         markListening()
     }
 
+    /// The system took the audio session while ARIA was speaking.
+    /// A safety line that should end the session still ends it. Any other
+    /// turn leaves listening without opening the mic; the interruption
+    /// still owns the session.
+    func mouthInterrupted() {
+        if endsAfterSpeaking {
+            endsAfterSpeaking = false
+            stop()
+            return
+        }
+        guard isActive, phase == .speaking else { return }
+        applyPhase(.listening)
+        speech?.voiceState = .listening
+    }
+
     func markThinking() {
         guard isActive else { return }
         applyPhase(.thinking)

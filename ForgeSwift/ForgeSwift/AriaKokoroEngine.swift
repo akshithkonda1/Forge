@@ -54,8 +54,8 @@ enum AriaKokoroEngine {
 
     /// System interruptions only. An app-requested session deactivation,
     /// including speech recognition releasing the session, must not cut off
-    /// a Kokoro line. `stopSpeaking` bumps the presence generation so the
-    /// in-flight `speak` is not reported as a failed mouth.
+    /// a Kokoro line. Stopping the mouth also ends a safety line and leaves
+    /// any other turn listening without opening the mic.
     private static var interruptionObserver: Any?
 
     private static func ensurePlaybackInterruptionObserver() {
@@ -67,7 +67,7 @@ enum AriaKokoroEngine {
                 for: AVAudioSession.DidBecomeInactiveMessage.self
             ) { message in
                 if case .systemInterruption = message.deactivationResult {
-                    AriaPresence.shared.stopSpeaking()
+                    Self.noteSystemInterruption()
                 }
             }
         } else {
@@ -79,10 +79,15 @@ enum AriaKokoroEngine {
                 let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
                 guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
                 MainActor.assumeIsolated {
-                    AriaPresence.shared.stopSpeaking()
+                    Self.noteSystemInterruption()
                 }
             }
         }
+    }
+
+    private static func noteSystemInterruption() {
+        AriaPresence.shared.stopSpeaking()
+        AriaVoiceSession.shared.mouthInterrupted()
     }
 }
 

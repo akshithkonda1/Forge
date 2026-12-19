@@ -276,6 +276,8 @@ final class AriaPresence {
         let config = AriaVoiceMouth.currentKokoroConfig()
         Task { @MainActor in
             try? await session.activate()
+            // An interruption during activation already stopped this line.
+            guard generation == kokoroGeneration else { return }
             let started = await AriaKokoroEngine.speak(
                 text,
                 voiceID: config.voiceID,
