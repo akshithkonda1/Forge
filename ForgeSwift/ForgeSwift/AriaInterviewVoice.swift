@@ -234,9 +234,9 @@ enum AriaInterviewVoice {
     static func introLine(firstName: String, questLabel: String?) -> String {
         let quest = questLabel.map { " You already picked \($0) — we’ll go from there." } ?? ""
         if firstName.isEmpty {
-            return "Hi — I'm ARIA. I'm really glad you're here. How can I help you? I'll notice your sleep and your day like a friend. Trainer, doctor, therapist — flavors when you need them, not who I am. About a minute. Skip anything."
+            return "Hi — I'm ARIA. I'm really glad you're here. How can I help you? I'll notice your sleep and your day like a friend. A trainer-style check-in when you want one — not clinical care. About a minute. Skip anything."
         }
-        return "Hey \(firstName) — I'm ARIA. I'm really glad you're here. How can I help you?\(quest) I'll notice your sleep and your day like a friend. Trainer, doctor, therapist — flavors when you need them, not who I am. About a minute. Skip anything."
+        return "Hey \(firstName) — I'm ARIA. I'm really glad you're here. How can I help you?\(quest) I'll notice your sleep and your day like a friend. A trainer-style check-in when you want one — not clinical care. About a minute. Skip anything."
     }
 
     static func prompt(

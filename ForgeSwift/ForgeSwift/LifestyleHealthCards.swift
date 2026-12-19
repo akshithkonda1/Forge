@@ -252,7 +252,7 @@ struct WeeklyTrendChart: View {
     let trends: [WeeklyHealthTrend]
     @State private var metric: TrendMetric = .steps
     @State private var selectedDate: Date?
-    @Environment(.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Plot height grows with Dynamic Type so the micro axis labels keep room.
     @ScaledMetric(relativeTo: .caption) private var trendPlotSize: CGFloat = 150
 
@@ -907,7 +907,7 @@ struct RecoveryMetricRow: View {
     fileprivate var rangeCaption: String? = nil
     fileprivate var sparkline: [BiometricSparklinePoint] = []
 
-    @Environment(.dynamicTypeSize) private var typeSize
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var showsChip: Bool { !status.isEmpty }
 

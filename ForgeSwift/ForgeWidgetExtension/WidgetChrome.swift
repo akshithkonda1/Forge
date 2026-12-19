@@ -41,7 +41,11 @@ struct HomeWidgetProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (HomeWidgetEntry) -> Void) {
         let now = Date()
-        completion(HomeWidgetEntry(date: now, snapshot: HomeWidgetSnapshotStore.load()?.asOf(now) ?? .preview))
+        let snap = HomeWidgetSnapshotStore.displaySnapshot(
+            loaded: HomeWidgetSnapshotStore.load(),
+            isPreview: context.isPreview
+        ).asOf(now)
+        completion(HomeWidgetEntry(date: now, snapshot: snap))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<HomeWidgetEntry>) -> Void) {

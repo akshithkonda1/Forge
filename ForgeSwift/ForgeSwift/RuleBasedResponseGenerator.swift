@@ -161,7 +161,7 @@ final class RuleBasedResponseGenerator: TrainerResponseGenerator {
         What I *will* back: Zone 2, mobility, technique work, or a full rest day. That choice \
         protects tomorrow's sessions, not just today's ego.
 
-        Want a recovery-shaped session or a clean rest plan?
+        Want an easy session or a clean rest plan?
         """
         return TrainerResponse(
             content: content,

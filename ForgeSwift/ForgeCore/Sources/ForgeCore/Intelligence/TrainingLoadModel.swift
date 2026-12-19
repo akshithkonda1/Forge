@@ -14,8 +14,8 @@ import Foundation
 ///    because it's anchored to *your* history, not a population table.
 ///
 /// 2. **Acute:chronic workload ratio (ACWR)** — recent load against what
-///    you are used to (the "sweet spot" is 0.8–1.3; above 1.5 is the danger
-///    zone). Computed with exponentially weighted moving averages (7-day
+///    you are used to (0.8–1.3 is balanced; above 1.5 is much higher than
+///    usual). Computed with exponentially weighted moving averages (7-day
 ///    acute, 28-day chronic; Williams et al. 2017), not rolling sums: a
 ///    rolling average weights a session from 27 days ago the same as
 ///    yesterday's and then drops it abruptly when it leaves the window, and
@@ -200,16 +200,31 @@ public enum TrainingLoadModel {
         return acute / chronic
     }
 
-    private static func verdictForACWR(_ ratio: Double) -> String {
+    /// Chip on the Training Load card. Plain words; the view uppercases them.
+    public static func bandLabel(for ratio: Double) -> String {
+        switch ratio {
+        case ..<0.8: return "Below usual"
+        case 0.8..<1.3: return "Balanced"
+        case 1.3...1.5: return "High"
+        default: return "Much higher"
+        }
+    }
+
+    /// Sentence under the ratio. Coaching, not an injury prediction.
+    public static func verdict(for ratio: Double) -> String {
         switch ratio {
         case ..<0.8:
-            return "Detraining zone — fitness is leaking. Good time to build."
+            return "Below your usual — a good week to build back up."
         case 0.8..<1.3:
-            return "Sweet spot — loading optimally for your history."
+            return "Balanced — this week matches your recent training."
         case 1.3...1.5:
-            return "Loading aggressively — watch your recharge signals closely."
+            return "Higher than usual — keep the next sessions easier to absorb."
         default:
-            return "Danger zone — injury risk climbs steeply here. Back off."
+            return "Much higher than usual. Ease off so the next week stays useful."
         }
+    }
+
+    private static func verdictForACWR(_ ratio: Double) -> String {
+        verdict(for: ratio)
     }
 }

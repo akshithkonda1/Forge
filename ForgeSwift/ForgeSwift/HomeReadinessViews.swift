@@ -9,6 +9,7 @@ struct BreakdownCardView: View {
     let index: Int
     @State private var appeared = false
     @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var display: Int? { value.map { inverted ? 100 - $0 : $0 } }
     private var dot: Color { display.map { HomeReadiness.color($0) } ?? .textTertiary }
@@ -36,9 +37,13 @@ struct BreakdownCardView: View {
                     .stroke(Color.borderHairline, lineWidth: 1)
             }
         }
-        .opacity(appeared ? 1 : 0)
+        .opacity(reduceMotion || appeared ? 1 : 0)
         .onAppear {
-            withAnimation(ForgeMotion.gentle.delay(0.05 * Double(index))) { appeared = true }
+            if reduceMotion {
+                appeared = true
+            } else {
+                withAnimation(ForgeMotion.gentle.delay(0.05 * Double(index))) { appeared = true }
+            }
         }
     }
 }
@@ -267,7 +272,7 @@ struct HomeVitalsRow: View {
 
     private var spoken: String {
         let sleepBit = sleep.map { "Sleep \($0)" } ?? "Sleep not recorded"
-        return "\(sleepBit), rest \(recovery), load \(load)"
+        return "\(sleepBit), rest \(recovery), stress \(load)"
     }
 
     var body: some View {
@@ -285,7 +290,7 @@ struct HomeVitalsRow: View {
                     value: recovery,
                     color: HomeReadiness.color(recovery)
                 )
-                HomeContributorRow(title: "Load", value: load, color: .ember)
+                HomeContributorRow(title: "Stress", value: load, color: .ember)
             }
             .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
             .contentShape(Rectangle())
@@ -293,7 +298,7 @@ struct HomeVitalsRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
-        .accessibilityHint("Shows how last night, rest, and today's load sit under readiness")
+        .accessibilityHint("Shows how last night, rest, and stress sit under readiness")
     }
 }
 

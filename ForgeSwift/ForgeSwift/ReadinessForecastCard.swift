@@ -28,13 +28,13 @@ struct ReadinessForecastCard: View {
 
             HStack(spacing: compact ? FDS.Spacing.md : FDS.Spacing.lg) {
                 ForgeProgressRing(
-                    progress: forecast.predictedScore,
+                    progress: forecast.confidence == .low ? 0 : forecast.predictedScore,
                     energy: energy,
                     size: compact ? ForgeProgressChrome.compactRingSize : 108,
                     stroke: compact ? ForgeProgressChrome.compactStroke : 7
                 ) {
                     VStack(spacing: 0) {
-                        Text("\(forecast.predictedScore)")
+                        Text(forecast.confidence == .low ? "—" : "\(forecast.predictedScore)")
                             .font(compact ? HomeType.metric : HomeType.heroScore)
                             .foregroundColor(.textPrimary)
                             .minimumScaleFactor(0.7)
@@ -48,7 +48,7 @@ struct ReadinessForecastCard: View {
                     .accessibilityHidden(true)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Tomorrow's readiness forecast: \(forecast.predictedScore) out of 100")
+                .accessibilityLabel(forecastScoreLabel(forecast))
                 VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
                     Text(postureTitle(forecast.posture))
                         .font(HomeType.status)
@@ -100,7 +100,14 @@ struct ReadinessForecastCard: View {
         }
         .forgeContentCard(padding: compact ? ForgeLayout.compactCardPadding : ForgeLayout.cardPadding)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Tomorrow's readiness forecast: \(forecast.predictedScore). \(forecast.recommendation) \(budgets.headline). \(budgets.coachingLine)")
+        .accessibilityLabel("\(forecastScoreLabel(forecast)) \(forecast.recommendation) \(budgets.headline). \(budgets.coachingLine)")
+    }
+
+    private func forecastScoreLabel(_ forecast: ReadinessForecastEngine.Forecast) -> String {
+        if forecast.confidence == .low {
+            return "Tomorrow's readiness is still an early signal, not a firm score."
+        }
+        return "Tomorrow's readiness forecast: \(forecast.predictedScore) out of 100."
     }
 
     private func confidencePill(_ confidence: ReadinessForecastEngine.Confidence) -> some View {

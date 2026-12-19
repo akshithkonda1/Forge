@@ -245,7 +245,7 @@ public enum SurfaceTalk: Sendable {
         switch name.lowercased() {
         case "deep":
             if minutes <= 0 { return "No deep sleep showed up in this night." }
-            return "Deep is the part that rebuilt you. \(minutes) minutes of it."
+            return "Deep sleep is the heavy part of the night. \(minutes) minutes of it."
         case "rem":
             if minutes <= 0 { return "No REM showed up in this night." }
             return "REM is where the day gets filed. \(minutes) minutes."

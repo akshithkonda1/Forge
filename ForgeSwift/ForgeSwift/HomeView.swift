@@ -11,6 +11,7 @@ struct HomeView: View {
     @State private var showMoreToday = false
     @State private var proactiveInsight: String?
     @State private var celebrationKey: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var primaryAction: HomePrimaryAction {
         HomePrimaryAction.resolve(store: store)
     }
@@ -42,11 +43,21 @@ struct HomeView: View {
                         }
 
                         ForgeTextLink(title: "The rest of today", accent: .steel, expanded: showMoreToday) {
-                            withForgeMotion(ForgeMotion.smooth) { showMoreToday.toggle() }
+                            if reduceMotion {
+                                showMoreToday.toggle()
+                            } else {
+                                withForgeMotion(ForgeMotion.smooth) { showMoreToday.toggle() }
+                            }
                         }
                         .padding(.top, FDS.Spacing.xs)
 
                         if showMoreToday {
+                            if store.profile.quietMode {
+                                Text("Quiet mode is on, so extra suggestions stay tucked away. The briefing is still here.")
+                                    .font(HomeType.body)
+                                    .foregroundStyle(Color.textSecondary)
+                                    .forgeWrapping()
+                            }
                             if !store.profile.quietMode {
                                 if let habit = ariaContext.context.deepHabits.first {
                                     HabitProactiveCard(habit: habit) {
@@ -97,7 +108,11 @@ struct HomeView: View {
                 // actually left before pinning a compact bar over it.
                 let pinned = value < -88
                 if pinned != showHeaderBlur {
-                    withAnimation(.easeInOut(duration: 0.2)) { showHeaderBlur = pinned }
+                    if reduceMotion {
+                        showHeaderBlur = pinned
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.2)) { showHeaderBlur = pinned }
+                    }
                 }
             }
             .refreshable { await refreshData() }
@@ -115,7 +130,7 @@ struct HomeView: View {
             }
 
         }
-        .animation(.easeInOut(duration: 0.22), value: showHeaderBlur)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: showHeaderBlur)
         .task {
             // Launch hydrate is owned by AppStore.init. Home only reads
             // after that pass — do not start a second refreshDailyData here.
@@ -285,6 +300,21 @@ struct HomeHeaderView: View {
     }
 }
 
+/// When the Apple Health pill may be tapped. A live reading that is more
+/// than a day old used to say "pull to refresh" on a disabled control.
+enum HomeHealthStatus {
+    static let staleAfter: TimeInterval = 24 * 60 * 60
+
+    static func readingIsStale(updatedAt: Date?, now: Date) -> Bool {
+        guard let updatedAt else { return false }
+        return now.timeIntervalSince(updatedAt) >= staleAfter
+    }
+
+    static func pillCanRefresh(isLive: Bool, updatedAt: Date?, now: Date) -> Bool {
+        !isLive || readingIsStale(updatedAt: updatedAt, now: now)
+    }
+}
+
 private struct HomeDataStatusPill: View {
     @EnvironmentObject private var store: AppStore
     let isLive: Bool
@@ -299,8 +329,9 @@ private struct HomeDataStatusPill: View {
     }
 
     private func pill(now: Date) -> some View {
-        Button {
-            guard !isLive else { return }
+        let canRefresh = HomeHealthStatus.pillCanRefresh(isLive: isLive, updatedAt: updatedAt, now: now)
+        return Button {
+            guard canRefresh else { return }
             reconnecting = true
             Task {
                 await store.reconnectHealthKit()
@@ -328,9 +359,9 @@ private struct HomeDataStatusPill: View {
             .forgeTapOutset(vertical: 14, horizontal: 8)
         }
         .buttonStyle(.plain)
-        .disabled(isLive || reconnecting)
+        .disabled(!canRefresh || reconnecting)
         .accessibilityLabel(statusText(now: now))
-        .accessibilityHint(isLive ? "" : "Reconnects Apple Health")
+        .accessibilityHint(canRefresh ? "Refreshes Apple Health" : "")
     }
 
     private func statusText(now: Date) -> String {
@@ -349,7 +380,7 @@ private struct HomeDataStatusPill: View {
                 if mins < 60 { return "Apple Health live · \(mins)m ago" }
                 // Past an hour, say how old it is; "live" alone hid an 8h-old read.
                 if mins < 24 * 60 { return "Apple Health · \(mins / 60)h ago" }
-                return "Apple Health · over a day old, pull to refresh"
+                return "Apple Health · over a day old, tap to refresh"
             }
             return "Apple Health live"
         }
