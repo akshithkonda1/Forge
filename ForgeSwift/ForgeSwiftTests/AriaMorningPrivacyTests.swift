@@ -107,4 +107,15 @@ final class AriaMorningPrivacyTests: XCTestCase {
         XCTAssertFalse(payload.lifestyle.recentPatterns.contains { $0.lowercased().contains("hrv") })
         XCTAssertFalse(payload.profile.constraints.contains { ForgeConditionSafety.containsBannedSpeech($0) })
     }
+
+
+    func testAriaVoiceSourceNeverSaysUnderRecovered() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift/Services/AriaVoiceEngine.swift")
+        let source = try String(contentsOf: root, encoding: .utf8)
+        XCTAssertFalse(source.localizedCaseInsensitiveContains("under-recovered"))
+        XCTAssertTrue(source.contains("running a bit low"))
+    }
 }

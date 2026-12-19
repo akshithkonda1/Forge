@@ -19,6 +19,15 @@ Checks (thresholds in thresholds.env only):
                 frame is the startup burst and does not fail on its own
   memory        phys_footprint peak <= MEMORY_MAX_MB, early->steady growth
                 <= MEMORY_GROWTH_MAX_MB
+  cpu_steady    whole-process CPU of the settled app over CPU_WINDOW_S, as a
+                share of one core, <= CPU_STEADY_MAX_PCT (runaway loop,
+                busy background thread). The window is monotonic. A missing
+                or backwards reading fails the check. If the app is already
+                dead at the steady point, the check fails instead of being skipped
+  data_size     app data container size <= DATA_MAX_MB (runaway caches, logs).
+                Sized even when the process has already exited
+  bundle_size   installed .app size <= BUNDLE_MAX_MB (models/assets added).
+                Sized even when the process has already exited
   prep_watchdog (prep_wedge only) handoff flag no longer pending by
                 PREP_WATCHDOG_S of app time (stuck in AriaForgePrep). The
                 flag is read even when the gate clock is already past that
@@ -198,6 +207,85 @@ def footprint_mb(pid):
     if rss:
         return int(rss) / 1024, "rss(footprint unavailable)"
     raise RuntimeError(f"could not read memory for pid {pid}: {r.stderr.strip()}")
+
+
+def parse_cputime_s(text):
+    """`ps -o cputime=` -> seconds. Accepts [[H:]M:]S[.cc] and `D-H:M:S`."""
+    t = text.strip()
+    if not t:
+        raise ValueError("empty cputime")
+    days = 0
+    if "-" in t:
+        d, t = t.split("-", 1)
+        days = int(d)
+    parts = [float(x) for x in t.split(":")]
+    if not 1 <= len(parts) <= 3:
+        raise ValueError(f"unrecognised cputime {text!r}")
+    secs = 0.0
+    for p in parts:
+        secs = secs * 60 + p
+    return days * 86400 + secs
+
+
+def cpu_time_s(pid):
+    r = sh("ps", "-o", "cputime=", "-p", str(pid), check=False)
+    if r.returncode != 0 or not r.stdout.strip():
+        raise RuntimeError(
+            f"could not read cpu time for pid {pid}: {r.stderr.strip() or r.stdout.strip()}"
+        )
+    return parse_cputime_s(r.stdout)
+
+
+# `ps` prints cputime in centiseconds. A dip of a few ticks is rounding.
+_CPU_TIME_BACKSTEP_S = 0.05
+
+
+def cpu_pct(cpu_delta_s, wall_delta_s):
+    """Share of ONE core used over the window (100 = one core fully busy)."""
+    if wall_delta_s <= 0:
+        raise ValueError("non-positive wall window")
+    if cpu_delta_s < 0:
+        if cpu_delta_s < -_CPU_TIME_BACKSTEP_S:
+            raise ValueError(f"cpu time went backwards by {-cpu_delta_s:.3f}s")
+        cpu_delta_s = 0.0
+    return 100.0 * cpu_delta_s / wall_delta_s
+
+
+def measure_cpu_pct(pid, window_s, sleep=time.sleep, now=time.monotonic):
+    """CPU share of one core across a monotonic window, and the window length.
+
+    `now` is monotonic so a wall-clock step cannot shrink the window and hide
+    a busy process. Raises RuntimeError if the process exits or `ps` fails,
+    and ValueError if the reading itself is unusable.
+    """
+    c0 = cpu_time_s(pid)
+    w0 = now()
+    sleep(window_s)
+    if not pid_alive(pid):
+        raise RuntimeError("app exited during the CPU window")
+    c1 = cpu_time_s(pid)
+    wall = now() - w0
+    return cpu_pct(c1 - c0, wall), wall
+
+
+def dir_size_mb(path):
+    """On-disk size of a file or directory tree, in MB (`du -sk`)."""
+    r = sh("du", "-sk", path, check=False, timeout=120)
+    m = re.match(r"\s*(\d+)", r.stdout)
+    if r.returncode != 0 or not m:
+        raise RuntimeError(f"could not size {path}: {r.stderr.strip() or r.stdout.strip()}")
+    return int(m.group(1)) / 1024
+
+
+def app_container(udid, kind):
+    """`simctl get_app_container` path for BUNDLE; kind is 'app' or 'data'."""
+    r = simctl("get_app_container", udid, BUNDLE, kind, check=False)
+    path = r.stdout.strip()
+    # An error string on stdout must not be handed to `du` (that would size
+    # the wrong place and could pass the budget).
+    if r.returncode != 0 or not path.startswith("/"):
+        raise RuntimeError(f"no {kind} container for {BUNDLE}: {r.stderr.strip() or path}")
+    return path
 
 
 def run_sample(pid, window, path, timeout):
@@ -1239,6 +1327,49 @@ def run_scenario(name, udid, app):
             check("memory_peak", peak <= T["MEMORY_MAX_MB"], f"{peak:.0f}MB ({src})", f"<= {T['MEMORY_MAX_MB']:.0f}MB")
             check("memory_growth", steady - early <= T["MEMORY_GROWTH_MAX_MB"],
                   f"{early:.0f}->{steady:.0f}MB", f"<= +{T['MEMORY_GROWTH_MAX_MB']:.0f}MB")
+
+            # CPU: the settled app should be near idle. Whole-process CPU time
+            # over a monotonic window, as a share of one core. A bad reading
+            # fails this check and still lets storage run.
+            try:
+                pct, wall = measure_cpu_pct(pid, T["CPU_WINDOW_S"])
+            except RuntimeError as exc:
+                exited = "exited" in str(exc)
+                check(
+                    "cpu_steady", False, str(exc),
+                    "alive" if exited else f"<= {T['CPU_STEADY_MAX_PCT']:.0f}%",
+                )
+            except ValueError as exc:
+                check("cpu_steady", False, str(exc), f"<= {T['CPU_STEADY_MAX_PCT']:.0f}%")
+            else:
+                check(
+                    "cpu_steady", pct <= T["CPU_STEADY_MAX_PCT"],
+                    f"{pct:.1f}% of one core over {wall:.0f}s",
+                    f"<= {T['CPU_STEADY_MAX_PCT']:.0f}%",
+                )
+        else:
+            check("cpu_steady", False, "app not alive at steady", "alive")
+
+        # Storage does not need the process. Size even if it already exited,
+        # and record a failed check instead of dropping the rows above.
+        try:
+            data_mb = dir_size_mb(app_container(udid, "data"))
+        except RuntimeError as exc:
+            check("data_size", False, str(exc), f"<= {T['DATA_MAX_MB']:.0f}MB")
+        else:
+            check(
+                "data_size", data_mb <= T["DATA_MAX_MB"],
+                f"{data_mb:.1f}MB", f"<= {T['DATA_MAX_MB']:.0f}MB",
+            )
+        try:
+            bundle_mb = dir_size_mb(app_container(udid, "app"))
+        except RuntimeError as exc:
+            check("bundle_size", False, str(exc), f"<= {T['BUNDLE_MAX_MB']:.0f}MB")
+        else:
+            check(
+                "bundle_size", bundle_mb <= T["BUNDLE_MAX_MB"],
+                f"{bundle_mb:.1f}MB", f"<= {T['BUNDLE_MAX_MB']:.0f}MB",
+            )
 
         if name == "prep_wedge":
             # Always read the flag, even when the gate clock is already past
