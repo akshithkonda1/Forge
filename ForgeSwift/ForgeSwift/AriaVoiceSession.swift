@@ -38,6 +38,23 @@ final class AriaVoiceSession {
     /// Set by `speakAndEnd`: the session stops once this line is spoken.
     @ObservationIgnored
     private var endsAfterSpeaking = false
+    /// The system owns the audio session. Do not open the mic until it ends.
+    /// A newer reply may retire the resume turn without clearing this.
+    @ObservationIgnored
+    private var sessionInterrupted = false
+    @ObservationIgnored
+    private var micHeldForInterruption = false
+    /// `markListening()` was asked for while the interruption still owned
+    /// the session. Open the mic when the interruption ends, unless a new
+    /// Kokoro line is already playing.
+    @ObservationIgnored
+    private var listenAfterInterruption = false
+    /// Bumped when a newer turn replaces the interrupted one, so the end
+    /// event cannot open the mic over that newer line.
+    @ObservationIgnored
+    private var interruptionTurn = 0
+    @ObservationIgnored
+    private var pendingInterruptionTurn = 0
 
     var activeTransport: AriaVoiceTransport? { isActive ? transport : nil }
 
@@ -78,6 +95,10 @@ final class AriaVoiceSession {
 
     func stop() {
         endsAfterSpeaking = false
+        sessionInterrupted = false
+        micHeldForInterruption = false
+        listenAfterInterruption = false
+        pendingInterruptionTurn = 0
         startGeneration += 1
         liveSocket?.close()
         liveSocket = nil
@@ -111,6 +132,7 @@ final class AriaVoiceSession {
     /// After chat lands a trainer reply, play the on-device Kokoro line.
     func speakChatReply(_ reply: AriaResponse) {
         guard isActive else { return }
+        retireInterruptionResume()
         // Muted or nothing to say: no mouth callback is coming, so leave
         // "Thinking…" now and take the next turn.
         guard AriaSpokenMute.allowsSpeech else { markListening(); return }
@@ -157,14 +179,76 @@ final class AriaVoiceSession {
         markListening()
     }
 
+    /// The system took the audio session while ARIA was speaking.
+    /// A safety line that should end the session still ends it. Any other
+    /// turn keeps the speaking affordance and does not open the mic until
+    /// `mouthInterruptionEnded`.
+    func mouthInterrupted() {
+        if endsAfterSpeaking {
+            endsAfterSpeaking = false
+            stop()
+            return
+        }
+        guard isActive, phase == .speaking else { return }
+        sessionInterrupted = true
+        interruptionTurn += 1
+        pendingInterruptionTurn = interruptionTurn
+        micHeldForInterruption = capturesMic && transport?.usesOnDeviceBrain == true
+    }
+
+    /// The interruption released the session. The interrupted Kokoro line
+    /// stays stopped. This turn leaves `.speaking` unless a newer reply or
+    /// thinking state already replaced it. `shouldResume` is the system's
+    /// advice about that interrupted audio, which this mouth does not restart.
+    func mouthInterruptionEnded(shouldResume: Bool) {
+        _ = shouldResume
+        sessionInterrupted = false
+        micHeldForInterruption = false
+        let pending = pendingInterruptionTurn
+        let deferredListen = listenAfterInterruption
+        pendingInterruptionTurn = 0
+        listenAfterInterruption = false
+        guard isActive, !AriaPresence.shared.isSpeaking, phase != .thinking, phase != .listening else { return }
+        let sameTurn = pending != 0 && pending == interruptionTurn && phase == .speaking
+        guard sameTurn || deferredListen else { return }
+        markListening()
+    }
+
     func markThinking() {
         guard isActive else { return }
+        retireInterruptionResume()
         applyPhase(.thinking)
         speech?.voiceState = .processing
     }
 
-    func markListening() {
+    private func retireInterruptionResume() {
+        interruptionTurn += 1
+        pendingInterruptionTurn = 0
+        listenAfterInterruption = false
+    }
+
+    /// Kokoro produced audio, so later listens are not stuck behind a missed
+    /// end event. The pending voice-turn resume stays until that event.
+    func noteAudiblePlayback() {
+        sessionInterrupted = false
+        micHeldForInterruption = false
+    }
+
+    func markListening(userInitiated: Bool = false) {
         guard isActive else { return }
+        if !userInitiated && (sessionInterrupted || micHeldForInterruption) {
+            listenAfterInterruption = true
+            return
+        }
+        // The user took the turn, or this listen is not inside an
+        // interruption. Do not arm a later retry: a second startListening
+        // clears recognized text, and a pending turn can pull a new reply
+        // back to listening.
+        sessionInterrupted = false
+        micHeldForInterruption = false
+        listenAfterInterruption = false
+        pendingInterruptionTurn = 0
+        if userInitiated { interruptionTurn += 1 }
         applyPhase(.listening)
         speech?.voiceState = .listening
         if capturesMic, transport?.usesOnDeviceBrain == true {
@@ -224,6 +308,7 @@ final class AriaVoiceSession {
                 applyPhase(.idle)
                 speech?.voiceState = .idle
                 AriaPresence.shared.markSpeaking(false)
+                AriaPresence.shared.setOutputLevel(nil)
             }
         }
     }
@@ -423,6 +508,9 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
     private var onEvent: ((Event) -> Void)?
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
+    private var livePlaybackChunks = 0
+    private var livePlaybackGeneration = 0
+    private var lastLiveOutputPublish: TimeInterval?
     private let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)
     private let micSender = ConvAIMicSender()
 
@@ -484,6 +572,8 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
         reason: Data?
     ) {
         Task { @MainActor in
+            self.player?.stop()
+            self.clearLiveOutputLevel()
             self.onEvent?(.closed)
         }
     }
@@ -532,6 +622,7 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
             onEvent?(.audio)
         case "interruption":
             player?.stop()
+            clearLiveOutputLevel()
             onEvent?(.interrupted)
         case "client_tool_call":
             if let call = obj["client_tool_call"] as? [String: Any] {
@@ -601,6 +692,7 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
         engine?.stop()
         engine = nil
         player = nil
+        clearLiveOutputLevel()
     }
 
     private func playBase64Audio(_ b64: String) {
@@ -609,13 +701,57 @@ final class AriaLiveConvAIClient: NSObject, URLSessionWebSocketDelegate {
         guard frameCount > 0,
               let buffer = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: frameCount) else { return }
         buffer.frameLength = frameCount
+        let frames = Int(frameCount)
+        let samples: [Int16] = data.withUnsafeBytes { raw in
+            Array(raw.bindMemory(to: Int16.self).prefix(frames))
+        }
         data.withUnsafeBytes { raw in
             if let dst = buffer.int16ChannelData?[0], let src = raw.bindMemory(to: Int16.self).baseAddress {
-                dst.update(from: src, count: Int(frameCount))
+                dst.update(from: src, count: frames)
             }
         }
-        player.scheduleBuffer(buffer, completionHandler: nil)
+        if livePlaybackChunks == 0 {
+            AriaOutputLevelGate.bump()
+        }
+        publishLiveChunk(samples)
+        livePlaybackChunks += 1
+        let generation = livePlaybackGeneration
+        player.scheduleBuffer(buffer) { [weak self] in
+            Task { @MainActor in
+                guard let self, self.livePlaybackGeneration == generation else { return }
+                self.livePlaybackChunks = max(0, self.livePlaybackChunks - 1)
+                if self.livePlaybackChunks == 0 {
+                    self.finishLiveOutputLevel(generation: generation)
+                }
+            }
+        }
         AriaPresence.shared.markSpeaking(true)
+    }
+
+    private func publishLiveChunk(_ samples: [Int16]) {
+        let level = AriaSpeechLevelEnvelope.int16Level(samples: samples, sampleRate: 16_000)
+        // Wall clock, not system boot time. This file opens URLSession, and
+        // 35F9.1 forbids boot time leaving the device.
+        let now = Date().timeIntervalSinceReferenceDate
+        guard AriaSpeechLevelEnvelope.shouldPublish(now: now, lastPublish: lastLiveOutputPublish) else { return }
+        lastLiveOutputPublish = now
+        AriaPresence.shared.setOutputLevel(level)
+    }
+
+    /// Queue drained on its own. A newer playback (`livePlaybackGeneration`)
+    /// is left alone.
+    private func finishLiveOutputLevel(generation: Int) {
+        guard livePlaybackGeneration == generation else { return }
+        lastLiveOutputPublish = nil
+        AriaPresence.shared.setOutputLevel(nil)
+    }
+
+    /// Stop, socket close, or interruption. Stale buffer completions no-op.
+    private func clearLiveOutputLevel() {
+        livePlaybackGeneration += 1
+        livePlaybackChunks = 0
+        lastLiveOutputPublish = nil
+        AriaPresence.shared.setOutputLevel(nil)
     }
 
     nonisolated private static func int16MonoData(from buffer: AVAudioPCMBuffer) -> Data? {

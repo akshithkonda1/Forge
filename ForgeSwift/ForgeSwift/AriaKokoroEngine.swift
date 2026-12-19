@@ -36,6 +36,7 @@ enum AriaKokoroEngine {
         guard !line.isEmpty else { return false }
         guard !AriaKokoroVoice.allowsNetworkAtSpeakTime else { return false }
         registerDefaultEngine()
+        ensurePlaybackInterruptionObserver()
         return await AriaVoiceEngineRegistry.shared.speak(
             line,
             voiceID: AriaKokoroVoice.sanitizePreset(voiceID),
@@ -49,6 +50,66 @@ enum AriaKokoroEngine {
 
     static func noteRuntimeBecameAvailable() {
         AriaKokoroRuntimeSynthesizer.shared.allowRetryAfterLoad()
+    }
+
+    /// System interruptions only. An app-requested session deactivation,
+    /// including speech recognition releasing the session, must not cut off
+    /// a Kokoro line. The mic stays closed until the interruption ends and
+    /// the system says listening may resume.
+    private static var interruptionObservers: [Any] = []
+
+    private static func ensurePlaybackInterruptionObserver() {
+        guard interruptionObservers.isEmpty else { return }
+        let session = AVAudioSession.sharedInstance()
+        if #available(iOS 27, *) {
+            interruptionObservers.append(
+                NotificationCenter.default.addObserver(
+                    of: session,
+                    for: AVAudioSession.DidBecomeInactiveMessage.self
+                ) { message in
+                    if case .systemInterruption = message.deactivationResult {
+                        Self.noteSystemInterruption()
+                    }
+                }
+            )
+            interruptionObservers.append(
+                NotificationCenter.default.addObserver(
+                    of: session,
+                    for: AVAudioSession.ResumptionRecommendationMessage.self
+                ) { message in
+                    AriaVoiceSession.shared.mouthInterruptionEnded(
+                        shouldResume: message.recommendation == .shouldResume
+                    )
+                }
+            )
+        } else {
+            interruptionObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: AVAudioSession.interruptionNotification,
+                    object: session,
+                    queue: .main
+                ) { note in
+                    let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                    let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+                    MainActor.assumeIsolated {
+                        if type == AVAudioSession.InterruptionType.began.rawValue {
+                            Self.noteSystemInterruption()
+                            return
+                        }
+                        guard type == AVAudioSession.InterruptionType.ended.rawValue else { return }
+                        AriaVoiceSession.shared.mouthInterruptionEnded(
+                            shouldResume: AVAudioSession.InterruptionOptions(rawValue: options)
+                                .contains(.shouldResume)
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    private static func noteSystemInterruption() {
+        AriaPresence.shared.stopSpeaking()
+        AriaVoiceSession.shared.mouthInterrupted()
     }
 }
 
@@ -79,6 +140,22 @@ final class AriaKokoroVoiceEngine: ForgeCore.AriaVoiceEngine {
 
     func stop() {
         AriaKokoroRuntimeSynthesizer.shared.stop()
+        AriaKokoroRuntimeLoader.stopIfLoaded()
+    }
+}
+
+/// Drops playback levels that were already queued when speech stops.
+/// The runtime publishes from a background queue; a level captured before
+/// the bump is ignored once it reaches the main actor.
+enum AriaOutputLevelGate {
+    private static let epoch = OSAllocatedUnfairLock(initialState: 0)
+
+    static func bump() {
+        epoch.withLock { $0 += 1 }
+    }
+
+    static func current() -> Int {
+        epoch.withLock { $0 }
     }
 }
 
@@ -100,6 +177,7 @@ final class AriaKokoroRuntimeSynthesizer {
     private var player: AVAudioPlayerNode?
     private var playGeneration = 0
     private var speakGeneration = 0
+    private var levelTask: Task<Void, Never>?
     private var testBackend: AriaKokoroEngineTestBackend?
 
     private init() {}
@@ -174,10 +252,13 @@ final class AriaKokoroRuntimeSynthesizer {
     func stop() {
         speakGeneration += 1
         playGeneration += 1
+        levelTask?.cancel()
+        levelTask = nil
         player?.stop()
         engine?.stop()
         player = nil
         engine = nil
+        AriaPresence.shared.setOutputLevel(nil)
     }
 
     static func logLoadFailure() {
@@ -197,10 +278,14 @@ final class AriaKokoroRuntimeSynthesizer {
 
     private func play(samples: [Float], sampleRate: Double, generation: Int) async -> Bool {
         guard generation == speakGeneration else { return false }
-        guard AriaKokoroAudioPolicy.shouldPlay(samples) else { return false }
+        guard AriaKokoroAudioPolicy.shouldPlay(samples) else {
+            AriaPresence.shared.setOutputLevel(nil)
+            return false
+        }
         if let testBackend {
             return await testBackend.play(samples)
         }
+        let windows = AriaSpeechLevelEnvelope.floatWindows(samples: samples, sampleRate: sampleRate)
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: sampleRate,
@@ -209,7 +294,10 @@ final class AriaKokoroRuntimeSynthesizer {
         ), let buffer = AVAudioPCMBuffer(
             pcmFormat: format,
             frameCapacity: AVAudioFrameCount(samples.count)
-        ) else { return false }
+        ) else {
+            AriaPresence.shared.setOutputLevel(nil)
+            return false
+        }
         buffer.frameLength = AVAudioFrameCount(samples.count)
         samples.withUnsafeBufferPointer { src in
             if let dst = buffer.floatChannelData?[0], let base = src.baseAddress {
@@ -223,29 +311,43 @@ final class AriaKokoroRuntimeSynthesizer {
         do {
             try engine.forgeConnect(player, to: engine.mainMixerNode, format: format)
         } catch {
+            AriaPresence.shared.setOutputLevel(nil)
             return false
         }
         do {
             engine.prepare()
             try engine.start()
         } catch {
+            AriaPresence.shared.setOutputLevel(nil)
             return false
         }
         self.engine = engine
         self.player = player
         playGeneration += 1
         let playID = playGeneration
+        beginOutputLevelTicks(windows: windows, player: player, playID: playID)
 
+        let resumeGate = OSAllocatedUnfairLock(initialState: false)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let resumeOnce: @Sendable () -> Void = {
+                let first = resumeGate.withLock { flag -> Bool in
+                    if flag { return false }
+                    flag = true
+                    return true
+                }
+                if first { continuation.resume() }
+            }
             player.scheduleBuffer(buffer) {
-                continuation.resume()
+                resumeOnce()
             }
             do {
                 try player.forgePlay()
             } catch {
-                continuation.resume()
+                resumeOnce()
             }
         }
+        levelTask?.cancel()
+        levelTask = nil
         if playID == playGeneration {
             player.stop()
             engine.stop()
@@ -253,8 +355,23 @@ final class AriaKokoroRuntimeSynthesizer {
                 self.player = nil
                 self.engine = nil
             }
+            AriaPresence.shared.setOutputLevel(nil)
         }
-        return generation == speakGeneration
+        return generation == speakGeneration && playID == playGeneration
+    }
+
+    private func beginOutputLevelTicks(windows: [Double], player: AVAudioPlayerNode, playID: Int) {
+        levelTask?.cancel()
+        let probe = AriaPlaybackLevelProbe(player: player)
+        levelTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.playGeneration == playID else { return }
+                let level = AriaSpeechLevelEnvelope.level(atElapsed: probe.elapsed(), windows: windows)
+                guard self.playGeneration == playID else { return }
+                AriaPresence.shared.setOutputLevel(level)
+                try? await Task.sleep(nanoseconds: AriaSpeechLevelEnvelope.publishIntervalNanoseconds)
+            }
+        }
     }
 }
 
@@ -279,12 +396,49 @@ enum AriaKokoroRuntimeLoader {
         guard let principal = bundle.principalClass as? NSObject.Type else { return nil }
         let object = principal.init()
         guard let engine = object as? any ForgeCore.AriaVoiceEngine else { return nil }
+        installOutputLevelHandler(on: engine)
         cached = engine
         return engine
+    }
+
+    /// Stops a runtime that is already loaded. Does not `Bundle.load` just to stop.
+    static func stopIfLoaded() {
+        cached?.stop()
     }
 
     static func resetForTests() {
         cached = nil
         testingBundleURL = nil
+    }
+
+    private static func installOutputLevelHandler(on engine: any ForgeCore.AriaVoiceEngine) {
+        guard let provider = engine as? any ForgeCore.AriaVoiceOutputLevelProviding else { return }
+        provider.setOutputLevelHandler { level in
+            let token = AriaOutputLevelGate.current()
+            Task { @MainActor in
+                guard token == AriaOutputLevelGate.current() else { return }
+                AriaPresence.shared.setOutputLevel(level)
+            }
+        }
+    }
+}
+
+/// Reads `AVAudioPlayerNode` time off the render clock, or wall time when
+/// the node has not rendered yet. `playerTime(forNodeTime:)` is thread-safe.
+private final class AriaPlaybackLevelProbe: @unchecked Sendable {
+    private let player: AVAudioPlayerNode
+    private let started = Date()
+
+    init(player: AVAudioPlayerNode) {
+        self.player = player
+    }
+
+    func elapsed() -> Double {
+        let playerTime = player.lastRenderTime.flatMap { player.playerTime(forNodeTime: $0) }
+        return AriaSpeechLevelEnvelope.playbackElapsed(
+            playerSampleTime: playerTime.map(\.sampleTime),
+            playerSampleRate: playerTime?.sampleRate ?? 0,
+            wallElapsed: Date().timeIntervalSince(started)
+        )
     }
 }

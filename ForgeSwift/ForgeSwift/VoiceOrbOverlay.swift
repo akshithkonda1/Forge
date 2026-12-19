@@ -206,7 +206,7 @@ struct VoiceOrbOverlay: View {
             session.start(store: store, speech: speech)
         case .speaking:
             AriaPresence.shared.stopSpeaking()
-            AriaVoiceSession.shared.markListening()
+            AriaVoiceSession.shared.markListening(userInitiated: true)
         case .listening, .processing:
             break
         }
