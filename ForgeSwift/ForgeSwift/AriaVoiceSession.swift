@@ -208,15 +208,7 @@ final class AriaVoiceSession {
         let deferredListen = listenAfterInterruption
         pendingInterruptionTurn = 0
         listenAfterInterruption = false
-        guard isActive, !AriaPresence.shared.isSpeaking, phase != .thinking else { return }
-        if phase == .listening {
-            // A tap may already be capturing. Restarting would clear that text.
-            guard deferredListen, speech?.isCapturingAudio != true else { return }
-            if capturesMic, transport?.usesOnDeviceBrain == true {
-                speech?.startListening()
-            }
-            return
-        }
+        guard isActive, !AriaPresence.shared.isSpeaking, phase != .thinking, phase != .listening else { return }
         let sameTurn = pending != 0 && pending == interruptionTurn && phase == .speaking
         guard sameTurn || deferredListen else { return }
         markListening()
@@ -248,17 +240,15 @@ final class AriaVoiceSession {
             listenAfterInterruption = true
             return
         }
-        // Drop the block so a missed end event cannot freeze later listens.
-        // A user tap keeps one retry for the end event, used only if capture
-        // never started.
+        // The user took the turn, or this listen is not inside an
+        // interruption. Do not arm a later retry: a second startListening
+        // clears recognized text, and a pending turn can pull a new reply
+        // back to listening.
         sessionInterrupted = false
         micHeldForInterruption = false
-        if userInitiated {
-            listenAfterInterruption = true
-        } else {
-            listenAfterInterruption = false
-            pendingInterruptionTurn = 0
-        }
+        listenAfterInterruption = false
+        pendingInterruptionTurn = 0
+        if userInitiated { interruptionTurn += 1 }
         applyPhase(.listening)
         speech?.voiceState = .listening
         if capturesMic, transport?.usesOnDeviceBrain == true {

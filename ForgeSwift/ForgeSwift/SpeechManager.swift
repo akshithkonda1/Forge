@@ -96,9 +96,6 @@ final class SpeechManager: ObservableObject {
     private var preserveTranscriptOnStop = false
 
     var isListening: Bool { voiceState == .listening }
-    /// True only after the input engine is running. `isListening` is set
-    /// earlier, before permission and the audio graph.
-    var isCapturingAudio: Bool { engineStarted }
 
     enum InputTeardown: Equatable, Sendable {
         /// Engine never started and no tap is installed. Do not touch `AVAudioEngine`.
