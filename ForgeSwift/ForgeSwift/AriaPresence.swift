@@ -170,6 +170,13 @@ final class AriaPresence {
     private(set) var didPlayWelcomeChime = false
     var amplitude: Float = 0.18
 
+    /// ARIA's own output level, normalized to 0...1, published at most at
+    /// `AriaNestGeometry.paintHz` (12 Hz) while Kokoro (or the live voice
+    /// stream) is playing. `nil` means no real output level is available, so
+    /// the orb falls back to `SpeechEnvelopeClock`'s phrase drive. `0` is a
+    /// real level: silence inside speech. Never `SpeechManager.amplitude`.
+    private(set) var outputLevel: Double? = nil
+
     var orbState: AROrbState {
         if isSpeaking { return .speaking }
         if isListening { return .listening }
@@ -189,6 +196,20 @@ final class AriaPresence {
     func setListening(_ on: Bool) { isListening = on }
     func setThinking(_ on: Bool) { isThinking = on }
     func markSpeaking(_ on: Bool) { isSpeaking = on }
+
+    /// Measured playback loudness. `nil` clears the level. Any other value
+    /// is clamped to `0.0...1.0`, and `0` stays `0`.
+    func setOutputLevel(_ level: Double?) {
+        guard let level else {
+            outputLevel = nil
+            return
+        }
+        guard level.isFinite else {
+            outputLevel = 0
+            return
+        }
+        outputLevel = min(1, max(0, level))
+    }
 
     /// Hero marks call this on appear. Tab-sized marks never chime.
     func playWelcomeChimeIfNeeded(size: CGFloat, reduceMotion: Bool) {
@@ -245,6 +266,8 @@ final class AriaPresence {
         )
         guard engine != nil, AriaKokoroRuntimeLoader.engine() != nil else {
             isSpeaking = false
+            AriaOutputLevelGate.bump()
+            outputLevel = nil
             AriaVoiceProfileStore.shared.noteBusy(true)
             AriaVoiceSession.shared.mouthDidFinish()
             return
@@ -253,6 +276,8 @@ final class AriaPresence {
         let config = AriaVoiceMouth.currentKokoroConfig()
         Task { @MainActor in
             try? await session.activate()
+            // An interruption during activation already stopped this line.
+            guard generation == kokoroGeneration else { return }
             let started = await AriaKokoroEngine.speak(
                 text,
                 voiceID: config.voiceID,
@@ -260,10 +285,13 @@ final class AriaPresence {
             )
             guard generation == kokoroGeneration else { return }
             if started {
+                AriaVoiceSession.shared.noteAudiblePlayback()
                 return
             }
             // Kokoro failed: leave the text on screen. Never allocate or
             // speak() AVSpeechSynthesizer — Apple TTS is not a fallback.
+            AriaOutputLevelGate.bump()
+            outputLevel = nil
             isSpeaking = false
             if !started {
                 AriaVoiceProfileStore.shared.noteBusy(true)
@@ -274,6 +302,8 @@ final class AriaPresence {
 
     func stopSpeaking() {
         kokoroGeneration += 1
+        AriaOutputLevelGate.bump()
+        outputLevel = nil
         AriaKokoroEngine.stop()
         synthesizerStorage?.stopSpeaking(at: .immediate)
         isSpeaking = false
@@ -292,6 +322,8 @@ final class AriaPresence {
         synthesizerStorage?.stopSpeaking(at: .immediate)
         synthesizerStorage?.delegate = nil
         synthesizerStorage = nil
+        AriaOutputLevelGate.bump()
+        outputLevel = nil
         isSpeaking = false
     }
 }

@@ -61,7 +61,7 @@ enum TrainDayCall: Equatable {
     var title: String {
         switch self {
         case .rest: return "Rest day"
-        case .recover: return "Recover"
+        case .recover: return "Easy day"
         case .easy: return "Keep it easy"
         case .train: return "Train"
         }

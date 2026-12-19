@@ -47,6 +47,11 @@ LAUNCH_LIMITS = {
     "MEMORY_STEADY_AT_S": ("min", 30.0),
     "MEMORY_MAX_MB": ("max", 450.0),
     "MEMORY_GROWTH_MAX_MB": ("max", 80.0),
+    # A shorter CPU window is a weaker sample. A higher ceiling is looser.
+    "CPU_WINDOW_S": ("min", 10.0),
+    "CPU_STEADY_MAX_PCT": ("max", 50.0),
+    "DATA_MAX_MB": ("max", 20.0),
+    "BUNDLE_MAX_MB": ("max", 250.0),
     "PREP_WATCHDOG_S": ("max", 60.0),
     # Fresh install must still be in the interview this long. Lower is looser:
     # the app's own prep watchdog is 60s, and main holds until 75s.

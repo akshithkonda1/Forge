@@ -120,7 +120,7 @@ final class HomeReadinessTokensTests: XCTestCase {
             ("peak", "Peak", 85, "22C55E", "vitality"),
             ("good", "Good", 70, "F5A524", "amber"),
             ("fair", "Fair", 50, "5B8DEF", "steel"),
-            ("low", "Low", 0, "EF4444", "alert")
+            ("low", "Low", 0, "7BA6F7", "miss")
         ]
         XCTAssertEqual(file.bands.count, expected.count)
         for (band, want) in zip(file.bands, expected) {
@@ -146,7 +146,7 @@ final class HomeReadinessTokensTests: XCTestCase {
         XCTAssertEqual(HomeReadinessTokens.hex(for: 90), "22C55E")
         XCTAssertEqual(HomeReadinessTokens.hex(for: 72), "F5A524")
         XCTAssertEqual(HomeReadinessTokens.hex(for: 60), "5B8DEF")
-        XCTAssertEqual(HomeReadinessTokens.hex(for: 40), "EF4444")
+        XCTAssertEqual(HomeReadinessTokens.hex(for: 40), "7BA6F7")
     }
 
     func testSweepClampsAndReduceMotionIsFinalValue() {

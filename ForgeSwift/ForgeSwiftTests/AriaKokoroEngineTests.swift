@@ -208,6 +208,46 @@ final class AriaKokoroEngineTests: XCTestCase {
         XCTAssertNil(AriaKokoroModelStore.shared.lastError)
     }
 
+    func testOutputLevelStartsNilAndClampsIntoUnitInterval() {
+        let presence = AriaPresence.shared
+        presence.setOutputLevel(nil)
+        XCTAssertNil(presence.outputLevel)
+
+        presence.setOutputLevel(1.4)
+        XCTAssertEqual(presence.outputLevel, 1)
+        presence.setOutputLevel(-0.25)
+        XCTAssertEqual(presence.outputLevel, 0)
+        presence.setOutputLevel(0.42)
+        XCTAssertEqual(presence.outputLevel ?? -1, 0.42, accuracy: 0.000_000_1)
+        presence.setOutputLevel(nil)
+    }
+
+    func testZeroOutputLevelIsDistinctFromNil() {
+        let presence = AriaPresence.shared
+        presence.setOutputLevel(0)
+        XCTAssertNotNil(presence.outputLevel)
+        XCTAssertEqual(presence.outputLevel, 0)
+        presence.setOutputLevel(nil)
+        XCTAssertNil(presence.outputLevel)
+    }
+
+    func testStopAndFinishResetOutputLevelToNil() {
+        let presence = AriaPresence.shared
+        presence.setOutputLevel(0.55)
+        presence.stopSpeaking()
+        XCTAssertNil(presence.outputLevel)
+        XCTAssertFalse(presence.isSpeaking)
+
+        presence.setOutputLevel(0.2)
+        presence.setOutputLevel(nil)
+        XCTAssertNil(presence.outputLevel)
+
+        AriaKokoroEngine.registerDefaultEngine()
+        presence.setOutputLevel(0.7)
+        AriaKokoroEngine.stop()
+        XCTAssertNil(presence.outputLevel)
+    }
+
     func testSynthesisProducesNonEmptyAudioWhenModelIsPresent() async throws {
         await AriaKokoroModelStore.shared.discover()
         guard AriaKokoroModelStore.shared.hasVerifiedRuntime else {

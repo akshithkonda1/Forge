@@ -108,9 +108,9 @@ struct WorkoutDetailSheet: View {
 
     private var factStrip: some View {
         ForgeStatGrid(columns: 3) {
-            ForgeStatTile(label: "Duration", value: "\(workout.duration)", unit: "min", energy: .ember, icon: "clock.fill")
-            ForgeStatTile(label: "Calories", value: "~\(workout.caloriesBurn)", unit: "cal", energy: .ember, icon: "flame.fill")
-            ForgeStatTile(label: "Exercises", value: "\(workout.exercises.count)", energy: .ember, icon: "list.bullet")
+            ForgeStatTile(label: "Duration", value: "\(workout.duration)", unit: "min", energy: .steel, icon: "clock.fill")
+            ForgeStatTile(label: "Calories", value: "~\(workout.caloriesBurn)", unit: "cal", energy: .amber, icon: "flame.fill")
+            ForgeStatTile(label: "Exercises", value: "\(workout.exercises.count)", energy: .steel, icon: "list.bullet")
         }
     }
 

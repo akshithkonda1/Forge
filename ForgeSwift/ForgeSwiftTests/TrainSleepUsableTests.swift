@@ -735,4 +735,12 @@ final class LifestyleWellbeingHeroTests: XCTestCase {
             XCTAssertFalse(text.localizedCaseInsensitiveContains("recovery week"))
         }
     }
+
+    func testTrainDayCallTitlesAvoidRecoverWording() {
+        for call in [TrainDayCall.rest, .recover, .easy, .train] {
+            XCTAssertFalse(call.title.localizedCaseInsensitiveContains("recover"), call.title)
+            XCTAssertFalse(call.cta.localizedCaseInsensitiveContains("recover"), call.cta)
+        }
+        XCTAssertEqual(TrainDayCall.recover.title, "Easy day")
+    }
 }
