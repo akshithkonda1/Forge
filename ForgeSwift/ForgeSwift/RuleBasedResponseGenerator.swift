@@ -98,7 +98,7 @@ final class RuleBasedResponseGenerator: TrainerResponseGenerator {
         }
 
         // Fallback
-        return generateFallbackResponse(context: context)
+        return generateFallbackResponse(input: input, context: context)
     }
     
     // MARK: - Domain classification (tally only, not routing)
@@ -721,8 +721,12 @@ final class RuleBasedResponseGenerator: TrainerResponseGenerator {
         )
     }
 
-    private func generateFallbackResponse(context: TrainerContext) -> TrainerResponse {
-        let content = AriaVoiceEngine.speak(intent: .fallback, context: context)
-        return TrainerResponse(content: content, confidence: 0.7)
+    private func generateFallbackResponse(input: String = "", context: TrainerContext) -> TrainerResponse {
+        let content = AriaVoiceEngine.speak(intent: .fallback, context: context, input: input)
+        return TrainerResponse(
+            content: content,
+            suggestedActions: ["What should I do today?", "How did I sleep?", "Help me stay consistent"],
+            confidence: 0.78
+        )
     }
 }

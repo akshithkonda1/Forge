@@ -301,7 +301,7 @@ enum AriaVoiceEngine {
         case .motivation:
             beats = motivationBeats(profile: profile, context: context, rng: &rng)
         case .fallback:
-            beats = fallbackBeats(profile: profile, rng: &rng)
+            beats = fallbackBeats(profile: profile, context: context, facts: facts, input: input, rng: &rng)
         case .briefing:
             beats = briefingBeats(profile: profile, context: context, facts: facts, rng: &rng)
         case .checkIn:
@@ -642,15 +642,145 @@ enum AriaVoiceEngine {
         return beats
     }
 
-    private static func fallbackBeats(profile: AriaVoiceProfile, rng: inout AriaSeededRNG) -> [String] {
-        [rng.pick([
-            "I want a real answer — give me a cleaner ask. Training, rest, sleep, or something else?",
-            "Lost the thread for a second. Rephrase? Workout, readiness, or life logistics?",
-            "Say it straight: what do you need from me right now?",
-            profile.humor != .none
-                ? "That one bounced off my antenna. Try again in plain language?"
-                : "Need a bit more context to coach you well.",
-        ])]
+    private static func fallbackBeats(
+        profile: AriaVoiceProfile,
+        context: TrainerContext,
+        facts: AriaSpeechFacts,
+        input: String,
+        rng: inout AriaSeededRNG
+    ) -> [String] {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        let readiness = context.readiness.overall
+        let sessionTitle = facts.sessionTitle
+
+        // 1. Conversational small talk / check-ins
+        if lower.contains("how are you") || lower.contains("how's it going") || lower.contains("hows it going") {
+            let opener = rng.pick([
+                "Locked in and paying attention.",
+                "Steady on my end — I've got your baseline up.",
+                "All good here, ready when you are.",
+            ])
+            let follow = readiness > 0 && readiness < 55
+                ? "Today looks like a lighter-load day for you — how are you actually feeling?"
+                : "What's top of mind for you today — training, sleep, or just getting through the day?"
+            return [opener, follow]
+        }
+
+        if ["ok", "okay", "cool", "got it", "nice", "alright", "sounds good", "bet", "hmm", "hm"].contains(lower) {
+            return [rng.pick([
+                "Copy that. I'm right here whenever you want to adjust the plan or check in.",
+                "Got it. Say the word if you want to tweak today's session or talk through something else.",
+                "Sounds good — keeping it steady. Ping me when you're ready for the next move.",
+            ])]
+        }
+
+        // 2. Habits, consistency, routines, discipline
+        if containsAny(lower, ["habit", "consisten", "routine", "disciplin", "stick with", "procrastinat", "wind down", "morning"]) {
+            let core: String
+            if readiness > 0 && readiness < 55 {
+                core = rng.pick([
+                    "Consistency on a low-tank day means shrinking the target, not skipping it — keep the floor small enough that you can't fail.",
+                    "Don't judge the habit by peak days. Ten honest minutes today keeps the chain alive without digging a deeper hole.",
+                ])
+            } else {
+                core = rng.pick([
+                    "Consistency comes from lowering friction, not summoning willpower: same cue, same window, and a minimum viable version for busy days.",
+                    "Lock one anchor habit to something you already do every day, and keep the bar low enough that you still hit it on a rough Tuesday.",
+                ])
+            }
+            let tip = profile.coaching == .dataDriven
+                ? "Track the completion streak over intensity for the next week — adherence drives the adaptation."
+                : "Pick the one thing you'd still do on your busiest day and protect that first."
+            return [core, tip]
+        }
+
+        // 3. Soreness, recovery, mobility, rest days
+        if containsAny(lower, ["sore", "doms", "stiff", "tight", "stretch", "mobility", "deload", "active recovery", "rest day"]) {
+            let lead = rng.pick([
+                "Soreness is a signal to move blood through the tissue, not force another heavy PR.",
+                "Light movement beats total stillness for stiffness — think 10 to 15 minutes of easy walking or controlled mobility.",
+                "Respect the recovery window: muscles rebuild between sessions, not during them.",
+            ])
+            let follow = sessionTitle.map { "If **\($0)** feels too heavy right now, we can scale it down or swap in mobility." }
+                ?? "Keep water and protein steady today, and save the heavy load for when your tissue feels springy again."
+            return [lead, follow]
+        }
+
+        // 4. Stress, overwhelm, burnout, focus, mental fatigue
+        if containsAny(lower, ["stress", "overwhelm", "burnout", "brain fog", "focus", "distract", "drained", "exhausted", "busy"]) {
+            return [
+                rng.pick([
+                    "Mental load draws from the same recovery bucket as physical training — if your head is full, treat today like a moderate day at most.",
+                    "When everything feels loud, narrow the lens to one win: a 10-minute walk outside, water, and protecting tonight's wind-down.",
+                ]),
+                rng.pick([
+                    "You don't have to fix the whole week today. Clear one small thing and let the rest wait.",
+                    "Keep training supportive today, not another stressor on the pile.",
+                ]),
+            ]
+        }
+
+        // 5. General nutrition / supplements / caffeine / hydration habits
+        if containsAny(lower, ["creatine", "supplement", "caffeine", "coffee", "alcohol", "craving", "fasting", "snack", "carb", "electrolyte"]) {
+            return [
+                rng.pick([
+                    "Keep the fundamentals ahead of the extras: steady hydration, enough protein across the day, and keeping caffeine out of the last 8 to 10 hours before bed.",
+                    "Simple levers move the needle most — water early, real protein at meals, and watching how late caffeine or alcohol shows up in tomorrow's sleep.",
+                ]),
+                "If you're weighing something specific for your routine, tell me what you're trying to optimize and we'll fit it around your day.",
+            ]
+        }
+
+        // 6. Broad "what should I do / any advice / how am I doing" asks
+        if containsAny(lower, ["what should i do", "what now", "any advice", "help me", "how am i doing", "where should i start", "what do you think"]) {
+            let readinessRead: String
+            if readiness == 0 {
+                readinessRead = "I don't have a fresh readiness read yet, so let's go by how your body actually feels right now."
+            } else if readiness < 55 {
+                readinessRead = "Your tank is on the lower side today — protect recovery, keep movement light, and aim for an earlier wind-down."
+            } else if readiness < 75 {
+                readinessRead = "You're on steady, workable ground today — good for a clean, moderate session without redlining."
+            } else {
+                readinessRead = "Your readiness is in a strong window today — if your schedule agrees, it's a good day to lean into one meaningful effort."
+            }
+            let next = sessionTitle.map { "You've got **\($0)** on the board — want to run it as-is, scale it, or focus on something else?" }
+                ?? "Tell me whether you want to train, recover, or sort out sleep and habits today."
+            return [readinessRead, next]
+        }
+
+        // 7. General open-ended coaching fallback (never say "lost the thread" / "rephrase")
+        let lead: String
+        if trimmed.hasSuffix("?") || lower.hasPrefix("why") || lower.hasPrefix("how") || lower.hasPrefix("what") || lower.hasPrefix("should") {
+            lead = rng.pick([
+                "Here's the honest coaching read on that: keep the next step small, observable, and matched to the energy you actually have today.",
+                "Good question — the best move depends on your current tank and what you're trying to protect this week.",
+                "In plain terms: focus on what you can repeat tomorrow, not just what sounds good today.",
+            ])
+        } else {
+            lead = rng.pick([
+                "I hear you. Let's keep it grounded in what's in front of you today rather than overcomplicating it.",
+                "Got it — let's work with where your body and schedule actually are right now.",
+                "Makes sense. My job is to help you turn that into one clear, doable next step.",
+            ])
+        }
+
+        let contextBeat: String
+        if readiness > 0 && readiness < 55 {
+            contextBeat = "With recovery running light today, favor low-friction choices over extra volume."
+        } else if let title = sessionTitle {
+            contextBeat = "You've got **\(title)** on today's board if you want to tie this into training, or we can keep it purely lifestyle."
+        } else if facts.sleepBand == .weak {
+            contextBeat = "After a shorter night, keeping the bar realistic is the smartest play."
+        } else {
+            contextBeat = "Tell me what you're aiming for today — training, sleep, nutrition, or sorting out your routine — and we'll dial it in."
+        }
+
+        return [lead, contextBeat]
+    }
+
+    private static func containsAny(_ text: String, _ needles: [String]) -> Bool {
+        needles.contains { text.contains($0) }
     }
 
     private static func briefingBeats(
