@@ -41,6 +41,12 @@ final class AriaVoiceSession {
     /// The system owns the audio session. Do not open the mic until it ends.
     @ObservationIgnored
     private var micHeldForInterruption = false
+    /// Bumped when a newer turn replaces the interrupted one, so the end
+    /// event cannot open the mic over that newer line.
+    @ObservationIgnored
+    private var interruptionTurn = 0
+    @ObservationIgnored
+    private var pendingInterruptionTurn = 0
 
     var activeTransport: AriaVoiceTransport? { isActive ? transport : nil }
 
@@ -82,6 +88,7 @@ final class AriaVoiceSession {
     func stop() {
         endsAfterSpeaking = false
         micHeldForInterruption = false
+        pendingInterruptionTurn = 0
         startGeneration += 1
         liveSocket?.close()
         liveSocket = nil
@@ -115,6 +122,7 @@ final class AriaVoiceSession {
     /// After chat lands a trainer reply, play the on-device Kokoro line.
     func speakChatReply(_ reply: AriaResponse) {
         guard isActive else { return }
+        retireInterruptionResume()
         // Muted or nothing to say: no mouth callback is coming, so leave
         // "Thinking…" now and take the next turn.
         guard AriaSpokenMute.allowsSpeech else { markListening(); return }
@@ -172,22 +180,35 @@ final class AriaVoiceSession {
             return
         }
         guard isActive, phase == .speaking else { return }
+        interruptionTurn += 1
+        pendingInterruptionTurn = interruptionTurn
         micHeldForInterruption = capturesMic && transport?.usesOnDeviceBrain == true
     }
 
-    /// The interruption released the session. Open the mic only when the
-    /// system says playback may resume and this turn was waiting to listen.
+    /// The interruption released the session. The interrupted Kokoro line
+    /// stays stopped. This turn leaves `.speaking` unless a newer reply or
+    /// thinking state already replaced it. `shouldResume` is the system's
+    /// advice about that interrupted audio, which this mouth does not restart.
     func mouthInterruptionEnded(shouldResume: Bool) {
-        let held = micHeldForInterruption
+        _ = shouldResume
+        let pending = pendingInterruptionTurn
+        pendingInterruptionTurn = 0
         micHeldForInterruption = false
-        guard held, isActive, shouldResume else { return }
+        guard pending != 0, pending == interruptionTurn, isActive, phase == .speaking else { return }
         markListening()
     }
 
     func markThinking() {
         guard isActive else { return }
+        retireInterruptionResume()
         applyPhase(.thinking)
         speech?.voiceState = .processing
+    }
+
+    private func retireInterruptionResume() {
+        interruptionTurn += 1
+        pendingInterruptionTurn = 0
+        micHeldForInterruption = false
     }
 
     func markListening() {
