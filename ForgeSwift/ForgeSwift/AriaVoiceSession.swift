@@ -227,25 +227,30 @@ final class AriaVoiceSession {
         listenAfterInterruption = false
     }
 
-    /// Kokoro produced audio, so the session is usable again even if the
-    /// interruption-ended event never arrived.
+    /// Kokoro produced audio, so later listens are not stuck behind a missed
+    /// end event. The pending voice-turn resume stays until that event.
     func noteAudiblePlayback() {
         sessionInterrupted = false
         micHeldForInterruption = false
-        listenAfterInterruption = false
-        pendingInterruptionTurn = 0
     }
 
     func markListening(userInitiated: Bool = false) {
         guard isActive else { return }
-        if !userInitiated && (sessionInterrupted || micHeldForInterruption) {
+        let blocked = sessionInterrupted || micHeldForInterruption
+        if blocked && !userInitiated {
             listenAfterInterruption = true
             return
         }
-        sessionInterrupted = false
-        micHeldForInterruption = false
-        listenAfterInterruption = false
-        pendingInterruptionTurn = 0
+        if blocked {
+            // The tap can try now. Keep the end event so a failed start
+            // still restores listening when the system releases the session.
+            listenAfterInterruption = true
+        } else {
+            sessionInterrupted = false
+            micHeldForInterruption = false
+            listenAfterInterruption = false
+            pendingInterruptionTurn = 0
+        }
         applyPhase(.listening)
         speech?.voiceState = .listening
         if capturesMic, transport?.usesOnDeviceBrain == true {
