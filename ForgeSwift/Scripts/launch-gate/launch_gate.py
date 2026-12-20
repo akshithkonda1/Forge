@@ -1181,8 +1181,13 @@ def run_scenario(name, udid, app):
         time.sleep(1)
         subprocess.run(["kill", "-9", str(pid)])
         time.sleep(2)
+    plist_path = None
     if name == "prep_wedge":
         write_prep_wedge_flags(udid)
+        try:
+            plist_path = prefs_plist(udid)
+        except Exception as exc:
+            print(f"  [prep] container lookup failed: {exc}", flush=True)
 
     # Baseline: the screen with the app NOT running (terminate + settle), so a
     # leftover image from a previous/killed launch can't count as the frame.
@@ -1200,7 +1205,6 @@ def run_scenario(name, udid, app):
     timeline_stop = None
     timeline_thread = None
     timeline_lock = None
-    plist_path = None
     try:
         # Stamp before launch so `log show --start` includes the process's
         # first watchdog lines. strftime drops subseconds; step back 2s.
@@ -1208,10 +1212,6 @@ def run_scenario(name, udid, app):
         pid, t0 = launch(udid)
         el = lambda: time.monotonic() - t0
         if recording_prep:
-            try:
-                plist_path = prefs_plist(udid)
-            except Exception as exc:
-                print(f"  [prep] container lookup failed: {exc}", flush=True)
             timeline_stop, timeline_thread, timeline, timeline_lock = start_prep_flag_timeline(
                 udid, el, plist_path=plist_path
             )
@@ -1443,8 +1443,27 @@ def run_scenario(name, udid, app):
 
 
 
+ALL_SCENARIOS = ("cold", "kill_relaunch", "prep_wedge")
+
+
+def parse_scenarios(raw: str | None) -> tuple[str, ...]:
+    if not raw:
+        return ALL_SCENARIOS
+    chosen = tuple(s.strip() for s in raw.split(",") if s.strip())
+    if not chosen or any(s not in ALL_SCENARIOS for s in chosen):
+        raise ValueError(f"Unknown scenario in {raw!r}; expected subset of {ALL_SCENARIOS}")
+    return chosen
+
+
 def main():
-    udid, app = sys.argv[1], sys.argv[2]
+    args = sys.argv[1:]
+    scenarios_raw = os.environ.get("LAUNCH_GATE_SCENARIOS")
+    if "--scenarios" in args:
+        idx = args.index("--scenarios")
+        scenarios_raw = args[idx + 1]
+        args = args[:idx] + args[idx + 2:]
+    udid, app = args[0], args[1]
+    scenarios = parse_scenarios(scenarios_raw)
     os.makedirs(OUT, exist_ok=True)
     # The sim can be shut down under us during the long build; boot here.
     # "already booted" is the only boot error tolerated; bootstatus must pass.
@@ -1458,7 +1477,7 @@ def main():
             return {"scenario": name, "checks": [{"check": "harness", "ok": False, "measured": str(e), "limit": "measurable"}]}
 
     results, ok = [], True
-    for name in ("cold", "kill_relaunch", "prep_wedge"):
+    for name in scenarios:
         r = resolve_scenario(once, name)
         results.append(r)
         ok &= all(c["ok"] for c in r["checks"])

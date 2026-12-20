@@ -326,7 +326,7 @@ enum AriaEmotionalSupportCoach {
         input: String,
         adaptation: AriaPersonAdaptation? = nil
     ) -> String {
-        var rng = AriaSeededRNG(seed: UInt64(abs(input.hashValue) &+ reading.primary.hashValue))
+        var rng = AriaSeededRNG(seed: UInt64(bitPattern: Int64(input.hashValue &+ reading.primary.hashValue)))
         let nameBit = userName.isEmpty ? "" : "\(userName) — "
         let aboutOther = reading.isAboutOther
         let role = adaptation?.role ?? reading.aboutRole ?? context.partnerCycleSettings?.resolvedRole

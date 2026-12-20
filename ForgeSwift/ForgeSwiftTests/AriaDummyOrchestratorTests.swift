@@ -1311,5 +1311,35 @@ final class AriaDummyOrchestratorTests: XCTestCase {
         XCTAssertTrue(reply.message.localizedCaseInsensitiveContains("heart rate variability"))
         XCTAssertFalse(AriaCoachSpeechGuard.containsBanned(opening ?? ""))
     }
+
+    func testGeneralQuestionsGetGroundedCoachingInsteadOfDeflection() async {
+        let store = AppStore()
+        let prompts = [
+            "How do I build consistency?",
+            "What should I do today?",
+            "I feel pretty overwhelmed with work",
+            "How does creatine fit into my routine?",
+            "Can you help me think through my week?",
+        ]
+        let deflections = [
+            "lost the thread",
+            "bounced off my antenna",
+            "cleaner ask",
+            "need a bit more context",
+        ]
+        for prompt in prompts {
+            let reply = await AriaDummyOrchestrator.reply(
+                text: prompt,
+                store: store,
+                agent: .lifestyle,
+                replay: true
+            )
+            let lower = reply.message.lowercased()
+            XCTAssertFalse(reply.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, prompt)
+            for phrase in deflections {
+                XCTAssertFalse(lower.contains(phrase), "Deflected on '\(prompt)': \(reply.message)")
+            }
+        }
+    }
 }
 #endif

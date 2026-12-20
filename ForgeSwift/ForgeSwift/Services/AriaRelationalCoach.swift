@@ -309,7 +309,7 @@ enum AriaRelationalCoach {
             ]
         }
 
-        var rng = AriaSeededRNG(seed: UInt64(abs(input.hashValue) &+ name.hashValue))
+        var rng = AriaSeededRNG(seed: UInt64(bitPattern: Int64(input.hashValue &+ name.hashValue)))
         let opener = rng.pick(openers)
 
         var closer: String

@@ -319,11 +319,20 @@ enum AriaDummyOrchestrator {
         if beats.isEmpty {
             let intent = intentFor(agent: interpretation.primaryAgent, text: text)
             let fallback = AriaVoiceEngine.speak(intent: intent, context: context, input: text, facts: facts)
-            let prose = agree(AriaPromptCorrelation.grounded(
+            let draft = fallback.count > 30
+                ? fallback
+                : humanFallback(you: you, readiness: readiness, facts: facts, coaching: context.userProfile.coachingStyle, life: life)
+            var prose = await polishIfOnDevice(
+                skeleton: draft,
+                context: context,
+                required: [],
                 prompt: text,
-                draft: fallback.count > 30
-                    ? fallback
-                    : humanFallback(you: you, readiness: readiness, facts: facts, coaching: context.userProfile.coachingStyle, life: life)
+                situation: situation,
+                evidence: nil
+            )
+            prose = agree(AriaPromptCorrelation.grounded(
+                prompt: text,
+                draft: prose
             ), with: situation)
             return publish(
                 AriaResponse(
