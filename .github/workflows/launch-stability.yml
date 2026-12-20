@@ -61,8 +61,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: launch-stability-changes
+    runs-on: ubuntu-latest
+    outputs:
+      startup: ${{ steps.filter.outputs.startup }}
+      ios: ${{ steps.filter.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            startup:
+              - "ForgeSwift/ForgeSwift/*App.swift"
+              - "ForgeSwift/ForgeSwift/AppDelegate*"
+              - "ForgeSwift/ForgeSwift/ContentView*"
+              - "ForgeSwift/ForgeSwift/*Prep*"
+              - "ForgeSwift/ForgeSwift/*Onboarding*"
+              - "ForgeSwift/ForgeSwift/Info*.plist"
+              - "ForgeSwift/ForgeSwift/LaunchScreen*"
+              - "ForgeSwift/ForgeSwift.xcodeproj/**"
+              - "ForgeSwift/ForgeCore/**"
+              - "ForgeSwift/Scripts/launch-gate/**"
+              - "ForgeWidget/**"
+              - "Forge.xcworkspace/**"
+              - "**/Package.resolved"
+              - ".github/workflows/launch-stability.yml"
+              - "scripts/generate_client_config.py"
+              - "scripts/generate_aria_safety_swift.py"
+              - "scripts/test_launch_gate.py"
+            ios:
+              - "ForgeSwift/**"
+              - "shared/**"
+
   launch-gate:
     name: launch-stability
+    needs: [changes]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.startup == 'true' || needs.changes.outputs.ios == 'true'
     runs-on: xcode-27
     # Successful executions take 22-33m (queue excluded): about 11m of
     # fixtures, 14m of build and 6m of gate. On a slow runner the fixtures
@@ -73,6 +112,11 @@ jobs:
     defaults:
       run:
         working-directory: ForgeSwift
+    env:
+      # Adaptive scope: full suite on main, workflow_dispatch, or startup-affecting PRs;
+      # cold-launch smoke gate on non-startup iOS PRs.
+      LAUNCH_GATE_MODE: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.startup == 'true') && 'full' || 'fast' }}
+      LAUNCH_GATE_SCENARIOS: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.startup == 'true') && 'cold,kill_relaunch,prep_wedge' || 'cold' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -145,9 +189,10 @@ jobs:
           fi
 
       - name: Duplicate-data launch fixtures (HobbyFit / SleepDebtMeter)
+        if: env.LAUNCH_GATE_MODE == 'full'
         run: |
           cd ForgeCore
-          swift test --filter LaunchStabilityFixtureTests
+          swift test --parallel --filter LaunchStabilityFixtureTests
 
       - name: Build ForgeSwift.app (Debug, simulator)
         run: |
@@ -158,6 +203,7 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath /tmp/dd-launch \
             -configuration Debug \
+            -parallelizeTargets \
             -skipPackagePluginValidation \
             build \
             CODE_SIGNING_ALLOWED=YES \
@@ -209,11 +255,12 @@ jobs:
             echo "::error::entitlements not embedded; legacy zone delete would trap"; exit 1
           fi
 
-      - name: Launch gate (cold / kill-relaunch / AriaForgePrep wedge)
+      - name: Launch gate (${{ env.LAUNCH_GATE_MODE }}: ${{ env.LAUNCH_GATE_SCENARIOS }})
         run: |
           set -euo pipefail
           xcrun simctl bootstatus "$UDID" -b
-          python3 Scripts/launch-gate/launch_gate.py "$UDID" /tmp/dd-launch/Build/Products/Debug-iphonesimulator/ForgeSwift.app
+          echo "Adaptive launch-stability mode: $LAUNCH_GATE_MODE ($LAUNCH_GATE_SCENARIOS)" >> "$GITHUB_STEP_SUMMARY"
+          python3 Scripts/launch-gate/launch_gate.py --scenarios "$LAUNCH_GATE_SCENARIOS" "$UDID" /tmp/dd-launch/Build/Products/Debug-iphonesimulator/ForgeSwift.app
 
       - name: Crash reports
         if: failure()

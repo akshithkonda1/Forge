@@ -1359,5 +1359,19 @@ class ResourceBudgets(unittest.TestCase):
         self.assertIn('measure_cpu_pct(pid, T["CPU_WINDOW_S"])', src)
 
 
+class AdaptiveScenarios(unittest.TestCase):
+    def test_parse_scenarios_defaults_and_subsets(self):
+        self.assertEqual(lg.parse_scenarios(None), lg.ALL_SCENARIOS)
+        self.assertEqual(lg.parse_scenarios(""), lg.ALL_SCENARIOS)
+        self.assertEqual(lg.parse_scenarios("cold"), ("cold",))
+        self.assertEqual(lg.parse_scenarios("cold, prep_wedge"), ("cold", "prep_wedge"))
+
+    def test_parse_scenarios_rejects_unknown_or_empty(self):
+        with self.assertRaises(ValueError):
+            lg.parse_scenarios("bogus")
+        with self.assertRaises(ValueError):
+            lg.parse_scenarios(" , ")
+
+
 if __name__ == "__main__":
     unittest.main()

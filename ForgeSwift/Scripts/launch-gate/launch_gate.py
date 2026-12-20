@@ -1443,8 +1443,27 @@ def run_scenario(name, udid, app):
 
 
 
+ALL_SCENARIOS = ("cold", "kill_relaunch", "prep_wedge")
+
+
+def parse_scenarios(raw: str | None) -> tuple[str, ...]:
+    if not raw:
+        return ALL_SCENARIOS
+    chosen = tuple(s.strip() for s in raw.split(",") if s.strip())
+    if not chosen or any(s not in ALL_SCENARIOS for s in chosen):
+        raise ValueError(f"Unknown scenario in {raw!r}; expected subset of {ALL_SCENARIOS}")
+    return chosen
+
+
 def main():
-    udid, app = sys.argv[1], sys.argv[2]
+    args = sys.argv[1:]
+    scenarios_raw = os.environ.get("LAUNCH_GATE_SCENARIOS")
+    if "--scenarios" in args:
+        idx = args.index("--scenarios")
+        scenarios_raw = args[idx + 1]
+        args = args[:idx] + args[idx + 2:]
+    udid, app = args[0], args[1]
+    scenarios = parse_scenarios(scenarios_raw)
     os.makedirs(OUT, exist_ok=True)
     # The sim can be shut down under us during the long build; boot here.
     # "already booted" is the only boot error tolerated; bootstatus must pass.
@@ -1458,7 +1477,7 @@ def main():
             return {"scenario": name, "checks": [{"check": "harness", "ok": False, "measured": str(e), "limit": "measurable"}]}
 
     results, ok = [], True
-    for name in ("cold", "kill_relaunch", "prep_wedge"):
+    for name in scenarios:
         r = resolve_scenario(once, name)
         results.append(r)
         ok &= all(c["ok"] for c in r["checks"])
