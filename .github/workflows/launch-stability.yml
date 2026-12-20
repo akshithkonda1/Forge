@@ -255,7 +255,7 @@ jobs:
             echo "::error::entitlements not embedded; legacy zone delete would trap"; exit 1
           fi
 
-      - name: Launch gate (${{ env.LAUNCH_GATE_MODE }}: ${{ env.LAUNCH_GATE_SCENARIOS }})
+      - name: "Launch gate (${{ env.LAUNCH_GATE_MODE }} - ${{ env.LAUNCH_GATE_SCENARIOS }})"
         run: |
           set -euo pipefail
           xcrun simctl bootstatus "$UDID" -b
