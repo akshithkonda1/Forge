@@ -1181,8 +1181,13 @@ def run_scenario(name, udid, app):
         time.sleep(1)
         subprocess.run(["kill", "-9", str(pid)])
         time.sleep(2)
+    plist_path = None
     if name == "prep_wedge":
         write_prep_wedge_flags(udid)
+        try:
+            plist_path = prefs_plist(udid)
+        except Exception as exc:
+            print(f"  [prep] container lookup failed: {exc}", flush=True)
 
     # Baseline: the screen with the app NOT running (terminate + settle), so a
     # leftover image from a previous/killed launch can't count as the frame.
@@ -1200,7 +1205,6 @@ def run_scenario(name, udid, app):
     timeline_stop = None
     timeline_thread = None
     timeline_lock = None
-    plist_path = None
     try:
         # Stamp before launch so `log show --start` includes the process's
         # first watchdog lines. strftime drops subseconds; step back 2s.
@@ -1208,10 +1212,6 @@ def run_scenario(name, udid, app):
         pid, t0 = launch(udid)
         el = lambda: time.monotonic() - t0
         if recording_prep:
-            try:
-                plist_path = prefs_plist(udid)
-            except Exception as exc:
-                print(f"  [prep] container lookup failed: {exc}", flush=True)
             timeline_stop, timeline_thread, timeline, timeline_lock = start_prep_flag_timeline(
                 udid, el, plist_path=plist_path
             )
