@@ -28,7 +28,7 @@ enum ARIAMood: Equatable {
     var accentColor: Color {
         switch self {
         case .energized: return Color.ember
-        case .focused:   return Color(hex: "4A90D9")
+        case .focused:   return Color.steel
         case .calm:      return Color.aurora
         case .pushed:    return Color.vitality
         }
@@ -83,7 +83,7 @@ func smartQuickActions(mood: ARIAMood, readiness: Int, messageCount: Int) -> [(l
     }
 
     // Always useful
-    actions.append(("How'd I sleep?", "moon.fill", Color(hex: "4A90D9")))
+    actions.append(("How'd I sleep?", "moon.fill", Color.steel))
     actions.append(("Am I progressing?", "chart.line.uptrend.xyaxis", Color.vitality))
 
     if messageCount == 0 {

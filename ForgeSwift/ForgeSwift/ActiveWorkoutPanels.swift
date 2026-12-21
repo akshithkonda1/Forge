@@ -292,7 +292,7 @@ struct SetLoggerPanel: View {
                     .accessibilityAddTraits(.isHeader)
                 rationaleRow
                 repsBlock
-                if exercise.weight != nil && proposedWeight > 0 {
+                if exercise.weight != nil {
                     weightBlock
                 }
                 effortBlock

@@ -84,7 +84,7 @@ struct LifestyleContextView: View {
         } label: {
             HStack {
                 Image(systemName: mode.symbolName)
-                    .font(.system(size: 13))
+                    .font(.system(size: ForgeDS.Icon.sm))
                     .foregroundStyle(mode.accentColor)
                     .frame(width: 22)
                 Text(mode.displayName)

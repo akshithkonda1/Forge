@@ -24,6 +24,7 @@ final class VoiceCoachManager {
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private let audioEngine = AVAudioEngine()
+    private var hasTapInstalled = false
     
     // Silence detection
     private var silenceTimer: Timer?
@@ -106,8 +107,13 @@ final class VoiceCoachManager {
     func stopListening() {
         silenceTimer?.invalidate()
         silenceTimer = nil
-        audioEngine.stop()
-        audioEngine.inputNode.removeTap(onBus: 0)
+        if audioEngine.isRunning {
+            audioEngine.stop()
+        }
+        if hasTapInstalled {
+            audioEngine.inputNode.removeTap(onBus: 0)
+            hasTapInstalled = false
+        }
         recognitionRequest?.endAudio()
         recognitionTask?.cancel()
         recognitionRequest = nil
@@ -172,21 +178,19 @@ final class VoiceCoachManager {
         
         recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
-            
-            if let result {
-                let text = result.bestTranscription.formattedString
-                Task { @MainActor in
-                    self.transcribedText = text
-                    self.resetSilenceTimer()
+            let latestText = result?.bestTranscription.formattedString
+            let isFinished = error != nil || (result?.isFinal == true)
+            Task { @MainActor in
+                if let latestText {
+                    self.transcribedText = latestText
+                    if !isFinished {
+                        self.resetSilenceTimer()
+                    }
                 }
-            }
-            
-            if error != nil || (result?.isFinal == true) {
-                Task { @MainActor in
+                if isFinished {
+                    let captured = self.transcribedText.trimmingCharacters(in: .whitespacesAndNewlines)
                     self.stopListening()
-                    if !self.transcribedText.isEmpty {
-                        let captured = self.transcribedText
-                        self.transcribedText = ""
+                    if !captured.isEmpty {
                         await self.askClaude(captured)
                     }
                 }
@@ -202,7 +206,10 @@ final class VoiceCoachManager {
             recognitionTask = nil
             return
         }
-        inputNode.removeTap(onBus: 0)
+        if hasTapInstalled {
+            inputNode.removeTap(onBus: 0)
+            hasTapInstalled = false
+        }
         do {
             let tapFrames = AVAudioFrameCount(max(4096, (format.sampleRate * 0.15).rounded()))
             if #available(iOS 27, *) {
@@ -215,9 +222,11 @@ final class VoiceCoachManager {
                     request.append(buffer)
                 }
             }
+            hasTapInstalled = true
             try audioEngine.start()
             isListening = true
         } catch {
+            stopListening()
             self.error = "Microphone error: \(error.localizedDescription)"
         }
     }

@@ -541,6 +541,9 @@ struct MainTabView: View {
                         }
                     }
             }
+            .forgeHealthWriteToast()
+            .preferredColorScheme(.dark)
+            .environmentObject(store)
         }
         .fullScreenCover(isPresented: Binding(
             get: { wakeStore.isRinging },
@@ -591,7 +594,7 @@ private struct ShellCoverCloseButton: View {
             action()
         } label: {
             Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 22))
+                .font(.system(size: FDS.Icon.xl))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(Color.textSecondary)
                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
@@ -708,7 +711,7 @@ struct RegularForgeTab: View {
     private var iconSlot: some View {
         ZStack(alignment: .bottom) {
             Image(systemName: isActive ? tab.systemImageFilled : tab.systemImage)
-                .font(.system(size: 18, weight: isActive ? .semibold : .regular))
+                .font(.system(size: FDS.Icon.lg, weight: isActive ? .semibold : .regular))
                 .foregroundStyle(tint)
                 .symbolRenderingMode(.hierarchical)
                 .frame(height: ShellTabStyle.iconSlotHeight)

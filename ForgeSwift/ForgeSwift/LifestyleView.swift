@@ -295,16 +295,18 @@ struct LifestyleView: View {
             ForgeSkeletonBlock(height: 88, cornerRadius: FDS.Radius.xl)
             ForgeSkeletonBlock(height: 180, cornerRadius: FDS.Radius.xl)
             ForgeSkeletonBlock(height: 140, cornerRadius: FDS.Radius.xl)
-        } else if !store.health.healthKitLive && !store.hasMeaningfulLifeSignal {
-            ForgeEmptyStateCard(
-                icon: "heart.text.square.fill",
-                title: "Connect Apple Health to unlock lifestyle",
-                message: "Nutrition, readiness, and today’s focus come from your live metrics — not a blank chart.",
-                accent: .ember,
-                cta: "Reconnect Apple Health",
-                action: { Task { await store.reconnectHealthKit() } }
-            )
         } else {
+            if !store.health.healthKitLive && !store.hasMeaningfulLifeSignal
+                && (selectedSegment == .nutrition || selectedSegment == .lifetime) {
+                ForgeEmptyStateCard(
+                    icon: "heart.text.square.fill",
+                    title: "Connect Apple Health to unlock live metrics",
+                    message: "Nutrition, activity, and biological age signals sync from Apple Health. Other Lifestyle tools stay ready offline.",
+                    accent: .ember,
+                    cta: "Reconnect Apple Health",
+                    action: { Task { await store.reconnectHealthKit() } }
+                )
+            }
             switch selectedSegment {
             case .aiOptimization: AIOptimizationContent(vm: vm, locationLogger: locationLogger)
             case .homeCooking:    HomeCookingView(vm: vm)

@@ -599,6 +599,7 @@ struct MindfulnessCard: View {
     @State private var remainingSeconds = 300
     @State private var inhale = false
     @State private var timer: Timer?
+    @State private var sessionEndDate: Date? = nil
 
     private let lengths = [3, 5, 10, 15]
 
@@ -633,7 +634,14 @@ struct MindfulnessCard: View {
             sessionBlock
         }
         .forgeContentCard(tint: .vitality)
-        .onDisappear { timer?.invalidate() }
+        .onDisappear {
+            if isRunning {
+                stopSession(logged: false)
+            } else {
+                timer?.invalidate()
+                timer = nil
+            }
+        }
     }
 
     /// Practice selector and its one-line description. Locked while a
@@ -729,14 +737,19 @@ struct MindfulnessCard: View {
     }
 
     private func startSession() {
-        remainingSeconds = minutes * 60
+        let totalSeconds = minutes * 60
+        remainingSeconds = totalSeconds
+        let endDate = Date().addingTimeInterval(TimeInterval(totalSeconds))
+        sessionEndDate = endDate
         isRunning = true
         inhale = true
         timer?.invalidate()
-        let newTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            if remainingSeconds > 0 {
-                remainingSeconds -= 1
-            } else {
+        let newTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+            let left = max(0, Int(ceil(endDate.timeIntervalSinceNow)))
+            if left != remainingSeconds {
+                remainingSeconds = left
+            }
+            if left <= 0 {
                 stopSession(logged: true)
             }
         }
@@ -747,6 +760,7 @@ struct MindfulnessCard: View {
     private func stopSession(logged: Bool) {
         timer?.invalidate()
         timer = nil
+        sessionEndDate = nil
         isRunning = false
         inhale = false
         guard logged else { return }

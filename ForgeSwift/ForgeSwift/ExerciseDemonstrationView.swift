@@ -278,7 +278,7 @@ struct FormCheckCameraView: View {
             action()
         } label: {
             Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: FDS.Icon.md, weight: .bold))
                 .foregroundStyle(Color.white)
                 .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                 .background { ForgeMaterialFill() }

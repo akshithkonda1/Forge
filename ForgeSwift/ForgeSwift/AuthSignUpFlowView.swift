@@ -377,7 +377,7 @@ struct AuthSignUpFlowView: View {
             Spacer(minLength: 0)
 
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 20))
+                .font(.system(size: FDS.Icon.xl))
                 .foregroundStyle(isSelected ? option.accent : Color.white.opacity(0.2))
                 .accessibilityHidden(true)
         }

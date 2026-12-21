@@ -415,6 +415,7 @@ struct HoldToWakeButton: View {
             .accessibilityLabel("Hold to dismiss. I'm up.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { action() }
+            .onDisappear { cancelHold() }
     }
 
     private func beginHold() {

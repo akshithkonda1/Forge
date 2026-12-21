@@ -43,12 +43,13 @@ struct WorkoutHistoryListView: View {
     }
 
     private func shareText(for workout: WorkoutHistory) -> String {
+        let system = store.profile.userProfile.measurementSystem
         var parts = ["\(workout.name) — \(ForgeDates.displayWeekdayDate(workout.date))",
                      "\(workout.duration) min \(workout.type.label.lowercased())"]
         if workout.volume > 0 {
-            parts.append(String(format: "%.1fk lbs total volume", Double(workout.volume) / 1000))
+            parts.append("\(TrainingWeight.volume(workout.volume, system)) \(TrainingWeight.unit(system)) total volume")
         }
-        parts.append("Logged with Forge 🔥")
+        parts.append("Logged with Forge")
         return parts.joined(separator: "\n")
     }
 
@@ -288,9 +289,10 @@ struct WorkoutHistoryListView: View {
     }
 
     private func rowSubtitle(_ workout: WorkoutHistory) -> String {
+        let system = store.profile.userProfile.measurementSystem
         var parts = [ForgeDates.displayWeekdayDate(workout.date), "\(workout.duration) min"]
         if workout.volume > 0 {
-            parts.append(String(format: "%.1fk lbs", Double(workout.volume) / 1000))
+            parts.append("\(TrainingWeight.volume(workout.volume, system)) \(TrainingWeight.unit(system))")
         }
         return parts.joined(separator: " · ")
     }

@@ -26,7 +26,7 @@ struct TodayWidgetView: View {
             HStack(spacing: 14) {
                 metric("Readiness", value: snap.hasReadiness ? "\(snap.readiness)" : "—", tint: readinessTint)
                 metric("Sleep", value: HomeWidgetSleepDisplay.hoursText(snap, style: .compact), tint: ForgePalette.aurora)
-                metric("Water", value: "\(Int((snap.hydrationFraction * 100).rounded()))%", tint: Color(forgeHex: "4A9EFF"))
+                metric("Water", value: "\(Int((snap.hydrationFraction * 100).rounded()))%", tint: ForgePalette.steel)
             }
             if let rec = snap.topRecommendation {
                 Text(rec)
@@ -59,7 +59,7 @@ struct TodayWidgetView: View {
                         title: HomeWidgetSleepDisplay.hoursText(snap, style: .hoursSleep),
                         detail: HomeWidgetSleepDisplay.hasHoursToShow(snap.sleepHours)
                             ? snap.sleepWindowTitle : nil)
-                    row(icon: "drop.fill", tint: Color(forgeHex: "4A9EFF"),
+                    row(icon: "drop.fill", tint: ForgePalette.steel,
                         title: "\(Int(snap.hydrationMl.rounded())) ml",
                         detail: "\(Int((snap.hydrationFraction * 100).rounded()))% of need")
                     if let phase = snap.cyclePhase {

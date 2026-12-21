@@ -44,8 +44,10 @@ struct MessageListView: View {
             .onChange(of: store.chat.streamingVisibleCount) { _, _ in
                 if store.chat.streamingMessageId != nil { scrollToBottom(proxy, animated: false) }
             }
-            .onAppear {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { scrollToBottom(proxy, animated: false) }
+            .task {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled else { return }
+                scrollToBottom(proxy, animated: false)
             }
         }
     }
@@ -161,7 +163,7 @@ struct DateSeparatorView: View {
 
     private var hairline: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.08))
+            .fill(Color.barHairline)
             .frame(height: 0.5)
     }
 
@@ -424,7 +426,7 @@ struct MessageBubbleView: View {
                 .foregroundStyle(Color.textTertiary)
             if !isTrainer {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 10))
+                    .font(.system(size: FDS.Icon.xxs))
                     .foregroundStyle(Color.vitality.opacity(0.75))
                     .accessibilityHidden(true)
             }
@@ -442,7 +444,7 @@ struct MessageBubbleView: View {
         }
         .padding(FDS.Spacing.xs)
         .background(Color.surfaceElevated, in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: ForgeUX.hairline))
+        .overlay(Capsule().stroke(Color.chipBorder, lineWidth: ForgeUX.hairline))
         .shadow(color: Color.black.opacity(0.2), radius: 6, y: 2)
         .forgeTransition(.opacity.combined(with: .scale(scale: 0.97, anchor: isTrainer ? .bottomLeading : .bottomTrailing)))
     }
@@ -466,7 +468,7 @@ struct MessageBubbleView: View {
                 .background(isSelected ? mood.accentColor.opacity(0.2) : Color.clear, in: Circle())
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.92))
         .accessibilityLabel(r.label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -535,7 +537,7 @@ struct ChatProvenanceFooter: View {
             ForgeChip(label: memory, icon: "clock.arrow.circlepath", energy: .steel)
                 .forgeTapOutset(vertical: ForgeLayout.chipTapOutset)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.96))
         .accessibilityLabel(memory)
         .accessibilityHint(memoryExpanded ? "Hides the full note" : "Shows the full note")
     }
@@ -549,7 +551,7 @@ struct ChatProvenanceFooter: View {
             } label: {
                 chip.forgeTapOutset(vertical: ForgeLayout.chipTapOutset)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.96))
             .accessibilityHint(confidenceExpanded ? "Hides the reason" : "Shows why ARIA is confident")
         } else {
             chip
@@ -595,7 +597,7 @@ struct ReplyPreviewBar: View {
                     .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.94))
             .accessibilityLabel("Cancel reply")
         }
         .padding(.horizontal, ForgeLayout.screenInset)

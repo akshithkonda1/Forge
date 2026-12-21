@@ -98,7 +98,7 @@ struct HomeCycleModule: View {
                             .frame(width: 56, height: 56)
                             .rotationEffect(.degrees(-90))
                         Image(systemName: phase.icon)
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.system(size: FDS.Icon.lg, weight: .semibold))
                             .foregroundStyle(accent)
                     }
 
@@ -117,7 +117,7 @@ struct HomeCycleModule: View {
                     Spacer(minLength: 4)
 
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: FDS.Icon.sm, weight: .semibold))
                         .foregroundColor(.textTertiary)
                 }
 
@@ -134,7 +134,7 @@ struct HomeCycleModule: View {
 
                 HStack(spacing: FDS.Spacing.xs) {
                     Image(systemName: "lock.shield.fill")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                         .foregroundStyle(Color.vitality)
                     Text(CyclePrivacy.shortPromise)
                         .font(FDS.TypeScale.Dynamic.caption)
@@ -248,7 +248,7 @@ struct HomeSupportPulseCard: View {
         Button(action: onOpen) {
             HStack(spacing: FDS.Spacing.md) {
                 Image(systemName: pulseSnapshot.phase.icon)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: FDS.Icon.md, weight: .semibold))
                     .foregroundStyle(accent)
                     .frame(width: 40, height: 40)
                     .background(accent.opacity(0.15))
@@ -267,7 +267,7 @@ struct HomeSupportPulseCard: View {
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
                     .foregroundColor(.textMuted)
             }
             .forgeContentCard()

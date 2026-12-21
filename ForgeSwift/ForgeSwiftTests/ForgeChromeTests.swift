@@ -209,6 +209,23 @@ final class ForgeChromeTests: XCTestCase {
         XCTAssertEqual(ForgeReadableWidth.inset(forWidth: 1024, maxWidth: max), 152)
         XCTAssertEqual(ForgeReadableWidth.inset(forWidth: 1366, maxWidth: max), 323)
     }
+
+    func testIncreaseContrastTokensAndPressPhysicsPresent() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift")
+        let theme = try String(contentsOf: root.appendingPathComponent("Theme.swift"), encoding: .utf8)
+        for token in ["wellFill", "wellBorder", "chipFill", "chipBorder", "trackFill", "barHairline"] {
+            XCTAssertTrue(theme.contains("static let \(token)"), "Missing Increase Contrast token \(token)")
+        }
+
+        let chrome = try String(contentsOf: root.appendingPathComponent("ForgeChrome.swift"), encoding: .utf8)
+        for symbol in ["Color.wellFill", "Color.wellBorder", "Color.chipFill", "Color.chipBorder", "Color.trackFill", "Color.barHairline"] {
+            XCTAssertTrue(chrome.contains(symbol), "ForgeChrome should use \(symbol)")
+        }
+        XCTAssertTrue(chrome.contains("ForgePressStyle(scale: 0.985, pressHaptic: false, dimsWhenDisabled: false)"))
+    }
 }
 
 private extension FDS {

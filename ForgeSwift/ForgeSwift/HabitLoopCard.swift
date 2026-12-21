@@ -12,7 +12,7 @@ struct HabitLoopCard: View {
         VStack(alignment: .leading, spacing: FDS.Spacing.lg) {
             HStack(spacing: FDS.Spacing.sm) {
                 Image(systemName: habit.category.icon)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                     .foregroundColor(.ember)
                     .frame(width: 28, height: 28)
                     .background(Color.ember.opacity(0.12))
@@ -40,7 +40,7 @@ struct HabitLoopCard: View {
             // Evidence — your numbers
             HStack(spacing: FDS.Spacing.sm) {
                 Image(systemName: "chart.bar.doc.horizontal")
-                    .font(.system(size: 11))
+                    .font(.system(size: FDS.Icon.xxs))
                     .foregroundColor(.steel)
                 Text(habit.evidence)
                     .font(ForgeFont.sans(12, relativeTo: .caption))

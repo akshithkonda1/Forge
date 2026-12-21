@@ -3,6 +3,8 @@ import ForgeCore
 
 struct WorkoutSummaryView: View {
     let data: WorkoutSummaryData
+    var measurementSystem: MeasurementSystem = .imperial
+    var onSendToAria: (() -> Void)? = nil
     let onDismiss: () -> Void
     @State private var showDashboard = false
     @State private var celebrate = false
@@ -27,12 +29,18 @@ struct WorkoutSummaryView: View {
             VStack(spacing: ForgeLayout.sectionGap) {
                 heroPlate
                 statsBlock
-                if !data.personalRecords.isEmpty { personalRecordsCard }
+                if !data.personalRecords.isEmpty {
+                    personalRecordsCard
+                        .forgeScrollDepth()
+                }
                 if !data.hrHistory.isEmpty {
                     HRSparklineCard(hrHistory: data.hrHistory, peakHR: data.peakHR, avgHR: data.avgHR)
+                        .forgeScrollDepth()
                 }
                 ZoneBreakdownCard(hrHistory: data.hrHistory)
+                    .forgeScrollDepth()
                 dashboardRow
+                    .forgeScrollDepth()
                 actionButtons
             }
             .forgeScreenInsets(top: FDS.Spacing.xl)
@@ -113,7 +121,10 @@ struct WorkoutSummaryView: View {
         VStack(spacing: ForgeLayout.sectionGap) {
             ForgeStatGrid(columns: 3) {
                 ForgeStatTile(label: "Duration", value: formatDuration(data.duration), energy: .ember, icon: "clock.fill")
-                ForgeStatTile(label: "Volume", value: data.totalVolume.formattedVolume, energy: .steel, icon: "scalemass.fill")
+                let volumeDisplay = data.totalVolume > 0
+                    ? "\(TrainingWeight.volume(data.totalVolume, measurementSystem)) \(TrainingWeight.unit(measurementSystem))"
+                    : "—"
+                ForgeStatTile(label: "Volume", value: volumeDisplay, energy: .steel, icon: "scalemass.fill")
                 ForgeStatTile(label: "Sets", value: "\(data.totalSets)", energy: .vitality, icon: "repeat")
             }
             VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
@@ -191,7 +202,7 @@ struct WorkoutSummaryView: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985))
         .forgeContentCard(tint: .ember)
         .accessibilityLabel("Open ARIA Dashboard")
         .accessibilityHint("Shows muscle balance, the auto-regulation log and how to improve")
@@ -203,7 +214,11 @@ struct WorkoutSummaryView: View {
         VStack(spacing: ForgeLayout.tileGap) {
             ForgePrimaryButton(title: "Done", icon: "checkmark", accent: .ember, action: onDismiss)
             ForgeSecondaryButton(title: "Send to ARIA", icon: "paperplane.fill", accent: .ember) {
-                showDashboard = true
+                if let onSendToAria {
+                    onSendToAria()
+                } else {
+                    showDashboard = true
+                }
             }
         }
     }

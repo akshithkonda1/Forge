@@ -743,4 +743,40 @@ final class LifestyleWellbeingHeroTests: XCTestCase {
         }
         XCTAssertEqual(TrainDayCall.recover.title, "Easy day")
     }
+
+    func testLifestyleTargetsDerivesPersonalizedCarbAndFatGrams() {
+        let store = AppStore()
+        var profile = store.profile.userProfile
+        profile.weight = 80
+        profile.fitnessGoals = [.buildMuscle]
+        let overrides = NutritionPreferences(proteinGrams: 190, calorieTarget: 2_800)
+        let targets = LifestyleTargets.resolve(profile: profile, overrides: overrides)
+        XCTAssertEqual(targets.calorieTarget, 2_800)
+        XCTAssertEqual(targets.proteinGrams, 190)
+        // 25% of 2800 / 9 = 77.7 -> 78g fat; remaining 2800 - 760 - 702 = 1338 / 4 = 334.5 -> 335g carbs.
+        XCTAssertEqual(targets.fatGrams, 78)
+        XCTAssertEqual(targets.carbGrams, 335)
+    }
+
+    func testSetLoggerPanelAndNutritionTargetsAndVoiceCoachFixes() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift")
+        let panels = try String(contentsOf: root.appendingPathComponent("ActiveWorkoutPanels.swift"), encoding: .utf8)
+        XCTAssertTrue(panels.contains("if exercise.weight != nil {"))
+        XCTAssertFalse(panels.contains("if exercise.weight != nil && proposedWeight > 0"))
+
+        let nutrition = try String(contentsOf: root.appendingPathComponent("LifestyleNutritionView.swift"), encoding: .utf8)
+        XCTAssertTrue(nutrition.contains("store.lifestyleTargets"))
+        XCTAssertFalse(nutrition.contains("targetCal: Int { 2600 }"))
+
+        let voiceCoach = try String(contentsOf: root.appendingPathComponent("VoiceCoachManager.swift"), encoding: .utf8)
+        XCTAssertTrue(voiceCoach.contains("hasTapInstalled"))
+        XCTAssertTrue(voiceCoach.contains("let captured = self.transcribedText"))
+
+        let chatView = try String(contentsOf: root.appendingPathComponent("ChatView.swift"), encoding: .utf8)
+        XCTAssertTrue(chatView.contains("weeklyReviewAutoPresenter = presenter"))
+        XCTAssertTrue(chatView.contains("presenter.chatAppeared()"))
+    }
 }

@@ -64,7 +64,7 @@ struct ForgeProgressRing<Center: View>: View {
         let ring = size - 24
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(0.06), style: StrokeStyle(lineWidth: 1))
+                .stroke(Color.wellBorder, style: StrokeStyle(lineWidth: 1))
                 .frame(width: ring + 10, height: ring + 10)
             Circle()
                 .stroke(ForgeProgressChrome.plate.opacity(0.16), style: StrokeStyle(lineWidth: stroke, lineCap: .round))
@@ -127,8 +127,8 @@ struct ForgeVibeChip: View {
             .tracking(1.4)
             .padding(.horizontal, FDS.Spacing.sm)
             .padding(.vertical, FDS.Spacing.xs)
-            .background(energy.opacity(0.12))
+            .background(energy.opacity(0.14))
             .clipShape(Capsule())
-            .overlay(Capsule().stroke(energy.opacity(0.28), lineWidth: 0.8))
+            .overlay(Capsule().stroke(energy.opacity(0.32), lineWidth: ForgeUX.hairline))
     }
 }

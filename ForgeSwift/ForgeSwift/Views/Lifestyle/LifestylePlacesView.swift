@@ -682,7 +682,7 @@ private struct NearbyPlaceSheet: View {
                 .layoutPriority(1)
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xl, weight: .semibold))
                     .foregroundStyle(Color.ember)
                     .accessibilityHidden(true)
             }
@@ -690,7 +690,7 @@ private struct NearbyPlaceSheet: View {
             .frame(minHeight: ForgeUX.minTap)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985))
         .accessibilityLabel("\(item.name), \(item.calories) calories, \(item.protein) grams protein")
         .accessibilityHint("Logs this dish and closes")
     }

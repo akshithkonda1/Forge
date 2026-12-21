@@ -47,6 +47,7 @@ struct DailyNutritionView: View {
 
 struct MacroRingsCard: View {
     @ObservedObject var vm: LifestyleViewModel
+    @EnvironmentObject var store: AppStore
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -59,17 +60,19 @@ struct MacroRingsCard: View {
     private static let ringStroke: CGFloat = 12
     private static let ringFrameHeight: CGFloat = 196
 
+    private var targets: LifestyleTargets { store.lifestyleTargets }
+
     private var macros: [Macro] {
         let stats = vm.healthStats
         return [
-            Macro(label: "Carbs", current: Int(stats?.carbs ?? 0), target: 280, color: FoodMacroPalette.carbs, unit: "g", radius: 92),
-            Macro(label: "Protein", current: Int(stats?.protein ?? 0), target: 180, color: FoodMacroPalette.protein, unit: "g", radius: 68),
-            Macro(label: "Fats", current: Int(stats?.fat ?? 0), target: 70, color: FoodMacroPalette.fat, unit: "g", radius: 44),
+            Macro(label: "Carbs", current: Int(stats?.carbs ?? 0), target: targets.carbGrams, color: FoodMacroPalette.carbs, unit: "g", radius: 92),
+            Macro(label: "Protein", current: Int(stats?.protein ?? 0), target: targets.proteinGrams, color: FoodMacroPalette.protein, unit: "g", radius: 68),
+            Macro(label: "Fats", current: Int(stats?.fat ?? 0), target: targets.fatGrams, color: FoodMacroPalette.fat, unit: "g", radius: 44),
         ]
     }
 
     private var totalCal: Int { vm.healthStats?.totalCalories ?? 0 }
-    private var targetCal: Int { 2600 }
+    private var targetCal: Int { targets.calorieTarget }
     private var isOverTarget: Bool { totalCal > targetCal }
     private var isAccessibilityLayout: Bool { dynamicTypeSize.isAccessibilitySize }
 
@@ -209,15 +212,16 @@ struct AINutritionCoachCard: View {
         guard let stats = vm.healthStats else {
             return [("arrow.triangle.2.circlepath", .ember, "Syncing nutrition data", "Connect Apple Health to unlock personalized macro coaching.")]
         }
+        let targets = store.lifestyleTargets
         var generated: [(icon: String, color: Color, headline: String, body: String)] = []
-        let proteinGap = max(0, Int(180 - stats.protein))
+        let proteinGap = max(0, Int(Double(targets.proteinGrams) - stats.protein))
         if proteinGap > 0 {
-            generated.append(("bolt.fill", .ember, "Protein gap — act before dinner", "You're \(proteinGap)g short today. Add lean protein to your next meal to hit 180g."))
+            generated.append(("bolt.fill", .ember, "Protein gap — act before dinner", "You're \(proteinGap)g short today. Add lean protein to your next meal to hit \(targets.proteinGrams)g."))
         }
-        if stats.water < 6 {
-            generated.append(("drop.fill", .steel, "Hydration needs attention", "Only \(Int(stats.water)) glasses logged. Open Hydration to catch up — it syncs with Apple Health."))
+        if Int(stats.water) < max(4, targets.waterGlassesTarget - 2) {
+            generated.append(("drop.fill", .steel, "Hydration needs attention", "Only \(Int(stats.water)) of \(targets.waterGlassesTarget) glasses logged. Open Hydration to catch up — it syncs with Apple Health."))
         } else {
-            generated.append(("drop.fill", .steel, "Hydration is on track", "\(Int(stats.water)) glasses today, including anything Apple Health already had."))
+            generated.append(("drop.fill", .steel, "Hydration is on track", "\(Int(stats.water)) glasses today toward your \(targets.waterGlassesTarget)-glass target."))
         }
         if stats.sleepHours < 7 {
             generated.append(("moon.stars.fill", Color.aurora, "Sleep is cutting into your rest", "Last night: \(String(format: "%.1f", stats.sleepHours))h. Better sleep improves nutrient partitioning."))
@@ -327,11 +331,12 @@ struct AINutritionCoachCard: View {
 
     private var macroSnapshots: [(label: String, percent: Int, color: Color)] {
         let stats = vm.healthStats
+        let targets = store.lifestyleTargets
         return [
-            ("Protein", min(Int((stats?.protein ?? 0) / 180 * 100), 100), FoodMacroPalette.protein),
-            ("Carbs", min(Int((stats?.carbs ?? 0) / 280 * 100), 100), FoodMacroPalette.carbs),
-            ("Fats", min(Int((stats?.fat ?? 0) / 70 * 100), 100), FoodMacroPalette.fat),
-            ("Cal", min(Int(Double(stats?.totalCalories ?? 0) / 2600 * 100), 100), FoodMacroPalette.calories),
+            ("Protein", min(Int((stats?.protein ?? 0) / Double(max(1, targets.proteinGrams)) * 100), 100), FoodMacroPalette.protein),
+            ("Carbs", min(Int((stats?.carbs ?? 0) / Double(max(1, targets.carbGrams)) * 100), 100), FoodMacroPalette.carbs),
+            ("Fats", min(Int((stats?.fat ?? 0) / Double(max(1, targets.fatGrams)) * 100), 100), FoodMacroPalette.fat),
+            ("Cal", min(Int(Double(stats?.totalCalories ?? 0) / Double(max(1, targets.calorieTarget)) * 100), 100), FoodMacroPalette.calories),
         ]
     }
 }
@@ -347,8 +352,9 @@ struct AIMealSuggestionsCard: View {
 
     private var suggestions: [AIMealSuggestion] {
         let stats = vm.healthStats
-        let proteinGap = max(0, Int(180 - (stats?.protein ?? 0)))
-        let calRemaining = max(0, 2600 - (stats?.totalCalories ?? 0))
+        let targets = store.lifestyleTargets
+        let proteinGap = max(0, Int(Double(targets.proteinGrams) - (stats?.protein ?? 0)))
+        let calRemaining = max(0, targets.calorieTarget - (stats?.totalCalories ?? 0))
 
         let pool = popularRestaurants.flatMap { restaurant in
             restaurant.items.filter(\.isHealthy).map { item in
@@ -378,8 +384,9 @@ struct AIMealSuggestionsCard: View {
     }
 
     private var basisLine: String {
-        let calLeft = max(0, 2600 - (vm.healthStats?.totalCalories ?? 0))
-        let proteinLeft = max(0, Int(180 - (vm.healthStats?.protein ?? 0)))
+        let targets = store.lifestyleTargets
+        let calLeft = max(0, targets.calorieTarget - (vm.healthStats?.totalCalories ?? 0))
+        let proteinLeft = max(0, Int(Double(targets.proteinGrams) - (vm.healthStats?.protein ?? 0)))
         return "Based on \(calLeft) cal · \(proteinLeft)g protein remaining"
     }
 
@@ -603,11 +610,9 @@ struct MealLogCard: View {
     }
 
     private var scanButton: some View {
-        ForgeSecondaryButton(title: "Scan", icon: "barcode.viewfinder", accent: .amber) {
+        ForgeSecondaryButton(title: "Scan", icon: "barcode.viewfinder", accent: .amber, isLoading: isLookingUp) {
             showScanner = true
         }
-        .disabled(isLookingUp)
-        .opacity(isLookingUp ? 0.5 : 1)
     }
 
     private var mealRows: some View {

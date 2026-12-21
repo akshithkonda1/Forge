@@ -80,6 +80,7 @@ struct HomeTodayHero: View {
     @State private var pulseTrackID: String?
     @State private var selectedTrackID: String?
     @State private var showWhyDetail = false
+    @State private var glowResetTask: Task<Void, Never>? = nil
 
     private var showInArcMeta: Bool {
         HomeReadinessTokens.showsInArcMeta(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
@@ -249,7 +250,7 @@ struct HomeTodayHero: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ForgePressStyle(scale: 0.985))
                 .accessibilityLabel(aging.oneBreathLine)
                 .accessibilityHint("Opens Lifetime in Life for the age comparison")
             }
@@ -277,10 +278,17 @@ struct HomeTodayHero: View {
             if new >= snap.total {
                 onDayClosed()
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            glowResetTask?.cancel()
+            glowResetTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1_400))
+                guard !Task.isCancelled else { return }
                 eventGlow = false
                 pulseTrackID = nil
             }
+        }
+        .onDisappear {
+            glowResetTask?.cancel()
+            glowResetTask = nil
         }
     }
 
@@ -322,7 +330,7 @@ private struct TodayTrackRow: View {
                     .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ForgePressStyle(scale: 0.94))
                 .accessibilityLabel(
                     closing
                         ? "\(track.title), \(track.detail). One left — close the picture."
@@ -465,12 +473,13 @@ private struct HomeWhyTodayLine: View {
                         .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                         .foregroundColor(.textSecondary)
                         .rotationEffect(.degrees(expanded ? 180 : 0))
+                        .forgeAnimation(ForgeMotion.snappy, value: expanded)
                         .accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.985))
             .accessibilityLabel("Why today. \(HomeWhyTodayCopy.line(picture.readiness))")
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             .accessibilityHint("Shows the signals behind today's readiness")

@@ -142,7 +142,7 @@ struct ForgeTermsAndConditionsView: View {
     private func legalPoint(_ text: String) -> some View {
         HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
             Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 15))
+                .font(.system(size: FDS.Icon.md))
                 .foregroundStyle(Color.success)
                 .padding(.top, 2)
                 .accessibilityHidden(true)

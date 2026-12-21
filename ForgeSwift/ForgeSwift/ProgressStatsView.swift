@@ -380,6 +380,7 @@ struct StatsMosaicCard: View {
 struct StatsManualEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var entry = StatsManualLog.load()
+    @FocusState private var numericFieldFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -394,16 +395,19 @@ struct StatsManualEntrySheet: View {
                     TextField("7.5", value: $entry.sleepHours, format: .number)
                         .accessibilityLabel("Sleep hours")
                         .keyboardType(.decimalPad)
+                        .focused($numericFieldFocused)
                 }
                 Section("Water (glasses)") {
                     TextField("8", value: $entry.waterGlasses, format: .number)
                         .accessibilityLabel("Water glasses")
                         .keyboardType(.decimalPad)
+                        .focused($numericFieldFocused)
                 }
                 Section("Steps") {
                     TextField("8000", value: $entry.steps, format: .number)
                         .accessibilityLabel("Steps")
                         .keyboardType(.numberPad)
+                        .focused($numericFieldFocused)
                 }
                 Section("Habits marked") {
                     Stepper(value: Binding(
@@ -425,12 +429,17 @@ struct StatsManualEntrySheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
+                        numericFieldFocused = false
                         var next = entry
                         next.dayKey = StatsManualLog.dayKey()
                         StatsManualLog.save(next)
                         ForgeHaptics.play(.success)
                         dismiss()
                     }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { numericFieldFocused = false }
                 }
             }
         }
@@ -597,7 +606,7 @@ struct QuickStatCard: View {
     private func trendChip(_ trend: String) -> some View {
         HStack(spacing: 3) {
             Image(systemName: trendUp ? "arrow.up.right" : "arrow.down.right")
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: FDS.Icon.xxs, weight: .bold))
                 .accessibilityHidden(true)
             Text(trend)
                 .font(HomeType.micro)

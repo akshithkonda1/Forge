@@ -8,7 +8,7 @@ struct HydrationWidgetView: View {
     @Environment(\.widgetFamily) private var family
 
     private var snap: HomeWidgetSnapshot { entry.snapshot }
-    private var tint: Color { Color(forgeHex: "4A9EFF") }
+    private var tint: Color { ForgePalette.steel }
 
     var body: some View {
         switch family {
@@ -106,7 +106,7 @@ struct HydrationWidget: Widget {
         StaticConfiguration(kind: kind, provider: HomeWidgetProvider()) { entry in
             HydrationWidgetView(entry: entry)
                 .containerBackground(for: .widget) {
-                    WidgetChrome.background(accent: Color(forgeHex: "4A9EFF"))
+                    WidgetChrome.background(accent: ForgePalette.steel)
                 }
                 .widgetURL(ForgeWidgetLink.hydration)
         }

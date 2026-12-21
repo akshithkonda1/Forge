@@ -296,7 +296,7 @@ struct ExerciseLibraryView: View {
     private func repChip(_ text: String) -> some View {
         HStack(spacing: FDS.Spacing.xs) {
             Image(systemName: "repeat")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .accessibilityHidden(true)
             Text(text)
                 .font(HomeType.micro)

@@ -72,7 +72,7 @@ struct MusicControlBar: View {
                     LinearGradient.flat(accent)
                     .overlay(
                         Image(systemName: controller.service.iconName)
-                            .font(.system(size: 17, weight: .bold))
+                            .font(.system(size: FDS.Icon.lg, weight: .bold))
                             .foregroundColor(.white)
                             .opacity(artworkIconOpacity(for: phase))
                     )
@@ -152,7 +152,7 @@ struct MusicControlBar: View {
             action()
         } label: {
             Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: FDS.Icon.md, weight: .semibold))
                 .foregroundStyle(Color.textSecondary)
                 .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                 .contentShape(Rectangle())
@@ -200,7 +200,7 @@ struct MusicControlBar: View {
             Button(action: controller.togglePlayPause) {
                 HStack(spacing: FDS.Spacing.sm) {
                     Image(systemName: "play.circle.fill")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: FDS.Icon.md, weight: .semibold))
                         .foregroundStyle(accent.opacity(0.85))
                         .accessibilityHidden(true)
                     Text("Play \(controller.service.rawValue)")

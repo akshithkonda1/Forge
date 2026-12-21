@@ -65,6 +65,7 @@ struct SleepSoundsTab: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .forgeScreenInsets(top: FDS.Spacing.lg)
+            .forgeAnimation(ForgeMotion.smooth, value: player.isPlaying)
         }
     }
 
@@ -114,7 +115,7 @@ struct SleepSoundsTab: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985))
         .accessibilityLabel("\(list.name), \(duration)")
         .accessibilityHint("Starts this mix")
     }
@@ -323,7 +324,8 @@ struct SoundLibraryRow: View {
             .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985))
+        .forgeAnimation(ForgeMotion.snappy, value: isActive)
         .accessibilityLabel("\(sound.name). \(sound.blurb)")
         .accessibilityHint(isActive ? "Stops playback" : "Plays this sound")
         .accessibilityAddTraits(isActive ? .isSelected : [])

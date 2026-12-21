@@ -273,7 +273,7 @@ struct AnalysisInsightRow: View {
     private var targetLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.xs) {
             Image(systemName: "arrow.right")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
             Text(optimal)
@@ -491,7 +491,7 @@ struct GoalProgressItem: View {
             ForgeProgressBar(fraction: progress, tint: color)
             HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.xs) {
                 Image(systemName: "arrow.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .foregroundStyle(Color.textMuted)
                 Text(target)
                     .font(HomeType.micro)

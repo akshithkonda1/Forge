@@ -311,7 +311,7 @@ private struct InviteLayout<Detail: View, Primary: View, Secondary: View>: View 
                 HStack(spacing: 10) {
                     if actions.isCompact {
                         Image(systemName: icon)
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(size: ForgeDS.Icon.lg, weight: .semibold))
                             .foregroundStyle(Brand.ember)
                     }
                     Text(title)
@@ -474,18 +474,15 @@ private struct InviteButton: View {
 /// keyboard-height sheet a user is in for four seconds.
 private struct InviteBackground: View {
     var body: some View {
-        Color(red: 0.035, green: 0.035, blue: 0.043)
+        ForgePalette.background
             .ignoresSafeArea()
             .accessibilityHidden(true)
     }
 }
 
-/// The two brand colours this target needs, restated locally.
-///
-/// Importing `Theme.swift` would drag the app's design system — and everything
-/// it imports — into an extension that has a hard memory ceiling, to get two
-/// hex values. `FF4D00` matches `ForgeColor.ember`.
+/// The two brand colours this target needs, forwarded from `ForgePalette`
+/// (`ForgeCore` is already imported by this file).
 private enum Brand {
-    static let ember = Color(red: 1.00, green: 0.30, blue: 0.00)
-    static let emberDark = Color(red: 0.77, green: 0.23, blue: 0.00)
+    static let ember = ForgePalette.ember
+    static let emberDark = ForgePalette.emberDark
 }

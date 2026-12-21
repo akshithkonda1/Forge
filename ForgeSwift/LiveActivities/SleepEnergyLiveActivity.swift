@@ -27,10 +27,12 @@ struct SleepEnergyLiveActivity: Widget {
                         Text(stretch)
                             .font(ForgeFont.sans(13, weight: .bold))
                             .foregroundStyle(.white)
+                            .contentTransition(.numericText())
                     } else if let need = HomeWidgetSleepDisplay.needText(state.sleepNeedHours) {
                         Text(need)
                             .font(ForgeFont.sans(13, weight: .bold))
                             .foregroundStyle(.white)
+                            .contentTransition(.numericText())
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -56,6 +58,7 @@ struct SleepEnergyLiveActivity: Widget {
                 Text(compactTrailing(state))
                     .font(ForgeFont.sans(12, weight: .semibold))
                     .minimumScaleFactor(0.7)
+                    .contentTransition(.numericText())
             } minimal: {
                 Image(systemName: "moon.stars.fill")
                     .foregroundStyle(ForgePalette.aurora)

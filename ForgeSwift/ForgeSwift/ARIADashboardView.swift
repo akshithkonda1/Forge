@@ -261,12 +261,11 @@ struct ARIADashboardView: View {
                 title: primaryTitle,
                 icon: primaryIcon,
                 accent: .ember,
-                subtitle: sent ? "Sent to ARIA" : nil
+                subtitle: sent ? "Sent to ARIA" : nil,
+                isLoading: loadingBrief
             ) {
                 Task { await sendToARIA() }
             }
-            .disabled(loadingBrief)
-            .opacity(loadingBrief ? 0.6 : 1)
 
             if !aria.isLiveCoachingAvailable {
                 // Was: "add ANTHROPIC_API_KEY to enable ARIA's live Claude debrief."

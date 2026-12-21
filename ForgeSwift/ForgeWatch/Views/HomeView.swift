@@ -226,7 +226,7 @@ struct HomeView: View {
                     .foregroundStyle(ForgePalette.textSecondary)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9))
+                    .font(.system(size: ForgeDS.Icon.xxs))
                     .foregroundStyle(ForgePalette.textTertiary)
             }
             .padding(ForgeDS.Spacing.md)
@@ -256,7 +256,7 @@ struct HomeView: View {
                     .foregroundStyle(ForgePalette.textSecondary)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9))
+                    .font(.system(size: ForgeDS.Icon.xxs))
                     .foregroundStyle(ForgePalette.textTertiary)
             }
             .padding(.horizontal, ForgeDS.Spacing.md)

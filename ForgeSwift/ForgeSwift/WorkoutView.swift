@@ -21,11 +21,30 @@ struct WorkoutView: View {
     var body: some View {
         ZStack {
             if showSummary, let summary = summaryData {
-                WorkoutSummaryView(data: summary, onDismiss: {
-                    withAnimation(swapAnimation) {
-                        showSummary = false; summaryData = nil
+                WorkoutSummaryView(
+                    data: summary,
+                    measurementSystem: store.profile.userProfile.measurementSystem,
+                    onSendToAria: {
+                        let system = store.profile.userProfile.measurementSystem
+                        let volumeLabel = summary.totalVolume > 0
+                            ? "\(TrainingWeight.volume(summary.totalVolume, system)) \(TrainingWeight.unit(system))"
+                            : "bodyweight"
+                        let prPart = summary.personalRecords.isEmpty
+                            ? ""
+                            : ", PRs: \(summary.personalRecords.joined(separator: ", "))"
+                        let prompt = "Debrief my \(summary.workoutName) workout: \(summary.totalSets) sets, \(volumeLabel) volume, avg RPE \(String(format: "%.1f", summary.avgRPE))\(prPart). What stood out and what should I adjust next?"
+                        withAnimation(swapAnimation) {
+                            showSummary = false
+                            summaryData = nil
+                        }
+                        store.openChat(with: prompt)
+                    },
+                    onDismiss: {
+                        withAnimation(swapAnimation) {
+                            showSummary = false; summaryData = nil
+                        }
                     }
-                })
+                )
                 .transition(swapTransition(insertion: 0.94, removal: 1.04))
                 .zIndex(10)
             } else if store.workout.isWorkoutActive {
@@ -474,7 +493,7 @@ struct AgeCompareChip: View {
     private var sentenceBlock: some View {
         HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
             Image(systemName: "clock.arrow.2.circlepath")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: FDS.Icon.sm, weight: .semibold))
                 .foregroundStyle(tone)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
@@ -559,7 +578,7 @@ struct WorkoutExerciseRow: View {
             Button(action: onTap) {
                 header
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.985))
             .accessibilityLabel("\(index + 1), \(exercise.name), \(metaLine)")
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .accessibilityHint(isExpanded ? "Hides details" : "Shows form cues and equipment")
@@ -685,7 +704,7 @@ struct WorkoutExerciseRow: View {
     private func cueRow(icon: String, color: Color, text: String) -> some View {
         HStack(alignment: .top, spacing: FDS.Spacing.sm) {
             Image(systemName: icon)
-                .font(.system(size: 13))
+                .font(.system(size: FDS.Icon.sm))
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
             Text(text)

@@ -28,26 +28,37 @@ struct ForgeWorkoutLiveActivity: Widget {
                         .font(ForgeFont.sans(15, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(.white)
+                        .contentTransition(.numericText())
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack(spacing: ForgeDS.Spacing.md) {
-                        if let bpm = live.heartRate {
-                            Label("\(Int(bpm))", systemImage: "heart.fill")
-                                .font(ForgeFont.sans(12))
-                                .foregroundStyle(accent)
+                    VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
+                        HStack(spacing: ForgeDS.Spacing.md) {
+                            if let bpm = live.heartRate {
+                                Label("\(Int(bpm))", systemImage: "heart.fill")
+                                    .font(ForgeFont.sans(12))
+                                    .foregroundStyle(accent)
+                                    .contentTransition(.numericText())
+                            }
+                            if let zone = live.zoneNumber {
+                                Text("Zone \(zone)")
+                                    .font(ForgeFont.sans(12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                            if let exercise = live.currentExerciseName {
+                                Text(exercise)
+                                    .font(ForgeFont.sans(12))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
                         }
-                        if let zone = live.zoneNumber {
-                            Text("Zone \(zone)")
-                                .font(ForgeFont.sans(12, weight: .medium))
-                                .foregroundStyle(.secondary)
+                        if let setIdx = live.currentSetIndex, let totalSets = live.totalSetsInExercise, totalSets > 0 {
+                            Gauge(value: Double(min(setIdx + 1, totalSets)), in: 0...Double(totalSets)) {
+                                EmptyView()
+                            }
+                            .gaugeStyle(.linearCapacity)
+                            .tint(accent)
                         }
-                        if let exercise = live.currentExerciseName {
-                            Text(exercise)
-                                .font(ForgeFont.sans(12))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer()
                     }
                 }
             } compactLeading: {
@@ -57,6 +68,7 @@ struct ForgeWorkoutLiveActivity: Widget {
                 Text(live.elapsedLabel)
                     .font(ForgeFont.sans(12, weight: .semibold))
                     .monospacedDigit()
+                    .contentTransition(.numericText())
             } minimal: {
                 Image(systemName: live.workoutType.symbolName)
                     .foregroundStyle(accent)
@@ -79,33 +91,44 @@ private struct LockScreenWorkoutView: View {
     }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: state.workoutType.symbolName)
-                .font(.system(size: ForgeDS.Icon.xl, weight: .semibold))
-                .foregroundStyle(accent)
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
+            HStack(spacing: 14) {
+                Image(systemName: state.workoutType.symbolName)
+                    .font(.system(size: ForgeDS.Icon.xl, weight: .semibold))
+                    .foregroundStyle(accent)
 
-            VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
-                Text(title)
-                    .font(ForgeFont.sans(14, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text(subtitle)
-                    .font(ForgeFont.sans(12))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(1)
-            }
-
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: ForgeDS.Spacing.xxs) {
-                Text(state.elapsedLabel)
-                    .font(ForgeFont.sans(22, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                if let bpm = state.heartRate {
-                    Label("\(Int(bpm))", systemImage: "heart.fill")
-                        .font(ForgeFont.sans(12, weight: .medium))
-                        .foregroundStyle(accent)
+                VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
+                    Text(title)
+                        .font(ForgeFont.sans(14, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text(subtitle)
+                        .font(ForgeFont.sans(12))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .lineLimit(1)
                 }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: ForgeDS.Spacing.xxs) {
+                    Text(state.elapsedLabel)
+                        .font(ForgeFont.sans(22, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText())
+                    if let bpm = state.heartRate {
+                        Label("\(Int(bpm))", systemImage: "heart.fill")
+                            .font(ForgeFont.sans(12, weight: .medium))
+                            .foregroundStyle(accent)
+                            .contentTransition(.numericText())
+                    }
+                }
+            }
+            if let setIdx = state.currentSetIndex, let totalSets = state.totalSetsInExercise, totalSets > 0 {
+                Gauge(value: Double(min(setIdx + 1, totalSets)), in: 0...Double(totalSets)) {
+                    EmptyView()
+                }
+                .gaugeStyle(.linearCapacity)
+                .tint(accent)
             }
         }
         .padding(14)

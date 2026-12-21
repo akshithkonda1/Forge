@@ -250,19 +250,36 @@ struct ChatView: View {
     /// chat frame has committed and leftover prep ingest has finished — not
     /// a fixed delay, which still landed inside the same 3s sample window.
     private func presentWeeklyReviewWhenChatIdle() {
-        weeklyReviewPresentTask?.cancel()
-        weeklyReviewPresentTask = Task { @MainActor in
-            await ChatFirstFrame.waitForCommit()
-            guard !Task.isCancelled else { return }
-            await store.waitUntilPrepHandoffSettled()
-            guard !Task.isCancelled else { return }
-            let idle = ChatHandoffIdle.mayPresentWeeklyReview(
-                firstChatFrameCommitted: true,
-                handoffSettled: store.prepHandoffSettled
-            )
-            guard idle else { return }
-            weeklyReview.considerPresenting()
+        if let existing = weeklyReviewAutoPresenter {
+            existing.chatAppeared()
+            return
         }
+        let presenter = WeeklyAriaReviewAutoPresenter(
+            delayNanoseconds: Self.weeklyReviewSettleNanos,
+            showSheet: weeklyReview.$showSheet.eraseToAnyPublisher(),
+            isEligible: { [store = self.store] in
+                store.session.hasMetAria && store.navigation.activeTab == .chat
+            },
+            present: {
+                weeklyReviewPresentTask?.cancel()
+                weeklyReviewPresentTask = Task { @MainActor in
+                    await ChatFirstFrame.waitForCommit()
+                    guard !Task.isCancelled else { return }
+                    await store.waitUntilPrepHandoffSettled()
+                    guard !Task.isCancelled else { return }
+                    let idle = ChatHandoffIdle.mayPresentWeeklyReview(
+                        firstChatFrameCommitted: true,
+                        handoffSettled: store.prepHandoffSettled
+                    )
+                    guard idle,
+                          store.session.hasMetAria,
+                          store.navigation.activeTab == .chat else { return }
+                    weeklyReview.considerPresenting()
+                }
+            }
+        )
+        weeklyReviewAutoPresenter = presenter
+        presenter.chatAppeared()
     }
 
     // ── Transcript top cards ──────────────────────────────────────
@@ -289,25 +306,6 @@ struct ChatView: View {
         }
     }
 
-    /// Auto-present the weekly review one beat after Chat settles, and only
-    /// once Meet ARIA is finished (`session.hasMetAria`, the flag the meet
-    /// screen's Talk / Skip set through `meetAria()`) with Chat still active.
-    /// A dismissal blocks it until the user leaves the Chat tab (Akshith's
-    /// decision): `WeeklyAriaReviewShownRecord.chatTab`, cleared by MainTabView
-    /// when `activeTab` moves off `.chat`, not by this view's onDisappear.
-    private func makeWeeklyReviewAutoPresenterIfNeeded() -> WeeklyAriaReviewAutoPresenter {
-        if let existing = weeklyReviewAutoPresenter { return existing }
-        let presenter = WeeklyAriaReviewAutoPresenter(
-            delayNanoseconds: Self.weeklyReviewSettleNanos,
-            showSheet: weeklyReview.$showSheet.eraseToAnyPublisher(),
-            isEligible: { [store = self.store] in
-                store.session.hasMetAria && store.navigation.activeTab == .chat
-            },
-            present: { [weeklyReview = self.weeklyReview] in weeklyReview.considerPresenting() }
-        )
-        weeklyReviewAutoPresenter = presenter
-        return presenter
-    }
 
     private var weeklyReviewBanner: some View {
         Button {
@@ -373,7 +371,10 @@ struct ChatView: View {
         if let prompt = result.prompt {
             inputText = prompt
             if result.autoSend {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                sendTask?.cancel()
+                sendTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard !Task.isCancelled else { return }
                     sendMessage(prompt)
                 }
             }

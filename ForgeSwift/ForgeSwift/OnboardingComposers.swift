@@ -126,7 +126,7 @@ private struct OnboardingOptionRow: View {
     private var accessory: some View {
         if let selection {
             Image(systemName: selection ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 20, weight: .regular))
+                .font(.system(size: FDS.Icon.xl, weight: .regular))
                 .foregroundStyle(selection ? tint : Color.textMuted)
                 .accessibilityHidden(true)
         } else if showsChevron {
@@ -267,6 +267,7 @@ struct DetailsComposer: View {
     @State private var heightCmText = ""
     @State private var weightText = ""
     @State private var hydratingFields = false
+    @FocusState private var bodyFieldFocused: Bool
 
     /// Content height that makes a default-padded well a 44 pt target.
     private var wellContentMinHeight: CGFloat {
@@ -330,6 +331,12 @@ struct DetailsComposer: View {
         .onChange(of: coordinator.profile.heightCm) { _, _ in hydrateBodyFields() }
         .onChange(of: coordinator.profile.weightKg) { _, _ in hydrateBodyFields() }
         .onChange(of: coordinator.profile.usesMetricUnits) { _, _ in hydrateBodyFields() }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { bodyFieldFocused = false }
+            }
+        }
     }
 
     private var birthdayBlock: some View {
@@ -481,6 +488,7 @@ struct DetailsComposer: View {
         HStack(spacing: FDS.Spacing.sm) {
             TextField(placeholder, text: text)
                 .keyboardType(.numberPad)
+                .focused($bodyFieldFocused)
                 .font(HomeType.metric)
                 .multilineTextAlignment(.center)
                 .accessibilityLabel(label)
@@ -497,6 +505,7 @@ struct DetailsComposer: View {
         HStack(spacing: FDS.Spacing.sm) {
             TextField(placeholder, text: text)
                 .keyboardType(.decimalPad)
+                .focused($bodyFieldFocused)
                 .font(HomeType.metric)
                 .multilineTextAlignment(.center)
                 .accessibilityLabel(label)
@@ -593,12 +602,12 @@ struct DictationMicButton: View {
                         .frame(width: 44 + CGFloat(dictation.amplitude) * 10, height: 44 + CGFloat(dictation.amplitude) * 10)
                 }
                 Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: FDS.Icon.lg, weight: .bold))
                     .foregroundStyle(dictation.isListening ? Color.ember : Color.textSecondary)
                     .symbolEffect(.variableColor.iterative, isActive: dictation.isListening && !reduceMotion)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.92))
         .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate answer")
         .onChange(of: dictation.voiceState) { _, new in
             switch new {

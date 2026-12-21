@@ -24,7 +24,7 @@ struct AuthWelcomeView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 8 / 255, green: 8 / 255, blue: 12 / 255)
+            Color.background
                 .ignoresSafeArea()
 
             if revealWelcomeChrome {
@@ -126,7 +126,7 @@ struct AuthWelcomeView: View {
                 .frame(minHeight: ForgeUX.minTap)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.96))
         .layoutPriority(1)
         .accessibilityLabel("Sign in")
     }
@@ -165,7 +165,7 @@ struct AuthWelcomeView: View {
                         .frame(minHeight: ForgeUX.minTap)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ForgePressStyle(scale: 0.985))
             }
 
             Button {
@@ -178,7 +178,7 @@ struct AuthWelcomeView: View {
                     .frame(minHeight: ForgeUX.minTap)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.985))
 
             if !dynamicTypeSize.isAccessibilitySize {
                 Text("Lifestyle fitness coaching · Live your best life")

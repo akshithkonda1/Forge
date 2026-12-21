@@ -91,6 +91,7 @@ struct HomeARIABriefingCard: View {
     var compact: Bool = false
     @State private var displayedText = ""
     @State private var isTyping = false
+    @State private var typewriterTask: Task<Void, Never>? = nil
 
     private var fullBriefing: String {
         HomeARIABriefingBuilder.build(store: store)
@@ -121,7 +122,7 @@ struct HomeARIABriefingCard: View {
                     .foregroundColor(.textPrimary)
                 Spacer()
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
                     .foregroundColor(.ember)
             }
         }
@@ -161,7 +162,7 @@ struct HomeARIABriefingCard: View {
                             .fill(Color.ember.opacity(0.15))
                             .frame(width: 36, height: 36)
                         Image(systemName: "mic.fill")
-                            .font(.system(size: 15))
+                            .font(.system(size: FDS.Icon.md))
                             .foregroundColor(.ember)
                     }
                     .overlay(Circle().stroke(Color.ember.opacity(0.35), lineWidth: 1))
@@ -221,6 +222,10 @@ struct HomeARIABriefingCard: View {
         .onAppear {
             startTypewriterIfNeeded()
         }
+        .onDisappear {
+            typewriterTask?.cancel()
+            typewriterTask = nil
+        }
     }
 
     private var briefingKicker: String {
@@ -236,7 +241,7 @@ struct HomeARIABriefingCard: View {
             action()
         } label: {
             HStack(spacing: FDS.Spacing.xs) {
-                Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+                Image(systemName: icon).font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 Text(label).font(FDS.TypeScale.Dynamic.caption)
             }
             .foregroundColor(emphasized ? .ember : .textSecondary)
@@ -254,6 +259,8 @@ struct HomeARIABriefingCard: View {
     }
 
     private func startTypewriterIfNeeded() {
+        typewriterTask?.cancel()
+        typewriterTask = nil
         let defaults = UserDefaults.standard
         let already = defaults.string(forKey: "home.aria.lastTypewriterKey") == typewriterKey
         let text = fullBriefing
@@ -267,19 +274,18 @@ struct HomeARIABriefingCard: View {
         defaults.set(typewriterKey, forKey: "home.aria.lastTypewriterKey")
         displayedText = ""
         isTyping = true
-        var idx = 0
-        func next() {
-            guard idx < text.count else {
-                isTyping = false
-                return
+        typewriterTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            for ch in text {
+                guard !Task.isCancelled else { return }
+                displayedText.append(ch)
+                let delayMs: Int = ch == " " ? 35 : (ch == "." ? 140 : 20)
+                try? await Task.sleep(for: .milliseconds(delayMs))
             }
-            let i = text.index(text.startIndex, offsetBy: idx)
-            displayedText.append(text[i])
-            idx += 1
-            let delay: Double = text[i] == " " ? 0.035 : (text[i] == "." ? 0.14 : 0.02)
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { next() }
+            guard !Task.isCancelled else { return }
+            isTyping = false
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { next() }
     }
 }
 

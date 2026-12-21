@@ -77,9 +77,12 @@ struct ActiveWorkoutView: View {
     @StateObject private var music = MusicControllerFactory.make(for: .appleMusic)
 
     // Tasks
-    @State private var elapsedTask: Task<Void, Never>? = nil
-    @State private var calTask:     Task<Void, Never>? = nil
-    @State private var restTask:    Task<Void, Never>? = nil
+    @State private var elapsedTask:    Task<Void, Never>? = nil
+    @State private var calTask:        Task<Void, Never>? = nil
+    @State private var restTask:       Task<Void, Never>? = nil
+    @State private var prBannerTask:   Task<Void, Never>? = nil
+    @State private var setPulseTask:   Task<Void, Never>? = nil
+    @State private var endConfirmTask: Task<Void, Never>? = nil
 
     private var exercises:       [Exercise] { store.workout.todayWorkout?.exercises ?? [] }
     private var currentExercise: Exercise?  { exercises.indices.contains(store.workout.currentExerciseIndex) ? exercises[store.workout.currentExerciseIndex] : nil }
@@ -641,7 +644,7 @@ struct ActiveWorkoutView: View {
             currentWeight = TrainingWeight.stepped(currentWeight, up: isPlus, units)
         } label: {
             Image(systemName: isPlus ? "plus" : "minus")
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: FDS.Icon.xl, weight: .bold))
                 .foregroundStyle(tint)
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .background(fill)
@@ -718,7 +721,7 @@ struct ActiveWorkoutView: View {
 
     private func ledgerSummary(_ entry: SetLogEntry) -> String {
         if entry.weightUsed > 0 {
-            return "Set \(entry.setNumber) · \(entry.weightUsed) × \(entry.repsPerformed)"
+            return "Set \(entry.setNumber) · \(TrainingWeight.label(entry.weightUsed, units)) × \(entry.repsPerformed)"
         }
         return "Set \(entry.setNumber) · \(entry.repsPerformed) reps"
     }
@@ -905,7 +908,12 @@ struct ActiveWorkoutView: View {
         if isPR {
             prExerciseName = exercise.name
             withMotion(ForgeMotion.gentle) { showPRBanner = true }
-            Task { try? await Task.sleep(for: .seconds(2.5)); withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { showPRBanner = false } }
+            prBannerTask?.cancel()
+            prBannerTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2.5))
+                guard !Task.isCancelled else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { showPRBanner = false }
+            }
         }
         let isLastSet = store.workout.currentSet >= exercise.sets
         let isLastEx  = store.workout.currentExerciseIndex >= exercises.count - 1
@@ -921,7 +929,12 @@ struct ActiveWorkoutView: View {
         // Event moment: a logged set (or PR) fires the ring pulse and a success haptic.
         ForgeHaptics.play(.success)
         setLoggedPulse = true
-        Task { try? await Task.sleep(for: .seconds(1.4)); setLoggedPulse = false }
+        setPulseTask?.cancel()
+        setPulseTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.4))
+            guard !Task.isCancelled else { return }
+            setLoggedPulse = false
+        }
         let restFor = recommendation.restSeconds
         if isLastSet { store.nextExercise(); setupCurrentWeight() } else { store.nextSet() }
         startRest(seconds: restFor)
@@ -1023,7 +1036,12 @@ struct ActiveWorkoutView: View {
         if showEndConfirm { endWorkout() }
         else {
             showEndConfirm = true; ForgeHaptics.play(.warning)
-            Task { try? await Task.sleep(for: .seconds(3)); showEndConfirm = false }
+            endConfirmTask?.cancel()
+            endConfirmTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return }
+                showEndConfirm = false
+            }
         }
     }
     private func startRest(seconds: Int) {
@@ -1214,8 +1232,9 @@ struct ActiveWorkoutView: View {
         }
     }
     private func cancelTasks() {
-        [elapsedTask, calTask, restTask].forEach { $0?.cancel() }
+        [elapsedTask, calTask, restTask, prBannerTask, setPulseTask, endConfirmTask].forEach { $0?.cancel() }
         elapsedTask = nil; calTask = nil; restTask = nil
+        prBannerTask = nil; setPulseTask = nil; endConfirmTask = nil
     }
     private func formatTime(_ s: Int, flashColon: Bool = true) -> String {
         // A plain space would give the clock a line-break opportunity, so a tight

@@ -361,10 +361,6 @@ struct EnergyScheduleCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .forgeWell()
-            .background(
-                RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
-                    .fill(tint.opacity(0.08))
-            )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -415,7 +411,7 @@ struct EnergyScheduleCard: View {
             axis(schedule)
             HStack(alignment: .top, spacing: ForgeLayout.chipGap) {
                 Image(systemName: "hand.draw.fill")
-                    .font(.system(size: 10))
+                    .font(.system(size: FDS.Icon.xxs))
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
                 Text("Drag the curve — or tap a time — to see that moment")
@@ -577,7 +573,7 @@ struct EnergyScheduleCard: View {
         return VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: point.window.symbolName)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: FDS.Icon.md, weight: .semibold))
                     .foregroundStyle(point.window.tint)
                     .frame(width: 22)
                     .accessibilityHidden(true)

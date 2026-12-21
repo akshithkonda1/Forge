@@ -192,7 +192,7 @@ struct ForgeAvatarView: View {
                     .tint(.ember)
             } else {
                 Image(systemName: "waveform")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: FDS.Icon.md, weight: .semibold))
                     .foregroundStyle(Color.ember)
                     .symbolEffect(.variableColor.iterative, isActive: isSpeaking && !reduceMotion)
             }

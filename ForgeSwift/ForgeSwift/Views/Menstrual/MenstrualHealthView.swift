@@ -51,6 +51,7 @@ struct MenstrualHealthView: View {
     @State private var editSymptoms: Set<CycleSymptom> = []
     @State private var editNotes = ""
     @State private var editBBT = ""
+    @FocusState private var bbtFocused: Bool
     @State private var editOvulationTest: OvulationTestResult?
     @State private var editMucus: CervicalMucusQuality?
     @State private var editPain = 0
@@ -580,6 +581,10 @@ struct MenstrualHealthView: View {
                     .accessibilityValue(cycleStore.isSyncing ? "Syncing" : "")
                 }
             }
+        }
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") { bbtFocused = false }
         }
     }
 
@@ -1952,6 +1957,7 @@ struct MenstrualHealthView: View {
             Spacer(minLength: 0)
             TextField(bbtUnit.placeholder, text: $bbtText)
                 .keyboardType(.decimalPad)
+                .focused($bbtFocused)
                 .multilineTextAlignment(.trailing)
                 .font(HomeType.metric)
                 .monospacedDigit()
@@ -2374,6 +2380,7 @@ struct MenstrualHealthView: View {
                         TextField(bbtUnit.placeholder, text: $editBBT)
                             .accessibilityLabel("Basal body temperature")
                             .keyboardType(.decimalPad)
+                            .focused($bbtFocused)
                             .multilineTextAlignment(.trailing)
                             .frame(minWidth: 72)
                     }
@@ -2458,6 +2465,10 @@ struct MenstrualHealthView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { saveDayEdit() }
                         .fontWeight(.semibold)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { bbtFocused = false }
                 }
             }
         }

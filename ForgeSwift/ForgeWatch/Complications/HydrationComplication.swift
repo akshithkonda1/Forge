@@ -96,7 +96,7 @@ private struct HydrationComplicationView: View {
             Spacer(minLength: 0)
 
             Image(systemName: "drop.fill")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
                 .foregroundStyle(ForgePalette.steel)
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(Color.white.opacity(0.12)))

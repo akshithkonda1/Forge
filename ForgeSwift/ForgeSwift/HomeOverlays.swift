@@ -59,10 +59,11 @@ struct CelebrationOverlay: View {
             } else {
                 withForgeMotion(ForgeMotion.gentle) { revealed = true }
             }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(reduceMotion ? 1_600 : 2_400))
-                onDismiss()
-            }
+        }
+        .task(id: key) {
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 1_600 : 2_400))
+            guard !Task.isCancelled else { return }
+            onDismiss()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(Self.title). \(Self.line)")
