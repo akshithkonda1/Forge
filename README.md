@@ -11,84 +11,107 @@
 
 # Forge
 
-**Your sleep, workouts, and how you feel — in one place. With a coach who remembers you.**
+### Your body’s signals, translated into one calm daily plan.
 
-An iOS health + lifestyle app. Built around **ARIA**, your AI lifestyle coach.
+**Forge** brings sleep, readiness, training, nutrition, cycle health, and daily habits into a single iPhone and Apple Watch experience — guided by **ARIA**, an AI lifestyle coach who remembers your baseline and adapts with you.
 
-[What is Forge?](#what-is-forge) · [Meet ARIA](#meet-aria) · [What you can do today](#what-you-can-do-today) · [Where we are](#where-we-are) · [For developers](#for-developers)
+[The Philosophy](#the-philosophy) · [Meet ARIA](#meet-aria) · [The Forge Experience](#the-forge-experience) · [Privacy by Design](#privacy-by-design) · [For Developers](#for-developers)
 
 </div>
 
 ---
 
-## What is Forge?
+## The Philosophy
 
-Most health apps leave you with pieces. Sleep in one place. Workouts in another. How you actually felt — if you wrote it down at all — somewhere else. The numbers exist. The story doesn’t.
+Most health apps give you numbers without context. Sleep lives in one app, workouts in another, nutrition in a third, and how you actually feel isn’t captured anywhere. You end up staring at disconnected charts trying to guess what to do today.
 
-**Forge pulls that picture together** from Apple Health and your phone. One home. One coach. Your baseline, not someone else’s average.
+**Forge turns raw biometrics into clarity.** By reading your own 30-day physiological baseline — not population averages — Forge shows you *why* you feel the way you do each morning and gives you one clear, realistic move forward.
 
-## Meet ARIA
-
-ARIA is the heart of Forge. She’s an **AI lifestyle coach** — a companion who notices patterns in your life and helps you keep habits. She talks like a coach: short, structured, human. She remembers you over time, not just the last message. She is not a chatbot bolted onto a dashboard.
-
-She might catch that your sleep is sliding, that training is stacking up, or that a habit you care about keeps getting crowded out. Then she helps you do something small about it.
-
-She is a **lifestyle coach, never a doctor**. She does not diagnose, treat, cure, or prescribe. If something looks like a real emergency, she hands you to your phone — Emergency SOS, 988 or 911 if you’re in crisis.
-
-## What you can do today
-
-On iPhone & Apple Watch:
-
-- **Home** — today’s readiness ring, biometric telemetry (HRV, resting HR, sleep & load contributors), morning action call, and a short briefing from ARIA
-- **Talk with ARIA** — chat or voice via the interactive **ARIA Nest** mark; she remembers context across days
-- **Sleep & Mindfulness** — 2-day multi-source calibration (Apple Health & connected wearables), stage architecture, Apple Music library integration, and a 29-track stereo procedural Sound Library
-- **Workouts** — adaptive sessions on iPhone or Apple Watch, with live heart-rate zones, rest timer, and recap
-- **Progress** — interactive trend charts, period-over-period deltas, consistency heatmap, and personal records
-- **Lifestyle & Nutrition** — concentric macro rings with caloric split, hydration, habits, and how you feel — not just charts
-- **Cycle Health** — optional, private on-device; Python predictive modeling, dual women’s views (**AI-Powered** & **Clinical**), and strict consent-gated partner sharing
-- **Watch, Widgets & Live Activities** — instrument-grade 24-tick Readiness Ring, Watch↔iPhone live stream monitor, Home/Lock Screen widgets, and Workout / Sleep / Cycle Live Activities
-
-| Scattered apps | Forge |
+| Traditional Trackers | Forge |
 | --- | --- |
-| Sleep here, workouts there, “how I feel” in notes | One home for the whole picture |
-| Charts and scores | A coach who notices patterns |
-| Starts over every chat | Remembers you over time |
-| Advice for a generic person | Tuned to *your* life |
-
-## Where we are
-
-Forge is a **strong local iOS app in active development**. The phone experience is the real product.
-
-It is **not on the App Store**, and there is **no public TestFlight** yet. Friends and testers need a local build.
-
-The backend can run on your machine. ARIA’s coaching has a **local path that always works**; cloud AI is optional when you want richer replies.
-
-This is a solo indie project. I’m still building it. Real software — not a landing-page mock, and not a shipped consumer product yet.
+| Fragmented tabs for sleep, workouts, and food | **One unified daily picture** across iPhone, Watch, and Widgets |
+| Generic scores compared to "average" users | **Personal baseline intelligence** tuned to your HRV, RHR, and sleep |
+| Stateless chatbots that forget yesterday | **ARIA** — a coach who remembers patterns across weeks |
+| Rigid plans that ignore bad sleep or high stress | **Adaptive training & recovery** that flexes with your life |
 
 ---
 
-# For developers
+## Meet ARIA
+
+ARIA isn’t a chatbot bolted onto a dashboard — she’s the connective tissue of Forge. Represented by the living **ARIA Nest** mark across iPhone, Apple Watch, and Lock Screen surfaces, she speaks like a thoughtful coach: concise, grounded, and personal.
+
+- **Morning Call & Briefings** — Translates overnight HRV, resting heart rate, and sleep stages into a focused daily plan.
+- **Voice & Chat with Memory** — Talk or type anytime; ARIA connects how Tuesday’s late dinner or heavy session affects Thursday’s recovery.
+- **Clear Boundaries** — ARIA is a lifestyle coach, never a doctor. She does not diagnose, treat, or prescribe, and immediately surfaces Emergency SOS, 988, or 911 when crisis or medical red flags appear.
+
+---
+
+## The Forge Experience
+
+### 1. Readiness & Biometric Telemetry
+Start every morning with a calm **Readiness Ring** backed by proportional contributor bars (**Sleep**, **Recovery**, **Stress/Load**) and live **HRV** and **Resting HR** telemetry. Tap any contributor to see exactly what shifted relative to your personal baseline.
+
+### 2. Sleep & Mindfulness
+Forge calibrates across Apple Health and connected wearables over your first **2 days** to model your sleep architecture (REM, Deep, Core, Awake) and recovery debt. Wind down with **Apple Music** library integration and a **29-track stereo procedural Sound Library** crafted for focus, breathwork, and deep rest.
+
+### 3. Adaptive Training & Apple Watch
+Sessions are written around how you slept, what gear you have, and how much load you’re carrying. On **Apple Watch**, an instrument-grade **24-tick Readiness Ring**, **Activity Bento Grid**, **Breathing Orb**, and live **Watch ↔ iPhone stream monitor** keep coaching on your wrist without pulling out your phone.
+
+### 4. Cycle Health — Personal & Partner-Ready
+Designed to be both deeply insightful and strictly private:
+- **Two Views for Women** — Switch seamlessly between a simplified **AI-Powered View** (plain-language daily guidance from ARIA) and a full **Clinical View** (cycle phase physiology, predictions, and symptom patterns).
+- **Consent-Gated Partner Sharing** — Men in relationships can view shared cycle context *only* when explicitly shared by their partner, helping them show up with better awareness and support.
+
+### 5. Progress, Nutrition & Daily Lifestyle
+Track long-term momentum with interactive **trend charts**, period-over-period deltas, consistency heatmaps, and personal records. Stay on top of fuel with concentric **Macro Rings**, a real-time **caloric split bar** (Protein / Carbs / Fats), hydration logging, and habit streaks.
+
+### 6. Home Screen, Lock Screen & Live Activities
+Stay in flow without opening the app. Forge ships with **Home & Lock Screen Widgets** (Today, Readiness, Sleep, Hydration, Cycle Phase, Support Glance) and **Live Activities** for active workouts, sleep wind-down, and fertile-window tracking.
+
+---
+
+## Privacy by Design
+
+Your health story belongs to you.
+
+- **On-Device First** — HealthKit samples, bedroom/form-check photos, and cycle logs stay on your iPhone.
+- **Minimal Cloud Footprint** — When optional cloud coaching is enabled, only computed summary facts (e.g., sleep band, readiness band, equipment) are shared — never raw medical records.
+- **Explicit Consent** — Partner cycle visibility is opt-in, revocable anytime, and strictly enforced end-to-end.
+- **Public Privacy Policy** — [`docs/privacy.html`](docs/privacy.html)
+
+---
+
+## Product Status
+
+Forge is an **active indie product** built for iPhone (**iOS 26+**) and Apple Watch (**watchOS 26+**). It is not yet on the App Store or public TestFlight; early testers run local Xcode builds. ARIA’s coaching works deterministically on-device by default, with optional cloud AI via Amazon Bedrock.
+
+---
+
+## For Developers
+
+<details>
+<summary>Architecture, Xcode setup, backend, SimRunner, and CI</summary>
+
+<br>
 
 [![iOS](https://img.shields.io/badge/iOS-26%2B-black?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
 [![watchOS](https://img.shields.io/badge/watchOS-26%2B-black?logo=apple&logoColor=white)](https://developer.apple.com/watchos/)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://python.org)
 [![License](https://img.shields.io/badge/License-Proprietary-red)](LICENSE.md)
 
-iOS is canonical. The Xcode project installs on **iOS 26** and **watchOS 26**. Day-to-day development uses the iOS 27 SDK, and iOS 27-only APIs sit behind availability checks. `ForgeCore`’s package floor is iOS 18 / watchOS 11 so `swift test` can run on CI. There is no web client: the iPhone app talks to a shared Python backend, which a future Android app will share. Deeper plans: [`FORGE_ARIA_BUILD_PLAN.md`](FORGE_ARIA_BUILD_PLAN.md), [`backend/ai/simrunner/README.md`](backend/ai/simrunner/README.md).
-
 ### Architecture
 
 ```
 forge/
 ├── ForgeSwift/                 # iOS + watchOS (SwiftUI) — the product
-│   ├── ForgeSwift/             # Phone app
-│   ├── ForgeCore/              # Shared Swift package (design, HealthKit helpers, on-device coaching)
+│   ├── ForgeSwift/             # Phone app (Swift Charts, MusicKit, HealthKit)
+│   ├── ForgeCore/              # Shared Swift package (design tokens, HealthKit, on-device coaching)
 │   ├── ForgeWatch/             # watchOS companion
 │   ├── ForgeWidgetExtension/   # Home / Lock Screen widgets
 │   ├── ForgeMessagesExtension/ # iMessage invite flow
-│   └── LiveActivities/         # Workout + cycle Live Activities
+│   └── LiveActivities/         # Workout, Sleep & Cycle Live Activities
 ├── backend/                    # Shared Python backend (local + AWS)
-│   ├── infra/lambda/           # Live handlers and ARIA services
+│   ├── infra/lambda/           # Live handlers, predictive cycle engine, ARIA services
 │   ├── infra/*.tf              # Terraform
 │   ├── ai/simrunner/           # Offline ARIA evaluation
 │   └── dev_server.py           # Local API
@@ -96,73 +119,43 @@ forge/
 └── .github/workflows/          # CI
 ```
 
-One backend, native-first on iPhone (Apple Health, MusicKit, WidgetKit, ActivityKit, Swift Charts). Predictive cycle modeling runs via Python (`backend/infra/lambda/aria_core/predictive.py`). AI coaching is deterministic by default; Amazon Bedrock is an opt-in overlay (`ARIA_BEDROCK_ENABLED`) and falls back if the cloud path fails. A guidance layer bands replies before they reach a person — coach, first aid, emergency, or refer-out — and never claims medical authority.
+`ForgeCore`’s package floor is iOS 18 / watchOS 11 so `swift test` can run on CI; day-to-day development uses the iOS 27 SDK with availability checks. Deeper docs: [`FORGE_ARIA_BUILD_PLAN.md`](FORGE_ARIA_BUILD_PLAN.md), [`backend/ai/simrunner/README.md`](backend/ai/simrunner/README.md).
 
-### Getting started
+### Getting Started
 
-**Prerequisites:** Xcode with an iOS 26 or newer simulator or device (the iOS 27 SDK is what local development uses) · Python 3.10+ · optional AWS CLI, Terraform, and Bedrock for cloud AI
+**Prerequisites:** Xcode (iOS 26+ simulator/device) · Python 3.10+ · optional AWS CLI & Terraform
 
 ```bash
 git clone https://github.com/akshithkonda1/Forge.git
 cd Forge
-```
-
-**iOS (start here)**
-
-```bash
 open ForgeSwift/ForgeSwift.xcodeproj
 ```
 
-Scheme menu → **ForgeSwift** (not `ForgeSwiftTests`, Widgets, or Messages — those put Xcode in test/extension host mode). Pick an iPhone simulator or device, then **Run (⌘R)**. That launches the app. Use **⌘U** only when you want unit tests. Scheme **ForgeCompanion** also auto-launches the Watch sim; **ForgeWatch** runs the watch app alone. Grant Apple Health permissions, then Home → ARIA → Sleep → Workout.
+1. Select the **ForgeSwift** scheme (not `ForgeSwiftTests`, Widgets, or Messages).
+2. Pick an iPhone simulator or device and press **Run (⌘R)**. Use **ForgeCompanion** to auto-launch the Watch simulator, or **ForgeWatch** for Watch standalone.
+3. Grant Apple Health permissions and explore **Home → ARIA → Sleep → Train**.
 
-If ⌘R crashes the Simulator itself (DeviceHub, on Xcode 27) instead of launching the app, that's an Apple host-process crash, not a Forge bug — see [`ForgeSwift/SIMULATORS.md`](ForgeSwift/SIMULATORS.md#devicehub-xcode-27) for the two-command recovery.
+If ⌘R crashes the Simulator host process (`DeviceHub` on Xcode 27), see [`ForgeSwift/SIMULATORS.md`](ForgeSwift/SIMULATORS.md#devicehub-xcode-27) for recovery.
 
-**Backend & SimRunner**
+### Backend, Predictive Engine & SimRunner
 
 ```bash
+# Local API at http://127.0.0.1:3001
 python backend/dev_server.py
-# local API at http://127.0.0.1:3001
 
-# Offline ARIA evaluation (no API keys)
+# Offline ARIA evaluation & CI gate
 python -m backend.ai.simrunner --all
-# The gate compares against baselines recorded on a fixed date; CI pins the same one.
 SIMRUNNER_TODAY=2026-01-15 python -m backend.ai.simrunner --all --gate
+
+# Repo hygiene & unit test suite
+python3 -m unittest discover -s scripts -p "test_*.py"
 ```
 
-(`python -m backend.simrunner` still works as a compat alias.) Full options: [`backend/ai/simrunner/README.md`](backend/ai/simrunner/README.md).
+### Contributing & License
 
-**Infrastructure** (optional)
+Forge is source-available, not open-source. See [`LICENSE.md`](LICENSE.md).
 
-```bash
-cd backend/infra
-terraform init
-terraform plan
-```
-
-Health samples stay on the phone. Optional cloud coaching, when you turn it on, gets computed facts only — sleep band, readiness band, gym, and whether a safety rule changed the plan. Bedroom photos and form-check photos stay on the phone. Don’t commit keys. The public privacy page is [`docs/privacy.html`](docs/privacy.html).
-
-### CI
-
-Main workflows: Swift, backend, SimRunner (ship/hold), Terraform, IAM policy checks, security, and repo hygiene (`scripts/check-*.py`, `python3 -m unittest discover -s scripts -p "test_*.py"`). For AI changes, run `python -m backend.ai.simrunner --all --gate` locally.
-
-### Contributing
-
-Forge is source-available, not open-source (see [License](#license)). Changes land as branches on this repo from people who already have access — not public forks.
-
-1. Branch off `main`
-2. Change + tests where they fit
-3. Run the relevant CI locally
-4. Open a PR with a clear description
-
-Useful starting points: iOS polish, SimRunner coverage, backend normalization, docs and tests. Style and depth live in `ForgeSwift/` and `backend/ai/simrunner/`.
-
-### License
-
-Forge is a proprietary product. See [`LICENSE.md`](LICENSE.md). The work can inspire original projects. It is not a kit to rebrand or copy. Imitations are not encouraged.
-
-### Acknowledgments
-
-Apple (Health, SwiftUI) · Anthropic and xAI via Bedrock for optional cloud coaching · the open health and fitness data community.
+</details>
 
 ---
 
@@ -172,6 +165,6 @@ Built for people who take their health seriously — and want a coach, not anoth
 
 *Forge yourself.*
 
-<sup>In the codebase, ARIA is sometimes expanded as Adaptive Recovery Interactive Assistant. In the product, she’s just ARIA — your lifestyle coach.</sup>
+<sup>ARIA is your lifestyle coach (sometimes expanded in code as Adaptive Recovery Interactive Assistant).</sup>
 
 </div>
