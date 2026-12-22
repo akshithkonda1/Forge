@@ -53,3 +53,16 @@ struct ForgeActionButton: View {
         .accessibilityHint(accessibilityHint ?? "")
     }
 }
+
+/// Tactile micro-scale press response for Watch card surfaces (Respects Reduce Motion).
+struct WatchCardPressStyle: ButtonStyle {
+    var scale: CGFloat = 0.96
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(reduceMotion ? nil : ForgeMotion.snappy, value: configuration.isPressed)
+    }
+}

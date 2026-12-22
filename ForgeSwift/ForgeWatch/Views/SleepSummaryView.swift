@@ -35,12 +35,31 @@ struct SleepSummaryView: View {
                     accent: ForgePalette.indigo
                 )
 
-                ContextCard(
-                    systemImage: "sparkles",
-                    title: "ARIA's pick tonight",
-                    body_: tonightDecision.briefingBeat,
-                    accent: ForgePalette.aurora
+                VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
+                    HStack(spacing: ForgeDS.Spacing.xs) {
+                        AriaNestBadgeWatch(size: 14)
+                        Text("ARIA's pick tonight")
+                            .font(ForgeType.caption(13))
+                            .foregroundStyle(ForgePalette.textPrimary)
+                        Spacer(minLength: 0)
+                    }
+                    Text(tonightDecision.briefingBeat)
+                        .font(ForgeFont.sans(12))
+                        .foregroundStyle(ForgePalette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(ForgeDS.Spacing.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                        .fill(ForgePalette.surface)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                                .stroke(ForgePalette.ember.opacity(0.35), lineWidth: 1)
+                        )
                 )
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("ARIA's pick tonight. \(tonightDecision.briefingBeat)")
 
                 ContextCard(
                     systemImage: "text.bubble",

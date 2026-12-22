@@ -71,30 +71,36 @@ struct AriaForgePrepView: View {
         .padding(.bottom, FDS.Spacing.xl)
     }
 
-    /// Launch-safe orbital centerpiece using static `LaunchBrandField.ariaMarkAsset`
-    /// inside hairline cadence rings (zero Metal Canvas compile on sample 0).
+    /// Launch-safe Forge Nest centerpiece using static `LaunchBrandField.ariaMarkAsset`
+    /// cradled in pure-SwiftUI `AriaNestGeometry` rings (zero Metal Canvas compile).
     private func orbitalMark(stage: AriaForgePrep.Stage) -> some View {
         let outer = orbSize + 44
-        let inner = orbSize + 18
         let isReady = stage == .ready
         return ZStack {
-            Circle()
-                .stroke(Color.wellBorder, lineWidth: ForgeUX.hairline)
-                .frame(width: outer, height: outer)
-
-            Circle()
-                .stroke(
-                    isReady ? Color.vitality.opacity(0.45) : Color.ember.opacity(0.28),
-                    lineWidth: isReady ? ForgeUX.stroke : ForgeUX.hairline
+            ForEach(0..<AriaNestGeometry.ringCount, id: \.self) { idx in
+                let pose = AriaNestGeometry.livingHex(
+                    index: idx,
+                    time: AriaNestGeometry.stillPose,
+                    presence: isReady ? .idle : .processing,
+                    amplitude: isReady ? 0.25 : 0.45,
+                    reduceMotion: true
                 )
-                .frame(width: inner, height: inner)
-                .animation(reduceMotion ? nil : ForgeMotion.smooth, value: stage)
+                ForgePrepNestRingShape(wavePhase: pose.wavePhase, waveAmp: pose.waveAmp)
+                    .stroke(
+                        (isReady ? Color.vitality : Color(forgeHex: AriaNestGeometry.ringHex(at: idx)))
+                            .opacity(pose.opacity * 0.45),
+                        lineWidth: isReady ? ForgeUX.stroke : ForgeUX.hairline
+                    )
+                    .frame(width: outer * CGFloat(pose.rx), height: outer * CGFloat(pose.ry))
+                    .rotationEffect(.radians(pose.rotation))
+            }
 
             Image(LaunchBrandField.ariaMarkAsset)
                 .resizable()
                 .frame(width: orbSize * 0.72, height: orbSize * 0.72)
         }
         .frame(width: outer, height: outer)
+        .animation(reduceMotion ? nil : ForgeMotion.smooth, value: stage)
         .accessibilityHidden(true)
     }
 
@@ -208,5 +214,31 @@ struct AriaForgePrepView: View {
                     .foregroundStyle(Color.textTertiary)
             }
         }
+    }
+}
+
+private struct ForgePrepNestRingShape: Shape {
+    var wavePhase: Double
+    var waveAmp: Double
+
+    func path(in rect: CGRect) -> Path {
+        let points = AriaNestGeometry.nestRingPoints(
+            roundness: AriaNestGeometry.cornerRoundness,
+            wavePhase: wavePhase,
+            waveAmp: waveAmp
+        )
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let halfW = rect.width * 0.5
+        let halfH = rect.height * 0.5
+        var path = Path()
+        for (i, pt) in points.enumerated() {
+            let mapped = CGPoint(
+                x: center.x + CGFloat(pt.x) * halfW,
+                y: center.y + CGFloat(pt.y) * halfH
+            )
+            if i == 0 { path.move(to: mapped) } else { path.addLine(to: mapped) }
+        }
+        path.closeSubpath()
+        return path
     }
 }

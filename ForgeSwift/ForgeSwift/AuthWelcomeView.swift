@@ -501,8 +501,8 @@ private struct AuthHookPageView: View {
         }
     }
 
-    /// Architectural orbital centerpiece on static `LaunchBrandField.ariaMarkAsset`
-    /// cradled in pure-SwiftUI geometric rings + interactive voice audition capsule.
+    /// Architectural Forge Nest centerpiece on static `LaunchBrandField.ariaMarkAsset`
+    /// cradled in pure-SwiftUI `AriaNestGeometry` rings + interactive voice audition capsule.
     private var ariaVisual: some View {
         let outerRing: CGFloat = 204
         let markSize: CGFloat = 112
@@ -514,20 +514,18 @@ private struct AuthHookPageView: View {
                 onToggleSpeak()
             } label: {
                 ZStack {
-                    Circle()
-                        .stroke(Color.wellBorder, lineWidth: ForgeUX.hairline)
-                        .frame(width: outerRing, height: outerRing)
-
-                    ForEach(0..<AriaRingFieldGeometry.ringCount, id: \.self) { idx in
-                        let pose = AriaRingFieldGeometry.ellipse(
+                    ForEach(0..<AriaNestGeometry.ringCount, id: \.self) { idx in
+                        let pose = AriaNestGeometry.livingHex(
                             index: idx,
-                            time: isSpeaking ? AriaRingFieldGeometry.stillPose + 0.45 : AriaRingFieldGeometry.stillPose,
-                            speaking: isSpeaking,
+                            time: isSpeaking ? AriaNestGeometry.stillPose + 0.35 : AriaNestGeometry.stillPose,
+                            presence: isSpeaking ? .speaking : .idle,
+                            amplitude: isSpeaking ? 0.65 : 0.28,
                             reduceMotion: reduceMotion
                         )
-                        Ellipse()
+                        ForgeWelcomeNestRingShape(wavePhase: pose.wavePhase, waveAmp: pose.waveAmp)
                             .stroke(
-                                Color.ember.opacity(isSpeaking ? min(0.85, pose.opacity + 0.14) : pose.opacity * 0.45),
+                                Color(forgeHex: AriaNestGeometry.ringHex(at: idx))
+                                    .opacity(isSpeaking ? min(0.92, pose.opacity) : pose.opacity * 0.45),
                                 lineWidth: isSpeaking ? ForgeUX.stroke : ForgeUX.hairline
                             )
                             .frame(
@@ -535,7 +533,7 @@ private struct AuthHookPageView: View {
                                 height: outerRing * CGFloat(pose.ry)
                             )
                             .rotationEffect(.radians(pose.rotation))
-                            .scaleEffect(isSpeaking && !reduceMotion ? 1.04 : 1)
+                            .scaleEffect(isSpeaking && !reduceMotion ? 1.05 : 1)
                             .animation(reduceMotion ? nil : ForgeMotion.smooth, value: isSpeaking)
                     }
 
@@ -815,6 +813,32 @@ private struct AuthHookPageView: View {
         }
         .buttonStyle(ForgePressStyle(scale: 0.96, pressHaptic: false))
         .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+private struct ForgeWelcomeNestRingShape: Shape {
+    var wavePhase: Double
+    var waveAmp: Double
+
+    func path(in rect: CGRect) -> Path {
+        let points = AriaNestGeometry.nestRingPoints(
+            roundness: AriaNestGeometry.cornerRoundness,
+            wavePhase: wavePhase,
+            waveAmp: waveAmp
+        )
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let halfW = rect.width * 0.5
+        let halfH = rect.height * 0.5
+        var path = Path()
+        for (i, pt) in points.enumerated() {
+            let mapped = CGPoint(
+                x: center.x + CGFloat(pt.x) * halfW,
+                y: center.y + CGFloat(pt.y) * halfH
+            )
+            if i == 0 { path.move(to: mapped) } else { path.addLine(to: mapped) }
+        }
+        path.closeSubpath()
+        return path
     }
 }
 

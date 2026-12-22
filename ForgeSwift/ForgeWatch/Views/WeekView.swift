@@ -117,8 +117,8 @@ struct WeekView: View {
                     }
                 HStack(spacing: ForgeDS.Spacing.xs) {
                     Text(highlightedNight != nil ? "Crown to scrub · tap to pin" : "Tap or crown to inspect")
-                        .font(ForgeFont.sans(8))
-                        .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(ForgePalette.textTertiary)
                     Spacer(minLength: 0)
                 }
             } else {
@@ -129,7 +129,14 @@ struct WeekView: View {
             }
         }
         .padding(ForgeDS.Spacing.md)
-        .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.lg).fill(ForgePalette.surface))
+        .background(
+            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                .fill(ForgePalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                        .stroke(ForgePalette.border, lineWidth: 0.5)
+                )
+        )
         .animation(.easeInOut(duration: 0.2), value: highlightedNight)
     }
 
@@ -172,15 +179,23 @@ struct WeekView: View {
             Text(value)
                 .font(ForgeType.metric(18))
                 .foregroundStyle(tint)
+                .contentTransition(.numericText())
             Text(label)
-                .font(ForgeFont.sans(9))
+                .font(ForgeType.Compact.micro)
                 .foregroundStyle(ForgePalette.textTertiary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, ForgeDS.Spacing.sm)
-        .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.md).fill(isTapped ? tint.opacity(0.18) : ForgePalette.surface))
+        .background(
+            RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                .fill(isTapped ? tint.opacity(0.18) : ForgePalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                        .stroke(isTapped ? tint.opacity(0.45) : ForgePalette.border, lineWidth: 0.5)
+                )
+        )
         .scaleEffect(isTapped ? 0.97 : 1)
         .forgeAnimation(ForgeMotion.snappy, value: tappedTile)
         .contentShape(Rectangle())
@@ -222,7 +237,7 @@ struct WeekView: View {
                             .foregroundStyle(ForgePalette.textPrimary)
                         Spacer(minLength: 0)
                         Text("\(Int(night.deepMinutes.rounded()))m deep")
-                            .font(ForgeFont.sans(10))
+                            .font(ForgeType.Compact.micro)
                             .foregroundStyle(ForgePalette.textTertiary)
                     }
                     .accessibilityElement(children: .combine)
@@ -230,7 +245,14 @@ struct WeekView: View {
             }
         }
         .padding(ForgeDS.Spacing.md)
-        .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.lg).fill(ForgePalette.surface))
+        .background(
+            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                .fill(ForgePalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                        .stroke(ForgePalette.border, lineWidth: 0.5)
+                )
+        )
     }
 
     private static func dayLabel(_ date: Date) -> String {

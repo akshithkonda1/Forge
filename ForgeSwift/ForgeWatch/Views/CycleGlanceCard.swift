@@ -20,6 +20,7 @@ import ForgeCore
 
 struct CycleGlanceCard: View {
     let snapshot: WatchSnapshot?
+    @State private var bleedLogged = false
 
     private var surface: CycleSurfacePolicy.Presentation {
         CycleSurfacePolicy.presentation(
@@ -42,55 +43,70 @@ struct CycleGlanceCard: View {
 
     var body: some View {
         if let phase {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: ForgeDS.Spacing.sm) {
-                    Image(systemName: "circle.hexagonpath.fill")
-                        .font(.system(size: ForgeDS.Icon.xs))
-                        .foregroundStyle(ForgePalette.aurora)
-                    Text(phase)
-                        .font(ForgeFont.sans(12.5, weight: .semibold))
-                        .foregroundStyle(ForgePalette.textPrimary)
-                    Spacer(minLength: 0)
-                    if surface.showsDayCount, let day = snapshot?.cycleDayInCycle {
-                        Text("Day \(day)")
-                            .font(ForgeFont.sans(11))
-                            .foregroundStyle(ForgePalette.textSecondary)
+            VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: ForgeDS.Spacing.sm) {
+                        Image(systemName: "circle.hexagonpath.fill")
+                            .font(.system(size: ForgeDS.Icon.xs))
+                            .foregroundStyle(ForgePalette.aurora)
+                        Text(phase)
+                            .font(ForgeFont.sans(12.5, weight: .semibold))
+                            .foregroundStyle(ForgePalette.textPrimary)
+                        Spacer(minLength: 0)
+                        if surface.showsDayCount, let day = snapshot?.cycleDayInCycle {
+                            Text("Day \(day)")
+                                .font(ForgeFont.sans(11))
+                                .foregroundStyle(ForgePalette.textSecondary)
+                        }
+                    }
+                    if let line = supportingLine {
+                        Text(line)
+                            .font(ForgeFont.sans(10.5))
+                            .foregroundStyle(ForgePalette.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // The phone owns the sync; this card only ever displays what it
+                    // was last handed. Saying when makes that dependency visible
+                    // instead of implying the watch itself just checked.
+                    if let updated = snapshot?.updatedAt {
+                        Label("Synced \(updated.formatted(.relative(presentation: .named)))", systemImage: "arrow.triangle.2.circlepath")
+                            .font(ForgeFont.sans(9.5))
+                            .foregroundStyle(ForgePalette.textTertiary)
                     }
                 }
-                if let line = supportingLine {
-                    Text(line)
-                        .font(ForgeFont.sans(10.5))
-                        .foregroundStyle(ForgePalette.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilityText)
+
                 if CycleSurfacePolicy.allowsBleedMark(discretion: snapshot?.cycleDiscretion) {
-                    Button {
+                    HapticButton(haptic: .click) {
                         WatchSnapshotStore.update(reloadWidgets: false) { snapshot in
                             snapshot.pendingBleedFlow = "medium"
                             snapshot.pendingBleedDayKey = CycleDayStamp.key()
                         }
+                        bleedLogged = true
                     } label: {
-                        Text(CycleHandoffCopy.watchBleed)
-                            .font(ForgeFont.sans(10.5))
-                            .foregroundStyle(ForgePalette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Label(
+                            bleedLogged ? "Noted — syncs to iPhone" : CycleHandoffCopy.watchBleed,
+                            systemImage: bleedLogged ? "checkmark.circle.fill" : "plus.circle"
+                        )
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(bleedLogged ? ForgePalette.success : ForgePalette.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(.plain)
-                }
-                // The phone owns the sync; this card only ever displays what it
-                // was last handed. Saying when makes that dependency visible
-                // instead of implying the watch itself just checked.
-                if let updated = snapshot?.updatedAt {
-                    Label("Synced \(updated.formatted(.relative(presentation: .named)))", systemImage: "arrow.triangle.2.circlepath")
-                        .font(ForgeFont.sans(9.5))
-                        .foregroundStyle(ForgePalette.textTertiary)
+                    .buttonStyle(.bordered)
+                    .tint(bleedLogged ? ForgePalette.success : ForgePalette.aurora)
+                    .disabled(bleedLogged)
                 }
             }
             .padding(ForgeDS.Spacing.md)
-            .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.lg).fill(ForgePalette.surface))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(accessibilityText)
+            .background(
+                RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                    .fill(ForgePalette.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                            .stroke(ForgePalette.border, lineWidth: 0.5)
+                    )
+            )
         }
     }
 

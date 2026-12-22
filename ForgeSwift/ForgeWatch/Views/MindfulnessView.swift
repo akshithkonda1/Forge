@@ -56,10 +56,16 @@ struct MindfulnessView: View {
 
                 // Why this, why now — the ARIA reasoning up front.
                 if let reason = currentReason {
-                    Text(reason)
-                        .font(ForgeFont.sans(12.5))
-                        .foregroundStyle(ForgePalette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top, spacing: ForgeDS.Spacing.xs) {
+                        AriaNestBadgeWatch(size: 14)
+                            .padding(.top, 2)
+                        Text(reason)
+                            .font(ForgeFont.sans(12.5))
+                            .foregroundStyle(ForgePalette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("ARIA: \(reason)")
                 }
 
                 practicePicker
@@ -74,13 +80,13 @@ struct MindfulnessView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(selectedPractice.accentColor.opacity(0.85))
-                .foregroundStyle(.black)
+                .foregroundStyle(ForgePalette.ink)
                 .primaryDoubleTapShortcut() // Double Tap starts the practice
                 .accessibilityLabel("Begin \(selectedPractice.displayName), \(durationLabel(selectedDuration))")
                 .accessibilityHint("Starts the guided breathing session with wrist-tap pacing.")
 
                 Button("Not right now") { showSkipSheet = true }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WatchCardPressStyle(scale: 0.96))
                     .font(ForgeFont.sans(12))
                     .foregroundStyle(ForgePalette.textTertiary)
                     .frame(maxWidth: .infinity)
@@ -124,7 +130,7 @@ struct MindfulnessView: View {
                                 )
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WatchCardPressStyle(scale: 0.95))
                     .accessibilityLabel(practice.displayName)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -164,7 +170,7 @@ struct MindfulnessView: View {
                                     .stroke(selected ? ForgePalette.steel : Color.clear, lineWidth: 1)
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WatchCardPressStyle(scale: 0.95))
                     .accessibilityLabel(durationLabel(duration))
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -198,10 +204,10 @@ struct MindfulnessView: View {
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "digitalcrown.horizontal.press.fill")
                     .font(.system(size: ForgeDS.Icon.xxs))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.6))
+                    .foregroundStyle(ForgePalette.textTertiary)
                 Text("Crown to adjust · tap to pick")
-                    .font(ForgeFont.sans(9))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.7))
+                    .font(ForgeType.Compact.micro)
+                    .foregroundStyle(ForgePalette.textTertiary)
                 Spacer(minLength: 0)
             }
         }
@@ -316,6 +322,7 @@ private struct ActiveSessionView: View {
                         .font(ForgeType.metric(16))
                         .foregroundStyle(ForgePalette.textSecondary)
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                         .accessibilityLabel("Time remaining \(timeString(session.remaining(at: timeline.date)))")
                     Spacer()
                     if let bpm = health.liveHeartRate {

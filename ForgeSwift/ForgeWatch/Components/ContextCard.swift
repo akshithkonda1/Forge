@@ -19,7 +19,7 @@ struct ContextCard: View {
         Group {
             if let action {
                 HapticButton(haptic: .click, action: action) { cardContent }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WatchCardPressStyle())
             } else {
                 cardContent
             }

@@ -26,21 +26,7 @@ struct HomeView: View {
             VStack(spacing: ForgeDS.Spacing.md) {
                 readinessHeader
 
-                Text(aria.greeting)
-                    .font(ForgeType.Compact.body)
-                    .foregroundStyle(ForgePalette.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("ARIA says: \(aria.greeting)")
-
-                if !aria.dayBrief.isEmpty {
-                    Text(aria.dayBrief)
-                        .font(ForgeType.Compact.caption)
-                        .foregroundStyle(ForgePalette.textTertiary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel("ARIA day brief: \(aria.dayBrief)")
-                }
+                ariaBriefCard
 
                 if let banner = companionGate.independenceBanner {
                     CompanionIndependenceBanner(message: banner)
@@ -100,6 +86,44 @@ struct HomeView: View {
 
     // MARK: Header
 
+    private var ariaBriefCard: some View {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
+            HStack(spacing: ForgeDS.Spacing.xs) {
+                AriaNestBadgeWatch(size: 16)
+                Text("ARIA")
+                    .font(ForgeType.Compact.micro)
+                    .tracking(1.1)
+                    .foregroundStyle(ForgePalette.ember)
+                Spacer(minLength: 0)
+            }
+
+            Text(aria.greeting)
+                .font(ForgeType.Compact.body)
+                .foregroundStyle(ForgePalette.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !aria.dayBrief.isEmpty {
+                Text(aria.dayBrief)
+                    .font(ForgeType.Compact.caption)
+                    .foregroundStyle(ForgePalette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(ForgeDS.Spacing.md)
+        .background(
+            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                .fill(ForgePalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                        .stroke(ForgePalette.border, lineWidth: 0.5)
+                )
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(aria.dayBrief.isEmpty ? "ARIA says: \(aria.greeting)" : "ARIA says: \(aria.greeting). \(aria.dayBrief)")
+    }
+
     private var readinessHeader: some View {
         VStack(spacing: ForgeDS.Spacing.sm) {
             HapticButton(haptic: .click) {
@@ -113,7 +137,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, ForgeDS.Spacing.xs)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(WatchCardPressStyle(scale: 0.96))
             .sensoryFeedback(.selection, trigger: health.readiness?.overall)
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Opens the guided reset. Workout and sleep are further down Home.")
@@ -158,7 +182,14 @@ struct HomeView: View {
             }
         }
         .padding(ForgeDS.Spacing.md)
-        .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.lg).fill(ForgePalette.surface))
+        .background(
+            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                .fill(ForgePalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                        .stroke(mode.accentColor.opacity(0.35), lineWidth: 0.5)
+                )
+        )
     }
 
     private var quickActions: some View {
@@ -230,9 +261,16 @@ struct HomeView: View {
                     .foregroundStyle(ForgePalette.textTertiary)
             }
             .padding(ForgeDS.Spacing.md)
-            .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.lg).fill(ForgePalette.surface))
+            .background(
+                RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                    .fill(ForgePalette.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                            .stroke(ForgePalette.border, lineWidth: 0.5)
+                    )
+            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WatchCardPressStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             health.sleepSummary.map { "Last night: \(sleepLine($0))" } ?? "Sleep summary"
@@ -261,8 +299,16 @@ struct HomeView: View {
             }
             .padding(.horizontal, ForgeDS.Spacing.md)
             .padding(.vertical, ForgeDS.Spacing.sm)
+            .background(
+                RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                    .fill(ForgePalette.surface.opacity(0.65))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                            .stroke(ForgePalette.border, lineWidth: 0.5)
+                    )
+            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WatchCardPressStyle())
         .accessibilityLabel("This week")
         .accessibilityHint("Sleep trend, resets and time since your last session.")
         .accessibilityAddTraits(.isButton)

@@ -175,6 +175,67 @@ struct AriaNestMarkWatch: View {
     }
 }
 
+/// Static, zero-clock Forge Nest emblem for Watch cards and ARIA attributions.
+/// Uses the same `AriaNestGeometry` soft-hex proportions and ember hearth core
+/// without spinning a `TimelineView` or `Canvas`.
+struct AriaNestBadgeWatch: View {
+    var size: CGFloat = 18
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<AriaNestGeometry.ringCount, id: \.self) { idx in
+                let pose = AriaNestGeometry.livingHex(
+                    index: idx,
+                    time: AriaNestGeometry.stillPose,
+                    presence: .idle,
+                    amplitude: 0.25,
+                    reduceMotion: true
+                )
+                WatchNestBadgeRingShape(wavePhase: pose.wavePhase, waveAmp: pose.waveAmp)
+                    .stroke(
+                        Color(forgeHex: AriaNestGeometry.ringHex(at: idx))
+                            .opacity(min(1, pose.opacity)),
+                        lineWidth: max(1, size * 0.08)
+                    )
+                    .frame(width: size * CGFloat(pose.rx), height: size * CGFloat(pose.ry))
+                    .rotationEffect(.radians(pose.rotation))
+            }
+
+            Circle()
+                .fill(Color(forgeHex: AriaNestGeometry.forgeOrangeHex))
+                .frame(width: size * 0.28, height: size * 0.28)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct WatchNestBadgeRingShape: Shape {
+    var wavePhase: Double
+    var waveAmp: Double
+
+    func path(in rect: CGRect) -> Path {
+        let points = AriaNestGeometry.nestRingPoints(
+            roundness: AriaNestGeometry.cornerRoundness,
+            wavePhase: wavePhase,
+            waveAmp: waveAmp
+        )
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let halfW = rect.width * 0.5
+        let halfH = rect.height * 0.5
+        var path = Path()
+        for (i, pt) in points.enumerated() {
+            let mapped = CGPoint(
+                x: center.x + CGFloat(pt.x) * halfW,
+                y: center.y + CGFloat(pt.y) * halfH
+            )
+            if i == 0 { path.move(to: mapped) } else { path.addLine(to: mapped) }
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
 #Preview("Watch nest idle") {
     ZStack {
         Color.black.ignoresSafeArea()

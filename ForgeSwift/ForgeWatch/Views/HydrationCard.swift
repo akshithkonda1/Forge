@@ -116,7 +116,14 @@ struct HydrationCard: View {
             }
         }
         .padding(ForgeDS.Spacing.md)
-        .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.lg).fill(ForgePalette.surface))
+        .background(
+            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                .fill(ForgePalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                        .stroke(ForgePalette.border, lineWidth: 0.5)
+                )
+        )
         .sheet(isPresented: $showingSizes) { sizePicker }
         .forgeAnimation(ForgeMotion.snappy, value: crownIndex)
     }
@@ -133,9 +140,11 @@ struct HydrationCard: View {
                 Text(headline)
                     .font(ForgeFont.sans(13, weight: .semibold))
                     .foregroundStyle(ForgePalette.textPrimary)
+                    .contentTransition(.numericText())
                 Text(subhead)
                     .font(ForgeFont.sans(10.5))
                     .foregroundStyle(ForgePalette.textSecondary)
+                    .contentTransition(.numericText())
             }
             Spacer(minLength: 0)
         }

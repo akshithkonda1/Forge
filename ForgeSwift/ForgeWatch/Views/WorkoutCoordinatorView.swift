@@ -166,7 +166,7 @@ private struct SessionControlsPage: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(ForgePalette.success.opacity(0.85))
-            .foregroundStyle(.black)
+            .foregroundStyle(ForgePalette.ink)
             .accessibilityLabel("End workout")
             .accessibilityHint("Saves the session to Health and shows your summary.")
         }
@@ -189,6 +189,7 @@ private struct SessionMetricsPage: View {
                     .font(ForgeType.metric(30))
                     .foregroundStyle(ForgePalette.textPrimary)
                     .monospacedDigit()
+                    .contentTransition(.numericText())
                     .accessibilityLabel("Elapsed \(elapsedLabel)")
             }
 
@@ -237,10 +238,10 @@ private struct SessionMetricsPage: View {
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "hand.tap.fill")
                     .font(.system(size: ForgeDS.Icon.xxs))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
+                    .foregroundStyle(ForgePalette.textTertiary)
                 Text("Tap metric to cycle")
-                    .font(ForgeFont.sans(8))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.55))
+                    .font(ForgeType.Compact.micro)
+                    .foregroundStyle(ForgePalette.textTertiary)
                 Spacer(minLength: 0)
             }
 
@@ -421,10 +422,10 @@ private struct SessionExercisePage: View {
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
                     .font(.system(size: ForgeDS.Icon.xxs))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
+                    .foregroundStyle(ForgePalette.textTertiary)
                 Text("Crown to skip")
-                    .font(ForgeFont.sans(9))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.6))
+                    .font(ForgeType.Compact.micro)
+                    .foregroundStyle(ForgePalette.textTertiary)
             }
         }
         .frame(maxWidth: .infinity)
@@ -491,14 +492,16 @@ private struct WorkoutSummaryView: View {
                         PhoneRequiredCaption(message: reason)
                     }
 
-                    Button("Done for now") {
+                    HapticButton(haptic: .click) {
                         workout.dismissSummary()
                         path.removeAll()
+                    } label: {
+                        Text("Done for now")
+                            .font(ForgeType.Compact.caption)
+                            .foregroundStyle(ForgePalette.textSecondary)
+                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.plain)
-                    .font(ForgeFont.sans(12))
-                    .foregroundStyle(ForgePalette.textTertiary)
-                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.bordered)
                     .accessibilityHint(
                         companionGate.allows(.phoneSyncCTA)
                             ? "Closes the summary. Full review is on your iPhone."
@@ -521,8 +524,9 @@ private struct WorkoutSummaryView: View {
             Text(value)
                 .font(ForgeType.metric(18))
                 .foregroundStyle(ForgePalette.textPrimary)
+                .contentTransition(.numericText())
             Text(label)
-                .font(ForgeFont.sans(9.5))
+                .font(ForgeType.Compact.micro)
                 .foregroundStyle(ForgePalette.textTertiary)
         }
         .accessibilityElement(children: .combine)
