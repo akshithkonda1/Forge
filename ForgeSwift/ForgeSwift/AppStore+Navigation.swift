@@ -164,16 +164,45 @@ extension AppStore {
         }
     }
 
+    /// True when this profile accesses Cycle Health strictly in supporter / partner mode
+    /// (male or non-cycling profile without personal cycle tracking enabled).
+    var isCycleSupporterProfile: Bool {
+        MenstrualHealthStore.shared.isPartnerOnlySupporter(for: profile.userProfile)
+    }
+
+    /// Resolved Cycle Health access role for the signed-in user: `.personal` for women /
+    /// cycle owners, `.supporter` for men / partners supporting a woman.
+    var cycleAccessRole: CycleAccessRole {
+        MenstrualHealthStore.shared.accessRole(for: profile.userProfile)
+    }
+
+    /// Cycle Health is accessible for both women (personal tracking) and men in
+    /// relationships with women (supporter / partner mode, showing ONLY explicitly
+    /// shared partner digest data when she shares it).
+    var canAccessCycleHealth: Bool {
+        true
+    }
+
     /// Deep-link into the shell Cycle Health cover (optional Support pane).
     /// Home no longer hosts its own cover — two full-screen presenters on the
     /// same published flag blanked or stuck the page when opened from Home.
     func openCycleHealth(pane: String? = nil, sharing: Bool = false) {
+        let cycleStore = MenstrualHealthStore.shared
+        let isSupporterOnly = cycleStore.isPartnerOnlySupporter(for: profile.userProfile)
+        let effectiveRequestedPane: String? = {
+            if isSupporterOnly, !sharing {
+                let normalized = pane?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if normalized == nil || normalized == "me" || normalized == "self" {
+                    return "partner"
+                }
+            }
+            return pane
+        }()
         let resolved = CycleHealthLaunch.pane(
-            requested: pane,
-            selfTrackingEnabled: MenstrualHealthStore.shared.settings.enabled,
-            hasConsentedPeople: !MenstrualHealthStore.shared.consentedPeople.isEmpty,
-            defaultToSupport: profile.userProfile.gender != .female
-                && profile.userProfile.biologicalSex?.cycleAutoEnabled != true
+            requested: effectiveRequestedPane,
+            selfTrackingEnabled: cycleStore.settings.enabled,
+            hasConsentedPeople: cycleStore.hasSharedPartnerDigest || !cycleStore.consentedPeople.isEmpty,
+            defaultToSupport: isSupporterOnly
         )
         navigation.pendingCyclePane = resolved.rawValue
         navigation.pendingCycleSharingOpen = sharing
@@ -218,7 +247,7 @@ extension AppStore {
                 openCycleHealth()
                 return true
             }
-            if leaf == "support" {
+            if leaf == "support" || leaf == "partner" {
                 openCycleHealth(pane: "partner")
                 return true
             }

@@ -125,6 +125,36 @@ extension MenstrualHealthStore {
                 evaluation: lastEvaluation,
                 snapshot: snap
             )
+            if snap.trackingEnabled {
+                predictiveForecast = CycleAriaAnalyst.localPredictiveForecast(
+                    snapshot: snap,
+                    settings: settings,
+                    logs: logs,
+                    readinessHRV: lastReadinessHRV,
+                    baselineHRV: lastBaselineHRV,
+                    restingHR: lastRestingHR,
+                    physiology: physiologySamples
+                )
+                forecastRefreshTask?.cancel()
+                if settings.shareWithAria {
+                    let expectedGeneration = generation
+                    forecastRefreshTask = Task { [weak self] in
+                        try? await Task.sleep(for: .milliseconds(120))
+                        guard !Task.isCancelled,
+                              let self,
+                              self.cyclePublishGeneration == expectedGeneration else { return }
+                        await self.refreshPredictiveForecast()
+                    }
+                } else {
+                    forecastRefreshTask = nil
+                    isLoadingForecast = false
+                }
+            } else {
+                forecastRefreshTask?.cancel()
+                forecastRefreshTask = nil
+                predictiveForecast = nil
+                isLoadingForecast = false
+            }
             // Remember what we currently advertise so the next real start can score us.
             if let median = snap.nextPeriod?.medianDayKey {
                 lastAdvertisedNextPeriodMedian = median

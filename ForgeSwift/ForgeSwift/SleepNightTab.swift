@@ -5,6 +5,7 @@ import ForgeCore
 struct SleepDayTab: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var hkService: HealthKitSleepService
+    @State private var showMindfulnessSounds = false
 
     private var presence: SleepSurfacePresence { store.sleepSurface }
 
@@ -21,6 +22,7 @@ struct SleepDayTab: View {
                     ForgeSkeletonBlock(height: 120, cornerRadius: FDS.Radius.xl)
                 } else if presence.showsEmptyCard {
                     SleepSourceStrip(presence: presence)
+                    SleepLearningCalibrationCard()
                     ForgeEmptyStateCard(
                         icon: "moon.zzz.fill",
                         title: presence.emptyTitle,
@@ -35,27 +37,49 @@ struct SleepDayTab: View {
                                     await store.reconnectHealthKit()
                                     await hkService.refreshFromAppleHealth(into: store, force: true)
                                 }
+                                hkService.refreshLearningStatus(from: store)
                             }
                         }
                     )
-                    SleepLifestyleCaption()
                     if let window = hkService.lastInBedWindow {
                         SleepInBedFact(window: window)
                     }
+                    SleepMindfulnessCard(mode: .day, onOpenSounds: { showMindfulnessSounds = true })
+                    SleepLifestyleCaption()
                 } else {
                     SleepSourceStrip(presence: presence)
+                    SleepLearningCalibrationCard(compact: true)
                     SleepLastNightStrip()
                     SleepMorningSummaryCard()
                     SleepFeelingCheckIn()
                     SleepDebtMeterCard()
                     EnergyScheduleCard()
                     AISleepPredictionCard()
+                    AIPersonalizedGoalsView()
                     AISmartRecommendationsView()
+                    SleepMindfulnessCard(mode: .day, onOpenSounds: { showMindfulnessSounds = true })
                     SleepStreakCard()
                     SleepLifestyleCaption()
                 }
             }
             .forgeScreenInsets(top: ForgeLayout.screenTop)
+        }
+        .sheet(isPresented: $showMindfulnessSounds) {
+            NavigationStack {
+                SleepSoundsTab(initialFilter: .mindfulness)
+                    .environmentObject(store)
+                    .background(Color.background.ignoresSafeArea())
+                    .navigationTitle("Sounds")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showMindfulnessSounds = false }
+                                .foregroundStyle(Color.steel)
+                                .fontWeight(.semibold)
+                        }
+                    }
+            }
+            .presentationDragIndicator(.visible)
         }
     }
 }
@@ -64,30 +88,10 @@ struct SleepNightTab: View {
     @EnvironmentObject var store: AppStore
     @Binding var showPersonalization: Bool
     @State private var showSounds = false
-
-    private var morningFeeling: SleepFeeling? {
-        guard let key = SleepData.lastNight(in: store.health.sleepData)?.date else { return nil }
-        return SleepFeelingStore.feeling(on: key)
-    }
-
-    private var stretchHours: Double {
-        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
-        guard !asleep.isEmpty else { return 0 }
-        let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
-        let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
-        return SleepDebtMeter.make(
-            nightsByDate: byDate,
-            needHours: need,
-            asleepHoursOldestFirst: asleep
-        ).stretchHours
-    }
+    @State private var soundFilter: SoundLibraryFilter = .all
 
     private var tonightDecision: SleepTonightDecision {
-        SleepTonightDecision.current(
-            feeling: morningFeeling,
-            shortStretchHours: stretchHours,
-            lowEnergyDay: store.health.readiness.overall < 60
-        )
+        SleepTonightDecision.from(store: store)
     }
 
     private var coach: SleepBedtimeCoach {
@@ -95,12 +99,17 @@ struct SleepNightTab: View {
         return SleepBedtimeCoach.make(from: store.health.sleepData, lowEnergyDay: softDay)
     }
 
+    private func openSounds(_ filter: SoundLibraryFilter = .all) {
+        soundFilter = filter
+        showSounds = true
+    }
+
     private var askAriaButton: some View {
         Button {
             store.openChat(with: tonightDecision.ariaLine, voice: false)
         } label: {
             HStack(spacing: ForgeLayout.rowGap) {
-                ARIAIdentityMark(state: .idle, mood: .energized, size: 22, amplitude: 0.24)
+                ARIAIdentityMark(state: .idle, mood: .energized, size: 22, amplitude: 0.24, showsPresence: true)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                     Text("ARIA walks tonight's move")
@@ -122,7 +131,7 @@ struct SleepNightTab: View {
             .forgeContentCard(tint: .aurora, padding: ForgeLayout.compactCardPadding)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityHint("Opens a chat with ARIA")
     }
 
@@ -130,12 +139,19 @@ struct SleepNightTab: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                 SleepSourceStrip(presence: store.sleepSurface)
+                if !store.sleepSurface.isPredictionReady {
+                    SleepLearningCalibrationCard()
+                }
                 SleepTonightHero(coach: coach, decision: tonightDecision)
-                SleepTonightPrimaryNudge(decision: tonightDecision, onSounds: { showSounds = true })
+                SleepTonightPrimaryNudge(decision: tonightDecision, onSounds: { openSounds(.all) })
                 SleepInBedCard()
                 SleepEveningStoryCard(store: store, coach: coach, decision: tonightDecision)
-                SleepWindDownRitual(coach: coach, onSounds: { showSounds = true })
-                SleepTonightSoundDock(onMore: { showSounds = true })
+                SleepWindDownRitual(coach: coach, onSounds: { openSounds(.sleep) })
+                SleepTonightSoundDock(
+                    onMore: { openSounds(.all) },
+                    onAppleMusic: { openSounds(.appleMusic) }
+                )
+                SleepMindfulnessCard(mode: .tonight, onOpenSounds: { openSounds(.mindfulness) })
                 askAriaButton
 
                 AISleepEnvironmentView()
@@ -146,15 +162,20 @@ struct SleepNightTab: View {
         }
         .sheet(isPresented: $showSounds) {
             NavigationStack {
-                SleepSoundsTab()
+                SleepSoundsTab(initialFilter: soundFilter)
+                    .environmentObject(store)
+                    .background(Color.background.ignoresSafeArea())
                     .navigationTitle("Sounds")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { showSounds = false }
+                                .foregroundStyle(Color.steel)
+                                .fontWeight(.semibold)
                         }
                     }
             }
+            .presentationDragIndicator(.visible)
         }
     }
 }
@@ -180,6 +201,7 @@ struct SleepInBedFact: View {
             Text(windowLine)
                 .font(HomeType.status)
                 .foregroundStyle(Color.textPrimary)
+                .monospacedDigit()
                 .forgeWrapping()
             Text("In-bed is not a sleep score. Stages land when Apple Watch or iPhone records the night.")
                 .font(HomeType.body)
@@ -206,10 +228,23 @@ struct SleepInBedCard: View {
     @State private var logStart = Calendar.current.date(byAdding: .hour, value: -8, to: Date()) ?? Date()
     @State private var logEnd = Date()
     @State private var writeFailed = false
+    @State private var isSaving = false
+
+    private var logDurationHours: Double {
+        max(0, logEnd.timeIntervalSince(logStart) / 3600)
+    }
+
+    private var isValidLogRange: Bool {
+        logEnd.timeIntervalSince(logStart) >= 60
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("IN BED")
+            ForgeCardHeader(title: "IN BED") {
+                if hkService.inBedStartedAt != nil {
+                    ForgeCardMeta(text: "Active", color: .steel)
+                }
+            }
 
             if let start = hkService.inBedStartedAt {
                 activeContent(since: start)
@@ -238,25 +273,32 @@ struct SleepInBedCard: View {
                     Text("In bed since \(start.formatted(date: .omitted, time: .shortened))")
                         .font(HomeType.sessionTitle)
                         .foregroundStyle(Color.textPrimary)
+                        .monospacedDigit()
                         .forgeWrapping()
                     Text("\(EnergySchedule.durationLabel(hours)) so far. Tap I'm up to write this window to Apple Health.")
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
+                        .monospacedDigit()
                         .forgeWrapping()
                 }
+                .accessibilityElement(children: .combine)
             }
             ForgeAdaptiveStack(spacing: ForgeLayout.tileGap) {
-                ForgeSecondaryButton(title: "I'm up", accent: .steel) {
+                ForgeSecondaryButton(title: "I'm up", icon: "checkmark", accent: .steel, isLoading: isSaving) {
                     Task {
+                        isSaving = true
                         writeFailed = false
                         let ok = await hkService.endInBed()
                         writeFailed = !ok
                         if ok {
+                            ForgeHaptics.play(.success)
                             await hkService.refreshFromAppleHealth(into: store)
                         }
+                        isSaving = false
                     }
                 }
-                ForgeSecondaryButton(title: "Cancel", accent: .steel) {
+                ForgeSecondaryButton(title: "Cancel", icon: "xmark", accent: .steel) {
+                    ForgeHaptics.play(.selection)
                     hkService.cancelInBed()
                 }
             }
@@ -270,13 +312,15 @@ struct SleepInBedCard: View {
                 .foregroundStyle(Color.textSecondary)
                 .forgeWrapping()
             ForgeAdaptiveStack(spacing: ForgeLayout.tileGap) {
-                ForgeSecondaryButton(title: "I'm in bed", accent: .steel) {
+                ForgeSecondaryButton(title: "I'm in bed", icon: "bed.double.fill", accent: .steel) {
+                    ForgeHaptics.play(.press)
                     hkService.beginInBed()
                     writeFailed = false
                 }
-                ForgeSecondaryButton(title: "Log a window", accent: .steel) {
+                ForgeSecondaryButton(title: "Log a window", icon: "clock.badge.checkmark", accent: .steel) {
                     logEnd = Date()
                     logStart = Calendar.current.date(byAdding: .hour, value: -8, to: logEnd) ?? logEnd
+                    writeFailed = false
                     showLogSheet = true
                 }
             }
@@ -288,32 +332,65 @@ struct SleepInBedCard: View {
 
     private var logSheet: some View {
         NavigationStack {
-            Form {
-                DatePicker("Got in bed", selection: $logStart)
-                DatePicker("Got up", selection: $logEnd)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+                    VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                        ForgeCardHeader(
+                            "IN-BED WINDOW",
+                            meta: isValidLogRange ? EnergySchedule.durationLabel(logDurationHours) : "Check times",
+                            metaColor: isValidLogRange ? .steel : .warning,
+                            tint: .steel
+                        )
+                        DatePicker("Got in bed", selection: $logStart)
+                            .font(HomeType.status)
+                            .tint(.steel)
+                            .forgeWell()
+                        DatePicker("Got up", selection: $logEnd)
+                            .font(HomeType.status)
+                            .tint(.steel)
+                            .forgeWell()
+                        if !isValidLogRange {
+                            Text("Got up must be at least 1 minute after got in bed.")
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.warning)
+                                .forgeWrapping()
+                        }
+                    }
+                    .forgeContentCard(tint: .steel)
+                }
+                .forgeScreenInsets(top: FDS.Spacing.lg)
             }
+            .background(Color.background.ignoresSafeArea())
             .navigationTitle("Log in-bed")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { showLogSheet = false }
+                        .foregroundStyle(Color.textSecondary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         Task {
+                            isSaving = true
                             writeFailed = false
                             let ok = await hkService.logInBedWindow(startedAt: logStart, endedAt: logEnd)
                             writeFailed = !ok
                             if ok {
+                                ForgeHaptics.play(.success)
                                 showLogSheet = false
                                 await hkService.refreshFromAppleHealth(into: store)
                             }
+                            isSaving = false
                         }
                     }
+                    .disabled(!isValidLogRange || isSaving)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(isValidLogRange ? Color.steel : Color.textTertiary)
                 }
             }
         }
         .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -321,12 +398,17 @@ struct SleepTonightHero: View {
     let coach: SleepBedtimeCoach
     var decision: SleepTonightDecision
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 30, paused: scenePhase != .active)) { context in
             let live = coach.advancing(now: context.date)
             VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
-                ForgeCardHeader("TONIGHT", tint: .steel)
+                ForgeCardHeader(title: "TONIGHT", tint: .steel) {
+                    if let badge = phaseBadge(live.phase) {
+                        ForgeCardMeta(text: badge, color: phaseColor(live.phase))
+                    }
+                }
                 Text(live.headline)
                     .font(HomeType.sessionTitle)
                     .foregroundStyle(Color.textPrimary)
@@ -341,7 +423,21 @@ struct SleepTonightHero: View {
                     Text(live.countdownLabel == "now" ? "lights out" : "in \(live.countdownLabel)")
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
+                        .monospacedDigit()
                         .forgeWrapping()
+                }
+                if let progress = windDownProgress(live: live, now: context.date) {
+                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                        ForgeProgressBar(fraction: progress, tint: phaseColor(live.phase), height: 6)
+                        HStack {
+                            Text("Wind-down \(live.windDownStart.formatted(date: .omitted, time: .shortened))")
+                            Spacer()
+                            Text("Lights out \(live.bedtimeLabel)")
+                        }
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .monospacedDigit()
+                    }
                 }
                 Text(decision.receiptLine)
                     .font(HomeType.status)
@@ -354,9 +450,39 @@ struct SleepTonightHero: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .forgeContentCard()
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Tonight. \(live.headline). Bedtime \(live.bedtimeLabel), \(live.countdownLabel == "now" ? "lights out now" : "in \(live.countdownLabel)"). \(decision.receiptLine). \(live.cue)")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Tonight. \(decision.receiptLine)")
+        .transaction { transaction in
+            if reduceMotion { transaction.animation = nil }
+        }
+    }
+
+    private func phaseBadge(_ phase: SleepBedtimePhase) -> String? {
+        switch phase {
+        case .dayplan: return nil
+        case .approaching: return "Soon"
+        case .windDown: return "Wind-down"
+        case .lightsOut: return "Lights out"
+        case .overdue: return "Past window"
+        }
+    }
+
+    private func phaseColor(_ phase: SleepBedtimePhase) -> Color {
+        switch phase {
+        case .dayplan, .approaching: return .steel
+        case .windDown: return .aurora
+        case .lightsOut, .overdue: return .ember
+        }
+    }
+
+    private func windDownProgress(live: SleepBedtimeCoach, now: Date) -> Double? {
+        guard live.phase == .windDown || live.phase == .lightsOut || live.phase == .overdue else {
+            return nil
+        }
+        let span = live.bedtime.timeIntervalSince(live.windDownStart)
+        guard span > 0 else { return 1 }
+        return min(1, max(0, now.timeIntervalSince(live.windDownStart) / span))
     }
 }
 
@@ -373,46 +499,55 @@ struct SleepTonightPrimaryNudge: View {
                 title: decision.quietWeek ? "ARIA · QUIET WEEK" : "ARIA'S PICK TONIGHT",
                 tint: .ember
             )
-            Text(decision.actionTitle)
-                .font(HomeType.sessionTitle)
-                .foregroundStyle(Color.textPrimary)
-                .forgeWrapping()
-            Text(decision.because)
-                .font(HomeType.body)
-                .foregroundStyle(Color.textSecondary)
-                .forgeWrapping()
-            Text(decision.dockPayoffHint)
-                .font(HomeType.body)
-                .foregroundStyle(Color.textTertiary)
-                .forgeWrapping()
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                Text(decision.actionTitle)
+                    .font(HomeType.sessionTitle)
+                    .foregroundStyle(Color.textPrimary)
+                    .forgeWrapping()
+                Text(decision.because)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+                Text(decision.dockPayoffHint)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textTertiary)
+                    .forgeWrapping()
+            }
+            .accessibilityElement(children: .combine)
+
             ForgeAdaptiveStack(spacing: ForgeLayout.tileGap) {
                 if decision.primary != .caffeineCutoff {
                     ForgeSecondaryButton(title: "Open sound dock", icon: "speaker.wave.2.fill", accent: .steel) {
                         onSounds()
                     }
+                    .accessibilityHint("Opens the wind-down sound library")
                 }
                 Button {
                     store.openChat(with: decision.ariaLine, voice: false)
                 } label: {
                     HStack(spacing: ForgeLayout.rowGap) {
-                        ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.22)
+                        ARIAIdentityMark(state: .idle, mood: .energized, size: 20, amplitude: 0.22, showsPresence: true)
                             .accessibilityHidden(true)
                         Text("Walk it with ARIA")
                             .font(HomeType.status)
                             .foregroundStyle(Color.textPrimary)
                             .lineLimit(2)
                         Spacer(minLength: 0)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                            .foregroundStyle(Color.textTertiary)
+                            .accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
                     .forgeWell()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ForgePressStyle())
+                .accessibilityLabel("Walk it with ARIA")
                 .accessibilityHint("Opens chat so ARIA guides tonight's one move")
             }
         }
         .forgeContentCard(tint: .ember)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("ARIA's pick. \(decision.receiptLine). \(decision.dockPayoffHint)")
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -486,11 +621,19 @@ struct SleepEveningStoryCard: View {
                     .foregroundStyle(Color.textSecondary)
                     .forgeWrapping()
             }
-            Text("Wind-down \(coach.countdownLabel == "now" ? "is now" : "in \(coach.countdownLabel)") · lights out \(coach.bedtimeLabel)")
-                .font(HomeType.label)
-                .monospacedDigit()
-                .foregroundStyle(Color.steel)
-                .forgeWrapping()
+            HStack(spacing: ForgeLayout.rowGap) {
+                Image(systemName: "moon.stars.fill")
+                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .foregroundStyle(Color.steel)
+                    .accessibilityHidden(true)
+                Text("Wind-down \(coach.countdownLabel == "now" ? "is now" : "in \(coach.countdownLabel)") · lights out \(coach.bedtimeLabel)")
+                    .font(HomeType.label)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.steel)
+                    .forgeWrapping()
+                Spacer(minLength: 0)
+            }
+            .forgeWell()
         }
         .forgeContentCard(tint: .aurora)
         .accessibilityElement(children: .combine)
@@ -504,16 +647,7 @@ struct SleepWindDownRitual: View {
     @State private var parked = false
     @State private var previousBrightness: CGFloat?
     @ScaledMetric(relativeTo: .caption) private var stepBadgeSize: CGFloat = 28
-
-    /// iOS 26 deprecated `UIScreen.main`. Brightness belongs to the scene
-    /// that is actually showing this view.
-    private static func activeScreen() -> UIScreen? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        if let active = scenes.first(where: { $0.activationState == .foregroundActive }) {
-            return active.screen
-        }
-        return scenes.first?.screen
-    }
+    private let player = SleepWindDownPlayer.shared
 
     private var phoneDetail: String {
         if parked {
@@ -525,9 +659,13 @@ struct SleepWindDownRitual: View {
         return "Set it down when the sound starts. Bed is the next room, not the next tab."
     }
 
+    private var completedSteps: Int {
+        (dimmed ? 1 : 0) + (player.isPlaying ? 1 : 0) + (parked ? 1 : 0)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("GET TO BED")
+            ForgeCardHeader("GET TO BED", meta: "\(completedSteps)/3", metaColor: completedSteps == 3 ? .vitality : .steel)
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                 dimRow
                 soundRow
@@ -544,13 +682,12 @@ struct SleepWindDownRitual: View {
         Button {
             ForgeHaptics.play(.press)
             if !dimmed {
-                guard let screen = Self.activeScreen() else { return }
-                previousBrightness = screen.brightness
-                screen.brightness = min(screen.brightness, 0.18)
-                dimmed = true
-            } else if let previousBrightness, let screen = Self.activeScreen() {
-                screen.brightness = previousBrightness
-                dimmed = false
+                previousBrightness = ForegroundScreenBrightness.current
+                ForegroundScreenBrightness.set(min(ForegroundScreenBrightness.current, 0.18))
+                withForgeMotion(ForgeMotion.snappy) { dimmed = true }
+            } else if let previousBrightness {
+                ForegroundScreenBrightness.set(previousBrightness)
+                withForgeMotion(ForgeMotion.snappy) { dimmed = false }
             }
         } label: {
             ritualRow(
@@ -562,29 +699,37 @@ struct SleepWindDownRitual: View {
                 done: dimmed
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985))
+        .accessibilityValue(dimmed ? "Dimmed" : "Normal")
         .accessibilityHint(dimmed ? "Restores the screen brightness" : "Lowers the screen brightness")
     }
 
     private var soundRow: some View {
-        Button(action: onSounds) {
+        let musicPlaying = SleepMusicSession.shared.isPlaying
+        let soundActive = player.isPlaying || musicPlaying
+        let activeLabel = player.isPlaying
+            ? player.activeMixTitle
+            : (SleepMusicSession.shared.pick?.title ?? "Apple Music")
+        return Button(action: onSounds) {
             ritualRow(
                 step: "2",
-                title: "Start a sound",
-                detail: "Café, brown noise, white noise, lo-fi — pick one, thirty minutes, then bed.",
-                done: false
+                title: soundActive ? "Sound is playing" : "Start a sound",
+                detail: soundActive
+                    ? "\(activeLabel) · tap to open the library."
+                    : "Stereo sleep mixes, mindfulness drones, or your Apple Music playlists — thirty minutes, then bed.",
+                done: soundActive
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985))
         .accessibilityHint("Opens the sound library")
     }
 
     private var phoneRow: some View {
         Button {
             ForgeHaptics.play(.press)
-            parked = true
-            if !SleepWindDownPlayer.shared.isPlaying {
-                SleepWindDownPlayer.shared.start(kind: .brown, minutes: 30)
+            withForgeMotion(ForgeMotion.snappy) { parked = true }
+            if !player.isPlaying {
+                player.start(kind: .brown, minutes: 30)
             }
         } label: {
             ritualRow(
@@ -594,7 +739,7 @@ struct SleepWindDownRitual: View {
                 done: parked
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985))
         .accessibilityHint("Starts thirty minutes of brown noise if no sound is playing")
     }
 
@@ -606,17 +751,20 @@ struct SleepWindDownRitual: View {
 
     private func stepBadge(step: String, done: Bool) -> some View {
         let badge = ForgeLayout.scaledCap(stepBadgeSize, base: 28)
+        let tint: Color = done ? .vitality : .steel
         return ZStack {
             Circle()
-                .fill(Color.steel.opacity(0.16))
+                .fill(tint.opacity(done ? 0.22 : 0.14))
+            Circle()
+                .strokeBorder(tint.opacity(done ? 0.42 : 0.28), lineWidth: ForgeUX.hairline)
             if done {
                 Image(systemName: "checkmark")
                     .font(.system(size: FDS.Icon.xs, weight: .bold))
-                    .foregroundStyle(Color.steel)
+                    .foregroundStyle(tint)
             } else {
                 Text(step)
                     .font(HomeType.label)
-                    .foregroundStyle(Color.steel)
+                    .foregroundStyle(tint)
                     .forgeGlanceText()
             }
         }
@@ -647,16 +795,31 @@ struct SleepWindDownRitual: View {
 
 struct SleepTonightSoundDock: View {
     var onMore: () -> Void
+    var onAppleMusic: (() -> Void)? = nil
     private let player = SleepWindDownPlayer.shared
+    private let musicSession = SleepMusicSession.shared
+
+    private var featuredPresets: [SoundMixPreset] {
+        Array(SoundLibraryCatalog.presets.prefix(3))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader(title: "WIND-DOWN SOUND") {
-                ForgeTextLink(title: "Library", accent: .steel, action: onMore)
+                if player.isPlaying || musicSession.isPlaying {
+                    HStack(spacing: FDS.Spacing.sm) {
+                        SoundWaveformBadge(playing: player.isPlaying || musicSession.isPlaying)
+                        ForgeTextLink(title: "Library", accent: .steel, action: onMore)
+                    }
+                } else {
+                    ForgeTextLink(title: "Library", accent: .steel, action: onMore)
+                }
             }
 
             if player.isPlaying {
                 playingContent
+            } else if musicSession.isPlaying, let pick = musicSession.pick {
+                appleMusicPlayingContent(pick)
             } else {
                 pickerContent
             }
@@ -665,11 +828,14 @@ struct SleepTonightSoundDock: View {
     }
 
     private var playingContent: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+        @Bindable var bindablePlayer = player
+        let leadTint = player.activeTrack?.tint ?? player.kind.color
+        let leadIcon = player.activeTrack?.icon ?? player.kind.icon
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             HStack(spacing: ForgeLayout.rowGap) {
-                ForgeIconWell(systemImage: player.kind.icon, tint: player.kind.color)
+                ForgeIconWell(systemImage: leadIcon, tint: leadTint)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                    Text(player.kind.displayName)
+                    Text(player.activeMixTitle)
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
                         .lineLimit(2)
@@ -682,8 +848,55 @@ struct SleepTonightSoundDock: View {
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
+
+            HStack(spacing: ForgeLayout.rowGap) {
+                Image(systemName: "speaker.fill")
+                    .font(.system(size: FDS.Icon.xs))
+                    .foregroundStyle(Color.textTertiary)
+                    .accessibilityHidden(true)
+                Slider(value: $bindablePlayer.volume, in: 0...1)
+                    .tint(leadTint)
+                    .accessibilityLabel("Sound volume")
+                Image(systemName: "speaker.wave.3.fill")
+                    .font(.system(size: FDS.Icon.xs))
+                    .foregroundStyle(Color.textTertiary)
+                    .accessibilityHidden(true)
+            }
+
             ForgeSecondaryButton(title: "Stop", icon: "stop.fill", accent: .steel) {
+                ForgeHaptics.play(.selection)
                 player.stop()
+            }
+        }
+    }
+
+    private func appleMusicPlayingContent(_ pick: MusicPick) -> some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            HStack(spacing: ForgeLayout.rowGap) {
+                ForgeIconWell(systemImage: pick.icon, tint: .steel)
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(pick.title)
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.textPrimary)
+                        .lineLimit(2)
+                    if let range = musicSession.countdownRange {
+                        Text(timerInterval: range, countsDown: true)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.steel)
+                            .monospacedDigit()
+                    } else {
+                        Text("Apple Music · Playing")
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textTertiary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+
+            ForgeSecondaryButton(title: "Stop Apple Music", icon: "stop.fill", accent: .steel) {
+                ForgeHaptics.play(.selection)
+                musicSession.stop()
             }
         }
     }
@@ -691,16 +904,28 @@ struct SleepTonightSoundDock: View {
     private var pickerContent: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
-                ForEach(SleepSoundKind.tonightPicks) { kind in
+                ForEach(featuredPresets) { preset in
+                    ForgeChipButton(label: preset.title, icon: preset.icon, energy: preset.tint) {
+                        player.startPreset(preset, minutes: 30)
+                    }
+                    .accessibilityLabel("Start \(preset.title)")
+                    .accessibilityHint(preset.subtitle)
+                }
+                ForEach(SleepSoundKind.tonightPicks.prefix(2)) { kind in
                     ForgeChipButton(label: kind.displayName, icon: kind.icon, energy: .steel) {
-                        ForgeHaptics.play(.press)
                         player.start(kind: kind, minutes: 30)
                     }
                     .accessibilityLabel("Start \(kind.displayName)")
                     .accessibilityHint(kind.blurb)
                 }
+                if let onAppleMusic {
+                    ForgeChipButton(label: "Apple Music", icon: "music.note", energy: .steel) {
+                        onAppleMusic()
+                    }
+                    .accessibilityHint("Opens your Apple Music library with the sleep timer")
+                }
             }
-            Text("Generated on this phone. Open Library for rain, ocean, fireplace, and more.")
+            Text("Stereo procedural mixes on this phone, plus your Apple Music playlists and full Mindfulness library.")
                 .font(HomeType.body)
                 .foregroundStyle(Color.textTertiary)
                 .forgeWrapping()
@@ -913,11 +1138,11 @@ struct SleepLastNightDetail: View {
             ForgeStatTile(label: name, value: "\(minutes)m", energy: color, icon: "circle.fill")
                 .overlay(
                     RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
-                        .stroke(selected ? Color.textPrimary.opacity(0.35) : Color.clear, lineWidth: ForgeUX.hairline)
+                        .stroke(selected ? color.opacity(0.55) : Color.clear, lineWidth: ForgeUX.stroke)
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.97))
         .accessibilityHint("Explains this part of the night")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -964,6 +1189,7 @@ struct SleepHypnogram: View {
     var onSelect: ((String) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var resolvedHeight: CGFloat {
         let growth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 1.25 : 1
@@ -989,19 +1215,32 @@ struct SleepHypnogram: View {
                 minutes: bands.map(\.minutes),
                 innerWidth: innerW
             )
+            let dimmedOpacity: Double = contrast == .increased ? 0.45 : 0.35
             ZStack {
                 RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                    .fill(Color.white.opacity(0.04))
+                    .fill(Color.wellFill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
+                            .strokeBorder(Color.wellBorder, lineWidth: ForgeUX.hairline)
+                    )
                 HStack(alignment: .center, spacing: SleepStageRibbon.gap) {
                     ForEach(Array(bands.enumerated()), id: \.element.id) { index, band in
                         let name = SleepStageRibbon.name(for: band.id)
+                        let isSelected = selected == nil || selected == name
                         Button {
                             ForgeHaptics.play(.selection)
                             onSelect?(name)
                         } label: {
                             RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous)
                                 .fill(SleepStageRibbon.color(for: band.id))
-                                .opacity(selected == nil || selected == name ? 1 : 0.35)
+                                .opacity(isSelected ? 1 : dimmedOpacity)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous)
+                                        .strokeBorder(
+                                            selected == name ? Color.textPrimary.opacity(0.6) : Color.clear,
+                                            lineWidth: ForgeUX.stroke
+                                        )
+                                )
                         }
                         .buttonStyle(.plain)
                         .frame(width: max(0, widths[index]), height: innerH)
@@ -1138,10 +1377,15 @@ struct SleepStageLegend: View {
                     .monospacedDigit()
                     .forgeSingleLine()
             }
-            .frame(minHeight: ForgeUX.minTap)
-            .contentShape(Rectangle())
+            .padding(.horizontal, FDS.Spacing.sm)
+            .padding(.vertical, FDS.Spacing.xs)
+            .background(Capsule().fill(isOn ? color.opacity(0.14) : Color.clear))
+            .overlay(
+                Capsule().stroke(isOn ? color.opacity(0.32) : Color.clear, lineWidth: ForgeUX.hairline)
+            )
+            .forgeTapOutset(vertical: ForgeLayout.chipTapOutset)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.96))
         .accessibilityLabel("\(name), \(minutes) minutes")
         .accessibilityHint("Explains this part of the night")
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -1164,6 +1408,14 @@ struct SleepDebtMeterCard: View {
         )
     }
 
+    private var chartVoiceOverSummary: String {
+        meter.days.map { day in
+            day.hours.map {
+                "\(day.weekday) \(SleepDebtMeter.hoursLabel($0))\(day.missed ? " short" : "")"
+            } ?? "\(day.weekday) no night on file"
+        }.joined(separator: ", ")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader(
@@ -1175,6 +1427,7 @@ struct SleepDebtMeterCard: View {
                 ForgeEmptyNote(title: "No night on file", systemImage: "moon.zzz.fill", tint: .steel)
             } else {
                 chart
+                legendRow
             }
             Text(meter.detail)
                 .font(HomeType.body)
@@ -1182,32 +1435,61 @@ struct SleepDebtMeterCard: View {
                 .forgeWrapping()
         }
         .forgeContentCard(tint: .steel)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private var chart: some View {
         let plot = ForgeLayout.scaledCap(weekPlotSize, base: 102)
+        let maxBar = plot * 0.76
         return VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-            HStack(alignment: .bottom, spacing: FDS.Spacing.sm) {
-                ForEach(meter.days) { day in
-                    VStack(spacing: FDS.Spacing.sm) {
-                        Capsule()
-                            .fill(day.missed ? ForgeProgressChrome.miss.opacity(0.72) : Color.ember.opacity(0.88))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: max(10, CGFloat(day.fill) * plot * 0.76))
-                        Text(day.weekday)
-                            .font(HomeType.micro)
-                            .foregroundStyle(Color.textTertiary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+            ZStack(alignment: .top) {
+                // Target sleep-need line at full bar height.
+                Rectangle()
+                    .fill(Color.wellBorder)
+                    .frame(height: ForgeUX.hairline)
+                    .padding(.top, max(0, plot - maxBar - FDS.Spacing.lg))
+                    .accessibilityHidden(true)
+
+                HStack(alignment: .bottom, spacing: FDS.Spacing.sm) {
+                    ForEach(meter.days) { day in
+                        VStack(spacing: FDS.Spacing.sm) {
+                            Capsule()
+                                .fill(day.missed ? ForgeProgressChrome.miss.opacity(0.72) : Color.ember.opacity(0.88))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: max(10, CGFloat(day.fill) * maxBar))
+                            Text(day.weekday)
+                                .font(HomeType.micro)
+                                .foregroundStyle(Color.textTertiary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity)
-                    .accessibilityLabel(day.hours.map {
-                        "\(day.weekday), \(SleepDebtMeter.hoursLabel($0))\(day.missed ? ", short of your need" : "")"
-                    } ?? "\(day.weekday), no night on file")
                 }
+                .frame(height: plot, alignment: .bottom)
             }
-            .frame(height: plot, alignment: .bottom)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Last 7 nights against your sleep need. \(chartVoiceOverSummary)")
+    }
+
+    private var legendRow: some View {
+        HStack(spacing: ForgeLayout.rowGap) {
+            legendDot(color: Color.ember.opacity(0.88), label: "Met need")
+            legendDot(color: ForgeProgressChrome.miss.opacity(0.72), label: "Short of need")
+            Spacer(minLength: 0)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func legendDot(color: Color, label: String) -> some View {
+        HStack(spacing: FDS.Spacing.xs) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(HomeType.micro)
+                .foregroundStyle(Color.textTertiary)
         }
     }
 }

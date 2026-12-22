@@ -59,9 +59,7 @@ struct CycleRhythmReportView: View {
 
                     summaryHero
 
-                    Button("Move to another iPhone") { showMove = true }
-                        .font(HomeType.body)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    moveChartCard
 
                     actionButtons
 
@@ -116,38 +114,85 @@ struct CycleRhythmReportView: View {
         .accessibilityValue("Forge reads Apple Cycle Tracking on this iPhone. Temporary private links are ciphertext only; the key stays in the URL fragment.")
     }
 
+    private var moveChartCard: some View {
+        Button {
+            showMove = true
+        } label: {
+            ForgeListRow(
+                icon: "iphone.and.arrow.forward",
+                iconColor: .vitality,
+                title: "Move to another iPhone",
+                subtitle: "Encrypted chart file locked with a passphrase",
+                showChevron: true
+            )
+            .forgeContentCard(tint: .vitality, padding: ForgeLayout.compactCardPadding)
+        }
+        .buttonStyle(ForgePressStyle())
+        .accessibilityHint("Opens encrypted iPhone-to-iPhone chart transfer")
+    }
+
     private var moveSheet: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-                Text(CycleHandoffCopy.moveChart)
-                    .font(HomeType.body)
-                    .foregroundStyle(Color.textSecondary)
-                    .forgeWrapping()
-                SecureField("A passphrase you'll remember", text: $movePassphrase)
-                    .textFieldStyle(.plain)
-                    .font(HomeType.body)
-                    .frame(minHeight: ForgeUX.minTap)
-                    .forgeWell()
-                if let moveError {
-                    Text(moveError)
+        let trimmedCount = movePassphrase.trimmingCharacters(in: .whitespacesAndNewlines).count
+        let meetsLength = trimmedCount >= CycleVaultTransfer.minimumPassphraseLength
+        return NavigationStack {
+            ScrollView {
+                ForgeScreenStack(top: FDS.Spacing.lg) {
+                    Text(CycleHandoffCopy.moveChart)
                         .font(HomeType.body)
-                        .foregroundStyle(Color.alert)
+                        .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
-                }
-                if moveFile != nil {
-                    Button("Share the locked file") {
-                        shareMoveFile()
+
+                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                        HStack {
+                            Text("PASSPHRASE")
+                                .forgeSectionLabel(tint: .vitality)
+                            Spacer()
+                            Text("\(trimmedCount)/\(CycleVaultTransfer.minimumPassphraseLength)+ chars")
+                                .font(HomeType.micro)
+                                .monospacedDigit()
+                                .foregroundStyle(meetsLength ? Color.vitality : Color.textTertiary)
+                        }
+                        SecureField("A passphrase you'll remember", text: $movePassphrase)
+                            .textFieldStyle(.plain)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textPrimary)
+                            .frame(minHeight: ForgeUX.minTap)
+                            .padding(.horizontal, FDS.Spacing.md)
+                            .forgeWell(padding: 0)
+                            .accessibilityLabel("Transfer passphrase")
                     }
-                    .font(HomeType.body)
-                } else {
-                    Button("Lock it with this passphrase") {
-                        prepareMoveFile()
+
+                    if let moveError {
+                        ForgeToast(
+                            title: "Check passphrase",
+                            message: moveError,
+                            energy: .alert,
+                            icon: "exclamationmark.triangle.fill"
+                        )
                     }
-                    .font(HomeType.body)
+
+                    if moveFile != nil {
+                        ForgePrimaryButton(
+                            title: "Share the locked file",
+                            icon: "square.and.arrow.up",
+                            accent: .ember
+                        ) {
+                            shareMoveFile()
+                        }
+                    } else {
+                        ForgePrimaryButton(
+                            title: "Lock it with this passphrase",
+                            icon: "lock.fill",
+                            accent: .ember
+                        ) {
+                            prepareMoveFile()
+                        }
+                        .disabled(!meetsLength)
+                    }
                 }
-                Spacer()
             }
-            .padding(ForgeLayout.screenInset)
+            .scrollDismissesKeyboard(.interactively)
+            .forgeScreenBackground(accent: .vitality)
             .navigationTitle("Another iPhone")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -157,6 +202,7 @@ struct CycleRhythmReportView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .preferredColorScheme(.dark)
     }
 
     private func prepareMoveFile() {
@@ -268,6 +314,7 @@ struct CycleRhythmReportView: View {
             }
         }
         .forgeContentCard()
+        .privacySensitive()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Rhythm report summary")
     }
@@ -279,7 +326,8 @@ struct CycleRhythmReportView: View {
             ForgeSecondaryButton(
                 title: isRefreshing ? "Reading Apple Cycle…" : "Refresh from Apple Cycle",
                 icon: "arrow.triangle.2.circlepath",
-                accent: .vitality
+                accent: .vitality,
+                isLoading: isRefreshing
             ) {
                 isRefreshing = true
                 Task {
@@ -288,18 +336,16 @@ struct CycleRhythmReportView: View {
                     isRefreshing = false
                 }
             }
-            .disabled(isRefreshing)
-            .opacity(isRefreshing ? 0.6 : 1)
 
             ForgeSecondaryButton(
                 title: linkBusy ? "Minting a 24-hour link…" : "Temporary private link (24h)",
                 icon: "link",
-                accent: .vitality
+                accent: .vitality,
+                isLoading: linkBusy
             ) {
                 Task { await mintTemporaryLink() }
             }
-            .disabled(linkBusy || pdfURL == nil)
-            .opacity(linkBusy || pdfURL == nil ? 0.6 : 1)
+            .disabled(pdfURL == nil)
 
             if let linkURL {
                 ShareLink(item: linkURL) {
@@ -330,7 +376,7 @@ struct CycleRhythmReportView: View {
 
     private var monthsCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("MONTHS IN THIS PACK")
+            ForgeCardHeader("MONTHS IN THIS PACK", meta: "\(months.count)")
             VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
                 ForEach(months) { month in
                     monthRow(month)
@@ -338,21 +384,34 @@ struct CycleRhythmReportView: View {
             }
         }
         .forgeContentCard(tint: .vitality)
+        .privacySensitive()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Months in this pack")
     }
 
     private func monthRow(_ month: CycleMonthlyDigest) -> some View {
         VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
-            Text(monthTitle(month.monthKey))
-                .font(HomeType.status)
-                .foregroundStyle(Color.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline) {
+                Text(monthTitle(month.monthKey))
+                    .font(HomeType.status)
+                    .foregroundStyle(Color.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: FDS.Spacing.sm)
+                if let cyc = month.medianCycleDays {
+                    Text(String(format: "~%.0fd cycle", cyc))
+                        .font(HomeType.micro)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.textTertiary)
+                }
+            }
             ForgeStatGrid(columns: 3) {
                 ForgeStatTile(label: "Days logged", value: "\(month.daysLogged)", energy: Color.vitality)
                 ForgeStatTile(label: "Bleeding", value: "\(month.bleedingDays)", energy: Color.alert)
                 ForgeStatTile(label: "Starts", value: "\(month.cycleStarts)", energy: Color.ember)
+                if let avgPain = month.averagePain {
+                    ForgeStatTile(label: "Avg pain", value: String(format: "%.1f", avgPain), unit: "/10", energy: Color.steel)
+                }
             }
         }
     }
@@ -367,6 +426,7 @@ struct CycleRhythmReportView: View {
 
     private var reportPreviewCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader("REPORT PREVIEW", meta: window.label)
             Text(report)
                 .font(HomeType.body)
                 .foregroundStyle(Color.textSecondary)
@@ -375,13 +435,14 @@ struct CycleRhythmReportView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .forgeWell()
 
-            ForgeTextLink(title: "Preview report text", accent: .ember, expanded: showFullReport) {
+            ForgeTextLink(title: "Preview full report text", accent: .ember, expanded: showFullReport) {
                 withAnimation(reduceMotion ? nil : ForgeMotion.smooth) {
                     showFullReport.toggle()
                 }
             }
         }
         .forgeContentCard()
+        .privacySensitive()
     }
 
     // MARK: Behavior (unchanged)
@@ -459,7 +520,7 @@ private struct ReportActionLabel: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: FDS.Spacing.sm)
             Image(systemName: "chevron.right")
-                .font(ForgeFont.sans(14, weight: .bold, relativeTo: .subheadline))
+                .font(ForgeFont.sans(FDS.Icon.sm, weight: .bold, relativeTo: .subheadline))
                 .accessibilityHidden(true)
         }
         .foregroundColor(.white)
@@ -521,8 +582,11 @@ struct CycleTrainingPrescriptionCard: View {
             }
 
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                ForgeTextLink(title: "Ask ARIA to shape this", accent: .ember) {
-                    onAskARIA()
+                HStack(spacing: FDS.Spacing.sm) {
+                    ARIAIdentityMark(state: .idle, mood: .energized, size: 20, amplitude: 0.22)
+                    ForgeTextLink(title: "Ask ARIA to shape this", accent: .ember) {
+                        onAskARIA()
+                    }
                 }
                 Text(prescription.disclaimer)
                     .font(HomeType.micro)
@@ -531,6 +595,7 @@ struct CycleTrainingPrescriptionCard: View {
             }
         }
         .forgeContentCard(tint: .ember)
+        .privacySensitive()
         .accessibilityElement(children: .contain)
     }
 

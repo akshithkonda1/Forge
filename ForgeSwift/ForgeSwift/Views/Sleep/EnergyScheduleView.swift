@@ -213,6 +213,7 @@ extension CircadianRhythm.Window {
 struct EnergyScheduleCard: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     /// "Right now" has to keep being now while the screen is open, and a stale
     /// marker on a live chart is worse than no marker.
@@ -254,7 +255,10 @@ struct EnergyScheduleCard: View {
             header
             if let schedule = schedule {
                 debtBlock(schedule)
-                Divider().background(Color.white.opacity(0.08))
+                Rectangle()
+                    .fill(Color.borderHairline)
+                    .frame(height: ForgeUX.hairline)
+                    .accessibilityHidden(true)
                 chart(schedule)
                 if !schedule.isReliable {
                     hedge(schedule)
@@ -278,8 +282,16 @@ struct EnergyScheduleCard: View {
             }
         }
         .onReceive(tick) { instant in
+            guard scenePhase == .active else { return }
             now = instant
             refresh(at: instant)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                let instant = Date()
+                now = instant
+                refresh(at: instant)
+            }
         }
         .onChange(of: historyFingerprint) { _, _ in refresh(at: now) }
     }
@@ -296,7 +308,12 @@ struct EnergyScheduleCard: View {
     // ------------------------------------------------------------
 
     private var header: some View {
-        ForgeCardHeader("Today's energy", tint: .steel)
+        let activeWindow: CircadianRhythm.Window? = schedule.map { focus($0).window }
+        return ForgeCardHeader(title: "Today's energy", tint: .steel) {
+            if let window = activeWindow {
+                ForgeCardMeta(text: window.title, color: window.tint)
+            }
+        }
     }
 
     // ------------------------------------------------------------
@@ -336,6 +353,7 @@ struct EnergyScheduleCard: View {
                     Text(schedule.debtHeadline)
                         .font(HomeType.metric)
                         .foregroundStyle(tint)
+                        .monospacedDigit()
                         .contentTransition(.numericText())
                         .lineLimit(2)
                         .minimumScaleFactor(ForgeLayout.valueMinScale)
@@ -377,8 +395,8 @@ struct EnergyScheduleCard: View {
                     // Subtle horizontal grid — 3 lines so the curve has a reference without a y-axis to read.
                     VStack(spacing: 0) {
                         ForEach(0..<3, id: \.self) { i in
-                            Rectangle().fill(Color.white.opacity(0.12))
-                                .frame(height: 1)
+                            Rectangle().fill(Color.wellBorder)
+                                .frame(height: ForgeUX.hairline)
                             if i < 2 { Spacer() }
                         }
                     }
@@ -508,10 +526,15 @@ struct EnergyScheduleCard: View {
     /// visibly the part of the chart that is about choices.
     private func sleepShade(_ schedule: EnergySchedule, size: CGSize) -> some View {
         let start = x(schedule.awakeSpan, size.width)
-        return Rectangle()
-            .fill(Color.steel.opacity(0.10))
-            .frame(width: max(0, size.width - start), height: size.height)
-            .offset(x: start)
+        return ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(Color.steel.opacity(0.10))
+                .frame(width: max(0, size.width - start), height: size.height)
+            Rectangle()
+                .fill(Color.steel.opacity(0.35))
+                .frame(width: ForgeUX.hairline, height: size.height)
+        }
+        .offset(x: start)
     }
 
     /// The readout line: on "now" at rest, following the finger while scrubbing.
@@ -543,6 +566,7 @@ struct EnergyScheduleCard: View {
             ForEach(Array(stride(from: 0.0, to: 24.0, by: 6.0)), id: \.self) { offset in
                 Text(clockLabel(schedule.phase.wakeHour + offset))
                     .font(HomeType.micro)
+                    .monospacedDigit()
                     .foregroundStyle(Color.textTertiary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -619,13 +643,14 @@ struct EnergyScheduleCard: View {
             if scrubbing {
                 Text(clockLabel(hour))
                     .font(HomeType.micro)
+                    .monospacedDigit()
                     .foregroundStyle(window.tint)
                     .lineLimit(1)
                     .padding(.horizontal, FDS.Spacing.sm)
                     .padding(.vertical, FDS.Spacing.xs)
                     .background(window.tint.opacity(0.12))
                     .clipShape(Capsule())
-                    .overlay(Capsule().stroke(window.tint.opacity(0.28), lineWidth: 0.8))
+                    .overlay(Capsule().stroke(window.tint.opacity(0.28), lineWidth: ForgeUX.hairline))
                     .forgeTransition(.scale.combined(with: .opacity))
             }
         }
@@ -637,6 +662,7 @@ struct EnergyScheduleCard: View {
         return Text("Next: \(window.title) \(relative)")
             .font(HomeType.body)
             .foregroundStyle(Color.textSecondary)
+            .monospacedDigit()
             .forgeWrapping()
     }
 
@@ -682,20 +708,49 @@ struct EnergyScheduleCard: View {
             RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
                 .fill(Color.amber.opacity(0.08))
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
+                .strokeBorder(Color.amber.opacity(0.28), lineWidth: ForgeUX.hairline)
+        )
+        .accessibilityElement(children: .combine)
     }
 
     /// Shown until there are enough nights with real bedtimes to place a phase.
     /// Inventing a schedule from three nights would be worse than waiting: the
     /// failure mode is telling someone their slump is at 4am.
     private var learningState: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+        let learning = store.sleepLearningStatus
+        let tint: Color = learning.isPredictionReady ? .vitality : .steel
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeEmptyNote(
-                title: "Still learning your rhythm",
-                message: "Once there are about five nights with bedtimes recorded, this becomes your short stretch and an hour-by-hour read on the day ahead. Log in-bed windows on Tonight, or connect Apple Health.",
+                title: learning.isPredictionReady ? "Refining your energy curve" : learning.learningHeadline,
+                message: learning.isPredictionReady
+                    ? "Your 2-day baseline is unlocked. As \(EnergySchedule.minimumNights) nights with bedtimes land, this expands into your full hour-by-hour circadian curve."
+                    : learning.learningDetail,
                 systemImage: "waveform.path.ecg",
-                tint: .steel
+                tint: tint
             )
-            ForgeChip(label: "About \(EnergySchedule.minimumNights) nights", energy: .steel)
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                ForgeProgressBar(fraction: learning.learningProgress, tint: tint, height: 6)
+                HStack {
+                    Text(learning.badgeLabel)
+                        .font(HomeType.micro)
+                        .foregroundStyle(tint)
+                        .monospacedDigit()
+                    Spacer()
+                    Text("Full curve at \(EnergySchedule.minimumNights) nights")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .monospacedDigit()
+                }
+            }
+            if !learning.ingestedSources.isEmpty {
+                ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap) {
+                    ForEach(learning.ingestedSources, id: \.self) { source in
+                        ForgeChip(label: source, energy: tint, selected: learning.isPredictionReady)
+                    }
+                }
+            }
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: "bed.double.fill")
                     .font(.system(size: FDS.Icon.xs))

@@ -4,6 +4,7 @@ import ForgeCore
 struct MusicControlBar: View {
     @ObservedObject var controller: AnyMusicController
     var compact: Bool = true
+    var onBrowse: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -230,6 +231,15 @@ struct MusicControlBar: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 0)
+                if let onBrowse {
+                    ForgeChipButton(
+                        label: "Browse",
+                        icon: "music.note.list",
+                        energy: accent,
+                        action: onBrowse
+                    )
+                    .accessibilityLabel("Browse \(controller.service.rawValue) library")
+                }
             }
             .forgeContentCard(padding: ForgeLayout.compactCardPadding)
         }

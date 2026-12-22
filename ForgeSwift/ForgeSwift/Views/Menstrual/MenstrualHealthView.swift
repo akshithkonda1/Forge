@@ -85,10 +85,42 @@ struct MenstrualHealthView: View {
     @State private var supportCardDraft = ""
     @State private var showDiscretionAsk = false
     @State private var discretionLockDraft = false
+    @State private var lastDraftDayKey = ""
+    @State private var showCustomizePage = false
+    @State private var greetingNameDraft = ""
+    @State private var selectedSharedOwnerID: String? = nil
+    @State private var isRefreshingShared = false
+
+    private var isPartnerOnlySupporter: Bool {
+        cycleStore.isPartnerOnlySupporter(for: store.profile.userProfile)
+    }
+
+    private var activePartnerSharedState: PartnerSharedAccessState {
+        cycleStore.partnerSharedAccessState(selectedOwnerID: selectedSharedOwnerID)
+    }
 
     private var accent: Color {
+        if isPartnerOnlySupporter {
+            switch activePartnerSharedState {
+            case .shared(_, _, _, let digest, _):
+                return supporterDigestAccent(digest.phase)
+            case .sharingPaused:
+                return Color.steel
+            case .waitingForShare:
+                return Color.indigo
+            }
+        }
         let phase = pane == .me ? cycleStore.snapshot.phase : cycleStore.partnerSnapshot.phase
         return phaseColor(phase)
+    }
+
+    private func supporterDigestAccent(_ phase: PartnerCycleDigest.SupportPhase) -> Color {
+        switch phase {
+        case .bleeding: return periodColor
+        case .rebuilding: return Color.vitality
+        case .winding: return Color.indigo
+        case .notBleeding, .unknown: return Color.steel
+        }
     }
 
     /// One color per cycle phase. Stages, the hero, the timeline and the
@@ -99,6 +131,18 @@ struct MenstrualHealthView: View {
 
     /// Period identity color (menstruation's own hue, not a status color).
     private var periodColor: Color { phaseColor(.menstruation) }
+
+    /// ARIA orb mood matched to the current cycle phase.
+    private var ariaPhaseMood: ARIAMood {
+        switch cycleStore.snapshot.phase {
+        case .menstruation, .luteal:
+            return .calm
+        case .follicular, .ovulation:
+            return .energized
+        case .fertileWindow, .unknown:
+            return .focused
+        }
+    }
 
     /// Runs a state change with the standard spring, or instantly under
     /// Reduce Motion.
@@ -137,7 +181,9 @@ struct MenstrualHealthView: View {
             }
             .onAppear(perform: handleAppear)
             .onChange(of: initialPane) { _, newPane in
-                if let newPane { pane = newPane }
+                if let newPane {
+                    pane = isPartnerOnlySupporter ? .partner : newPane
+                }
             }
     }
 
@@ -148,6 +194,9 @@ struct MenstrualHealthView: View {
             .sheet(isPresented: $showAccuracyExplainer) {
                 CycleAccuracyExplainerSheet(report: cycleStore.accuracyReport)
                     .preferredColorScheme(.dark)
+            }
+            .sheet(isPresented: $showCustomizePage) {
+                customizePageSheet
             }
             .sheet(isPresented: $showPeriodEndFeedback, onDismiss: {
                 cycleStore.dismissPeriodEndFeedback()
@@ -271,7 +320,9 @@ struct MenstrualHealthView: View {
             ScrollView(showsIndicators: false) {
                 ForgeScreenStack {
                     heroHeader
-                    panePicker
+                    if !isPartnerOnlySupporter {
+                        panePicker
+                    }
                     paneBody
                 }
             }
@@ -286,11 +337,15 @@ struct MenstrualHealthView: View {
 
     @ViewBuilder
     private var paneBody: some View {
-        switch pane {
-        case .me:
-            mePaneContent
-        case .partner:
-            partnerContent
+        if isPartnerOnlySupporter {
+            partnerOnlySupporterContent
+        } else {
+            switch pane {
+            case .me:
+                mePaneContent
+            case .partner:
+                partnerContent
+            }
         }
     }
 
@@ -315,9 +370,589 @@ struct MenstrualHealthView: View {
         if isColdStart {
             coldStartContent
         } else {
-            meEnabledPrimary
-            meEnabledSecondary
+            personalViewModeBar
+            switch cycleStore.personalViewMode {
+            case .aiPowered:
+                aiPoweredViewContent
+            case .clinical:
+                clinicalViewContent
+            }
         }
+    }
+
+    private var personalViewModeOptions: [ForgeSegmentOption<CyclePersonalViewMode>] {
+        CyclePersonalViewMode.allCases.map {
+            ForgeSegmentOption(value: $0, title: $0.label, icon: $0.icon)
+        }
+    }
+
+    private var personalViewModeBar: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            ForgeSegmentedControl(
+                personalViewModeOptions,
+                selection: Binding(
+                    get: { cycleStore.personalViewMode },
+                    set: { mode in
+                        motion(ForgeMotion.smooth) {
+                            cycleStore.setPersonalViewMode(mode)
+                        }
+                    }
+                ),
+                accent: accent
+            )
+            .accessibilityLabel("Cycle view mode")
+
+            ForgeAdaptiveStack(spacing: FDS.Spacing.sm, alignment: .center) {
+                Text(cycleStore.personalViewMode.subtitle)
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                    .forgeWrapping()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    ForgeHaptics.play(.selection)
+                    greetingNameDraft = cycleStore.settings.personalGreetingName ?? ""
+                    showCustomizePage = true
+                } label: {
+                    HStack(spacing: FDS.Spacing.xs) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(ForgeFont.sans(FDS.Icon.xs, weight: .semibold, relativeTo: .caption))
+                        Text("Customize")
+                            .font(HomeType.micro)
+                    }
+                    .foregroundStyle(accent)
+                    .padding(.horizontal, FDS.Spacing.sm)
+                    .padding(.vertical, FDS.Spacing.xs)
+                    .background(accent.opacity(0.12))
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(accent.opacity(0.28), lineWidth: ForgeUX.hairline))
+                }
+                .buttonStyle(ForgePressStyle())
+                .accessibilityLabel("Customize my Cycle page")
+            }
+        }
+    }
+
+    // MARK: - Simplified AI-Powered View
+
+    @ViewBuilder
+    private var aiPoweredViewContent: some View {
+        ariaSimplifiedHeroCard
+        if cycleStore.isSectionVisible(.symptomInsights),
+           let forecast = cycleStore.predictiveForecast,
+           !forecast.expectedSymptomSignals.isEmpty {
+            expectedSignalsCard(forecast.expectedSymptomSignals)
+        }
+        if cycleStore.isSectionVisible(.dailyCheckIn) {
+            quickLogCard
+        }
+        if cycleStore.isSectionVisible(.trainingGuidance) {
+            trainingPrescriptionCard
+        }
+        if cycleStore.isSectionVisible(.cycleTimeline) {
+            cycleStageCard
+        }
+        if cycleStore.isSectionVisible(.fertilityWindow),
+           cycleStore.snapshot.lifeStage == .cycling,
+           cycleStore.snapshot.cyclesObserved > 0 {
+            fertileScoreSection
+            twwSection
+        }
+        if let condition = cycleStore.settings.condition.activeCase {
+            conditionCard(condition)
+        }
+        Group {
+            if cycleStore.isSectionVisible(.partnerSharing) {
+                supportCardComposer
+                extraCareCard
+            }
+            customizeEntryCard
+            sexualHealthCard
+            settingsCard
+            disclaimerFooter
+        }
+    }
+
+    private var ariaSimplifiedHeroCard: some View {
+        let snap = cycleStore.snapshot
+        let forecast = cycleStore.predictiveForecast
+        let heroColor = phaseColor(snap.phase)
+        let narrative = forecast?.ariaSimpleExplanation ?? snap.trainingNote
+        return VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
+            ForgeAdaptiveStack(spacing: ForgeLayout.rowGap, alignment: .center) {
+                ARIAIdentityMark(
+                    state: cycleStore.isLoadingForecast ? .processing : .idle,
+                    mood: ariaPhaseMood,
+                    size: 48,
+                    amplitude: 0.28,
+                    showsPresence: true
+                )
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    HStack(spacing: FDS.Spacing.xs) {
+                        Text("ARIA · TODAY")
+                            .forgeSectionLabel(tint: heroColor)
+                        if cycleStore.isLoadingForecast {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(heroColor)
+                        }
+                    }
+                    Text(snap.dayInCycle.map { "\(snap.displayTitle) · Day \($0)" } ?? snap.displayTitle)
+                        .font(HomeType.sessionTitle)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.textPrimary)
+                        .forgeWrapping()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            ForgeFlowLayout(spacing: FDS.Spacing.sm, lineSpacing: FDS.Spacing.xs) {
+                ForgeVibeChip(label: forecast?.confidenceLabel ?? "\(Int(snap.confidence * 100))% confidence", energy: heroColor)
+                ForgeVibeChip(label: cycleStore.personalFocus.label, energy: .ember)
+                if snap.isCurrentlyBleeding {
+                    ForgeVibeChip(label: "Bleeding today", energy: periodColor)
+                }
+            }
+
+            Text(narrative)
+                .font(ForgeType.ariaVoice)
+                .foregroundStyle(Color.textPrimary)
+                .forgeWrapping()
+
+            if let abstention = forecast?.abstentionUserMessage {
+                HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+                    Image(systemName: "sparkles")
+                        .font(ForgeFont.sans(FDS.Icon.sm, weight: .semibold, relativeTo: .subheadline))
+                        .foregroundStyle(Color.steel)
+                        .accessibilityHidden(true)
+                    Text(abstention)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .forgeWell()
+            }
+
+            if snap.lifeStage == .cycling {
+                ForgeStatGrid(columns: 3) {
+                    ForgeStatTile(
+                        label: "NEXT PERIOD",
+                        value: forecast?.nextPeriodWindow.likelyDateDisplay
+                            ?? snap.nextPeriod.map { shortDate($0.medianDayKey) }
+                            ?? "—",
+                        energy: periodColor
+                    )
+                    ForgeStatTile(
+                        label: "RHYTHM",
+                        value: forecast.map { String(format: "%.0fd", $0.predictedCycleLength.rounded()) }
+                            ?? "\(Int(snap.cycleLengthMedian.rounded()))d",
+                        unit: forecast.map { String(format: "±%.0f", max(1, $0.cycleLengthCIDays.rounded())) },
+                        energy: Color.steel
+                    )
+                    ForgeStatTile(
+                        label: "READINESS",
+                        value: snap.recommendRecoveryBias ? "Gentle" : "Ready",
+                        energy: heroColor
+                    )
+                }
+            }
+
+            if snap.stage == .period, !snap.periodEndConfirmed {
+                periodFinishedButton
+            } else {
+                periodStartButton
+            }
+
+            VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+                Text("ASK ARIA")
+                    .forgeSectionLabel(tint: .ember)
+                ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
+                    ariaQuickPromptChip("How should I pace today?", icon: "sparkles")
+                    ariaQuickPromptChip("What symptoms might show up?", icon: "heart.text.square")
+                    ariaQuickPromptChip("Shape my workout for today", icon: "figure.run")
+                }
+            }
+
+            Text(forecast?.disclaimer ?? CyclePredictiveForecast.defaultDisclaimer)
+                .font(HomeType.micro)
+                .foregroundStyle(Color.textTertiary)
+                .forgeWrapping()
+        }
+        .forgeContentCard(tint: heroColor)
+        .privacySensitive()
+        .accessibilityElement(children: .contain)
+    }
+
+    private func ariaQuickPromptChip(_ title: String, icon: String) -> some View {
+        ForgeChipButton(label: title, icon: icon, energy: .ember) {
+            let phase = cycleStore.snapshot.phase.label
+            let focus = cycleStore.personalFocus.label
+            let dayPart = cycleStore.snapshot.dayInCycle.map { " (day \($0))" } ?? ""
+            let prompt: String = {
+                if cycleStore.settings.shareWithAria {
+                    return "\(title) My focus is \(focus), and I'm in \(phase)\(dayPart)."
+                }
+                return title
+            }()
+            store.openChat(with: prompt, voice: false)
+        }
+    }
+
+    private func expectedSignalsCard(_ signals: [CycleExpectedSymptomSignal]) -> some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader("EXPECTED SIGNALS", meta: "Predictive", metaColor: accent)
+            VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
+                ForEach(signals.prefix(4)) { item in
+                    expectedSignalRow(item)
+                }
+            }
+        }
+        .forgeContentCard(tint: accent)
+        .privacySensitive()
+    }
+
+    private func expectedSignalRow(_ item: CycleExpectedSymptomSignal) -> some View {
+        let chipTint: Color = {
+            switch item.likelihood.lowercased() {
+            case "elevated": return Color.ember
+            case "moderate": return accent
+            default: return Color.steel
+            }
+        }()
+        return HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+            ForgeIconWell(systemImage: item.icon, tint: chipTint)
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                ForgeAdaptiveStack(spacing: FDS.Spacing.xs, alignment: .firstTextBaseline) {
+                    Text(item.label)
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.textPrimary)
+                        .forgeWrapping()
+                    Spacer(minLength: 0)
+                    ForgeVibeChip(label: item.likelihood.capitalized, energy: chipTint)
+                }
+                Text(item.rationale)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .forgeWell()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.label), \(item.likelihood) likelihood. \(item.rationale)")
+    }
+
+    // MARK: - Full Clinical View
+
+    @ViewBuilder
+    private var clinicalViewContent: some View {
+        meEnabledPrimary
+        meEnabledSecondary
+    }
+
+    private var clinicalPredictiveCard: some View {
+        let forecast = cycleStore.predictiveForecast
+        let heroColor = phaseColor(cycleStore.snapshot.phase)
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader(
+                title: "PREDICTIVE MODELING",
+                tint: heroColor
+            ) {
+                HStack(spacing: FDS.Spacing.sm) {
+                    if let forecast {
+                        ForgeVibeChip(
+                            label: forecast.isRemoteModel ? "Calibrated" : "On-device",
+                            energy: forecast.isRemoteModel ? .vitality : .steel
+                        )
+                    }
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        Task { await cycleStore.refreshPredictiveForecast() }
+                    } label: {
+                        if cycleStore.isLoadingForecast {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(heroColor)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(ForgeFont.sans(FDS.Icon.sm, weight: .semibold, relativeTo: .subheadline))
+                                .foregroundStyle(heroColor)
+                        }
+                    }
+                    .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
+                    .buttonStyle(ForgePressStyle())
+                    .accessibilityLabel("Refresh predictive forecast")
+                }
+            }
+
+            if let forecast {
+                ForgeStatGrid(columns: 3) {
+                    ForgeStatTile(
+                        label: "CYCLE EST.",
+                        value: String(format: "%.1f", forecast.predictedCycleLength),
+                        unit: String(format: "±%.1fd", forecast.cycleLengthCIDays),
+                        energy: Color.steel
+                    )
+                    ForgeStatTile(
+                        label: "NEXT PERIOD",
+                        value: forecast.nextPeriodWindow.likelyDateDisplay ?? "Day \(forecast.nextPeriodWindow.likelyDay)",
+                        energy: periodColor
+                    )
+                    ForgeStatTile(
+                        label: "CONFIDENCE",
+                        value: "\(forecast.confidencePercent)%",
+                        energy: heroColor
+                    )
+                }
+
+                VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+                    stageFact(
+                        icon: "calendar",
+                        label: "Period window",
+                        value: forecast.nextPeriodWindow.displayRange,
+                        color: periodColor
+                    )
+                    if let ovu = forecast.ovulationEstimate {
+                        let band = ovu.uncertaintyDays.map { String(format: " (±%.1fd)", $0) } ?? ""
+                        let datePart = ovu.dateDisplay.map { " · \($0)" } ?? ""
+                        stageFact(
+                            icon: "sparkles",
+                            label: "Ovulation est.",
+                            value: "Day \(ovu.day)\(band)\(datePart)",
+                            color: phaseColor(.ovulation)
+                        )
+                    }
+                    if let fertile = forecast.fertileWindow {
+                        stageFact(
+                            icon: "waveform.path.ecg",
+                            label: "Fertile band",
+                            value: "\(fertile.displayRange) (±\(String(format: "%.1f", fertile.uncertaintyDays))d)",
+                            color: phaseColor(.fertileWindow)
+                        )
+                    }
+                }
+
+                if !forecast.biometricSignalsUsed.isEmpty {
+                    VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                        Text("BIOMETRICS INCORPORATED")
+                            .forgeSectionLabel()
+                        ForgeFlowLayout(spacing: FDS.Spacing.sm, lineSpacing: FDS.Spacing.xs) {
+                            ForEach(forecast.biometricSignalsUsed, id: \.self) { signal in
+                                ForgeVibeChip(
+                                    label: signal.replacingOccurrences(of: "_", with: " ").capitalized,
+                                    energy: .vitality
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if let abstention = forecast.abstentionUserMessage {
+                    Text(abstention)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .forgeWell()
+                }
+
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    HStack(spacing: ForgeLayout.rowGap) {
+                        ARIAIdentityMark(state: .idle, mood: .focused, size: 22, amplitude: 0.2)
+                        Text("ARIA CLINICAL RATIONALE")
+                            .forgeSectionLabel(tint: .ember)
+                    }
+                    Text(forecast.ariaClinicalExplanation)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .forgeWell()
+
+                if !forecast.expectedSymptomSignals.isEmpty {
+                    VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
+                        Text("EXPECTED PHYSIOLOGICAL SIGNALS")
+                            .forgeSectionLabel()
+                        ForEach(forecast.expectedSymptomSignals.prefix(4)) { item in
+                            expectedSignalRow(item)
+                        }
+                    }
+                }
+
+                Text(forecast.disclaimer)
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                    .forgeWrapping()
+            } else {
+                ForgeEmptyNote(
+                    title: "Building predictive baseline",
+                    message: "Log a cycle start or sync Apple Health to generate calibrated prediction intervals.",
+                    systemImage: "waveform.path.ecg",
+                    tint: heroColor
+                )
+            }
+        }
+        .forgeContentCard(tint: heroColor)
+        .privacySensitive()
+        .accessibilityElement(children: .contain)
+    }
+
+    private var customizeEntryCard: some View {
+        Button {
+            ForgeHaptics.play(.selection)
+            greetingNameDraft = cycleStore.settings.personalGreetingName ?? ""
+            showCustomizePage = true
+        } label: {
+            ForgeListRow(
+                icon: "slider.horizontal.3",
+                iconColor: accent,
+                title: "Personalize my Cycle page",
+                subtitle: "\(cycleStore.personalViewMode.label) · \(cycleStore.personalFocus.label) · \(cycleStore.visibleSections.count)/\(CyclePersonalSection.allCases.count) sections",
+                showChevron: true
+            )
+            .forgeContentCard(tint: accent, padding: ForgeLayout.compactCardPadding)
+        }
+        .buttonStyle(ForgePressStyle())
+        .accessibilityHint("Opens view mode, focus, and visible section settings")
+    }
+
+    private var customizePageSheet: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                ForgeScreenStack(top: FDS.Spacing.lg) {
+                    VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                        ForgeCardHeader("DEFAULT VIEW", tint: accent)
+                        ForEach(CyclePersonalViewMode.allCases) { mode in
+                            let selected = cycleStore.personalViewMode == mode
+                            Button {
+                                ForgeHaptics.play(.selection)
+                                cycleStore.setPersonalViewMode(mode)
+                            } label: {
+                                HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+                                    ForgeIconWell(systemImage: mode.icon, tint: selected ? accent : .steel)
+                                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                                        Text(mode.fullTitle)
+                                            .font(HomeType.status)
+                                            .foregroundStyle(Color.textPrimary)
+                                            .forgeWrapping()
+                                        Text(mode.subtitle)
+                                            .font(HomeType.body)
+                                            .foregroundStyle(Color.textSecondary)
+                                            .forgeWrapping()
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    if selected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(accent)
+                                            .accessibilityHidden(true)
+                                    }
+                                }
+                                .padding(ForgeLayout.tilePadding)
+                                .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
+                                        .fill(selected ? accent.opacity(0.14) : Color.wellFill)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
+                                        .stroke(selected ? accent.opacity(0.32) : Color.wellBorder, lineWidth: ForgeUX.stroke)
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(ForgePressStyle())
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    .forgeContentCard(tint: accent)
+
+                    VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                        ForgeCardHeader("YOUR FOCUS", tint: .ember)
+                        Text("Shapes ARIA’s greeting, highlight order, and plain-language coaching.")
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textSecondary)
+                            .forgeWrapping()
+                        ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
+                            ForEach(CyclePersonalFocus.allCases) { focus in
+                                ForgeChipButton(
+                                    label: focus.label,
+                                    icon: focus.icon,
+                                    energy: .ember,
+                                    selected: cycleStore.personalFocus == focus
+                                ) {
+                                    cycleStore.setPersonalFocus(focus)
+                                }
+                            }
+                        }
+                    }
+                    .forgeContentCard(tint: .ember)
+
+                    VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                        ForgeCardHeader("GREETING NAME")
+                        TextField("Preferred first name or nickname (optional)", text: $greetingNameDraft)
+                            .textFieldStyle(.plain)
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textPrimary)
+                            .frame(minHeight: ForgeUX.minTap)
+                            .padding(.horizontal, FDS.Spacing.md)
+                            .forgeWell(padding: 0)
+                            .onChange(of: greetingNameDraft) { _, newVal in
+                                cycleStore.setPersonalGreetingName(newVal)
+                            }
+                    }
+                    .forgeContentCard()
+
+                    VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                        ForgeCardHeader(
+                            "VISIBLE SECTIONS",
+                            meta: "\(cycleStore.visibleSections.count)/\(CyclePersonalSection.allCases.count)"
+                        )
+                        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                            ForEach(CyclePersonalSection.allCases) { section in
+                                Toggle(isOn: Binding(
+                                    get: { cycleStore.isSectionVisible(section) },
+                                    set: { visible in cycleStore.setSection(section, visible: visible) }
+                                )) {
+                                    HStack(spacing: ForgeLayout.rowGap) {
+                                        ForgeIconWell(systemImage: section.icon, tint: accent)
+                                        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                                            Text(section.label)
+                                                .font(HomeType.status)
+                                                .foregroundStyle(Color.textPrimary)
+                                                .forgeWrapping()
+                                            Text(section.subtitle)
+                                                .font(HomeType.body)
+                                                .foregroundStyle(Color.textTertiary)
+                                                .forgeWrapping()
+                                        }
+                                    }
+                                }
+                                .tint(accent)
+                                .frame(minHeight: ForgeUX.minTap)
+                            }
+                        }
+                        if !cycleStore.settings.hiddenSections.isEmpty {
+                            ForgeTextLink(title: "Show all sections", accent: accent) {
+                                cycleStore.resetVisibleSections()
+                            }
+                        }
+                    }
+                    .forgeContentCard()
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .forgeScreenBackground(accent: accent)
+            .navigationTitle("Personalize Cycle")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showCustomizePage = false }
+                        .foregroundStyle(Color.ember)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 
     @ViewBuilder
@@ -334,20 +969,35 @@ struct MenstrualHealthView: View {
 
     @ViewBuilder
     private var meEnabledPrimary: some View {
-        // Hero, where you are (with the one primary action), today's log, then what is ahead.
+        // Hero, calibrated predictive telemetry, where you are, today's log, then what is ahead.
         phaseOrbitCard
-        cycleStageCard
-        quickLogCard
-        if cycleStore.snapshot.lifeStage == .cycling, cycleStore.snapshot.cyclesObserved > 0 {
+        if cycleStore.isSectionVisible(.ariaForecast) {
+            clinicalPredictiveCard
+        }
+        if cycleStore.isSectionVisible(.cycleTimeline) {
+            cycleStageCard
+        }
+        if cycleStore.isSectionVisible(.dailyCheckIn) {
+            quickLogCard
+        }
+        if cycleStore.isSectionVisible(.fertilityWindow),
+           cycleStore.snapshot.lifeStage == .cycling,
+           cycleStore.snapshot.cyclesObserved > 0 {
             predictionGrid
             fertileScoreSection
         }
         Group {
-            dayStrip
-            monthCalendarCard
-            symptomPatternCard
+            if cycleStore.isSectionVisible(.cycleTimeline) {
+                dayStrip
+                monthCalendarCard
+            }
+            if cycleStore.isSectionVisible(.symptomInsights) {
+                symptomPatternCard
+            }
         }
-        trainingPrescriptionCard
+        if cycleStore.isSectionVisible(.trainingGuidance) {
+            trainingPrescriptionCard
+        }
         if let condition = cycleStore.settings.condition.activeCase {
             conditionCard(condition)
         }
@@ -356,12 +1006,15 @@ struct MenstrualHealthView: View {
     @ViewBuilder
     private var meEnabledSecondary: some View {
         Group {
-            if cycleStore.accuracyReport.sampleCount > 0 {
-                accuracyCard
-            }
-            ariaAnalystCard
-            if cycleStore.settings.highAccuracyMode {
-                highAccuracyCueCard
+            if cycleStore.isSectionVisible(.biometrics) {
+                if cycleStore.accuracyReport.sampleCount > 0 {
+                    accuracyCard
+                }
+                ariaAnalystCard
+                if cycleStore.settings.highAccuracyMode {
+                    highAccuracyCueCard
+                }
+                predictionFeedbackCard
             }
             CycleGoalSelectorCard(
                 goal: cycleStore.settings.cycleGoal,
@@ -371,20 +1024,24 @@ struct MenstrualHealthView: View {
                 onLifestyle: { goal in cycleStore.updateSettings { $0.lifestyleGoal = goal } },
                 onPeriodStyle: { style in cycleStore.updateSettings { $0.periodTrainingStyle = style } }
             )
-            twwSection
+            if cycleStore.isSectionVisible(.fertilityWindow) {
+                twwSection
+            }
         }
-        predictionFeedbackCard
         historyCard
         insightsCard
         // Support entry points sit together after the insights.
-        supportCardComposer
-        extraCareCard
+        if cycleStore.isSectionVisible(.partnerSharing) {
+            supportCardComposer
+            extraCareCard
+        }
         ariaCoachCard
         sexualHealthCard
         // Grouped rather than listed flat: `ViewBuilder` takes at most ten
         // children, and adding sharing as an eleventh sibling is a compile
         // error with a diagnostic that points nowhere near the real cause.
         Group {
+            customizeEntryCard
             settingsCard
             disclaimerFooter
         }
@@ -439,6 +1096,7 @@ struct MenstrualHealthView: View {
             }
         }
         .forgeContentCard()
+        .privacySensitive()
     }
 
     /// Extra care ping for supporters — stays on My cycle because it is about
@@ -460,7 +1118,7 @@ struct MenstrualHealthView: View {
             )
             .forgeContentCard(tint: .ember)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityValue(active ? "On" : "Off")
         .accessibilityHint("Toggles the extra care ping for your supporters")
     }
@@ -520,7 +1178,7 @@ struct MenstrualHealthView: View {
             )
             .forgeContentCard(tint: .ember)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityHint("Opens sharing")
     }
 
@@ -554,7 +1212,17 @@ struct MenstrualHealthView: View {
     private var cycleToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             HStack(spacing: FDS.Spacing.md) {
-                if pane == .me, cycleStore.settings.enabled {
+                if !isPartnerOnlySupporter, pane == .me, cycleStore.settings.enabled {
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        greetingNameDraft = cycleStore.settings.personalGreetingName ?? ""
+                        showCustomizePage = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .foregroundStyle(accent)
+                    }
+                    .accessibilityLabel("Personalize Cycle page")
+
                     Button {
                         showAccuracyExplainer = true
                     } label: {
@@ -567,6 +1235,7 @@ struct MenstrualHealthView: View {
                         Task {
                             await cycleStore.syncFromHealthKit()
                             cycleStore.refresh(from: store)
+                            await cycleStore.refreshPredictiveForecast()
                             ForgeHaptics.play(.success)
                         }
                     } label: {
@@ -593,30 +1262,32 @@ struct MenstrualHealthView: View {
             cycleStore.enableForBiologicalSexIfNeeded(sex)
         }
         cycleStore.enableForFemaleProfileIfNeeded(gender: store.profile.userProfile.gender)
-        if let sex = store.profile.userProfile.biologicalSex {
-            cycleStore.enableForBiologicalSexIfNeeded(sex)
-        }
         if !didApplyLaunchPane {
-            if let initialPane {
-                pane = initialPane
-            } else if store.profile.userProfile.gender != .female,
-                      store.profile.userProfile.biologicalSex?.cycleAutoEnabled != true,
-                      !cycleStore.settings.enabled {
+            if isPartnerOnlySupporter {
                 pane = .partner
+            } else if let initialPane {
+                pane = initialPane
             }
             didApplyLaunchPane = true
+        } else if isPartnerOnlySupporter {
+            pane = .partner
         }
         partnerNameDraft = cycleStore.partnerSettings.partnerName
         partnerRelDraft = cycleStore.partnerSettings.relationshipLabel
         supportRole = cycleStore.partnerSettings.resolvedRole
         privacyAccepted = cycleStore.settings.privacyAcknowledged
-        if store.navigation.pendingCycleSharingOpen {
+        greetingNameDraft = cycleStore.settings.personalGreetingName ?? ""
+        syncTodayDraftIfNeeded()
+        if store.navigation.pendingCycleSharingOpen, !isPartnerOnlySupporter {
             showSharing = true
             store.navigation.pendingCycleSharingOpen = false
         }
         cycleStore.seedTestReadyCycleIfNeeded(testReady: AriaService.shouldUseTestReadyDummy)
         cycleStore.refresh(from: store)
-        Task { await cycleStore.syncFromHealthKit() }
+        if cycleStore.settings.enabled {
+            Task { await cycleStore.syncFromHealthKit() }
+            Task { await cycleStore.refreshPredictiveForecast() }
+        }
         // Refetched every appearance rather than cached: a revoke on the owner's
         // side shows up as the zone disappearing, and the supporter should stop
         // seeing a digest on their next visit, not whenever a push happens to
@@ -630,53 +1301,125 @@ struct MenstrualHealthView: View {
         }
     }
 
+    private func syncTodayDraftIfNeeded() {
+        let today = CycleDayKey.key()
+        guard lastDraftDayKey != today else { return }
+        lastDraftDayKey = today
+        if let log = cycleStore.logs.first(where: { $0.dayKey == today }) {
+            selectedFlow = log.flow
+            selectedSymptoms = Set(log.symptoms)
+            bbtText = log.bbtCelsius.map { String(format: "%.2f", bbtUnit.fromCelsius($0)) } ?? ""
+        } else {
+            selectedFlow = .medium
+            selectedSymptoms = []
+            bbtText = ""
+        }
+    }
+
     private var discretionAskSheet: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                ForgeScreenStack(top: FDS.Spacing.lg) {
                     Text(CycleVoice.discretionAskTitle)
                         .font(HomeType.sessionTitle)
                         .foregroundStyle(Color.textPrimary)
                         .forgeWrapping()
-                    Button {
+                        .accessibilityAddTraits(.isHeader)
+
+                    discretionOptionCard(
+                        icon: "heart.fill",
+                        tint: .vitality,
+                        title: CycleVoice.discretionKindTitle,
+                        detail: CycleVoice.discretionKindDetail,
+                        selected: cycleStore.settings.discretionMode == .kind
+                    ) {
                         chooseDiscretion(.kind)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(CycleVoice.discretionKindTitle)
-                                .font(ForgeType.bodyStrong)
-                            Text(CycleVoice.discretionKindDetail)
-                                .font(HomeType.body)
-                                .foregroundStyle(Color.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(Color.vitality.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
                     }
-                    .buttonStyle(.plain)
-                    Button {
+
+                    discretionOptionCard(
+                        icon: "waveform.path.ecg",
+                        tint: .steel,
+                        title: CycleVoice.discretionClinicalTitle,
+                        detail: CycleVoice.discretionClinicalDetail,
+                        selected: cycleStore.settings.discretionMode == .clinical
+                    ) {
                         chooseDiscretion(.clinical)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(CycleVoice.discretionClinicalTitle)
-                                .font(ForgeType.bodyStrong)
-                            Text(CycleVoice.discretionClinicalDetail)
-                                .font(HomeType.body)
-                                .foregroundStyle(Color.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
                     }
-                    .buttonStyle(.plain)
-                    Toggle(CycleVoice.discretionLockTitle, isOn: $discretionLockDraft)
-                        .font(HomeType.body)
+
+                    Toggle(isOn: $discretionLockDraft) {
+                        HStack(spacing: ForgeLayout.rowGap) {
+                            ForgeIconWell(systemImage: "faceid", tint: .vitality)
+                            Text(CycleVoice.discretionLockTitle)
+                                .font(HomeType.status)
+                                .foregroundStyle(Color.textPrimary)
+                                .forgeWrapping()
+                        }
+                    }
+                    .tint(Color.vitality)
+                    .frame(minHeight: ForgeUX.minTap)
+                    .forgeContentCard(padding: ForgeLayout.compactCardPadding)
                 }
-                .padding(ForgeLayout.screenInset)
             }
+            .forgeScreenBackground(accent: .vitality)
             .navigationTitle("Lock screen")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { showDiscretionAsk = false }
+                }
+            }
         }
         .presentationDetents([.medium, .large])
+        .preferredColorScheme(.dark)
+    }
+
+    private func discretionOptionCard(
+        icon: String,
+        tint: Color,
+        title: String,
+        detail: String,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            ForgeHaptics.play(.selection)
+            action()
+        } label: {
+            HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+                ForgeIconWell(systemImage: icon, tint: tint)
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(title)
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.textPrimary)
+                        .forgeWrapping()
+                    Text(detail)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(ForgeLayout.tilePadding)
+            .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
+                    .fill(selected ? tint.opacity(0.14) : Color.wellFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
+                    .stroke(selected ? tint.opacity(0.32) : Color.wellBorder, lineWidth: ForgeUX.stroke)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ForgePressStyle())
+        .accessibilityLabel(title)
+        .accessibilityValue(detail)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func chooseDiscretion(_ mode: CycleDiscretionMode) {
@@ -721,6 +1464,7 @@ struct MenstrualHealthView: View {
             }
         }
         .forgeContentCard(tint: tint)
+        .privacySensitive()
         .accessibilityElement(children: .contain)
     }
 
@@ -728,7 +1472,7 @@ struct MenstrualHealthView: View {
     private func stageFactsSection(snap: MenstrualCycleSnapshot) -> some View {
         VStack(spacing: FDS.Spacing.sm) {
             if let end = snap.currentPeriodEndDayKey, let count = snap.currentPeriodDayCount {
-                let daysLabel = count == 1 ? "1 day" : "\(count) days"
+                let daysLabel = ForgePlural.count(count, "day")
                 stageFact(
                     icon: snap.periodEndConfirmed ? "checkmark.circle.fill" : "drop.circle",
                     label: snap.periodEndConfirmed ? "Period finished" : "Last bleed logged",
@@ -764,6 +1508,12 @@ struct MenstrualHealthView: View {
         guard let d = daysUntil else { return date }
         if d < 0 {
             return "\(date) · \(-d)d overdue"
+        }
+        if d == 0 {
+            return "\(date) · due today"
+        }
+        if d == 1 {
+            return "\(date) · tomorrow"
         }
         return "\(date) · in \(d)d"
     }
@@ -911,10 +1661,35 @@ struct MenstrualHealthView: View {
             .font(HomeType.micro)
             .monospacedDigit()
             .foregroundStyle(Color.textTertiary)
+
+            ForgeFlowLayout(spacing: FDS.Spacing.md, lineSpacing: FDS.Spacing.xs) {
+                timelineLegendDot(color: periodColor, label: "Period")
+                if fertileRange != nil {
+                    timelineLegendDot(color: phaseColor(.fertileWindow), label: "Fertile")
+                }
+                if ovulationPos != nil {
+                    timelineLegendDot(color: phaseColor(.ovulation), label: "Ovulation")
+                }
+                if todayPos != nil {
+                    timelineLegendDot(color: Color.textPrimary, label: "Today")
+                }
+            }
+            .padding(.top, FDS.Spacing.xxs)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary)
         .accessibilityValue(snap.dayInCycle.map { "Day \($0)" } ?? "Day not known yet")
+    }
+
+    private func timelineLegendDot(color: Color, label: String) -> some View {
+        HStack(spacing: FDS.Spacing.xs) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(HomeType.micro)
+                .foregroundStyle(Color.textTertiary)
+        }
     }
 
     private func timelineTrack(
@@ -927,7 +1702,7 @@ struct MenstrualHealthView: View {
     ) -> some View {
         ZStack(alignment: .leading) {
             Capsule()
-                .fill(Color.white.opacity(0.08))
+                .fill(Color.trackFill)
                 .frame(height: 8)
             timelineBand(from: 0, to: periodDays, length: length, width: width, color: periodColor)
             if let fertileRange {
@@ -940,25 +1715,29 @@ struct MenstrualHealthView: View {
                 )
             }
             if let ovulationPos {
+                let rawX = CGFloat(ovulationPos / length) * width
+                let clampedX = min(max(rawX, 6), max(6, width - 6))
                 Circle()
                     .fill(phaseColor(.ovulation))
                     .frame(width: 12, height: 12)
                     .overlay(Circle().stroke(Color.background, lineWidth: 2))
-                    .offset(x: CGFloat(ovulationPos / length) * width - 6)
+                    .offset(x: clampedX - 6)
             }
             if let todayPos {
+                let rawX = CGFloat(min(max(todayPos / length, 0), 1)) * width
+                let clampedX = min(max(rawX, 1.5), max(1.5, width - 1.5))
                 Capsule()
                     .fill(Color.textPrimary)
                     .frame(width: 3, height: 20)
-                    .offset(x: CGFloat(min(max(todayPos / length, 0), 1)) * width - 1.5)
+                    .offset(x: clampedX - 1.5)
             }
         }
         .frame(maxHeight: .infinity, alignment: .center)
     }
 
     private func timelineBand(from start: Double, to end: Double, length: Double, width: CGFloat, color: Color) -> some View {
-        let x = CGFloat(start / length) * width
-        let w = max(4, CGFloat((end - start) / length) * width)
+        let x = max(0, CGFloat(start / length) * width)
+        let w = min(max(4, CGFloat((end - start) / length) * width), max(4, width - x))
         return Capsule()
             .fill(color.opacity(0.85))
             .frame(width: w, height: 8)
@@ -1016,16 +1795,67 @@ struct MenstrualHealthView: View {
 
     // MARK: Header
 
+    private var heroEyebrow: String {
+        if isPartnerOnlySupporter {
+            return "PARTNER CYCLE SUPPORT"
+        }
+        if pane == .me {
+            return cycleStore.settings.enabled
+                ? "CYCLE INTELLIGENCE · \(cycleStore.personalViewMode.label.uppercased())"
+                : "CYCLE INTELLIGENCE"
+        }
+        return "FAMILY SUPPORT"
+    }
+
+    private var heroTitle: String {
+        if isPartnerOnlySupporter {
+            switch activePartnerSharedState {
+            case .shared(_, let ownerName, _, _, _):
+                return "Supporting \(ownerName)"
+            case .sharingPaused(let ownerName):
+                return "Supporting \(ownerName)"
+            case .waitingForShare:
+                return "Partner Cycle Support"
+            }
+        }
+        if pane == .me {
+            return cycleStore.settings.enabled
+                ? cycleStore.personalGreeting(for: store.profile.userProfile)
+                : "Know your rhythm"
+        }
+        return "Show up for them"
+    }
+
+    private var heroSubtitle: String {
+        if isPartnerOnlySupporter {
+            switch activePartnerSharedState {
+            case .shared(_, let ownerName, _, _, _):
+                return "Shared with you by \(ownerName). Supportive cues only — her raw logs and notes always stay private."
+            case .sharingPaused(let ownerName):
+                return "\(ownerName) paused sharing for now. She decides when updates resume."
+            case .waitingForShare:
+                return "Only visible when she explicitly shares her cycle with you. Zero unshared data is ever shown here."
+            }
+        }
+        if pane == .me {
+            if cycleStore.settings.enabled {
+                return cycleStore.personalViewMode == .aiPowered
+                    ? "ARIA translates your predicted phase, energy, and next steps into plain human language."
+                    : "Periods, fertile windows, prediction intervals, and biometrics — personal math from your signals."
+            }
+            return "Periods, fertile windows, and readiness — personal math from your signals. Lifestyle guidance only."
+        }
+        return "Partners, spouses, daughters — log what they share so ARIA can coach you with care."
+    }
+
     private var heroHeader: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(pane == .me ? "CYCLE INTELLIGENCE" : "FAMILY SUPPORT")
+            Text(heroEyebrow)
                 .forgeSectionLabel(tint: accent)
                 .padding(.top, ForgeLayout.screenTop)
             ForgePageHeader(
-                title: pane == .me ? "Know your rhythm" : "Show up for them",
-                subtitle: pane == .me
-                    ? "Periods, fertile windows, and readiness — personal math from your signals. Lifestyle guidance only."
-                    : "Partners, spouses, daughters — log what they share so ARIA can coach you with care.",
+                title: heroTitle,
+                subtitle: heroSubtitle,
                 accent: accent
             )
         }
@@ -1122,7 +1952,10 @@ struct MenstrualHealthView: View {
                 .foregroundColor(.textSecondary)
                 .forgeWrapping()
 
-            Divider().background(Color.white.opacity(0.08))
+            Rectangle()
+                .fill(Color.forgeSeparator)
+                .frame(height: 0.5)
+                .accessibilityHidden(true)
 
             ForgeTextLink(title: "How we score this", accent: accent, expanded: showMethod) {
                 motion(ForgeMotion.smooth) { showMethod.toggle() }
@@ -1133,6 +1966,7 @@ struct MenstrualHealthView: View {
             }
         }
         .forgeContentCard(tint: accent)
+        .privacySensitive()
     }
 
     private func accuracyStats(report: CycleAccuracyReport) -> some View {
@@ -1180,6 +2014,7 @@ struct MenstrualHealthView: View {
             if abs(report.calibrationOffsetDays) >= 0.2 {
                 Text("Bias auto-correct: \(report.calibrationOffsetDays >= 0 ? "+" : "")\(String(format: "%.1f", report.calibrationOffsetDays)) days · \(cycleStore.snapshot.predictionMethodSummary)")
                     .font(HomeType.body)
+                    .monospacedDigit()
                     .foregroundColor(.textTertiary)
                     .forgeWrapping()
             }
@@ -1236,13 +2071,16 @@ struct MenstrualHealthView: View {
 
     @ViewBuilder
     private var analystHeader: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            Text("ARIA · UNDERSTAND · EVALUATE · TEACH")
-                .forgeSectionLabel()
-                .forgeWrapping()
-                .accessibilityAddTraits(.isHeader)
-        } else {
-            ForgeCardHeader("ARIA · UNDERSTAND · EVALUATE · TEACH")
+        HStack(spacing: ForgeLayout.rowGap) {
+            ARIAIdentityMark(state: .idle, mood: .focused, size: 22, amplitude: 0.22)
+            if dynamicTypeSize.isAccessibilitySize {
+                Text("ARIA · UNDERSTAND · EVALUATE · TEACH")
+                    .forgeSectionLabel()
+                    .forgeWrapping()
+                    .accessibilityAddTraits(.isHeader)
+            } else {
+                ForgeCardHeader("ARIA · UNDERSTAND · EVALUATE · TEACH")
+            }
         }
     }
 
@@ -1285,6 +2123,7 @@ struct MenstrualHealthView: View {
             }
         }
         .forgeContentCard(tint: .ember)
+        .privacySensitive()
     }
 
     private func analystBlock(_ title: String, _ body: String) -> some View {
@@ -1486,6 +2325,7 @@ struct MenstrualHealthView: View {
                 .forgeWrapping()
         }
         .forgeContentCard()
+        .privacySensitive()
         .accessibilityElement(children: .contain)
     }
 
@@ -1506,6 +2346,7 @@ struct MenstrualHealthView: View {
                 }
                 Text("\(day)")
                     .font(HomeType.heroScore)
+                    .monospacedDigit()
                     .foregroundStyle(Color.textPrimary)
                     .forgeGlanceText()
                     .contentTransition(.numericText())
@@ -1551,6 +2392,7 @@ struct MenstrualHealthView: View {
             .accessibilityLabel("Last 14 days of cycle logs")
         }
         .forgeContentCard(tint: accent)
+        .privacySensitive()
     }
 
     private var monthCalendarCard: some View {
@@ -1568,15 +2410,17 @@ struct MenstrualHealthView: View {
                 Spacer(minLength: ForgeLayout.pairGap)
                 Button { shiftCalendarMonth(-1) } label: {
                     Image(systemName: "chevron.left")
+                        .foregroundStyle(Color.textSecondary)
                         .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ForgePressStyle())
                 .accessibilityLabel("Previous month")
                 Button { shiftCalendarMonth(1) } label: {
                     Image(systemName: "chevron.right")
+                        .foregroundStyle(Color.textSecondary)
                         .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ForgePressStyle())
                 .accessibilityLabel("Next month")
             }
             HStack {
@@ -1611,6 +2455,7 @@ struct MenstrualHealthView: View {
             }
         }
         .forgeContentCard(tint: accent)
+        .privacySensitive()
     }
 
     private var symptomPatternCard: some View {
@@ -1641,6 +2486,7 @@ struct MenstrualHealthView: View {
                         .forgeWrapping()
                 }
                 .forgeContentCard(tint: accent)
+                .privacySensitive()
             }
         }
     }
@@ -1652,6 +2498,7 @@ struct MenstrualHealthView: View {
         let hasSymptoms = !(log?.symptoms.isEmpty ?? true)
         let dayNum = CycleDayKey.date(from: key).map { Calendar.current.component(.day, from: $0) } ?? 0
         return Button {
+            ForgeHaptics.play(.selection)
             openDayEditor(key: key)
         } label: {
             VStack(spacing: 2) {
@@ -1669,7 +2516,7 @@ struct MenstrualHealthView: View {
             .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityLabel(dayCellAccessibilityLabel(key: key, dayNum: "\(dayNum)", isToday: isToday))
         .accessibilityValue(dayCellAccessibilityValue(flow: flow, symptoms: log?.symptoms ?? []))
         .accessibilityHint("Opens the day editor")
@@ -1715,6 +2562,7 @@ struct MenstrualHealthView: View {
             return "\(Calendar.current.component(.day, from: d))"
         }()
         return Button {
+            ForgeHaptics.play(.selection)
             openDayEditor(key: key)
         } label: {
             VStack(spacing: FDS.Spacing.sm) {
@@ -1727,7 +2575,7 @@ struct MenstrualHealthView: View {
                     .frame(width: flow.isBleeding ? 14 : 8, height: flow.isBleeding ? 14 : 8)
                     .overlay {
                         if isToday {
-                            Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1.5)
+                            Circle().strokeBorder(Color.textPrimary.opacity(0.55), lineWidth: 1.5)
                                 .frame(width: 20, height: 20)
                         }
                     }
@@ -1738,7 +2586,7 @@ struct MenstrualHealthView: View {
             .frame(minWidth: cellWidth, minHeight: ForgeUX.minTap)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityLabel("Calendar day \(shortDate(key))")
         .accessibilityValue({
             var parts: [String] = []
@@ -1785,7 +2633,7 @@ struct MenstrualHealthView: View {
         case .medium: return periodColor.opacity(0.78)
         case .light: return periodColor.opacity(0.56)
         case .spotting: return periodColor.opacity(0.36)
-        default: return Color.white.opacity(0.1)
+        default: return Color.trackFill
         }
     }
 
@@ -1816,6 +2664,7 @@ struct MenstrualHealthView: View {
             }
         }
         .forgeContentCard(tint: accent)
+        .privacySensitive()
     }
 
     /// Human copy for the stored ovulation-method identifier.
@@ -1841,6 +2690,7 @@ struct MenstrualHealthView: View {
                     .accessibilityHidden(true)
                 Text("Fertile window · days \(start)–\(end)")
                     .font(HomeType.status)
+                    .monospacedDigit()
                     .foregroundColor(.textPrimary)
                     .forgeWrapping()
             }
@@ -1911,6 +2761,7 @@ struct MenstrualHealthView: View {
             }
         }
         .forgeContentCard(accent: accent)
+        .privacySensitive()
     }
 
     private var quickLogBody: some View {
@@ -2070,6 +2921,7 @@ struct MenstrualHealthView: View {
             }
         }
         .forgeContentCard()
+        .privacySensitive()
     }
 
     @ViewBuilder
@@ -2086,9 +2938,10 @@ struct MenstrualHealthView: View {
     }
 
     private func historyRow(_ log: CycleDayLog) -> some View {
-        let subtitle = log.flow.label + (log.symptoms.isEmpty ? "" : " · \(log.symptoms.count) symptoms")
+        let subtitle = log.flow.label + (log.symptoms.isEmpty ? "" : " · \(ForgePlural.count(log.symptoms.count, "symptom"))")
         let bbtValue: String? = log.bbtCelsius.map { String(format: "%.2f%@", bbtUnit.fromCelsius($0), bbtUnit.symbol) }
         return Button {
+            ForgeHaptics.play(.selection)
             openDayEditor(key: log.dayKey)
         } label: {
             ForgeListRow(
@@ -2100,7 +2953,7 @@ struct MenstrualHealthView: View {
                 showChevron: true
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityLabel("\(shortDate(log.dayKey)), \(subtitle)")
         .accessibilityValue(bbtValue.map { "BBT \($0)" } ?? "No temperature")
         .accessibilityHint("Opens the day editor")
@@ -2122,12 +2975,14 @@ struct MenstrualHealthView: View {
                 .forgeWrapping()
         }
         .forgeContentCard(tint: .aurora)
+        .privacySensitive()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Insights")
     }
 
     private var ariaCoachCard: some View {
         Button {
+            ForgeHaptics.play(.selection)
             let prompt: String = {
                 if cycleStore.settings.shareWithAria {
                     let phase = cycleStore.snapshot.phase.label
@@ -2167,7 +3022,7 @@ struct MenstrualHealthView: View {
             .accessibilityElement(children: .combine)
             .forgeContentCard(tint: .ember)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityHint("Opens ARIA chat")
     }
 
@@ -2297,7 +3152,7 @@ struct MenstrualHealthView: View {
                     showChevron: true
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle())
             .accessibilityHint("Opens the cycle report")
 
             settingToggle(
@@ -2318,7 +3173,7 @@ struct MenstrualHealthView: View {
                     title: "Wipe my cycle logs"
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle())
             .accessibilityHint("Asks you to confirm before erasing")
         }
     }
@@ -2344,6 +3199,15 @@ struct MenstrualHealthView: View {
                 }
             }
             .pickerStyle(.segmented)
+        }
+    }
+
+    private var dayEditorPainTint: Color {
+        switch editPain {
+        case ...0: return Color.textTertiary
+        case 1...3: return Color.steel
+        case 4...6: return Color.ember
+        default: return ForgeProgressChrome.miss
         }
     }
 
@@ -2382,6 +3246,7 @@ struct MenstrualHealthView: View {
                             .keyboardType(.decimalPad)
                             .focused($bbtFocused)
                             .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
                             .frame(minWidth: 72)
                     }
                     if !editBBT.isEmpty {
@@ -2394,8 +3259,9 @@ struct MenstrualHealthView: View {
                 Section("Pain") {
                     ForgeAdaptiveStack(spacing: ForgeLayout.rowGap) {
                         Text(editPain == 0 ? "None" : "\(editPain)/10")
-                            .font(.subheadline.weight(.semibold))
+                            .font(HomeType.status)
                             .monospacedDigit()
+                            .foregroundStyle(dayEditorPainTint)
                             .frame(minWidth: 64, alignment: .leading)
                         Slider(
                             value: Binding(
@@ -2405,7 +3271,7 @@ struct MenstrualHealthView: View {
                             in: 0...10,
                             step: 1
                         )
-                        .tint(editPain >= 7 ? .red : .orange)
+                        .tint(dayEditorPainTint)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Pain level")
@@ -2561,6 +3427,248 @@ struct MenstrualHealthView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // MARK: Strict Shared-Only Partner Mode (men / supporters in relationships)
+
+    /// Shown for male / supporter-only profiles. Strictly reads ONLY from
+    /// `activePartnerSharedState` (`PartnerCycleSharing.shared.receivedDigests`),
+    /// never unshared personal snapshots, raw logs, or unshared predictions.
+    private var partnerOnlySupporterContent: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            if sharing.receivedDigests.count > 1 {
+                sharedPeopleStrip
+            }
+
+            switch activePartnerSharedState {
+            case .shared(_, let ownerName, let role, let digest, let ariaPartnerGuidance):
+                partnerSharedAriaCard(ownerName: ownerName, guidance: ariaPartnerGuidance)
+                SupporterDigestView(
+                    digest: digest,
+                    lens: PartnerSupportLens(
+                        role: role,
+                        supporterSex: store.profile.userProfile.biologicalSex
+                    ),
+                    personName: ownerName
+                )
+                partnerSharedRefreshCard(
+                    title: "Shared by \(ownerName)",
+                    subtitle: "Only what \(ownerName) chose to share appears here. She can change tiers, pause, or stop sharing anytime."
+                )
+
+            case .sharingPaused(let ownerName):
+                partnerPausedCard(ownerName: ownerName)
+
+            case .waitingForShare:
+                partnerWaitingForShareCard
+            }
+
+            privacyShieldBanner
+
+            Text(PartnerSupportBrief.disclaimer)
+                .font(HomeType.micro)
+                .foregroundStyle(Color.textTertiary)
+                .forgeWrapping()
+        }
+    }
+
+    private var sharedPeopleStrip: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+            ForgeSectionHeader(title: "SHARED WITH YOU")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: ForgeLayout.chipGap) {
+                    ForEach(sharing.receivedDigests) { received in
+                        let isSelected: Bool = {
+                            if let selectedSharedOwnerID {
+                                return received.id == selectedSharedOwnerID
+                            }
+                            return received.id == sharing.receivedDigests.first?.id
+                        }()
+                        ForgeChipButton(
+                            label: received.ownerName,
+                            icon: received.role.icon,
+                            energy: .indigo,
+                            selected: isSelected
+                        ) {
+                            selectedSharedOwnerID = received.id
+                        }
+                    }
+                }
+                .padding(.horizontal, ForgeLayout.screenInset)
+                .padding(.vertical, FDS.Spacing.sm)
+            }
+            .padding(.horizontal, -ForgeLayout.screenInset)
+        }
+    }
+
+    private func partnerSharedAriaCard(ownerName: String, guidance: String) -> some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeAdaptiveStack(spacing: ForgeLayout.rowGap, alignment: .center) {
+                ARIAIdentityMark(
+                    state: .idle,
+                    mood: .calm,
+                    size: 36,
+                    amplitude: 0.22,
+                    showsPresence: true
+                )
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text("ARIA PARTNER GUIDANCE")
+                        .forgeSectionLabel(tint: .indigo)
+                    Text("How to support \(ownerName) today")
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.textPrimary)
+                        .forgeWrapping()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Text(guidance)
+                .font(ForgeType.ariaVoice)
+                .foregroundStyle(Color.textPrimary)
+                .forgeWrapping()
+
+            ForgePrimaryButton(
+                title: "Ask ARIA how to show up",
+                icon: "message.fill",
+                accent: .ember
+            ) {
+                let prompt = cycleStore.ariaChatPromptForCycle(isPartner: true)
+                    ?? "Help me support \(ownerName) thoughtfully today based on what she chose to share."
+                store.openChat(with: prompt, voice: false)
+            }
+        }
+        .forgeContentCard(tint: .indigo)
+        .privacySensitive()
+        .accessibilityElement(children: .contain)
+    }
+
+    private func partnerSharedRefreshCard(title: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+                ForgeIconWell(systemImage: "checkmark.shield.fill", tint: .vitality)
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(title)
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.textPrimary)
+                        .forgeWrapping()
+                    Text(subtitle)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForgeSecondaryButton(
+                title: isRefreshingShared ? "Checking for updates…" : "Refresh shared updates",
+                icon: "arrow.triangle.2.circlepath",
+                accent: .indigo,
+                isLoading: isRefreshingShared
+            ) {
+                refreshSharedPartnerDigests()
+            }
+        }
+        .forgeContentCard(tint: .vitality)
+    }
+
+    private func partnerPausedCard(ownerName: String) -> some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeIconWell(systemImage: "pause.circle.fill", tint: .steel, diameter: 56)
+            Text("\(ownerName) paused sharing")
+                .font(HomeType.sessionTitle)
+                .foregroundStyle(Color.textPrimary)
+                .forgeWrapping()
+                .accessibilityAddTraits(.isHeader)
+            Text("She keeps full control over what is visible here. Nothing is shown while updates are paused — check back when she resumes.")
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .forgeWrapping()
+            ForgeSecondaryButton(
+                title: isRefreshingShared ? "Checking…" : "Check for updates",
+                icon: "arrow.triangle.2.circlepath",
+                accent: .indigo,
+                isLoading: isRefreshingShared
+            ) {
+                refreshSharedPartnerDigests()
+            }
+        }
+        .forgeContentCard(tint: .steel)
+    }
+
+    private var partnerWaitingForShareCard: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeIconWell(systemImage: "lock.shield.fill", tint: .indigo, diameter: 56)
+            Text("Only visible when she shares it with you")
+                .font(HomeType.sessionTitle)
+                .foregroundStyle(Color.textPrimary)
+                .forgeWrapping()
+                .accessibilityAddTraits(.isHeader)
+            Text("Forge protects her cycle privacy completely. You will only see supportive guidance here after your partner explicitly chooses to share from her Cycle Health page.")
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .forgeWrapping()
+
+            VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                Text("HOW PARTNER SHARING WORKS")
+                    .forgeSectionLabel(tint: .indigo)
+                    .accessibilityAddTraits(.isHeader)
+                partnerShareStep(
+                    number: 1,
+                    text: "She opens Cycle Health → Support → Invite someone to support me on her iPhone."
+                )
+                partnerShareStep(
+                    number: 2,
+                    text: "She picks how much to share — supportive cues only, never private notes, symptoms, or raw logs."
+                )
+                partnerShareStep(
+                    number: 3,
+                    text: "Once she shares, her supportive digest and ARIA partner guidance appear right here."
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .forgeWell()
+
+            ForgeSecondaryButton(
+                title: isRefreshingShared ? "Checking…" : "Check for shared invite",
+                icon: "arrow.triangle.2.circlepath",
+                accent: .indigo,
+                isLoading: isRefreshingShared
+            ) {
+                refreshSharedPartnerDigests()
+            }
+        }
+        .forgeContentCard(tint: .indigo)
+    }
+
+    private func partnerShareStep(number: Int, text: String) -> some View {
+        HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+            Text("\(number)")
+                .font(HomeType.label)
+                .monospacedDigit()
+                .foregroundStyle(Color.indigo)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Color.indigo.opacity(0.16)))
+                .accessibilityHidden(true)
+            Text(text)
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .forgeWrapping()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Step \(number). \(text)")
+    }
+
+    private func refreshSharedPartnerDigests() {
+        guard !isRefreshingShared else { return }
+        isRefreshingShared = true
+        Task {
+            await cycleStore.syncSharedPeriodFinished()
+            isRefreshingShared = false
+            showToast(
+                cycleStore.hasSharedPartnerDigest
+                    ? "Shared support updated"
+                    : "No active partner share yet"
+            )
+        }
+    }
+
     // MARK: Partner / support
 
     private var partnerContent: some View {
@@ -2617,7 +3725,7 @@ struct MenstrualHealthView: View {
             )
             .forgeContentCard(tint: .vitality)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityHint("Switches to My cycle")
     }
 

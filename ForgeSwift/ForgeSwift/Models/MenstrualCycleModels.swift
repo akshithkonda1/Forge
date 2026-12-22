@@ -416,3 +416,339 @@ enum FakeCyclePack {
         )
     }
 }
+
+// MARK: - Access Role & Strict Partner Sharing State
+
+/// Determines how the Cycle Health page is presented for the signed-in user.
+enum CycleAccessRole: String, Codable, Equatable {
+    /// User tracks (or can track) their own menstrual cycle (female / intersex / opted-in).
+    case personal
+    /// User is in supporter / partner mode (e.g. a man in a relationship with a woman).
+    /// Must ONLY ever view explicitly shared partner digest data.
+    case supporter
+}
+
+/// Strict read-only state for what a male / supporter user is permitted to see
+/// on the Cycle Health page. Never holds `MenstrualCycleSnapshot`, raw logs,
+/// ovulation dates, fertile scores, or unshared personal predictions.
+enum PartnerSharedAccessState: Equatable {
+    /// She has not explicitly shared her cycle digest with this user yet (or revoked it).
+    case waitingForShare
+    /// She paused sharing — digest is present only as paused (`.unknown`).
+    case sharingPaused(ownerName: String)
+    /// She has explicitly shared her redacted digest with this user.
+    case shared(
+        id: String,
+        ownerName: String,
+        role: CycleSupportRole,
+        digest: PartnerCycleDigest,
+        ariaPartnerGuidance: String
+    )
+
+    var isActivelyShared: Bool {
+        if case .shared = self { return true }
+        return false
+    }
+
+    var activeDigest: PartnerCycleDigest? {
+        if case .shared(_, _, _, let digest, _) = self { return digest }
+        return nil
+    }
+
+    var ownerName: String? {
+        switch self {
+        case .waitingForShare: return nil
+        case .sharingPaused(let name): return name
+        case .shared(_, let name, _, _, _): return name
+        }
+    }
+
+    var ariaPartnerGuidance: String? {
+        if case .shared(_, _, _, _, let guidance) = self { return guidance }
+        return nil
+    }
+}
+
+// MARK: - Predictive Modeling Bridge (POST /cycle/predict)
+
+struct CyclePredictBiometrics: Encodable, Equatable {
+    var restingHrDeltaBpm: Double?
+    var hrvDeltaPct: Double?
+    var tempDeltaC: Double?
+}
+
+/// Request payload for `POST /cycle/predict` (stateless; never persisted server-side).
+struct CyclePredictRequest: Encodable, Equatable {
+    var audience: String = "personal"
+    var cycleLengths: [Double]?
+    var bleedDurations: [Double]?
+    var dayInCycle: Int?
+    var lastPeriodStart: String?
+    var asOfDate: String?
+    var symptoms: [String]?
+    var moods: [String]?
+    var biometrics: CyclePredictBiometrics?
+    var ovulationTest: String?
+    var mucusQuality: String?
+    var isBleeding: Bool?
+    var hormonalContraception: Bool = false
+    var newestFirst: Bool = false
+}
+
+struct CyclePredictedPeriodWindow: Codable, Equatable {
+    var earliestDay: Int
+    var likelyDay: Int
+    var latestDay: Int
+    var earliestDaysRemaining: Int?
+    var likelyDaysRemaining: Int?
+    var latestDaysRemaining: Int?
+    var earliestDate: String?
+    var likelyDate: String?
+    var latestDate: String?
+    var isOverdue: Bool
+
+    var displayRange: String {
+        if let early = earliestDate, let late = latestDate {
+            return "\(CycleDayKey.shortDisplay(early)) – \(CycleDayKey.shortDisplay(late))"
+        }
+        return "Day \(earliestDay)–\(latestDay)"
+    }
+
+    var likelyDateDisplay: String? {
+        likelyDate.map { CycleDayKey.shortDisplay($0) }
+    }
+}
+
+struct CyclePredictedFertileWindow: Codable, Equatable {
+    var startDay: Int
+    var peakDay: Int
+    var endDay: Int
+    var startDate: String?
+    var peakDate: String?
+    var endDate: String?
+    var uncertaintyDays: Double
+    var confidence: Double
+    var method: String
+
+    var displayRange: String {
+        if let start = startDate, let end = endDate {
+            return "\(CycleDayKey.shortDisplay(start)) – \(CycleDayKey.shortDisplay(end))"
+        }
+        return "Day \(startDay)–\(endDay)"
+    }
+}
+
+struct CyclePredictedOvulationEstimate: Codable, Equatable {
+    var day: Int
+    var date: String?
+    var confidence: Double
+    var uncertaintyDays: Double?
+    var method: String
+
+    var dateDisplay: String? {
+        date.map { CycleDayKey.shortDisplay($0) }
+    }
+}
+
+struct CycleExpectedSymptomSignal: Codable, Equatable, Identifiable {
+    var id: String { signal }
+    var signal: String
+    var label: String
+    var likelihood: String // "low" | "moderate" | "elevated"
+    var direction: String  // "up" | "down" | "variable"
+    var rationale: String
+
+    var icon: String {
+        switch signal {
+        case "energy_dip":        return "battery.25"
+        case "cramp_sensitivity": return "bolt.heart.fill"
+        case "hydration_need":    return "drop.fill"
+        case "hrv_shift":         return "waveform.path.ecg"
+        case "recovery_rebound":  return "arrow.up.heart.fill"
+        case "strength_window":   return "bolt.fill"
+        case "temp_elevation":    return "thermometer.high"
+        case "sleep_sensitivity": return "moon.zzz.fill"
+        case "mood_sensitivity":  return "cloud.sun.fill"
+        default:
+            switch direction {
+            case "up":   return "arrow.up.right"
+            case "down": return "arrow.down.right"
+            default:     return "waveform.path"
+            }
+        }
+    }
+}
+
+/// Calibrated Cycle Health predictive forecast decoded from `POST /cycle/predict`
+/// or generated locally as a deterministic offline fallback.
+struct CyclePredictiveForecast: Codable, Equatable {
+    var schemaVersion: Int
+    var source: String
+    var firm: Bool
+    var abstained: Bool
+    var abstentionReason: String?
+    var method: String
+    var nCycles: Int
+    var confidence: String
+    var confidenceScore: Double
+    var irregularityFlag: Bool
+    var regimeShift: Bool
+    var predictedCycleLength: Double
+    var cycleLengthCIDays: Double
+    var cycleLengthRange: [Double]
+    var predictedBleedDuration: Double
+    var dayInCycle: Int?
+    var currentPhase: String
+    var phaseProgress: Double
+    var nextPeriodWindow: CyclePredictedPeriodWindow
+    var fertileWindow: CyclePredictedFertileWindow?
+    var ovulationEstimate: CyclePredictedOvulationEstimate?
+    var ovulationEstimateDay: Int?
+    var expectedSymptomSignals: [CycleExpectedSymptomSignal]
+    var biometricSignalsUsed: [String]
+    var ariaClinicalExplanation: String
+    var ariaSimpleExplanation: String
+    var ariaPartnerGuidance: String
+    var disclaimer: String
+
+    /// Convenience alias for UI views checking abstention state.
+    var isAbstained: Bool { abstained }
+
+    /// True when produced by the calibrated Python backend model rather than local fallback.
+    var isRemoteModel: Bool { source == "aria_core.predictive" }
+
+    var confidencePercent: Int {
+        max(0, min(100, Int((confidenceScore * 100).rounded())))
+    }
+
+    var confidenceLabel: String {
+        switch confidence.lowercased() {
+        case "high":   return "High confidence"
+        case "medium": return "Moderate confidence"
+        default:       return "Learning rhythm"
+        }
+    }
+
+    var resolvedPhase: MenstrualPhase {
+        MenstrualPhase(rawValue: currentPhase) ?? .unknown
+    }
+
+    var abstentionUserMessage: String? {
+        guard abstained else { return nil }
+        switch abstentionReason {
+        case "no_cycle_history", "out_of_range_history":
+            return "Log at least 2 completed cycles to unlock personalized cycle-length predictions."
+        case "insufficient_cycle_history":
+            return "1 cycle logged — log one more completed cycle to calibrate your personal timing band."
+        case "high_cycle_variability":
+            return "Your recent cycles varied widely, so ARIA is keeping dates as broad planning ranges."
+        default:
+            return "Still learning your personal rhythm — estimates stay wide until more cycles are logged."
+        }
+    }
+
+    static let defaultDisclaimer =
+        "Lifestyle and physiological estimate for personal planning only — not medical advice and not a contraceptive method."
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion, source, firm, abstained, abstentionReason, method, nCycles
+        case confidence, confidenceScore, irregularityFlag, regimeShift
+        case predictedCycleLength, cycleLengthCIDays, cycleLengthRange, predictedBleedDuration
+        case dayInCycle, currentPhase, phaseProgress, nextPeriodWindow, fertileWindow
+        case ovulationEstimate, ovulationEstimateDay, expectedSymptomSignals, biometricSignalsUsed
+        case ariaClinicalExplanation, ariaSimpleExplanation, ariaPartnerGuidance, disclaimer
+    }
+
+    init(
+        schemaVersion: Int = 1,
+        source: String = "local_fallback",
+        firm: Bool,
+        abstained: Bool,
+        abstentionReason: String? = nil,
+        method: String,
+        nCycles: Int,
+        confidence: String,
+        confidenceScore: Double,
+        irregularityFlag: Bool = false,
+        regimeShift: Bool = false,
+        predictedCycleLength: Double,
+        cycleLengthCIDays: Double,
+        cycleLengthRange: [Double],
+        predictedBleedDuration: Double,
+        dayInCycle: Int? = nil,
+        currentPhase: String,
+        phaseProgress: Double,
+        nextPeriodWindow: CyclePredictedPeriodWindow,
+        fertileWindow: CyclePredictedFertileWindow? = nil,
+        ovulationEstimate: CyclePredictedOvulationEstimate? = nil,
+        ovulationEstimateDay: Int? = nil,
+        expectedSymptomSignals: [CycleExpectedSymptomSignal] = [],
+        biometricSignalsUsed: [String] = [],
+        ariaClinicalExplanation: String,
+        ariaSimpleExplanation: String,
+        ariaPartnerGuidance: String,
+        disclaimer: String = CyclePredictiveForecast.defaultDisclaimer
+    ) {
+        self.schemaVersion = schemaVersion
+        self.source = source
+        self.firm = firm
+        self.abstained = abstained
+        self.abstentionReason = abstentionReason
+        self.method = method
+        self.nCycles = nCycles
+        self.confidence = confidence
+        self.confidenceScore = confidenceScore
+        self.irregularityFlag = irregularityFlag
+        self.regimeShift = regimeShift
+        self.predictedCycleLength = predictedCycleLength
+        self.cycleLengthCIDays = cycleLengthCIDays
+        self.cycleLengthRange = cycleLengthRange
+        self.predictedBleedDuration = predictedBleedDuration
+        self.dayInCycle = dayInCycle
+        self.currentPhase = currentPhase
+        self.phaseProgress = phaseProgress
+        self.nextPeriodWindow = nextPeriodWindow
+        self.fertileWindow = fertileWindow
+        self.ovulationEstimate = ovulationEstimate
+        self.ovulationEstimateDay = ovulationEstimateDay
+        self.expectedSymptomSignals = expectedSymptomSignals
+        self.biometricSignalsUsed = biometricSignalsUsed
+        self.ariaClinicalExplanation = ariaClinicalExplanation
+        self.ariaSimpleExplanation = ariaSimpleExplanation
+        self.ariaPartnerGuidance = ariaPartnerGuidance
+        self.disclaimer = disclaimer
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? "aria_core.predictive"
+        firm = try c.decodeIfPresent(Bool.self, forKey: .firm) ?? false
+        abstained = try c.decodeIfPresent(Bool.self, forKey: .abstained) ?? !firm
+        abstentionReason = try c.decodeIfPresent(String.self, forKey: .abstentionReason)
+        method = try c.decodeIfPresent(String.self, forKey: .method) ?? "population_baseline"
+        nCycles = try c.decodeIfPresent(Int.self, forKey: .nCycles) ?? 0
+        confidence = try c.decodeIfPresent(String.self, forKey: .confidence) ?? "low"
+        confidenceScore = try c.decodeIfPresent(Double.self, forKey: .confidenceScore) ?? 0.2
+        irregularityFlag = try c.decodeIfPresent(Bool.self, forKey: .irregularityFlag) ?? false
+        regimeShift = try c.decodeIfPresent(Bool.self, forKey: .regimeShift) ?? false
+        predictedCycleLength = try c.decodeIfPresent(Double.self, forKey: .predictedCycleLength) ?? 28.0
+        cycleLengthCIDays = try c.decodeIfPresent(Double.self, forKey: .cycleLengthCIDays) ?? 4.0
+        cycleLengthRange = try c.decodeIfPresent([Double].self, forKey: .cycleLengthRange)
+            ?? [max(15.0, predictedCycleLength - cycleLengthCIDays), min(60.0, predictedCycleLength + cycleLengthCIDays)]
+        predictedBleedDuration = try c.decodeIfPresent(Double.self, forKey: .predictedBleedDuration) ?? 5.0
+        dayInCycle = try c.decodeIfPresent(Int.self, forKey: .dayInCycle)
+        currentPhase = try c.decodeIfPresent(String.self, forKey: .currentPhase) ?? "unknown"
+        phaseProgress = try c.decodeIfPresent(Double.self, forKey: .phaseProgress) ?? 0.0
+        nextPeriodWindow = try c.decode(CyclePredictedPeriodWindow.self, forKey: .nextPeriodWindow)
+        fertileWindow = try c.decodeIfPresent(CyclePredictedFertileWindow.self, forKey: .fertileWindow)
+        ovulationEstimate = try c.decodeIfPresent(CyclePredictedOvulationEstimate.self, forKey: .ovulationEstimate)
+        ovulationEstimateDay = try c.decodeIfPresent(Int.self, forKey: .ovulationEstimateDay) ?? ovulationEstimate?.day
+        expectedSymptomSignals = try c.decodeIfPresent([CycleExpectedSymptomSignal].self, forKey: .expectedSymptomSignals) ?? []
+        biometricSignalsUsed = try c.decodeIfPresent([String].self, forKey: .biometricSignalsUsed) ?? []
+        ariaClinicalExplanation = try c.decodeIfPresent(String.self, forKey: .ariaClinicalExplanation) ?? ""
+        ariaSimpleExplanation = try c.decodeIfPresent(String.self, forKey: .ariaSimpleExplanation) ?? ""
+        ariaPartnerGuidance = try c.decodeIfPresent(String.self, forKey: .ariaPartnerGuidance) ?? ""
+        disclaimer = try c.decodeIfPresent(String.self, forKey: .disclaimer) ?? Self.defaultDisclaimer
+    }
+}

@@ -109,7 +109,7 @@ struct CycleSharingView: View {
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
-                        .transition(AnyTransition.opacity)
+                        .forgeTransition(.opacity)
                 }
             }
 
@@ -405,21 +405,23 @@ struct CycleSharingView: View {
                 icon: "eye.fill",
                 iconColor: .indigo,
                 title: "Preview what they'd see",
-                subtitle: "The same screen they get, from the same data",
+                subtitle: "\(role.label) lens · \(cycleStore.settings.partnerShareTier.label) · \(digest.phase.label)",
                 showChevron: true
             )
             .forgeContentCard(tint: .indigo)
         }
         .buttonStyle(ForgePressStyle())
+        .privacySensitive()
         .accessibilityHint("Opens a preview of the supporter digest")
     }
 
     private func errorBanner(_ error: String) -> some View {
-        Label(error, systemImage: "exclamationmark.triangle.fill")
-            .font(HomeType.body)
-            .foregroundStyle(Color.danger)
-            .forgeWrapping()
-            .forgeContentCard(tint: .danger, padding: ForgeLayout.compactCardPadding)
+        ForgeToast(
+            title: "Could not verify old card removal",
+            message: error,
+            energy: .danger,
+            icon: "exclamationmark.triangle.fill"
+        )
     }
 
     private var previewSheet: some View {
@@ -442,6 +444,7 @@ struct CycleSharingView: View {
                 }
             }
         }
+        .preferredColorScheme(.dark)
     }
 
     // ------------------------------------------------------------
@@ -472,11 +475,11 @@ private struct SharingOptionRow: View {
     }
 
     private var fill: Color {
-        selected ? Color.indigo.opacity(0.14) : Color.white.opacity(0.045)
+        selected ? Color.indigo.opacity(0.14) : Color.wellFill
     }
 
     private var stroke: Color {
-        selected ? Color.indigo.opacity(0.32) : Color.white.opacity(0.08)
+        selected ? Color.indigo.opacity(0.32) : Color.wellBorder
     }
 
     var body: some View {

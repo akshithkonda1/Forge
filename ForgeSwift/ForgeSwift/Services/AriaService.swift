@@ -867,6 +867,38 @@ extension AriaService {
     }
 }
 
+// MARK: - Cycle Health predictive modeling (/cycle/predict)
+
+extension AriaService {
+    /// Stateless calibrated Cycle Health forecast via `POST /cycle/predict`.
+    /// Returns `nil` when offline, unauthenticated, in dummy/local-testing mode,
+    /// or if the backend cannot be reached so `MenstrualHealthStore` falls back
+    /// cleanly to its deterministic on-device forecast.
+    func predictCycleRhythm(_ payload: CyclePredictRequest) async -> CyclePredictiveForecast? {
+        let config = ForgeAuthClient.shared.config
+        guard config.awsLiveEnabled,
+              !config.apiIsLoopback,
+              AriaConnectivity.shared.isOnline,
+              ForgeAuthClient.shared.session != nil,
+              !Self.shouldUseTestReadyDummy,
+              !AriaOperatingMode.current.isLocalTesting else {
+            return nil
+        }
+
+        var request = URLRequest(url: baseURL.appendingPathComponent("cycle/predict"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 12
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            request.httpBody = try JSONEncoder().encode(payload)
+            let (data, _) = try await ForgeAPI.send(request)
+            return try JSONDecoder().decode(CyclePredictiveForecast.self, from: data)
+        } catch {
+            return nil
+        }
+    }
+}
+
 // MARK: - Reliability
 
 extension AriaService {

@@ -45,17 +45,85 @@ final class HealthKitSleepService: ObservableObject {
     /// Unusual-for-you flags from the newest scored night. Nil until a night lands.
     @Published private(set) var lastDepthResult: SleepDepthResult?
 
+    /// Distinct HealthKit writer names discovered on this device (e.g. Watch, Oura, Garmin).
+    @Published private(set) var discoveredSleepSources: [String] = []
+    /// Live 2-day learning and multi-source ingestion state.
+    @Published private(set) var learningStatus: SleepLearningStatus = .make(daysIngested: 0, ingestedSources: [])
+
+    var daysIngested: Int { learningStatus.daysIngested }
+    var isPredictionReady: Bool { learningStatus.isPredictionReady }
+    var ingestedSources: [String] { learningStatus.ingestedSources }
+    var learningProgress: Double { learningStatus.learningProgress }
+    var learningHeadline: String { learningStatus.learningHeadline }
+    var learningDetail: String { learningStatus.learningDetail }
+    var hasManualCheckIn: Bool { lastInBedWindow != nil || inBedStartedAt != nil }
+
     private let healthKit = HealthKitManager.shared
     private var lastSessionFingerprint: SleepQueryFingerprint?
     private var refreshTask: Task<Void, Never>?
     private var lastRefreshAt: Date?
 
+    nonisolated static let requiredCalibrationDays = SleepLearningStatus.defaultRequiredDays
     nonisolated static let sleepCacheMinimumDays = 14
     nonisolated static let refreshCooldownSeconds: TimeInterval = 60
 
     /// A days:1 readiness probe must not replace the 14-day Smart Wake / debt cache.
     nonisolated static func shouldWriteSleepCache(days: Int) -> Bool {
         days >= sleepCacheMinimumDays
+    }
+
+    /// Counts distinct calendar nights ingested from scored sleep sessions and
+    /// any completed manual/phone in-bed window (at least 30 minutes).
+    nonisolated static func distinctIngestedDays(
+        sleepData: [SleepData],
+        inBedWindow: InBedWindow? = nil,
+        calendar: Calendar = .current
+    ) -> Int {
+        var keys = Set<String>()
+        for night in sleepData where night.totalHours > 0 {
+            let trimmed = night.date.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                keys.insert(trimmed)
+            }
+        }
+        if let window = inBedWindow, window.hours >= 0.5 {
+            let nightDate = HomeTrendSeries.nightKey(fromBedtime: window.start, calendar: calendar)
+            keys.insert(HomeTrendSeries.isoDateString(nightDate, calendar: calendar))
+        }
+        return keys.count
+    }
+
+    /// Pure builder for 2-day calibration status across Apple Health, connected
+    /// wearables, discovered HealthKit writers, and manual check-ins.
+    nonisolated static func makeLearningStatus(
+        sleepData: [SleepData],
+        healthConnected: Bool,
+        metricSources: [String] = [],
+        connectedDevices: [String] = [],
+        healthKitSources: [String] = [],
+        inBedWindow: InBedWindow? = nil,
+        hasActiveInBed: Bool = false
+    ) -> SleepLearningStatus {
+        let hasCheckIn = inBedWindow != nil || hasActiveInBed
+        let sourceIDs = SleepSurfacePresence.canonicalSources(
+            healthConnected: healthConnected,
+            metricSources: metricSources,
+            connectedDevices: connectedDevices,
+            healthKitSources: healthKitSources,
+            hasManualCheckIn: hasCheckIn
+        )
+        let labels = sourceIDs.map(SleepSurfacePresence.sleepSourceLabel)
+        let days = distinctIngestedDays(sleepData: sleepData, inBedWindow: inBedWindow)
+        return SleepLearningStatus.make(
+            daysIngested: days,
+            requiredCalibrationDays: requiredCalibrationDays,
+            ingestedSources: labels,
+            hasManualCheckIn: hasCheckIn
+        )
+    }
+
+    func canForecastPredictions(for sleepData: [SleepData]) -> Bool {
+        Self.distinctIngestedDays(sleepData: sleepData, inBedWindow: lastInBedWindow) >= Self.requiredCalibrationDays
     }
 
     private init() {
@@ -132,31 +200,70 @@ final class HealthKitSleepService: ObservableObject {
     private func runRefresh(into store: AppStore, days: Int, force: Bool) async {
         if !force, let last = lastRefreshAt,
            Date().timeIntervalSince(last) < Self.refreshCooldownSeconds {
+            refreshLearningStatus(from: store)
             return
         }
         loadOpenInBed()
-        guard await requestAuthorization() else { return }
+        guard await requestAuthorization() else {
+            refreshLearningStatus(from: store)
+            return
+        }
         if force {
             lastSessionFingerprint = nil
             lastRefreshAt = nil
             SleepQueryCache.shared.invalidate()
         }
         lastRefreshAt = Date()
-        let nights = await fetchRecentSleepData(days: days)
+        async let nightsTask = fetchRecentSleepData(days: days)
+        async let windowTask = healthKit.fetchLatestInBedWindow()
+        async let sourcesTask = healthKit.knownHealthSources()
+        let nights = await nightsTask
         store.mergeSleepDataLocally(nights)
-        if let window = await healthKit.fetchLatestInBedWindow() {
+        if let window = await windowTask {
             lastInBedWindow = InBedWindow(start: window.start, end: window.end)
         }
+        let sources = await sourcesTask
+        if !sources.isEmpty {
+            discoveredSleepSources = sources
+        }
+        refreshLearningStatus(from: store)
+    }
+
+    /// Recomputes `learningStatus` from current sleep nights, Apple Health state,
+    /// connected devices (`UserProfile.connectedDevices`), discovered HealthKit
+    /// sources, and manual in-bed check-ins.
+    func refreshLearningStatus(from store: AppStore) {
+        learningStatus = Self.makeLearningStatus(
+            sleepData: store.health.sleepData,
+            healthConnected: store.health.healthKitLive || isAuthorized || healthKit.isAuthorized,
+            metricSources: store.health.metricSources,
+            connectedDevices: store.profile.userProfile.connectedDevices,
+            healthKitSources: discoveredSleepSources,
+            inBedWindow: lastInBedWindow,
+            hasActiveInBed: inBedStartedAt != nil
+        )
+    }
+
+    private func syncLocalLearningStatus() {
+        learningStatus = Self.makeLearningStatus(
+            sleepData: cachedSleepData,
+            healthConnected: isAuthorized || healthKit.isAuthorized,
+            healthKitSources: discoveredSleepSources,
+            inBedWindow: lastInBedWindow,
+            hasActiveInBed: inBedStartedAt != nil
+        )
     }
 
     func beginInBed(at date: Date = Date()) {
         inBedStartedAt = date
         UserDefaults.standard.set(date, forKey: Self.inBedStartKey)
+        syncLocalLearningStatus()
     }
 
     func cancelInBed() {
         inBedStartedAt = nil
         UserDefaults.standard.removeObject(forKey: Self.inBedStartKey)
+        syncLocalLearningStatus()
     }
 
     @discardableResult
@@ -167,6 +274,7 @@ final class HealthKitSleepService: ObservableObject {
         await healthKit.saveInBedWindow(startedAt: start, endedAt: date)
         lastInBedWindow = InBedWindow(start: start, end: max(date, start.addingTimeInterval(60)))
         cancelInBed()
+        syncLocalLearningStatus()
         return true
     }
 
@@ -176,6 +284,7 @@ final class HealthKitSleepService: ObservableObject {
         guard healthKit.isAuthorized else { return false }
         await healthKit.saveInBedWindow(startedAt: startedAt, endedAt: endedAt)
         lastInBedWindow = InBedWindow(start: startedAt, end: max(endedAt, startedAt.addingTimeInterval(60)))
+        syncLocalLearningStatus()
         return true
     }
 
@@ -330,6 +439,7 @@ final class HealthKitSleepService: ObservableObject {
         } else {
             cachedSleepData = data
         }
+        syncLocalLearningStatus()
     }
 
     private func rememberSleepSignals(from data: [SleepData], baselines: inout SleepDepthBaselines) {
@@ -612,12 +722,23 @@ final class HealthKitSleepService: ObservableObject {
     /// no LLM needed); this is the natural-language reasoning layered on top.
     func refreshBedtimeNote(store: AppStore, schedule: EnergySchedule) async {
         guard aiBedtimeNote == nil else { return }
-        let prompt = """
-        Tonight's bedtime works out to \(EnergySchedule.clockLabel(schedule.phase.onsetHour)), \
-        with a \(String(format: "%.1f", schedule.debtHours))h short stretch over the last \
-        \(schedule.nightsUsed) nights. Speak to you as you. No scores, no HRV, no guilt. One sentence \
-        about why that time fits you tonight.
-        """
+        let learning = store.sleepLearningStatus
+        let prompt: String
+        if learning.isPredictionReady {
+            prompt = """
+            Tonight's bedtime works out to \(EnergySchedule.clockLabel(schedule.phase.onsetHour)), \
+            with a \(String(format: "%.1f", schedule.debtHours))h short stretch over the last \
+            \(schedule.nightsUsed) nights. Speak to you as you. No scores, no HRV, no guilt. One sentence \
+            about why that time fits you tonight.
+            """
+        } else {
+            prompt = """
+            Forge is on calibration Day \(learning.daysIngested) of \(learning.requiredCalibrationDays) \
+            ingesting sleep data from \(learning.ingestedSources.isEmpty ? "Apple Health" : learning.ingestedSources.joined(separator: ", ")). \
+            Speak to you as you. No overconfident forecast, no scores, no guilt. One calm sentence \
+            explaining that tonight's starting wind-down is a gentle baseline until 2 nights land.
+            """
+        }
         let resp = await store.ariaInsight(prompt: prompt, agent: .sleep)
         aiBedtimeNote = resp.map { $0.proseSummary ?? $0.message }
     }

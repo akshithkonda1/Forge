@@ -66,9 +66,10 @@ struct ActiveWorkoutView: View {
     // Volume
     @State private var totalVolume:    Int    = 0
 
-    // Demo
+    // Demo & Queue
     @State private var selectedDemoTab: ExerciseDemoTab = .video
     @State private var showDemo: Bool = false
+    @State private var showQueue: Bool = false
 
     // Event moment: the set ring glows once per logged set.
     @State private var setLoggedPulse: Bool = false
@@ -93,6 +94,11 @@ struct ActiveWorkoutView: View {
     /// No real-time SpO₂ source exists during a workout (HealthKit only gives a
     /// daily average), so the coach gets nil — "no reading" — never a stand-in value.
     private var liveSpO2: Int? { nil }
+
+    private var currentExerciseBestWeight: Int {
+        guard let ex = currentExercise else { return 0 }
+        return setLog.filter { $0.exerciseName == ex.name }.map(\.weightUsed).max() ?? 0
+    }
 
     /// Live auto-regulation read for the current exercise.
     private var recommendation: SetRecommendation {
@@ -158,6 +164,17 @@ struct ActiveWorkoutView: View {
         }
         .sheet(item: Bindable(store.workout).pendingShowHow) { def in
             ExerciseDetailSheet(def: def)
+        }
+        .sheet(isPresented: $showQueue) {
+            SessionQueueSheet(
+                exercises: exercises,
+                currentIndex: store.workout.currentExerciseIndex,
+                setLog: setLog,
+                units: units
+            ) { idx in
+                jumpToExercise(at: idx)
+                showQueue = false
+            }
         }
         .onAppear  {
             if store.workout.todayWorkout == nil {
@@ -268,6 +285,7 @@ struct ActiveWorkoutView: View {
                 recommendation: recommendation,
                 proposedReps: $loggedReps, proposedWeight: $currentWeight, proposedRPE: $loggedRPE,
                 units: units,
+                previousBestWeight: currentExerciseBestWeight,
                 onConfirm: { confirmSet(exercise: exercise) },
                 onCancel: { withMotion { showSetLogger = false } }
             )
@@ -315,23 +333,24 @@ struct ActiveWorkoutView: View {
     private var zoneAccentBar: some View {
         RoundedRectangle(cornerRadius: 2, style: .continuous)
             .fill(currentZone.color)
-            .frame(width: 3, height: 36)
+            .frame(width: 4, height: 36)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: currentZone.label)
             .accessibilityHidden(true)
     }
 
     private var headerTitleBlock: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
+        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
             Text(store.workout.todayWorkout?.name ?? "")
                 .font(HomeType.status)
                 .foregroundStyle(Color.textPrimary)
                 .lineLimit(2)
-            HStack(spacing: FDS.Spacing.sm) {
+            ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap) {
                 if let type = store.workout.todayWorkout?.type.label, !type.isEmpty {
                     Text(type)
                         .font(HomeType.micro)
                         .foregroundStyle(Color.textTertiary)
                         .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+                        .padding(.vertical, FDS.Spacing.xs)
                 }
                 if let intensity = store.workout.todayWorkout?.intensity {
                     ForgeVibeChip(
@@ -346,6 +365,12 @@ struct ActiveWorkoutView: View {
                         energy: .vitality
                     )
                 }
+                if heartRateIsLive {
+                    ForgeVibeChip(
+                        label: currentZone.label,
+                        energy: currentZone.color
+                    )
+                }
             }
         }
         .accessibilityElement(children: .combine)
@@ -356,7 +381,9 @@ struct ActiveWorkoutView: View {
         let name = store.workout.todayWorkout?.name ?? "Session"
         let type = store.workout.todayWorkout?.type.label ?? ""
         let intensity = store.workout.todayWorkout?.intensity.label ?? ""
-        return [name, type, intensity].filter { !$0.isEmpty }.joined(separator: ", ")
+        let watchMonitor = WorkoutActivityCoordinator.shared.monitor
+        let watchText = watchMonitor.isReachable ? "Watch live" : (watchMonitor.isLiveActivityActive ? "Live Activity active" : "")
+        return [name, type, intensity, watchText].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     /// The clock is the live glance. Reduce Motion keeps the digits still between seconds.
@@ -374,11 +401,11 @@ struct ActiveWorkoutView: View {
     }
 
     private var endFill: Color {
-        showEndConfirm ? Color.danger.opacity(0.16) : Color.white.opacity(0.08)
+        showEndConfirm ? Color.danger.opacity(0.16) : Color.chipFill
     }
 
     private var endStroke: Color {
-        showEndConfirm ? Color.danger.opacity(0.32) : Color.white.opacity(0.12)
+        showEndConfirm ? Color.danger.opacity(0.32) : Color.chipBorder
     }
 
     private var endButton: some View {
@@ -396,7 +423,7 @@ struct ActiveWorkoutView: View {
                         .stroke(endStroke, lineWidth: ForgeUX.hairline)
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.96))
         .animation(motionSnap, value: showEndConfirm)
         .accessibilityLabel(showEndConfirm ? "Confirm end session" : "End session")
         .accessibilityHint(showEndConfirm ? "Ends and saves this session to Apple Health" : "Activate twice to end and save this session")
@@ -404,21 +431,57 @@ struct ActiveWorkoutView: View {
 
     // MARK: Exercise progress
 
-    /// A 4 pt segmented row: ember for done and current, quiet for upcoming.
+    /// A 5 pt segmented row: vitality for completed, ember for active, quiet for upcoming,
+    /// paired with a compact queue switcher so you can jump movements when a rack is taken.
     private var exerciseProgressRow: some View {
-        HStack(spacing: 3) {
-            ForEach(exercises.indices, id: \.self) { idx in
-                Capsule()
-                    .fill(idx <= store.workout.currentExerciseIndex ? Color.ember : Color.white.opacity(0.12))
-                    .frame(height: 4)
+        VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+            HStack(spacing: FDS.Spacing.sm) {
+                Text("EXERCISE \(min(store.workout.currentExerciseIndex + 1, max(1, exercises.count))) OF \(max(1, exercises.count))")
+                    .font(HomeType.micro)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.textTertiary)
+                    .tracking(1.2)
+                    .accessibilityHidden(true)
+                Spacer(minLength: FDS.Spacing.xs)
+                if exercises.count > 1 {
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        showQueue = true
+                    } label: {
+                        HStack(spacing: FDS.Spacing.xxs) {
+                            Image(systemName: "list.bullet")
+                                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                                .accessibilityHidden(true)
+                            Text("Queue")
+                                .font(HomeType.micro)
+                        }
+                        .foregroundStyle(Color.ember)
+                        .forgeTapOutset(vertical: 10, horizontal: 8)
+                    }
+                    .buttonStyle(ForgePressStyle(scale: 0.96))
+                    .accessibilityLabel("Exercise queue")
+                    .accessibilityHint("Shows all exercises in this workout and lets you switch order")
+                }
             }
+            HStack(spacing: 3) {
+                ForEach(exercises.indices, id: \.self) { idx in
+                    let fill: Color = {
+                        if idx < store.workout.currentExerciseIndex { return Color.vitality }
+                        if idx == store.workout.currentExerciseIndex { return Color.ember }
+                        return Color.trackFill
+                    }()
+                    Capsule()
+                        .fill(fill)
+                        .frame(height: 5)
+                }
+            }
+            .animation(motionSnap, value: store.workout.currentExerciseIndex)
+            .accessibilityElement()
+            .accessibilityLabel("Exercise \(store.workout.currentExerciseIndex + 1) of \(exercises.count)")
+            .accessibilityValue(currentExercise?.name ?? "")
         }
-        .animation(motionSnap, value: store.workout.currentExerciseIndex)
         .padding(.horizontal, ForgeLayout.screenInset)
         .padding(.bottom, FDS.Spacing.sm)
-        .accessibilityElement()
-        .accessibilityLabel("Exercise \(store.workout.currentExerciseIndex + 1) of \(exercises.count)")
-        .accessibilityValue(currentExercise?.name ?? "")
     }
 
     // MARK: Live Metrics Bar
@@ -481,9 +544,15 @@ struct ActiveWorkoutView: View {
                         .padding(.top, ForgeLayout.screenTop)
                 }
                 if isResting {
-                    RestTimerView(restTimeLeft: restTimeLeft, totalRest: restTotal,
-                                  nextLabel: nextLabel(exercise: exercise), onSkip: skipRest)
-                        .transition(restTransition)
+                    RestTimerView(
+                        restTimeLeft: restTimeLeft,
+                        totalRest: restTotal,
+                        nextLabel: restUpNextLabel(exercise: exercise),
+                        nextDetail: restUpNextDetail(exercise: exercise),
+                        onSkip: skipRest,
+                        onAdjust: { delta in adjustRest(by: delta) }
+                    )
+                    .transition(restTransition)
                 } else {
                     exerciseCard(exercise: exercise)
                         .transition(cardTransition)
@@ -511,7 +580,8 @@ struct ActiveWorkoutView: View {
     // MARK: Set hero
 
     private func setHeroPlate(exercise: Exercise) -> some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
+        let isPRLoad = exercise.weight != nil && currentWeight > currentExerciseBestWeight && currentExerciseBestWeight > 0
+        return VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
             Text(exercise.name)
                 .font(HomeType.sessionTitle)
                 .foregroundStyle(Color.textPrimary)
@@ -524,7 +594,13 @@ struct ActiveWorkoutView: View {
             } else {
                 repsBlock(exercise: exercise)
             }
-            ForgeChip(label: "\(recommendation.restSeconds)s rest", icon: "clock.fill")
+            ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap) {
+                ForgeChip(label: "\(recommendation.restSeconds)s rest", icon: "clock.fill")
+                ForgeChip(label: "Target RPE \(recommendation.rpeTarget)", icon: "bolt.fill")
+                if isPRLoad {
+                    ForgeVibeChip(label: "PR load", energy: .amber)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .forgeContentCard()
@@ -562,25 +638,36 @@ struct ActiveWorkoutView: View {
     private func setDotColor(_ index: Int) -> Color {
         if index < store.workout.currentSet - 1 { return Color.vitality }
         if index == store.workout.currentSet - 1 { return Color.ember }
-        return Color.white.opacity(0.14)
+        return Color.trackFill
     }
 
     private func setDots(exercise: Exercise) -> some View {
-        HStack(spacing: ForgeLayout.pairGap) {
-            ForEach(0..<exercise.sets, id: \.self) { i in
+        let shown = min(max(exercise.sets, 0), 10)
+        let extra = max(0, exercise.sets - shown)
+        return HStack(spacing: ForgeLayout.pairGap) {
+            ForEach(0..<shown, id: \.self) { i in
                 Circle()
                     .fill(setDotColor(i))
                     .frame(width: 10, height: 10)
                     .animation(motionSnap, value: store.workout.currentSet)
             }
+            if extra > 0 {
+                Text("+\(extra)")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                    .monospacedDigit()
+            }
         }
         .accessibilityHidden(true)
     }
 
+    private func isNumericReps(_ reps: String) -> Bool {
+        !reps.isEmpty && reps.allSatisfy { $0.isNumber || $0 == "-" || $0 == "–" }
+    }
+
     /// Numeric reps read as "× 8–10 reps"; anything else (a time, AMRAP) is shown as written.
     private func repsTargetLabel(_ reps: String) -> String {
-        let numeric = !reps.isEmpty && reps.allSatisfy { $0.isNumber || $0 == "-" || $0 == "–" }
-        guard numeric else { return "× \(reps)" }
+        guard isNumericReps(reps) else { return "Target · \(reps)" }
         return "× \(reps.replacingOccurrences(of: "-", with: "–")) reps"
     }
 
@@ -625,14 +712,15 @@ struct ActiveWorkoutView: View {
     }
 
     private func repsBlock(exercise: Exercise) -> some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+        let numeric = isNumericReps(exercise.reps)
+        return VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
             heroNumeral(exercise.reps)
-            Text("REPS")
+            Text(numeric ? "REPS" : "TARGET")
                 .forgeSectionLabel(tint: Color.ember)
                 .lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Target reps")
+        .accessibilityLabel(numeric ? "Target reps" : "Target")
         .accessibilityValue(exercise.reps)
     }
 
@@ -645,8 +733,8 @@ struct ActiveWorkoutView: View {
 
     private func weightStepButton(up isPlus: Bool) -> some View {
         let tint: Color = isPlus ? Color.ember : Color.textPrimary
-        let fill: Color = isPlus ? Color.ember.opacity(0.14) : Color.white.opacity(0.08)
-        let edge: Color = isPlus ? Color.ember.opacity(0.32) : Color.white.opacity(0.12)
+        let fill: Color = isPlus ? Color.ember.opacity(0.14) : Color.chipFill
+        let edge: Color = isPlus ? Color.ember.opacity(0.32) : Color.chipBorder
         return Button {
             currentWeight = TrainingWeight.stepped(currentWeight, up: isPlus, units)
         } label: {
@@ -671,7 +759,15 @@ struct ActiveWorkoutView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader("Coaching", tint: Color.ember)
             referenceBlock(exercise: exercise)
+            Rectangle()
+                .fill(Color.forgeSeparator)
+                .frame(height: 0.5)
+                .accessibilityHidden(true)
             evidenceBlock(exercise: exercise)
+            Rectangle()
+                .fill(Color.forgeSeparator)
+                .frame(height: 0.5)
+                .accessibilityHidden(true)
             demoBlock(exercise: exercise)
         }
         .forgeContentCard(tint: Color.ember)
@@ -680,6 +776,7 @@ struct ActiveWorkoutView: View {
     private func referenceBlock(exercise: Exercise) -> some View {
         VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
             ForgeSecondaryButton(title: "Show me how", icon: "books.vertical", accent: Color.ember) {
+                ForgeHaptics.play(.selection)
                 store.showHowToPerform(exercise.name)
             }
             if let def = currentDef {
@@ -699,7 +796,7 @@ struct ActiveWorkoutView: View {
             ForEach(def.primary.prefix(3)) { m in
                 ForgeChip(label: m.label, energy: m.accent, selected: true)
             }
-            ForgeChip(label: "Tempo \(def.tempo)")
+            ForgeChip(label: "Tempo \(def.tempo)", icon: "metronome.fill")
         }
     }
 
@@ -780,6 +877,7 @@ struct ActiveWorkoutView: View {
                 beginSetLog(exercise: exercise)
             }
             ForgeSecondaryButton(title: "I feel another set", icon: "plus.circle.fill", accent: Color.steel) {
+                ForgeHaptics.play(.selection)
                 store.addFeltSet(exerciseId: exercise.id)
             }
             .accessibilityLabel("Add a set because you feel it")
@@ -791,10 +889,13 @@ struct ActiveWorkoutView: View {
     private var secondaryActionRow: some View {
         ForgeAdaptiveStack(spacing: ForgeLayout.tileGap, threshold: .xxxLarge) {
             ForgeSecondaryButton(title: "Skip", accent: Color.textSecondary) { skipExercise() }
+                .accessibilityHint("Skips to the next exercise")
             ForgeSecondaryButton(title: painLog.isEmpty ? "Pain" : "Pain (\(painLog.count))", accent: Color.amber) {
                 withMotion { showPainLogger = true }
             }
+            .accessibilityHint("Logs joint discomfort or pain")
             ForgeSecondaryButton(title: "Form", accent: Color.vitality) { showFormCoach = true }
+                .accessibilityHint("Opens ARIA live camera form check")
         }
     }
 
@@ -1052,13 +1153,40 @@ struct ActiveWorkoutView: View {
         }
     }
     private func startRest(seconds: Int) {
-        restTotal = max(1, seconds); restTimeLeft = seconds
-        let endsAt = Date().addingTimeInterval(TimeInterval(seconds))
+        restTotal = max(1, seconds)
+        restTimeLeft = restTotal
+        let endsAt = Date().addingTimeInterval(TimeInterval(restTotal))
         restEndsAt = endsAt
         withMotion { isResting = true }
         // Locked phone still gets the cue, at the wall-clock end.
         ForgeNotificationScheduler.scheduleRestEnd(
             at: endsAt, nextExerciseName: currentExercise?.name ?? "next lift")
+        startRestLoop(until: endsAt)
+    }
+
+    private func adjustRest(by delta: Int) {
+        guard isResting else { return }
+        let baseEnd = restEndsAt ?? Date().addingTimeInterval(TimeInterval(restTimeLeft))
+        let newEnd = baseEnd.addingTimeInterval(TimeInterval(delta))
+        if WorkoutClockMath.restIsOver(restEndsAt: newEnd) {
+            ForgeHaptics.play(.press)
+            finishRest(announce: true)
+            return
+        }
+        ForgeHaptics.play(.selection)
+        let remaining = WorkoutClockMath.restSecondsRemaining(restEndsAt: newEnd)
+        restEndsAt = newEnd
+        restTimeLeft = remaining
+        if remaining > restTotal {
+            restTotal = remaining
+        }
+        ForgeNotificationScheduler.scheduleRestEnd(
+            at: newEnd, nextExerciseName: currentExercise?.name ?? "next lift")
+        startRestLoop(until: newEnd)
+        publishLiveActivity()
+    }
+
+    private func startRestLoop(until endsAt: Date) {
         restTask?.cancel()
         restTask = Task {
             while !Task.isCancelled {
@@ -1072,6 +1200,7 @@ struct ActiveWorkoutView: View {
             }
         }
     }
+
     private func nextLabel(exercise: Exercise) -> String {
         let isLastSet = store.workout.currentSet >= exercise.sets
         let isLastEx  = store.workout.currentExerciseIndex >= exercises.count - 1
@@ -1080,7 +1209,40 @@ struct ActiveWorkoutView: View {
             let next = exercises.indices.contains(store.workout.currentExerciseIndex + 1) ? exercises[store.workout.currentExerciseIndex + 1].name : "Done"
             return "Next: \(next)"
         }
-        return "Set \(store.workout.currentSet) of \(exercise.sets) done"
+        return "Set \(store.workout.currentSet + 1) of \(exercise.sets)"
+    }
+
+    private func restUpNextLabel(exercise: Exercise) -> String {
+        "Set \(store.workout.currentSet) of \(exercise.sets) · \(exercise.name)"
+    }
+
+    private func restUpNextDetail(exercise: Exercise) -> String {
+        var parts: [String] = []
+        if exercise.weight != nil && currentWeight > 0 {
+            let loadValue = max(0, currentWeight + recommendation.weightDelta)
+            parts.append(TrainingWeight.label(loadValue, units))
+        }
+        let repsPart = isNumericReps(exercise.reps)
+            ? "\(exercise.reps.replacingOccurrences(of: "-", with: "–")) reps"
+            : exercise.reps
+        parts.append(repsPart)
+        parts.append("RPE \(recommendation.rpeTarget)")
+        return parts.joined(separator: " · ")
+    }
+
+    private func jumpToExercise(at index: Int) {
+        guard exercises.indices.contains(index), index != store.workout.currentExerciseIndex else { return }
+        ForgeHaptics.play(.selection)
+        finishRest(announce: false)
+        let target = exercises[index]
+        let loggedCount = setLog.filter { $0.exerciseName == target.name }.count
+        withMotion {
+            store.workout.currentExerciseIndex = index
+            store.workout.currentSet = min(max(1, loggedCount + 1), max(1, target.sets))
+        }
+        setupCurrentWeight()
+        persistSnapshot()
+        publishLiveActivity()
     }
 
     private func startHealthHeartRate() {
@@ -1255,5 +1417,61 @@ struct ActiveWorkoutView: View {
         let minutes = s / 60, seconds = s % 60
         if minutes == 0 { return "\(seconds) second\(seconds == 1 ? "" : "s")" }
         return "\(minutes) minute\(minutes == 1 ? "" : "s") \(seconds) second\(seconds == 1 ? "" : "s")"
+    }
+}
+
+private struct SessionQueueSheet: View {
+    let exercises: [Exercise]
+    let currentIndex: Int
+    let setLog: [SetLogEntry]
+    let units: MeasurementSystem
+    let onSelect: (Int) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(Array(exercises.enumerated()), id: \.element.id) { idx, ex in
+                    let doneSets = setLog.filter { $0.exerciseName == ex.name }.count
+                    let isCurrent = idx == currentIndex
+                    let isCompleted = doneSets >= ex.sets
+                    let icon: String = isCompleted ? "checkmark.circle.fill" : (isCurrent ? "play.circle.fill" : "circle")
+                    let tint: Color = isCompleted ? .vitality : (isCurrent ? .ember : .textTertiary)
+                    let loadPart = ex.weight.map { " · \(TrainingWeight.label($0, units))" } ?? ""
+                    let subtitle = "\(doneSets)/\(ex.sets) sets · \(ex.reps)\(loadPart)"
+                    Button {
+                        onSelect(idx)
+                    } label: {
+                        ForgeListRow(
+                            icon: icon,
+                            iconColor: tint,
+                            title: "\(idx + 1). \(ex.name)",
+                            subtitle: subtitle,
+                            trailing: isCurrent ? "Now" : nil,
+                            showChevron: !isCurrent
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.wellFill)
+                    .accessibilityLabel("\(idx + 1), \(ex.name), \(subtitle)\(isCurrent ? ", current exercise" : "")")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .forgeScreenBackground(accent: .ember)
+            .navigationTitle("Exercise Queue")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Close") { dismiss() }
+                        .foregroundStyle(Color.ember)
+                        .fontWeight(.semibold)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

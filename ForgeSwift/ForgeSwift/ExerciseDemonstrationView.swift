@@ -54,22 +54,35 @@ struct ExerciseTechniqueView: View {
         }
     }
 
-    /// The decorative visual keeps a minimum height; the cues live below it so
-    /// they can wrap and grow with Dynamic Type instead of being clipped.
+    /// Compact movement overview header; cues live below so they wrap cleanly
+    /// at every Dynamic Type size without clipping.
     private var visual: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color.ember.opacity(0.09), Color.ember.opacity(0.03)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+        let accent = definition?.accent ?? .ember
+        return HStack(spacing: ForgeLayout.rowGap) {
+            ForgeIconWell(
+                systemImage: definition?.icon ?? "figure.strengthtraining.traditional",
+                tint: accent,
+                diameter: 48
             )
-            Image(systemName: definition?.icon ?? "figure.strengthtraining.traditional")
-                .font(ForgeType.display)
-                .foregroundStyle(Color.ember.opacity(0.55))
-                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                Text(definition?.pattern.label ?? exercise.name)
+                    .forgeSectionLabel(tint: accent)
+                    .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+                if let def = definition {
+                    ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap) {
+                        ForgeChip(label: "Tempo \(def.tempo)", icon: "metronome.fill")
+                        ForgeChip(label: def.equipment.label, icon: def.equipment.icon)
+                    }
+                } else {
+                    Text("Controlled tempo · full range")
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, minHeight: 160)
-        .forgeWell(padding: 0)
+        .forgeWell(padding: ForgeLayout.tilePadding)
     }
 
     private func cueRows(_ def: ExerciseDefinition) -> some View {
@@ -84,6 +97,20 @@ struct ExerciseTechniqueView: View {
                     Text(cue)
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                    Spacer(minLength: 0)
+                }
+            }
+            if let fault = def.faults.first {
+                HStack(alignment: .firstTextBaseline, spacing: ForgeLayout.rowGap) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(HomeType.body)
+                        .imageScale(.small)
+                        .foregroundStyle(Color.amber)
+                        .accessibilityHidden(true)
+                    Text("Watch for: \(fault)")
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textTertiary)
                         .forgeWrapping()
                     Spacer(minLength: 0)
                 }
@@ -119,10 +146,7 @@ struct ExerciseFormCheckView: View {
                 endPoint: .bottomTrailing
             )
             VStack(spacing: ForgeLayout.rowGap) {
-                Image(systemName: "camera.viewfinder")
-                    .font(ForgeType.display)
-                    .foregroundStyle(Color.steel.opacity(0.7))
-                    .accessibilityHidden(true)
+                ForgeIconWell(systemImage: "camera.viewfinder", tint: .steel, diameter: 48)
                 VStack(spacing: ForgeLayout.pairGap) {
                     Text("ARIA Live Form Check")
                         .font(HomeType.status)
@@ -136,12 +160,13 @@ struct ExerciseFormCheckView: View {
                         .forgeWrapping()
                 }
                 ForgeSecondaryButton(title: "Open Camera Coach", icon: "camera.fill", accent: .ember) {
+                    ForgeHaptics.play(.selection)
                     if let onLaunch { onLaunch() } else { showCamera = true }
                 }
             }
             .padding(FDS.Spacing.lg)
         }
-        .frame(maxWidth: .infinity, minHeight: 160)
+        .frame(maxWidth: .infinity, minHeight: 152)
         .forgeWell(padding: 0)
         .sheet(isPresented: $showCamera) { FormCheckCameraView(exercise: exercise, definition: ExerciseLibrary.definition(for: exercise), liveContext: nil) }
     }
@@ -284,7 +309,7 @@ struct FormCheckCameraView: View {
                 .background { ForgeMaterialFill() }
                 .clipShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.94))
         .accessibilityLabel(label)
     }
 
@@ -299,7 +324,7 @@ struct FormCheckCameraView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: FDS.Spacing.xs) {
                     Circle()
-                        .fill(aria.isLiveCoachingAvailable ? Color.success : Color.warning)
+                        .fill(aria.isLiveCoachingAvailable ? Color.vitality : Color.amber)
                         .frame(width: 6, height: 6)
                         .accessibilityHidden(true)
                     Text(aria.isLiveCoachingAvailable ? "ARIA vision live" : "On-device preview")
@@ -323,8 +348,10 @@ struct FormCheckCameraView: View {
                 .font(HomeType.label)
                 .foregroundStyle(Color.white)
         }
-        .accessibilityElement(children: .combine)
-        .padding(.horizontal, FDS.Spacing.lg).padding(.vertical, FDS.Spacing.md).background { ForgeMaterialFill() }.clipShape(Capsule())
+        .padding(.horizontal, FDS.Spacing.lg)
+        .padding(.vertical, FDS.Spacing.md)
+        .background { ForgeMaterialFill() }
+        .clipShape(Capsule())
         .accessibilityElement(children: .combine)
     }
 
@@ -363,7 +390,7 @@ struct FormCheckCameraView: View {
     private func scoreRing(_ fb: FormFeedback, tint: Color) -> some View {
         let size = ForgeLayout.scaledCap(scoreRingSize, base: 54)
         return ZStack {
-            Circle().stroke(Color.white.opacity(0.12), lineWidth: 5)
+            Circle().stroke(Color.trackFill, lineWidth: 5)
             Circle()
                 .trim(from: 0, to: CGFloat(fb.score) / 100)
                 .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
@@ -451,7 +478,7 @@ struct FormCheckCameraView: View {
                 controlLabel("Auto")
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.94))
         .accessibilityLabel("Auto coach")
         .accessibilityValue(autoCoach ? "On" : "Off")
         .accessibilityHint("Checks your form every few seconds")
@@ -469,7 +496,7 @@ struct FormCheckCameraView: View {
                 controlLabel("Check form")
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.94))
         .disabled(aria.isAnalyzing || (camera.status != .running && camera.status != .unavailable))
         .accessibilityLabel("Check form")
         .accessibilityHint("Takes a photo for ARIA to read")
@@ -490,7 +517,7 @@ struct FormCheckCameraView: View {
                 controlLabel("Done")
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.94))
         .accessibilityLabel("Done")
     }
 

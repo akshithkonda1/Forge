@@ -39,6 +39,10 @@ final class MenstrualHealthStore: ObservableObject {
     @Published var forecastArchive: [CycleForecastRecord] = []
     @Published var lastEvaluation: CycleDataEvaluation = .empty
     @Published var lastAriaBrief: CycleAriaAnalyst.Brief?
+    /// Calibrated predictive forecast from `POST /cycle/predict` with deterministic on-device fallback.
+    @Published var predictiveForecast: CyclePredictiveForecast?
+    @Published var isLoadingForecast = false
+    var forecastRefreshTask: Task<Void, Never>?
     @Published var lastTeachingMessage: String?
     /// Last live next-period median we advertised (cache; archive is source of truth).
     @Published var lastAdvertisedNextPeriodMedian: String?
@@ -138,8 +142,152 @@ final class MenstrualHealthStore: ObservableObject {
 
     func persistCoachingPrefs() { persistVault() }
 
+    // MARK: - Dual View & Personalization
+
+    /// Active viewing mode for women / cycle owners (`.aiPowered` vs `.clinical`).
+    var personalViewMode: CyclePersonalViewMode {
+        get { settings.personalViewMode }
+        set { setPersonalViewMode(newValue) }
+    }
+
+    func setPersonalViewMode(_ mode: CyclePersonalViewMode) {
+        guard settings.personalViewMode != mode else { return }
+        var s = settings
+        s.personalViewMode = mode
+        settings = s
+        persistSettings()
+    }
+
+    /// Owner's personal focus priority for Cycle Health greetings & highlights.
+    var personalFocus: CyclePersonalFocus {
+        get { settings.personalFocus }
+        set { setPersonalFocus(newValue) }
+    }
+
+    func setPersonalFocus(_ focus: CyclePersonalFocus) {
+        guard settings.personalFocus != focus else { return }
+        var s = settings
+        s.personalFocus = focus
+        settings = s
+        persistSettings()
+    }
+
+    func setPersonalGreetingName(_ name: String?) {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = (trimmed?.isEmpty == false) ? trimmed : nil
+        guard settings.personalGreetingName != normalized else { return }
+        var s = settings
+        s.personalGreetingName = normalized
+        settings = s
+        persistSettings()
+    }
+
+    func isSectionVisible(_ section: CyclePersonalSection) -> Bool {
+        settings.isSectionVisible(section)
+    }
+
+    var visibleSections: [CyclePersonalSection] {
+        settings.visibleSections
+    }
+
+    func setSection(_ section: CyclePersonalSection, visible: Bool) {
+        var s = settings
+        if visible {
+            s.hiddenSections.remove(section)
+        } else {
+            s.hiddenSections.insert(section)
+        }
+        guard s.hiddenSections != settings.hiddenSections else { return }
+        settings = s
+        persistSettings()
+    }
+
+    func toggleSection(_ section: CyclePersonalSection) {
+        setSection(section, visible: !isSectionVisible(section))
+    }
+
+    func resetVisibleSections() {
+        guard !settings.hiddenSections.isEmpty else { return }
+        var s = settings
+        s.hiddenSections = []
+        settings = s
+        persistSettings()
+    }
+
+    // MARK: - Access Role & Strict Partner-Shared Privacy Boundary
+
+    /// True when this user accesses Cycle Health strictly in supporter / partner mode
+    /// (male or non-cycling profile without personal cycle tracking enabled).
+    ///
+    /// Supporter-only users MUST NEVER see unshared personal logs or predictions —
+    /// only explicitly shared `PartnerCycleDigest` data when she shares it.
+    func isPartnerOnlySupporter(for profile: UserProfile) -> Bool {
+        !settings.enabled
+            && profile.gender != .female
+            && profile.biologicalSex?.cycleAutoEnabled != true
+    }
+
+    /// Resolved access role for Cycle Health UI presentation.
+    func accessRole(for profile: UserProfile) -> CycleAccessRole {
+        isPartnerOnlySupporter(for: profile) ? .supporter : .personal
+    }
+
+    /// True only when personal cycle tracking is enabled and the user is not in
+    /// supporter-only mode.
+    func canViewPersonalCycleData(for profile: UserProfile) -> Bool {
+        settings.enabled && !isPartnerOnlySupporter(for: profile)
+    }
+
+    /// Active (non-paused) digests explicitly shared with this user by a partner/owner.
+    var activeSharedPartnerDigests: [PartnerCycleSharing.ReceivedDigest] {
+        PartnerCycleSharing.shared.receivedDigests.filter { $0.digest.phase != .unknown }
+    }
+
+    /// True ONLY when at least one partner has explicitly shared a live (non-paused) digest.
+    var hasSharedPartnerDigest: Bool {
+        !activeSharedPartnerDigests.isEmpty
+    }
+
+    /// Strict read-only state for what a male / supporter user may view on the Cycle Health
+    /// page. Reads ONLY from `PartnerCycleSharing.shared.receivedDigests` — never from
+    /// unshared local logs or predictions.
+    var partnerSharedAccessState: PartnerSharedAccessState {
+        partnerSharedAccessState(selectedOwnerID: nil)
+    }
+
+    func partnerSharedAccessState(selectedOwnerID: String?) -> PartnerSharedAccessState {
+        let received = PartnerCycleSharing.shared.receivedDigests
+        guard !received.isEmpty else { return .waitingForShare }
+
+        let target: PartnerCycleSharing.ReceivedDigest = {
+            if let ownerID = selectedOwnerID,
+               let match = received.first(where: { $0.id == ownerID }) {
+                return match
+            }
+            if let active = received.first(where: { $0.digest.phase != .unknown }) {
+                return active
+            }
+            return received[0]
+        }()
+
+        if target.digest.phase == .unknown {
+            return .sharingPaused(ownerName: target.ownerName)
+        }
+        return .shared(
+            id: target.id,
+            ownerName: target.ownerName,
+            role: target.role,
+            digest: target.digest,
+            ariaPartnerGuidance: CycleAriaAnalyst.partnerGuidance(for: target.digest)
+        )
+    }
+
     /// Account deletion. Removes logs, people you support, and the encrypted vault.
     func eraseForAccountDeletion() {
+        forecastRefreshTask?.cancel()
+        forecastRefreshTask = nil
+        predictiveForecast = nil
+        isLoadingForecast = false
         supportedPeople = []
         selectedPersonId = nil
         partnerLogs = []

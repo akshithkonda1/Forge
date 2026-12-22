@@ -15,25 +15,18 @@ struct DifficultyConceivingGuideView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+                ForgeScreenStack(top: FDS.Spacing.lg) {
                     intro
                     stepsCard
                     specialistsCard
-                    ForgePrimaryButton(
-                        title: "Ask ARIA to walk this with me",
-                        icon: "heart.text.square",
-                        accent: .ember,
-                        action: onAskARIA
-                    )
+                    ariaWalkthroughSection
                     Text(SexualHealthCurriculum.medicalDisclaimer)
                         .font(HomeType.micro)
                         .foregroundStyle(Color.textTertiary)
                         .forgeWrapping()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .forgeScreenInsets(top: FDS.Spacing.lg)
             }
-            .background(Color.background.ignoresSafeArea())
+            .forgeScreenBackground(accent: .ember)
             .navigationTitle("Taking longer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -124,5 +117,24 @@ struct DifficultyConceivingGuideView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .accessibilityValue(when)
+    }
+
+    private var ariaWalkthroughSection: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            HStack(spacing: ForgeLayout.rowGap) {
+                ARIAIdentityMark(state: .idle, mood: .calm, size: 24, amplitude: 0.2)
+                Text("ARIA helps you prepare questions for a clinician on this iPhone.")
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+            }
+            .accessibilityElement(children: .combine)
+            ForgePrimaryButton(
+                title: "Ask ARIA to walk this with me",
+                icon: "heart.text.square",
+                accent: .ember,
+                action: onAskARIA
+            )
+        }
     }
 }
