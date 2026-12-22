@@ -303,3 +303,69 @@ struct AriaNestMarkStandBy: View {
         return path
     }
 }
+
+/// Static, zero-clock Forge Nest emblem for iOS Widgets, Live Activities, and
+/// compact headers. Uses `AriaNestGeometry` soft-hex rings and ember hearth core.
+public struct ForgeNestBadgeView: View {
+    public var size: CGFloat
+    public var isVibrant: Bool
+
+    public init(size: CGFloat = 16, isVibrant: Bool = false) {
+        self.size = size
+        self.isVibrant = isVibrant
+    }
+
+    public var body: some View {
+        ZStack {
+            ForEach(0..<AriaNestGeometry.ringCount, id: \.self) { idx in
+                let pose = AriaNestGeometry.livingHex(
+                    index: idx,
+                    time: AriaNestGeometry.stillPose,
+                    presence: .idle,
+                    amplitude: 0.25,
+                    reduceMotion: true
+                )
+                ForgeNestBadgeHexShape(wavePhase: pose.wavePhase, waveAmp: pose.waveAmp)
+                    .stroke(
+                        Color(forgeHex: isVibrant ? AriaNestGeometry.StandBy.clockHex : AriaNestGeometry.ringHex(at: idx))
+                            .opacity(min(1, pose.opacity)),
+                        lineWidth: max(1, size * 0.085)
+                    )
+                    .frame(width: size * CGFloat(pose.rx), height: size * CGFloat(pose.ry))
+                    .rotationEffect(.radians(pose.rotation))
+            }
+
+            Circle()
+                .fill(Color(forgeHex: isVibrant ? AriaNestGeometry.StandBy.clockHex : AriaNestGeometry.forgeOrangeHex))
+                .frame(width: size * 0.28, height: size * 0.28)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct ForgeNestBadgeHexShape: Shape {
+    var wavePhase: Double
+    var waveAmp: Double
+
+    func path(in rect: CGRect) -> Path {
+        let points = AriaNestGeometry.nestRingPoints(
+            roundness: AriaNestGeometry.cornerRoundness,
+            wavePhase: wavePhase,
+            waveAmp: waveAmp
+        )
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let halfW = rect.width * 0.5
+        let halfH = rect.height * 0.5
+        var path = Path()
+        for (i, pt) in points.enumerated() {
+            let mapped = CGPoint(
+                x: center.x + CGFloat(pt.x) * halfW,
+                y: center.y + CGFloat(pt.y) * halfH
+            )
+            if i == 0 { path.move(to: mapped) } else { path.addLine(to: mapped) }
+        }
+        path.closeSubpath()
+        return path
+    }
+}

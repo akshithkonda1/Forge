@@ -19,30 +19,47 @@ struct ForgeWorkoutLiveActivity: Widget {
             let accent = zoneColor(live)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label(live.workoutType.displayName, systemImage: live.workoutType.symbolName)
-                        .font(ForgeFont.sans(13, weight: .semibold))
-                        .foregroundStyle(accent)
+                    HStack(spacing: ForgeDS.Spacing.xs) {
+                        ZStack {
+                            Circle()
+                                .fill(accent.opacity(0.22))
+                                .frame(width: 24, height: 24)
+                            Image(systemName: live.workoutType.symbolName)
+                                .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                                .foregroundStyle(accent)
+                        }
+                        Text(live.workoutType.displayName)
+                            .font(ForgeFont.sans(13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(live.elapsedLabel)
-                        .font(ForgeFont.sans(15, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .contentTransition(.numericText())
+                    HStack(spacing: ForgeDS.Spacing.xs) {
+                        if let zone = live.zoneNumber {
+                            Text("Z\(zone)")
+                                .font(ForgeFont.sans(11, weight: .bold))
+                                .foregroundStyle(accent)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(accent.opacity(0.2)))
+                        }
+                        Text(live.elapsedLabel)
+                            .font(ForgeFont.sans(15, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .contentTransition(.numericText())
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
-                        HStack(spacing: ForgeDS.Spacing.md) {
+                        HStack(spacing: ForgeDS.Spacing.sm) {
                             if let bpm = live.heartRate {
                                 Label("\(Int(bpm))", systemImage: "heart.fill")
-                                    .font(ForgeFont.sans(12))
+                                    .font(ForgeFont.sans(12, weight: .semibold))
+                                    .monospacedDigit()
                                     .foregroundStyle(accent)
                                     .contentTransition(.numericText())
-                            }
-                            if let zone = live.zoneNumber {
-                                Text("Zone \(zone)")
-                                    .font(ForgeFont.sans(12, weight: .medium))
-                                    .foregroundStyle(.secondary)
                             }
                             if let exercise = live.currentExerciseName {
                                 Text(exercise)
@@ -51,7 +68,16 @@ struct ForgeWorkoutLiveActivity: Widget {
                                     .lineLimit(1)
                             }
                             Spacer()
+                            HStack(spacing: 4) {
+                                ForgeNestBadgeView(size: 12)
+                                Text("Watch")
+                                    .font(ForgeFont.sans(10, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+
+                        WorkoutZoneStrip(activeZone: live.zoneNumber)
+
                         if let setIdx = live.currentSetIndex, let totalSets = live.totalSetsInExercise, totalSets > 0 {
                             Gauge(value: Double(min(setIdx + 1, totalSets)), in: 0...Double(totalSets)) {
                                 EmptyView()
@@ -82,6 +108,23 @@ struct ForgeWorkoutLiveActivity: Widget {
     }
 }
 
+private struct WorkoutZoneStrip: View {
+    let activeZone: Int?
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(1...5, id: \.self) { number in
+                let zone = ForgeHRZones.zone(number: number)
+                let isActive = activeZone == number
+                Capsule()
+                    .fill(zone.color.opacity(isActive ? 1.0 : 0.25))
+                    .frame(height: isActive ? 5 : 3.5)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 private struct LockScreenWorkoutView: View {
     let state: WorkoutLiveState
 
@@ -92,24 +135,34 @@ private struct LockScreenWorkoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
-            HStack(spacing: 14) {
-                Image(systemName: state.workoutType.symbolName)
-                    .font(.system(size: ForgeDS.Icon.xl, weight: .semibold))
-                    .foregroundStyle(accent)
+            HStack(spacing: ForgeDS.Spacing.md) {
+                ZStack {
+                    Circle()
+                        .stroke(accent.opacity(0.28), lineWidth: 3)
+                    Circle()
+                        .fill(accent.opacity(0.16))
+                    Image(systemName: state.workoutType.symbolName)
+                        .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
+                        .foregroundStyle(accent)
+                }
+                .frame(width: 40, height: 40)
 
-                VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
-                    Text(title)
-                        .font(ForgeFont.sans(14, weight: .semibold))
-                        .foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        ForgeNestBadgeView(size: 13)
+                        Text(title)
+                            .font(ForgeFont.sans(14, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
                     Text(subtitle)
                         .font(ForgeFont.sans(12))
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(.white.opacity(0.74))
                         .lineLimit(1)
                 }
 
-                Spacer()
+                Spacer(minLength: 0)
 
-                VStack(alignment: .trailing, spacing: ForgeDS.Spacing.xxs) {
+                VStack(alignment: .trailing, spacing: 2) {
                     Text(state.elapsedLabel)
                         .font(ForgeFont.sans(22, weight: .bold))
                         .monospacedDigit()
@@ -117,12 +170,16 @@ private struct LockScreenWorkoutView: View {
                         .contentTransition(.numericText())
                     if let bpm = state.heartRate {
                         Label("\(Int(bpm))", systemImage: "heart.fill")
-                            .font(ForgeFont.sans(12, weight: .medium))
+                            .font(ForgeFont.sans(12, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(accent)
                             .contentTransition(.numericText())
                     }
                 }
             }
+
+            WorkoutZoneStrip(activeZone: state.zoneNumber)
+
             if let setIdx = state.currentSetIndex, let totalSets = state.totalSetsInExercise, totalSets > 0 {
                 Gauge(value: Double(min(setIdx + 1, totalSets)), in: 0...Double(totalSets)) {
                     EmptyView()

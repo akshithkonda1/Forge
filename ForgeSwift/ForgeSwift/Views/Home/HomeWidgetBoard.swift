@@ -95,21 +95,32 @@ private struct HomePinnedWidgetCard: View {
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-                HStack {
-                    Image(systemName: kind.systemImage)
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
-                        .foregroundStyle(accent)
+                HStack(spacing: FDS.Spacing.xs) {
+                    ZStack {
+                        Circle()
+                            .fill(accent.opacity(0.18))
+                            .frame(width: 24, height: 24)
+                        Image(systemName: kind.systemImage)
+                            .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                            .foregroundStyle(accent)
+                    }
                     Text(kind.title.uppercased())
                         .font(FDS.TypeScale.Dynamic.micro)
                         .tracking(0.5)
                         .foregroundColor(.textTertiary)
                     Spacer(minLength: 0)
+                    if !editing {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                            .foregroundStyle(Color.textTertiary)
+                            .accessibilityHidden(true)
+                    }
                 }
                 content
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-            .forgeContentCard(padding: FDS.Spacing.md)
+            .forgeContentCard(tint: accent, padding: FDS.Spacing.md)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(kind.title). \(lines.primary). \(lines.secondary)")

@@ -339,6 +339,13 @@ struct ActiveWorkoutView: View {
                         energy: TrainIntensityChrome.tone(intensity)
                     )
                 }
+                let watchMonitor = WorkoutActivityCoordinator.shared.monitor
+                if watchMonitor.isReachable || watchMonitor.isLiveActivityActive {
+                    ForgeVibeChip(
+                        label: watchMonitor.isReachable ? "Watch · Live" : "Live Activity",
+                        energy: .vitality
+                    )
+                }
             }
         }
         .accessibilityElement(children: .combine)

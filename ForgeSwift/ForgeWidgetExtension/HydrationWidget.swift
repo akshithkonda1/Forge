@@ -38,23 +38,40 @@ struct HydrationWidgetView: View {
     }
 
     private var small: some View {
-        VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
-            WidgetChrome.eyebrow("Hydration", color: tint)
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
+            HStack {
+                WidgetChrome.eyebrow("Hydration", color: tint)
+                ZStack {
+                    Circle()
+                        .stroke(tint.opacity(0.22), lineWidth: 2.5)
+                    Circle()
+                        .trim(from: 0, to: snap.hydrationFraction)
+                        .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Image(systemName: "drop.fill")
+                        .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                .frame(width: 24, height: 24)
+            }
+
             Text(format(snap.hydrationMl))
-                .font(ForgeFont.sans(28, weight: .bold))
+                .font(ForgeFont.sans(26, weight: .bold))
+                .monospacedDigit()
                 .foregroundStyle(ForgePalette.textPrimary)
                 .contentTransition(.numericText())
             Text("of \(format(snap.hydrationTargetMl))")
-                .font(ForgeFont.sans(.caption))
+                .font(ForgeFont.sans(.caption2))
                 .foregroundStyle(ForgePalette.textSecondary)
-            Gauge(value: snap.hydrationFraction) { EmptyView() }
-                .gaugeStyle(.linearCapacity)
-                .tint(tint)
+
             Spacer(minLength: 0)
+
             Button(intent: LogWaterGlassIntent()) {
-                Label("Log a glass", systemImage: "plus")
+                Label("Log glass", systemImage: "plus")
                     .font(.caption.weight(.semibold))
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.borderedProminent)
             .tint(tint)
         }
         .padding(ForgeDS.Spacing.lg)
@@ -66,30 +83,42 @@ struct HydrationWidgetView: View {
                 WidgetChrome.eyebrow("Hydration", color: tint)
                 Text(format(snap.hydrationMl))
                     .font(ForgeFont.sans(32, weight: .bold))
+                    .monospacedDigit()
                     .foregroundStyle(ForgePalette.textPrimary)
+                    .contentTransition(.numericText())
                 Text("of \(format(snap.hydrationTargetMl)) · \(Int((snap.hydrationFraction * 100).rounded()))%")
                     .font(ForgeFont.sans(.caption))
+                    .monospacedDigit()
                     .foregroundStyle(ForgePalette.textSecondary)
                 Gauge(value: snap.hydrationFraction) { EmptyView() }
                     .gaugeStyle(.linearCapacity)
                     .tint(tint)
                 Spacer(minLength: 0)
             }
-            VStack {
-                Spacer()
+
+            ZStack {
+                Circle()
+                    .stroke(tint.opacity(0.2), lineWidth: 5)
+                Circle()
+                    .trim(from: 0, to: snap.hydrationFraction)
+                    .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+
                 Button(intent: LogWaterGlassIntent()) {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 2) {
                         Image(systemName: "plus")
-                            .font(.title3.weight(.bold))
+                            .font(.headline.weight(.bold))
                         Text("Glass")
                             .font(.caption2.weight(.semibold))
                     }
-                    .frame(width: 64, height: 64)
+                    .frame(width: 60, height: 60)
+                    .background(Circle().fill(tint.opacity(0.2)))
                 }
-                .tint(tint)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.plain)
+                .foregroundStyle(tint)
                 .accessibilityLabel("Log a glass")
             }
+            .frame(width: 78, height: 78)
         }
         .padding(ForgeDS.Spacing.lg)
     }
