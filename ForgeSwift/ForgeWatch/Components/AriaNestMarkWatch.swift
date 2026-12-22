@@ -233,7 +233,17 @@ struct WatchAriaSheet: View {
 
     var onStartReset: (() -> Void)? = nil
 
+    enum PromptTopic: String, CaseIterable, Identifiable {
+        case workout = "Workout pick"
+        case sleep = "Sleep tonight"
+        case trend = "Readiness note"
+
+        var id: String { rawValue }
+    }
+
     @State private var presence: AriaNestGeometry.Presence = .idle
+    @State private var selectedTopic: PromptTopic? = nil
+    @State private var topicReply: String? = nil
     private let telemetry = PhoneLinkService.shared.telemetry
 
     private var streamTint: Color {
@@ -253,6 +263,28 @@ struct WatchAriaSheet: View {
 
                 briefCard
 
+                quickPromptsRow
+
+                if let topicReply {
+                    Text(topicReply)
+                        .font(ForgeType.Compact.caption)
+                        .foregroundStyle(ForgePalette.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(ForgeDS.Spacing.md)
+                        .background(
+                            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                                .fill(ForgePalette.surfaceElevated)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                                        .stroke(ForgePalette.ember.opacity(0.35), lineWidth: 0.75)
+                                )
+                        )
+                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                }
+
+                contextSwitchStrip
+
                 if let rec = aria.recommendation {
                     HapticButton(haptic: .click) {
                         dismiss()
@@ -271,6 +303,7 @@ struct WatchAriaSheet: View {
             .padding(.horizontal, 2)
         }
         .navigationTitle("ARIA & Link")
+        .forgeAnimation(ForgeMotion.snappy, value: topicReply)
     }
 
     private var heroHeader: some View {
@@ -279,10 +312,19 @@ struct WatchAriaSheet: View {
                 cycleNestPulse()
             } label: {
                 ZStack {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [ForgePalette.ember.opacity(presence == .idle ? 0.14 : 0.34), Color.clear],
+                                center: .center,
+                                startRadius: 6,
+                                endRadius: 42
+                            )
+                        )
+                        .frame(width: 84, height: 84)
                     AriaNestMarkWatch(presence: presence, size: 64)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, ForgeDS.Spacing.xs)
             }
             .buttonStyle(WatchCardPressStyle(scale: 0.94))
             .accessibilityLabel("ARIA Nest")
@@ -318,6 +360,114 @@ struct WatchAriaSheet: View {
                         .stroke(ForgePalette.ember.opacity(0.28), lineWidth: 0.75)
                 )
         )
+    }
+
+    private var quickPromptsRow: some View {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
+            Text("ASK ARIA")
+                .font(ForgeType.Compact.micro)
+                .foregroundStyle(ForgePalette.textTertiary)
+                .tracking(0.8)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: ForgeDS.Spacing.xs) {
+                    ForEach(PromptTopic.allCases) { topic in
+                        let active = selectedTopic == topic
+                        HapticButton(haptic: .click) {
+                            answer(topic: topic)
+                        } label: {
+                            Text(topic.rawValue)
+                                .font(ForgeType.Compact.micro)
+                                .foregroundStyle(active ? ForgePalette.ink : ForgePalette.textPrimary)
+                                .padding(.horizontal, ForgeDS.Spacing.sm)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(active ? ForgePalette.ember : ForgePalette.surface)
+                                        .overlay(
+                                            Capsule(style: .continuous)
+                                                .stroke(active ? ForgePalette.ember : ForgePalette.border, lineWidth: 0.6)
+                                        )
+                                )
+                        }
+                        .buttonStyle(WatchCardPressStyle(scale: 0.95))
+                    }
+                }
+            }
+        }
+    }
+
+    private var contextSwitchStrip: some View {
+        VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
+            Text("CONTEXT")
+                .font(ForgeType.Compact.micro)
+                .foregroundStyle(ForgePalette.textTertiary)
+                .tracking(0.8)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: ForgeDS.Spacing.xs) {
+                    ForEach(LifestyleMode.allCases) { mode in
+                        let active = contextEngine.currentMode == mode
+                        HapticButton(haptic: .click) {
+                            contextEngine.setMode(active ? nil : mode)
+                            cycleNestPulse()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: mode.symbolName)
+                                    .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                                Text(mode.displayName)
+                                    .font(ForgeType.Compact.micro)
+                            }
+                            .foregroundStyle(active ? ForgePalette.ink : mode.accentColor)
+                            .padding(.horizontal, ForgeDS.Spacing.sm)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(active ? mode.accentColor : ForgePalette.surface)
+                                    .overlay(
+                                        Capsule(style: .continuous)
+                                            .stroke(mode.accentColor.opacity(0.4), lineWidth: 0.6)
+                                    )
+                            )
+                        }
+                        .buttonStyle(WatchCardPressStyle(scale: 0.95))
+                    }
+                }
+            }
+        }
+    }
+
+    private func answer(topic: PromptTopic) {
+        selectedTopic = topic
+        presence = .speaking
+        let ctx = aria.lastContext ?? WatchARIAContext()
+        switch topic {
+        case .workout:
+            let suggestion = WorkoutSuggestionEngine.suggest(for: ctx)
+            topicReply = "Suggested: \(suggestion.type.displayName) in Zone \(suggestion.targetZone). \(suggestion.reason)"
+        case .sleep:
+            if let night = health.sleepSummary {
+                topicReply = "Last night: \(night.durationLabel) (\(Int(night.deepMinutes.rounded()))m deep, \(Int(night.remMinutes.rounded()))m REM). Keep wind-down steady tonight."
+            } else {
+                topicReply = "No recent sleep sample on Watch yet. Keep your watch on overnight for tailored stage guidance."
+            }
+        case .trend:
+            var parts: [String] = []
+            if let r = health.readiness {
+                parts.append("Readiness \(r.overall) (\(r.band.label))")
+            }
+            if let hrv = health.hrvRecentMs {
+                parts.append("HRV \(Int(hrv.rounded()))ms")
+            }
+            if let rhr = health.restingHeartRate {
+                parts.append("RHR \(Int(rhr.rounded()))bpm")
+            }
+            topicReply = parts.isEmpty
+                ? "Signals are still warming up — check back once Health data syncs."
+                : parts.joined(separator: " · ") + ". " + (aria.recommendation?.reason ?? "Steady pace fits today.")
+        }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_100_000_000)
+            presence = .idle
+        }
     }
 
     private var streamMonitorCard: some View {

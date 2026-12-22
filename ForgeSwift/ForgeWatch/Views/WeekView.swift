@@ -242,18 +242,37 @@ struct WeekView: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(Array(health.recentNights.prefix(7).enumerated()), id: \.offset) { _, night in
-                    HStack {
-                        Text(night.start.map(Self.dayLabel) ?? "—")
-                            .font(ForgeFont.sans(11))
-                            .foregroundStyle(ForgePalette.textSecondary)
-                            .frame(width: 34, alignment: .leading)
-                        Text(night.durationLabel)
-                            .font(ForgeFont.sans(12, weight: .medium))
-                            .foregroundStyle(ForgePalette.textPrimary)
-                        Spacer(minLength: 0)
-                        Text("\(Int(night.deepMinutes.rounded()))m deep")
-                            .font(ForgeType.Compact.micro)
-                            .foregroundStyle(ForgePalette.textTertiary)
+                    let goalFraction = min(1, max(0.15, night.totalMinutes / 480.0))
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(night.start.map(Self.dayLabel) ?? "—")
+                                .font(ForgeFont.sans(11, weight: .medium))
+                                .foregroundStyle(ForgePalette.textSecondary)
+                                .frame(width: 34, alignment: .leading)
+                            Text(night.durationLabel)
+                                .font(ForgeFont.sans(12, weight: .semibold))
+                                .foregroundStyle(ForgePalette.textPrimary)
+                            Spacer(minLength: 0)
+                            Text("\(Int(night.deepMinutes.rounded()))m deep")
+                                .font(ForgeType.Compact.micro)
+                                .foregroundStyle(ForgePalette.indigo)
+                        }
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(ForgePalette.surfaceElevated)
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [ForgePalette.indigo, ForgePalette.steelLight],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: max(6, geo.size.width * CGFloat(goalFraction)))
+                            }
+                        }
+                        .frame(height: 4)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -300,6 +319,20 @@ private struct Sparkline: View {
                 let y = size.height * (1 - CGFloat(normalized)) * 0.86 + size.height * 0.07
                 return CGPoint(x: x, y: y)
             }
+
+            var areaPath = Path()
+            areaPath.move(to: CGPoint(x: 0, y: size.height))
+            for index in 0..<values.count { areaPath.addLine(to: point(index)) }
+            areaPath.addLine(to: CGPoint(x: size.width, y: size.height))
+            areaPath.closeSubpath()
+            context.fill(
+                areaPath,
+                with: .linearGradient(
+                    Gradient(colors: [ForgePalette.steel.opacity(0.28), Color.clear]),
+                    startPoint: CGPoint(x: 0, y: 0),
+                    endPoint: CGPoint(x: 0, y: size.height)
+                )
+            )
 
             var path = Path()
             path.move(to: point(0))

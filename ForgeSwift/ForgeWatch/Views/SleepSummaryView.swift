@@ -188,18 +188,39 @@ struct SleepSummaryView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: ForgeDS.Spacing.sm) {
-            Text(health.sleepSummary?.durationLabel ?? HomeWidgetSleepDisplay.emptyCopy)
-                .font(ForgeType.metric(28))
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-                .foregroundStyle(ForgePalette.textPrimary)
-            if let quality = health.sleepQuality, quality > 0 {
-                Text("quality \(quality) · \(HomeWidgetSleepDisplay.estimateLabel)")
-                    .font(ForgeType.Compact.caption)
-                    .foregroundStyle(ForgePalette.indigo)
+        HStack(alignment: .center, spacing: ForgeDS.Spacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(health.sleepSummary?.durationLabel ?? HomeWidgetSleepDisplay.emptyCopy)
+                    .font(ForgeType.metric(28))
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                    .foregroundStyle(ForgePalette.textPrimary)
+                if let start = health.sleepSummary?.start, let end = health.sleepSummary?.end {
+                    Text("\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))")
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(ForgePalette.textTertiary)
+                }
             }
             Spacer(minLength: 0)
+            if let quality = health.sleepQuality, quality > 0 {
+                ZStack {
+                    Circle()
+                        .stroke(ForgePalette.indigo.opacity(0.24), lineWidth: 3.5)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(min(100, quality)) / 100)
+                        .stroke(ForgePalette.indigo, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    VStack(spacing: -1) {
+                        Text("\(quality)")
+                            .font(ForgeType.metric(13))
+                            .foregroundStyle(ForgePalette.textPrimary)
+                        Text(HomeWidgetSleepDisplay.estimateLabel)
+                            .font(ForgeType.Compact.micro)
+                            .foregroundStyle(ForgePalette.indigo)
+                    }
+                }
+                .frame(width: 40, height: 40)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(headerAccessibility)

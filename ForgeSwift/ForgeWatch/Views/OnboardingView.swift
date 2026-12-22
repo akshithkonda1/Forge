@@ -68,16 +68,33 @@ struct OnboardingView: View {
                     }
                 } label: {
                     VStack(spacing: ForgeDS.Spacing.xs) {
-                        AriaNestMarkWatch(
-                            presence: nestAwake ? .speaking : .idle,
-                            size: 72,
-                            amplitude: nestAwake ? 0.65 : 0.32
-                        )
+                        ZStack {
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [
+                                            ForgePalette.ember.opacity(nestAwake ? 0.34 : 0.16),
+                                            Color.clear
+                                        ],
+                                        center: .center,
+                                        startRadius: 8,
+                                        endRadius: 46
+                                    )
+                                )
+                                .frame(width: 90, height: 90)
+                                .scaleEffect(nestAwake && !reduceMotion ? 1.08 : 1.0)
+
+                            AriaNestMarkWatch(
+                                presence: nestAwake ? .speaking : .idle,
+                                size: 72,
+                                amplitude: nestAwake ? 0.65 : 0.32
+                            )
+                        }
                         Text(nestAwake ? "ARIA is ready" : "Tap ARIA")
                             .font(ForgeType.Compact.micro)
                             .foregroundStyle(nestAwake ? ForgePalette.ember : ForgePalette.textTertiary)
                     }
-                    .padding(.vertical, ForgeDS.Spacing.xs)
+                    .padding(.vertical, ForgeDS.Spacing.xxs)
                 }
                 .buttonStyle(WatchCardPressStyle(scale: 0.94))
                 .accessibilityLabel("ARIA")
@@ -148,10 +165,15 @@ struct OnboardingView: View {
     }
 
     private func pillarTile(icon: String, label: String, tint: Color) -> some View {
-        VStack(spacing: 3) {
-            Image(systemName: icon)
-                .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
-                .foregroundStyle(tint)
+        VStack(spacing: 4) {
+            ZStack {
+                Circle()
+                    .fill(tint.opacity(0.18))
+                    .frame(width: 24, height: 24)
+                Image(systemName: icon)
+                    .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                    .foregroundStyle(tint)
+            }
             Text(label)
                 .font(ForgeType.Compact.micro)
                 .foregroundStyle(ForgePalette.textSecondary)
@@ -163,7 +185,14 @@ struct OnboardingView: View {
                 .fill(ForgePalette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
-                        .stroke(ForgePalette.border, lineWidth: 0.5)
+                        .stroke(
+                            LinearGradient(
+                                colors: [tint.opacity(0.38), ForgePalette.border],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.75
+                        )
                 )
         )
     }
@@ -174,9 +203,9 @@ struct OnboardingView: View {
                 stepBadge(current: 2)
 
                 HStack(spacing: ForgeDS.Spacing.xs) {
-                    permissionBadge("Sleep", tint: ForgePalette.indigo)
-                    permissionBadge("Heart", tint: ForgePalette.ember)
-                    permissionBadge("Activity", tint: ForgePalette.success)
+                    permissionBadge("Sleep", icon: "moon.stars.fill", tint: ForgePalette.indigo)
+                    permissionBadge("Heart", icon: "waveform.path.ecg", tint: ForgePalette.ember)
+                    permissionBadge("Move", icon: "figure.run", tint: ForgePalette.success)
                 }
                 .accessibilityHidden(true)
 
@@ -251,16 +280,21 @@ struct OnboardingView: View {
         }
     }
 
-    private func permissionBadge(_ title: String, tint: Color) -> some View {
-        Text(title)
-            .font(ForgeType.Compact.micro)
-            .foregroundStyle(tint)
-            .padding(.horizontal, ForgeDS.Spacing.sm)
-            .padding(.vertical, ForgeDS.Spacing.xxs + 1)
-            .background(
-                Capsule()
-                    .fill(tint.opacity(0.14))
-                    .overlay(Capsule().stroke(tint.opacity(0.32), lineWidth: 0.5))
-            )
+    private func permissionBadge(_ title: String, icon: String, tint: Color) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                .foregroundStyle(tint)
+            Text(title)
+                .font(ForgeType.Compact.micro)
+                .foregroundStyle(tint)
+        }
+        .padding(.horizontal, ForgeDS.Spacing.sm)
+        .padding(.vertical, ForgeDS.Spacing.xxs + 2)
+        .background(
+            Capsule()
+                .fill(tint.opacity(0.14))
+                .overlay(Capsule().stroke(tint.opacity(0.32), lineWidth: 0.5))
+        )
     }
 }

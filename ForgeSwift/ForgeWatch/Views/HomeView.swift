@@ -153,10 +153,17 @@ struct HomeView: View {
     }
 
     private var vitalsTriadStrip: some View {
-        HStack(spacing: ForgeDS.Spacing.xs) {
+        let hrvDelta = health.hrvRecentMs.flatMap { recent in
+            health.hrvBaselineMs.map { Int((recent - $0).rounded()) }
+        }
+        let rhrDelta = health.restingHeartRate.flatMap { current in
+            health.restingHeartRateBaseline.map { Int((current - $0).rounded()) }
+        }
+        return HStack(spacing: ForgeDS.Spacing.xs) {
             vitalCapsule(
                 label: "Sleep",
                 value: health.sleepSummary?.durationLabel ?? "–",
+                sublabel: health.readiness?.sleepQuality.flatMap { $0 > 0 ? "Q\($0)" : nil },
                 tint: ForgePalette.indigo
             ) {
                 path.append(.sleep)
@@ -166,6 +173,7 @@ struct HomeView: View {
                 label: "HRV",
                 value: health.hrvRecentMs.map { "\(Int($0.rounded()))" } ?? "–",
                 unit: health.hrvRecentMs != nil ? "ms" : nil,
+                sublabel: hrvDelta.map { $0 >= 0 ? "+\($0)" : "\($0)" },
                 tint: ForgePalette.aurora
             ) {
                 openAriaWithPulse()
@@ -175,6 +183,7 @@ struct HomeView: View {
                 label: "RHR",
                 value: health.restingHeartRate.map { "\(Int($0.rounded()))" } ?? "–",
                 unit: health.restingHeartRate != nil ? "bpm" : nil,
+                sublabel: rhrDelta.map { $0 >= 0 ? "+\($0)" : "\($0)" },
                 tint: ForgePalette.ember
             ) {
                 openAriaWithPulse()
@@ -186,14 +195,23 @@ struct HomeView: View {
         label: String,
         value: String,
         unit: String? = nil,
+        sublabel: String? = nil,
         tint: Color,
         action: @escaping () -> Void
     ) -> some View {
         HapticButton(haptic: .click, action: action) {
             VStack(spacing: 1) {
-                Text(label.uppercased())
-                    .font(ForgeType.Compact.micro)
-                    .foregroundStyle(tint)
+                HStack(spacing: 2) {
+                    Text(label.uppercased())
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(tint)
+                    if let sublabel {
+                        Text(sublabel)
+                            .font(ForgeType.Compact.micro)
+                            .foregroundStyle(ForgePalette.textTertiary)
+                            .monospacedDigit()
+                    }
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     Text(value)
                         .font(ForgeType.metric(13))
@@ -215,13 +233,20 @@ struct HomeView: View {
                     .fill(ForgePalette.surface)
                     .overlay(
                         RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
-                            .stroke(tint.opacity(0.24), lineWidth: 0.5)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [tint.opacity(0.38), ForgePalette.border],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 0.75
+                            )
                     )
             )
         }
         .buttonStyle(WatchCardPressStyle(scale: 0.96))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(label) \(value) \(unit ?? "")")
+        .accessibilityLabel("\(label) \(value) \(unit ?? "") \(sublabel ?? "")")
     }
 
     // MARK: Header
@@ -324,23 +349,38 @@ struct HomeView: View {
 
     private func suggestedModeBanner(_ mode: LifestyleMode) -> some View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
-            Label("Looks like \(mode.displayName.lowercased())?", systemImage: mode.symbolName)
-                .font(ForgeType.caption(12))
-                .foregroundStyle(ForgePalette.textPrimary)
+            HStack(spacing: ForgeDS.Spacing.sm) {
+                ZStack {
+                    Circle()
+                        .fill(mode.accentColor.opacity(0.2))
+                        .frame(width: 24, height: 24)
+                    Image(systemName: mode.symbolName)
+                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                        .foregroundStyle(mode.accentColor)
+                }
+                Text("Looks like \(mode.displayName.lowercased())?")
+                    .font(ForgeType.caption(12.5))
+                    .foregroundStyle(ForgePalette.textPrimary)
+                    .lineLimit(2)
+            }
             HStack(spacing: ForgeDS.Spacing.sm) {
                 HapticButton(haptic: .click) {
                     contextEngine.acceptSuggestedMode()
                 } label: {
-                    Text("Yes").font(ForgeFont.sans(12, weight: .semibold)).frame(maxWidth: .infinity)
+                    Label("Yes", systemImage: "checkmark")
+                        .font(ForgeFont.sans(12, weight: .semibold))
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-                .tint(mode.accentColor.opacity(0.5))
+                .buttonStyle(.borderedProminent)
+                .tint(mode.accentColor.opacity(0.75))
                 .accessibilityLabel("Yes, set context to \(mode.displayName)")
 
                 HapticButton(haptic: .click) {
                     contextEngine.dismissSuggestedMode()
                 } label: {
-                    Text("No").font(ForgeFont.sans(12)).frame(maxWidth: .infinity)
+                    Label("No", systemImage: "xmark")
+                        .font(ForgeFont.sans(12))
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityLabel("No, dismiss suggestion")
@@ -352,7 +392,14 @@ struct HomeView: View {
                 .fill(ForgePalette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
-                        .stroke(mode.accentColor.opacity(0.35), lineWidth: 0.5)
+                        .stroke(
+                            LinearGradient(
+                                colors: [mode.accentColor.opacity(0.45), ForgePalette.border],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.75
+                        )
                 )
         )
     }
@@ -448,17 +495,49 @@ struct HomeView: View {
         HapticButton(haptic: .click) {
             path.append(.sleep)
         } label: {
-            HStack(spacing: ForgeDS.Spacing.sm) {
-                Image(systemName: "bed.double.fill")
-                    .font(.system(size: ForgeDS.Icon.xs))
-                    .foregroundStyle(ForgePalette.indigo)
-                Text(health.sleepSummary.map(sleepLine) ?? "Sleep summary")
-                    .font(ForgeFont.sans(11.5))
-                    .foregroundStyle(ForgePalette.textSecondary)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: ForgeDS.Icon.xxs))
-                    .foregroundStyle(ForgePalette.textTertiary)
+            VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
+                HStack(spacing: ForgeDS.Spacing.sm) {
+                    ZStack {
+                        Circle()
+                            .fill(ForgePalette.indigo.opacity(0.18))
+                            .frame(width: 24, height: 24)
+                        Image(systemName: "bed.double.fill")
+                            .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                            .foregroundStyle(ForgePalette.indigo)
+                    }
+                    Text(health.sleepSummary.map(sleepLine) ?? "Sleep summary")
+                        .font(ForgeFont.sans(11.5, weight: .medium))
+                        .foregroundStyle(ForgePalette.textPrimary)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                        .foregroundStyle(ForgePalette.textTertiary)
+                }
+
+                if let night = health.sleepSummary {
+                    let total = max(1, night.deepMinutes + night.coreMinutes + night.remMinutes + night.awakeMinutes)
+                    GeometryReader { geo in
+                        HStack(spacing: 1.5) {
+                            if night.deepMinutes > 0 {
+                                Capsule().fill(SleepStage.deep.color)
+                                    .frame(width: max(3, geo.size.width * CGFloat(night.deepMinutes / total)))
+                            }
+                            if night.coreMinutes > 0 {
+                                Capsule().fill(SleepStage.core.color)
+                                    .frame(width: max(3, geo.size.width * CGFloat(night.coreMinutes / total)))
+                            }
+                            if night.remMinutes > 0 {
+                                Capsule().fill(SleepStage.rem.color)
+                                    .frame(width: max(3, geo.size.width * CGFloat(night.remMinutes / total)))
+                            }
+                            if night.awakeMinutes > 0 {
+                                Capsule().fill(SleepStage.awake.color)
+                                    .frame(width: max(2, geo.size.width * CGFloat(night.awakeMinutes / total)))
+                            }
+                        }
+                    }
+                    .frame(height: 4)
+                }
             }
             .padding(ForgeDS.Spacing.md)
             .background(
@@ -466,7 +545,14 @@ struct HomeView: View {
                     .fill(ForgePalette.surface)
                     .overlay(
                         RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
-                            .stroke(ForgePalette.border, lineWidth: 0.5)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [ForgePalette.indigo.opacity(0.35), ForgePalette.border],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 0.75
+                            )
                     )
             )
         }
@@ -486,13 +572,26 @@ struct HomeView: View {
             path.append(.week)
         } label: {
             HStack(spacing: ForgeDS.Spacing.sm) {
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: ForgeDS.Icon.xxs))
-                    .foregroundStyle(ForgePalette.textTertiary)
+                ZStack {
+                    Circle()
+                        .fill(ForgePalette.steel.opacity(0.16))
+                        .frame(width: 22, height: 22)
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                        .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                        .foregroundStyle(ForgePalette.steelLight)
+                }
                 Text("This week")
-                    .font(ForgeFont.sans(11.5))
+                    .font(ForgeFont.sans(11.5, weight: .medium))
                     .foregroundStyle(ForgePalette.textSecondary)
                 Spacer(minLength: 0)
+                if !health.recentNights.isEmpty {
+                    Text("\(min(7, health.recentNights.count))d")
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(ForgePalette.steelLight)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(ForgePalette.steel.opacity(0.14)))
+                }
                 Image(systemName: "chevron.right")
                     .font(.system(size: ForgeDS.Icon.xxs))
                     .foregroundStyle(ForgePalette.textTertiary)
@@ -501,7 +600,7 @@ struct HomeView: View {
             .padding(.vertical, ForgeDS.Spacing.sm)
             .background(
                 RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
-                    .fill(ForgePalette.surface.opacity(0.65))
+                    .fill(ForgePalette.surface.opacity(0.75))
                     .overlay(
                         RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
                             .stroke(ForgePalette.border, lineWidth: 0.5)

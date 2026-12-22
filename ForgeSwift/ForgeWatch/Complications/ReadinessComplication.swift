@@ -52,6 +52,7 @@ private struct ReadinessComplicationView: View {
                 } currentValueLabel: {
                     Text("\(score)")
                         .font(ForgeFont.sans(18, weight: .bold))
+                        .monospacedDigit()
                 }
                 .gaugeStyle(.accessoryCircular)
                 .tint(tint)
@@ -67,6 +68,7 @@ private struct ReadinessComplicationView: View {
     private var corner: some View {
         Text(score.map(String.init) ?? "–")
             .font(ForgeFont.sans(20, weight: .bold))
+            .monospacedDigit()
             .foregroundStyle(tint)
             .widgetAccentable()
             .widgetLabel {
