@@ -57,7 +57,11 @@ struct AuthWelcomeView: View {
                                 page: hook,
                                 isActive: page == index,
                                 isSpeaking: presence.isSpeaking,
-                                onToggleSpeak: toggleWelcomeSpeech
+                                onToggleSpeak: toggleWelcomeSpeech,
+                                onUserInteraction: {
+                                    autoAdvancePaused = true
+                                    autoAdvanceTask?.cancel()
+                                }
                             )
                             .tag(index)
                         }
@@ -388,9 +392,16 @@ private struct AuthHookPageView: View {
     let isActive: Bool
     let isSpeaking: Bool
     let onToggleSpeak: () -> Void
+    var onUserInteraction: () -> Void = {}
     var allowInteractiveChrome: Bool = true
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var readinessHigh = true
+    @State private var waterLogged = false
+    @State private var waterPulse = false
+    @State private var chatScenario = 0
 
     var body: some View {
         pageLayout
@@ -491,10 +502,10 @@ private struct AuthHookPageView: View {
     }
 
     /// Architectural orbital centerpiece on static `LaunchBrandField.ariaMarkAsset`
-    /// plus an interactive voice audition capsule (zero Metal / TimelineView).
+    /// cradled in pure-SwiftUI geometric rings + interactive voice audition capsule.
     private var ariaVisual: some View {
         let outerRing: CGFloat = 204
-        let markSize: CGFloat = 120
+        let markSize: CGFloat = 112
 
         return VStack(spacing: ForgeLayout.rowGap) {
             Button {
@@ -503,26 +514,30 @@ private struct AuthHookPageView: View {
                 onToggleSpeak()
             } label: {
                 ZStack {
-                    // Outer subtle orbital ring
                     Circle()
                         .stroke(Color.wellBorder, lineWidth: ForgeUX.hairline)
                         .frame(width: outerRing, height: outerRing)
 
-                    // Inner accent cadence ring — lights when speaking
-                    Circle()
-                        .stroke(
-                            isSpeaking ? Color.ember.opacity(0.65) : Color.ember.opacity(0.24),
-                            lineWidth: isSpeaking ? ForgeUX.stroke : ForgeUX.hairline
+                    ForEach(0..<AriaRingFieldGeometry.ringCount, id: \.self) { idx in
+                        let pose = AriaRingFieldGeometry.ellipse(
+                            index: idx,
+                            time: isSpeaking ? AriaRingFieldGeometry.stillPose + 0.45 : AriaRingFieldGeometry.stillPose,
+                            speaking: isSpeaking,
+                            reduceMotion: reduceMotion
                         )
-                        .frame(width: markSize + 38, height: markSize + 38)
-                        .forgeAnimation(ForgeMotion.snappy, value: isSpeaking)
-
-                    PremiumPresenceBloom(
-                        size: outerRing * 0.86,
-                        accent: page.accent,
-                        frost: page.frost,
-                        live: false
-                    )
+                        Ellipse()
+                            .stroke(
+                                Color.ember.opacity(isSpeaking ? min(0.85, pose.opacity + 0.14) : pose.opacity * 0.45),
+                                lineWidth: isSpeaking ? ForgeUX.stroke : ForgeUX.hairline
+                            )
+                            .frame(
+                                width: outerRing * CGFloat(pose.rx),
+                                height: outerRing * CGFloat(pose.ry)
+                            )
+                            .rotationEffect(.radians(pose.rotation))
+                            .scaleEffect(isSpeaking && !reduceMotion ? 1.04 : 1)
+                            .animation(reduceMotion ? nil : ForgeMotion.smooth, value: isSpeaking)
+                    }
 
                     // Static mark matches splash dismissal frame with zero Metal pipeline hit.
                     Image(LaunchBrandField.ariaMarkAsset)
@@ -590,35 +605,45 @@ private struct AuthHookPageView: View {
         .accessibilityLabel(isSpeaking ? "ARIA is speaking. Tap to stop." : "Hear ARIA introduce herself")
     }
 
-    /// Real `ForgeProgressRing` + daily readiness preview plate using exact app card anatomy.
+    /// Interactive readiness card: tap to feel how Forge scales today's brief.
     private var readinessPreviewCard: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
-            ForgeCardHeader("TODAY'S BRIEF", meta: "Green light", metaColor: Color.vitality, tint: Color.steel)
+        let score = readinessHigh ? 86 : 54
+        let accent: Color = readinessHigh ? .vitality : .amber
+        let status = readinessHigh ? "Green light" : "Ease off"
+        let sessionTitle = readinessHigh ? "Upper strength · 45 min" : "Active recovery · 25 min"
+        let sessionBody = readinessHigh
+            ? "7h 42m sleep and steady HRV — cleared for heavy compounds, accessories optional."
+            : "5h 18m sleep and elevated strain — heavy loads swapped for mobility and walk."
+
+        return VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            ForgeCardHeader("TODAY'S BRIEF", meta: status, metaColor: accent, tint: Color.steel)
 
             HStack(spacing: ForgeLayout.rowGap) {
                 ForgeProgressRing(
-                    progress: 86,
-                    energy: Color.vitality,
+                    progress: score,
+                    energy: accent,
                     size: 78,
                     stroke: 7,
-                    animate: false
+                    animate: true
                 ) {
                     VStack(spacing: 0) {
-                        Text("86")
+                        Text("\(score)")
                             .font(ForgeType.title)
                             .foregroundStyle(Color.textPrimary)
                             .monospacedDigit()
+                            .contentTransition(.numericText())
                         Text("READY")
                             .font(HomeType.micro)
                             .foregroundStyle(Color.textTertiary)
                     }
                 }
+                .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                    Text("Upper strength · 45 min")
+                    Text(sessionTitle)
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
-                    Text("7h 42m sleep and steady HRV — cleared for heavy compounds, accessories optional.")
+                    Text(sessionBody)
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .lineLimit(3)
@@ -627,54 +652,112 @@ private struct AuthHookPageView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            ForgeProgressBar(fraction: 0.86, tint: Color.vitality, height: 4)
+            ForgeProgressBar(fraction: Double(score) / 100.0, tint: accent, height: 4)
+                .accessibilityHidden(true)
+
+            HStack(spacing: FDS.Spacing.sm) {
+                previewStatePill(title: "86 · Green light", active: readinessHigh, tint: .vitality) {
+                    onUserInteraction()
+                    ForgeHaptics.play(.selection)
+                    withAnimation(reduceMotion ? nil : ForgeMotion.snappy) { readinessHigh = true }
+                }
+                previewStatePill(title: "54 · Low sleep", active: !readinessHigh, tint: .amber) {
+                    onUserInteraction()
+                    ForgeHaptics.play(.selection)
+                    withAnimation(reduceMotion ? nil : ForgeMotion.snappy) { readinessHigh = false }
+                }
+            }
         }
         .forgeContentCard(accent: Color.steel, padding: ForgeLayout.compactCardPadding)
         .padding(.horizontal, ForgeLayout.screenInset)
-        .accessibilityHidden(true)
     }
 
-    /// Real `ForgeMosaicStrip` with labeled tiles + real-life calendar fit preview.
+    /// Interactive Day Mosaic card: tap Water to see a tessera light up.
     private var lifeMosaicPreviewCard: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
-            ForgeCardHeader("YOUR DAY MOSAIC", meta: "4 of 5 lit", metaColor: Color.success, tint: Color.success)
+        let litCount = waterLogged ? 5 : 4
+        return VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            ForgeCardHeader("YOUR DAY MOSAIC", meta: "\(litCount) of 5 lit", metaColor: Color.success, tint: Color.success)
 
             ForgeMosaicStrip(
-                lit: [true, true, false, true, true],
+                lit: [true, true, waterLogged, true, true],
+                pulseIndex: waterPulse ? 2 : nil,
                 energy: Color.success,
                 size: 30
             )
 
-            HStack(spacing: ForgeLayout.rowGap) {
-                ForgeIconWell(systemImage: "calendar", tint: Color.steel, diameter: 32)
-                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                    Text("2 busy windows today")
-                        .font(HomeType.status)
-                        .foregroundStyle(Color.textPrimary)
-                    Text("Moved evening lift to 5:30 PM with a 10:15 PM wind-down.")
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textTertiary)
-                        .lineLimit(2)
-                        .forgeWrapping()
+            Button {
+                onUserInteraction()
+                ForgeHaptics.play(.selection)
+                withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
+                    waterLogged.toggle()
+                    if waterLogged { waterPulse = true }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                if waterLogged {
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(360))
+                        withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
+                            waterPulse = false
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: ForgeLayout.rowGap) {
+                    ForgeIconWell(
+                        systemImage: waterLogged ? "checkmark.circle.fill" : "drop.fill",
+                        tint: waterLogged ? Color.success : Color.steel,
+                        diameter: 32
+                    )
+                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                        Text(waterLogged ? "Water logged · full day lit" : "Tap to log Water")
+                            .font(HomeType.status)
+                            .foregroundStyle(Color.textPrimary)
+                        Text("2 busy windows today — evening lift moved to 5:30 PM.")
+                            .font(HomeType.body)
+                            .foregroundStyle(Color.textTertiary)
+                            .lineLimit(2)
+                            .forgeWrapping()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .forgeWell()
+                .contentShape(Rectangle())
             }
-            .forgeWell()
+            .buttonStyle(ForgePressStyle(scale: 0.98, pressHaptic: false))
+            .accessibilityLabel(waterLogged ? "Water logged, 5 of 5 complete" : "Tap to preview logging water")
         }
         .forgeContentCard(accent: Color.success, padding: ForgeLayout.compactCardPadding)
         .padding(.horizontal, ForgeLayout.screenInset)
-        .accessibilityHidden(true)
     }
 
-    /// Authentic first exchange preview showing ARIA adapting immediately to constraints.
+    /// Interactive First Session preview showing ARIA tone across different mornings.
     private var firstChatPreviewCard: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
-            ForgeCardHeader("FIRST SESSION", meta: "Ready", metaColor: Color.ember, tint: Color.ember)
+        let userText = chatScenario == 0
+            ? "Slept 5h and only have 35 mins today."
+            : "Slept 8h, feeling great — let’s push."
+        let ariaText = chatScenario == 0
+            ? "Got it. Heavy doubles off — crisp 30-min push and an earlier wind-down tonight."
+            : "Green light. Adding a top backoff set on bench and keeping accessories clean."
+
+        return VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            ForgeCardHeader("FIRST SESSION", meta: "Adaptive", metaColor: Color.ember, tint: Color.ember)
+
+            HStack(spacing: FDS.Spacing.sm) {
+                previewStatePill(title: "Short night", active: chatScenario == 0, tint: .ember) {
+                    onUserInteraction()
+                    ForgeHaptics.play(.selection)
+                    withAnimation(reduceMotion ? nil : ForgeMotion.snappy) { chatScenario = 0 }
+                }
+                previewStatePill(title: "Peak day", active: chatScenario == 1, tint: .vitality) {
+                    onUserInteraction()
+                    ForgeHaptics.play(.selection)
+                    withAnimation(reduceMotion ? nil : ForgeMotion.snappy) { chatScenario = 1 }
+                }
+            }
 
             VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
                 HStack {
                     Spacer(minLength: 36)
-                    Text("Slept 5h and only have 35 mins today.")
+                    Text(userText)
                         .font(HomeType.body)
                         .foregroundStyle(Color.background)
                         .padding(.horizontal, FDS.Spacing.md)
@@ -684,14 +767,14 @@ private struct AuthHookPageView: View {
                 }
 
                 HStack {
-                    Text("Got it. Heavy doubles off — crisp 30-min push and an earlier wind-down tonight.")
+                    Text(ariaText)
                         .font(HomeType.body)
                         .foregroundStyle(Color.textPrimary)
                         .lineSpacing(2)
                         .padding(.horizontal, FDS.Spacing.md)
                         .padding(.vertical, FDS.Spacing.sm)
                         .forgeWell()
-                    Spacer(minLength: 24)
+                    Spacer(minLength: 20)
                 }
             }
 
@@ -700,10 +783,38 @@ private struct AuthHookPageView: View {
                 energy: Color.ember,
                 size: 24
             )
+            .accessibilityHidden(true)
         }
         .forgeContentCard(accent: Color.ember, padding: ForgeLayout.compactCardPadding)
         .padding(.horizontal, ForgeLayout.screenInset)
-        .accessibilityHidden(true)
+    }
+
+    private func previewStatePill(
+        title: String,
+        active: Bool,
+        tint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(HomeType.micro)
+                .foregroundStyle(active ? Color.textPrimary : Color.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(ForgeLayout.labelMinScale)
+                .padding(.horizontal, FDS.Spacing.md)
+                .frame(maxWidth: .infinity, minHeight: 34)
+                .background(
+                    Capsule()
+                        .fill(active ? tint.opacity(0.18) : Color.wellFill)
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(active ? tint.opacity(0.45) : Color.wellBorder, lineWidth: ForgeUX.hairline)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(ForgePressStyle(scale: 0.96, pressHaptic: false))
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 

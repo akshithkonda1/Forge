@@ -64,7 +64,7 @@ struct ExerciseTechniqueView: View {
                 endPoint: .bottomTrailing
             )
             Image(systemName: definition?.icon ?? "figure.strengthtraining.traditional")
-                .font(.system(size: 36))
+                .font(ForgeType.display)
                 .foregroundStyle(Color.ember.opacity(0.55))
                 .accessibilityHidden(true)
         }
@@ -120,7 +120,7 @@ struct ExerciseFormCheckView: View {
             )
             VStack(spacing: ForgeLayout.rowGap) {
                 Image(systemName: "camera.viewfinder")
-                    .font(.system(size: 38))
+                    .font(ForgeType.display)
                     .foregroundStyle(Color.steel.opacity(0.7))
                     .accessibilityHidden(true)
                 VStack(spacing: ForgeLayout.pairGap) {
@@ -237,7 +237,7 @@ struct FormCheckCameraView: View {
     private func statePlaceholder(icon: String, title: String, subtitle: String) -> some View {
         VStack(spacing: ForgeLayout.rowGap) {
             Image(systemName: icon)
-                .font(.system(size: 44))
+                .font(ForgeType.display)
                 .foregroundStyle(Color.textTertiary)
                 .accessibilityHidden(true)
             Text(title)

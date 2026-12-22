@@ -2,17 +2,8 @@
  "ForgeSwift/ForgeMessagesExtension/InviteBubble.swift": {
   "rgb": 6
  },
- "ForgeSwift/ForgeMessagesExtension/InviteScreens.swift": {
-  "font": 1
- },
  "ForgeSwift/ForgeSwift/AuroraOrbComponents.swift": {
   "hex": 4
- },
- "ForgeSwift/ForgeSwift/ExerciseCatalog.swift": {
-  "hex": 3
- },
- "ForgeSwift/ForgeSwift/ExerciseDemonstrationView.swift": {
-  "font": 3
  },
  "ForgeSwift/ForgeSwift/ForgeFire.swift": {
   "hex": 37
@@ -23,9 +14,6 @@
  "ForgeSwift/ForgeSwift/LifestyleHealthCards.swift": {
   "hex": 1
  },
- "ForgeSwift/ForgeSwift/Models/AriaCoachAgent.swift": {
-  "hex": 3
- },
  "ForgeSwift/ForgeSwift/SleepWakeUpTab.swift": {
   "rgb": 5
  },
@@ -34,21 +22,6 @@
  },
  "ForgeSwift/ForgeSwift/Views/Menstrual/CycleFertilityCards.swift": {
   "hex": 1
- },
- "ForgeSwift/ForgeWatch/Views/HydrationCard.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeWatch/Views/MindfulnessView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeWatch/Views/OnboardingView.swift": {
-  "font": 2
- },
- "ForgeSwift/ForgeWatch/Views/WeekView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeWatch/Views/WorkoutCoordinatorView.swift": {
-  "font": 3
  },
  "ForgeSwift/ForgeWidgetExtension/TodayWidget.swift": {
   "hex": 1

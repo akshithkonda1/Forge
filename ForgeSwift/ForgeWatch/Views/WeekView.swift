@@ -60,7 +60,7 @@ struct WeekView: View {
                         .contentTransition(.numericText())
                 }
                 Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
-                    .font(.system(size: 8))
+                    .font(.system(size: ForgeDS.Icon.xxs))
                     .foregroundStyle(ForgePalette.textTertiary.opacity(crownFocused ? 0.9 : 0.35))
             }
 

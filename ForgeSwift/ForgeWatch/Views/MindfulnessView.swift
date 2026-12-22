@@ -197,7 +197,7 @@ struct MindfulnessView: View {
 
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "digitalcrown.horizontal.press.fill")
-                    .font(.system(size: 8))
+                    .font(.system(size: ForgeDS.Icon.xxs))
                     .foregroundStyle(ForgePalette.textTertiary.opacity(0.6))
                 Text("Crown to adjust · tap to pick")
                     .font(ForgeFont.sans(9))

@@ -1,14 +1,20 @@
 import SwiftUI
 import ForgeCore
 
-/// Full-screen first boot after the interview. Ember orb, editorial copy,
-/// a quiet fill — never a "Loading 47%" readout, and never spoken ARIA.
+/// Full-screen first boot after the interview. Architectural orbital mark,
+/// quiet stage checklist, and editorial copy — never a "Loading 47%" readout,
+/// and never spoken ARIA. Zero Metal / TimelineView so sample 0 stays fast.
 struct AriaForgePrepView: View {
     var coordinator: OnboardingCoordinator
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AriaSpokenMute.mutedKey) private var spokenMuted = true
 
-    private var orbSize: CGFloat { typeSize.isAccessibilitySize ? 96 : 132 }
+    private var orbSize: CGFloat { typeSize.isAccessibilitySize ? 96 : 124 }
+
+    private var orderedMilestones: [AriaForgePrep.Stage] {
+        [.profile, .health, .history, .session, .devices]
+    }
 
     var body: some View {
         let stage = coordinator.prepStage
@@ -47,22 +53,17 @@ struct AriaForgePrepView: View {
     }
 
     private func content(stage: AriaForgePrep.Stage, progress: Double) -> some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: ForgeLayout.sectionGap)
+        VStack(spacing: ForgeLayout.blockGap) {
+            Spacer(minLength: ForgeLayout.rowGap)
 
-            VStack(spacing: FDS.Spacing.xl) {
-                // Static ember disc. The nest Canvas compiles a Metal
-                // pipeline on the main thread; that compile plus Home
-                // pushed prep_wedge sample 0 to 2.88s (limit 2.0s).
-                Circle()
-                    .fill(Color.ember)
-                    .frame(width: orbSize, height: orbSize)
-                    .accessibilityHidden(true)
-
+            VStack(spacing: ForgeLayout.blockGap) {
+                orbitalMark(stage: stage)
                 statusCopy(stage: stage)
             }
 
-            Spacer(minLength: ForgeLayout.sectionGap)
+            milestoneCard(activeStage: stage)
+
+            Spacer(minLength: ForgeLayout.rowGap)
 
             progressBlock(stage: stage, progress: progress)
         }
@@ -70,10 +71,37 @@ struct AriaForgePrepView: View {
         .padding(.bottom, FDS.Spacing.xl)
     }
 
+    /// Launch-safe orbital centerpiece using static `LaunchBrandField.ariaMarkAsset`
+    /// inside hairline cadence rings (zero Metal Canvas compile on sample 0).
+    private func orbitalMark(stage: AriaForgePrep.Stage) -> some View {
+        let outer = orbSize + 44
+        let inner = orbSize + 18
+        let isReady = stage == .ready
+        return ZStack {
+            Circle()
+                .stroke(Color.wellBorder, lineWidth: ForgeUX.hairline)
+                .frame(width: outer, height: outer)
+
+            Circle()
+                .stroke(
+                    isReady ? Color.vitality.opacity(0.45) : Color.ember.opacity(0.28),
+                    lineWidth: isReady ? ForgeUX.stroke : ForgeUX.hairline
+                )
+                .frame(width: inner, height: inner)
+                .animation(reduceMotion ? nil : ForgeMotion.smooth, value: stage)
+
+            Image(LaunchBrandField.ariaMarkAsset)
+                .resizable()
+                .frame(width: orbSize * 0.72, height: orbSize * 0.72)
+        }
+        .frame(width: outer, height: outer)
+        .accessibilityHidden(true)
+    }
+
     private func statusCopy(stage: AriaForgePrep.Stage) -> some View {
         VStack(spacing: ForgeLayout.pairGap) {
             Text(stage.eyebrow)
-                .forgeSectionLabel()
+                .forgeSectionLabel(tint: stage == .ready ? Color.vitality : Color.ember)
                 .multilineTextAlignment(.center)
 
             Text(stage.headline)
@@ -97,11 +125,76 @@ struct AriaForgePrepView: View {
         .accessibilityAddTraits(.updatesFrequently)
     }
 
+    private func milestoneCard(activeStage: AriaForgePrep.Stage) -> some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            ForEach(orderedMilestones, id: \.rawValue) { milestone in
+                let isDone = activeStage.rawValue > milestone.rawValue
+                let isCurrent = activeStage == milestone
+                HStack(spacing: ForgeLayout.rowGap) {
+                    milestoneIndicator(isDone: isDone, isCurrent: isCurrent)
+                    Text(milestoneLabel(milestone))
+                        .font(isCurrent ? HomeType.status : HomeType.body)
+                        .foregroundStyle(
+                            isDone ? Color.textSecondary : (isCurrent ? Color.textPrimary : Color.textTertiary)
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .forgeContentCard(
+            accent: activeStage == .ready ? Color.vitality : Color.ember,
+            padding: ForgeLayout.compactCardPadding
+        )
+        .animation(reduceMotion ? nil : ForgeMotion.smooth, value: activeStage)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func milestoneIndicator(isDone: Bool, isCurrent: Bool) -> some View {
+        if isDone {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: FDS.Icon.md, weight: .semibold))
+                .foregroundStyle(Color.vitality)
+                .frame(width: FDS.Icon.lg, height: FDS.Icon.lg)
+        } else if isCurrent {
+            ZStack {
+                Circle()
+                    .stroke(Color.ember.opacity(0.35), lineWidth: ForgeUX.stroke)
+                Circle()
+                    .fill(Color.ember)
+                    .frame(width: 7, height: 7)
+            }
+            .frame(width: FDS.Icon.lg, height: FDS.Icon.lg)
+        } else {
+            Circle()
+                .stroke(Color.wellBorder, lineWidth: ForgeUX.hairline)
+                .frame(width: FDS.Icon.lg, height: FDS.Icon.lg)
+        }
+    }
+
+    private func milestoneLabel(_ stage: AriaForgePrep.Stage) -> String {
+        switch stage {
+        case .profile: return "Profile and coaching style"
+        case .health:
+            return coordinator.prepHealthConnected
+                ? "Apple Health baseline"
+                : "Personal baseline"
+        case .history: return "Nights and recent sessions"
+        case .session: return "Today's training brief"
+        case .devices: return "Watch, widgets, and reminders"
+        case .ready: return "Forge ready"
+        }
+    }
+
     private func progressBlock(stage: AriaForgePrep.Stage, progress: Double) -> some View {
         VStack(spacing: ForgeLayout.rowGap) {
-            ForgeProgressBar(fraction: progress, tint: Color.paper, height: 4)
-                .padding(.horizontal, FDS.Spacing.xl)
-                .accessibilityHidden(true)
+            ForgeProgressBar(
+                fraction: progress,
+                tint: stage == .ready ? Color.vitality : Color.paper,
+                height: 4
+            )
+            .padding(.horizontal, FDS.Spacing.xl)
+            .accessibilityHidden(true)
 
             Text(stage.footer(progress: progress))
                 .font(HomeType.body)

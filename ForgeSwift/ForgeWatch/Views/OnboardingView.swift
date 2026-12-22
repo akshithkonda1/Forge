@@ -50,7 +50,7 @@ struct OnboardingView: View {
         ScrollView {
             VStack(spacing: ForgeDS.Spacing.md) {
                 Image(systemName: "heart.text.square.fill")
-                    .font(.system(size: 26))
+                    .font(.system(size: ForgeDS.Icon.xl))
                     .foregroundStyle(ForgePalette.success)
                 Text("You can live your best life and still be healthy.")
                     .font(ForgeType.title(15))
@@ -70,7 +70,7 @@ struct OnboardingView: View {
         ScrollView {
             VStack(spacing: ForgeDS.Spacing.md) {
                 Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 24))
+                    .font(.system(size: ForgeDS.Icon.xl))
                     .foregroundStyle(ForgePalette.steel)
                 Text("Your data stays yours")
                     .font(ForgeType.title(15))

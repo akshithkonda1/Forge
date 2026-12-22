@@ -63,7 +63,7 @@ struct HydrationCard: View {
 
                 HStack(spacing: ForgeDS.Spacing.xs) {
                     Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
-                        .font(.system(size: 8))
+                        .font(.system(size: ForgeDS.Icon.xxs))
                         .foregroundStyle(ForgePalette.textTertiary.opacity(crownFocused ? 1 : 0.45))
                     Text(crownPreset.title)
                         .font(ForgeFont.sans(10, weight: .medium))

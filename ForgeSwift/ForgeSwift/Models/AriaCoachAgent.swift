@@ -71,12 +71,12 @@ enum AriaCoachAgent: String, Codable, CaseIterable, Identifiable {
     var accent: Color {
         switch self {
         case .aria:      return .ember
-        case .workout:   return Color(hex: "FF5A00")
+        case .workout:   return .ember
         case .recovery:  return Color.aurora
         case .sleep:     return Color.indigo
-        case .lifestyle: return Color(hex: "38BDF8")
+        case .lifestyle: return Color.steelLight
         case .progress:  return Color.amber
-        case .cycle:     return Color(hex: "F43F5E")
+        case .cycle:     return Color.danger
         }
     }
 

@@ -236,7 +236,7 @@ private struct SessionMetricsPage: View {
             // Hint row
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "hand.tap.fill")
-                    .font(.system(size: 7))
+                    .font(.system(size: ForgeDS.Icon.xxs))
                     .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
                 Text("Tap metric to cycle")
                     .font(ForgeFont.sans(8))
@@ -339,7 +339,7 @@ private struct SessionExercisePage: View {
             } else if workout.planIsComplete {
                 VStack(spacing: ForgeDS.Spacing.sm) {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 28))
+                        .font(.system(size: ForgeDS.Icon.xl))
                         .foregroundStyle(ForgePalette.success)
                     Text("Plan complete — end whenever you're ready.")
                         .font(ForgeFont.sans(12.5))
@@ -420,7 +420,7 @@ private struct SessionExercisePage: View {
             .accessibilityHint("Ends the rest early. Or turn the Digital Crown.")
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
-                    .font(.system(size: 8))
+                    .font(.system(size: ForgeDS.Icon.xxs))
                     .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
                 Text("Crown to skip")
                     .font(ForgeFont.sans(9))

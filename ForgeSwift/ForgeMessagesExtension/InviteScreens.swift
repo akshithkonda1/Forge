@@ -439,7 +439,7 @@ private struct InviteGlyph: View {
 
     var body: some View {
         Image(systemName: name)
-            .font(.system(size: 34, weight: .semibold))
+            .font(ForgeType.display)
             .foregroundStyle(.white)
             .frame(width: 76, height: 76)
             .background(
