@@ -37,15 +37,16 @@ She is a **lifestyle coach, never a doctor**. She does not diagnose, treat, cure
 
 ## What you can do today
 
-On iPhone:
+On iPhone & Apple Watch:
 
-- **Home** — today’s readiness, what’s next, and a short note from ARIA
-- **Talk with ARIA** — chat or voice; she keeps context across days
-- **Sleep** — last night, stages, and how it lines up with the next day
-- **Workouts** — run and log sessions on iPhone or Apple Watch, with a rest timer and a recap
-- **Lifestyle** — habits, meals, hydration, and how you feel — not just charts
-- **Cycle tracking** — optional, kept on your phone
-- **Watch & widgets** — readiness, sleep, hydration, and more on your wrist, Home Screen, and Lock Screen
+- **Home** — today’s readiness ring, biometric telemetry (HRV, resting HR, sleep & load contributors), morning action call, and a short briefing from ARIA
+- **Talk with ARIA** — chat or voice via the interactive **ARIA Nest** mark; she remembers context across days
+- **Sleep & Mindfulness** — 2-day multi-source calibration (Apple Health & connected wearables), stage architecture, Apple Music library integration, and a 29-track stereo procedural Sound Library
+- **Workouts** — adaptive sessions on iPhone or Apple Watch, with live heart-rate zones, rest timer, and recap
+- **Progress** — interactive trend charts, period-over-period deltas, consistency heatmap, and personal records
+- **Lifestyle & Nutrition** — concentric macro rings with caloric split, hydration, habits, and how you feel — not just charts
+- **Cycle Health** — optional, private on-device; Python predictive modeling, dual women’s views (**AI-Powered** & **Clinical**), and strict consent-gated partner sharing
+- **Watch, Widgets & Live Activities** — instrument-grade 24-tick Readiness Ring, Watch↔iPhone live stream monitor, Home/Lock Screen widgets, and Workout / Sleep / Cycle Live Activities
 
 | Scattered apps | Forge |
 | --- | --- |
@@ -95,7 +96,7 @@ forge/
 └── .github/workflows/          # CI
 ```
 
-One backend, native-first on iPhone (Apple Health requires it). AI coaching is deterministic by default; Amazon Bedrock is an opt-in overlay (`ARIA_BEDROCK_ENABLED`) and falls back if the cloud path fails. A guidance layer bands replies before they reach a person — coach, first aid, emergency, or refer-out — and never claims medical authority.
+One backend, native-first on iPhone (Apple Health, MusicKit, WidgetKit, ActivityKit, Swift Charts). Predictive cycle modeling runs via Python (`backend/infra/lambda/aria_core/predictive.py`). AI coaching is deterministic by default; Amazon Bedrock is an opt-in overlay (`ARIA_BEDROCK_ENABLED`) and falls back if the cloud path fails. A guidance layer bands replies before they reach a person — coach, first aid, emergency, or refer-out — and never claims medical authority.
 
 ### Getting started
 
@@ -142,7 +143,7 @@ Health samples stay on the phone. Optional cloud coaching, when you turn it on, 
 
 ### CI
 
-Main workflows: Swift, backend, SimRunner (ship/hold), Terraform, IAM policy checks, security, and repo hygiene. For AI changes, run `python -m backend.ai.simrunner --all --gate` locally.
+Main workflows: Swift, backend, SimRunner (ship/hold), Terraform, IAM policy checks, security, and repo hygiene (`scripts/check-*.py`, `python3 -m unittest discover -s scripts -p "test_*.py"`). For AI changes, run `python -m backend.ai.simrunner --all --gate` locally.
 
 ### Contributing
 
