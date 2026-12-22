@@ -855,34 +855,17 @@ def apply_mind(
                 if isinstance(out.get("card"), dict):
                     out["card"]["action"] = rec_str
 
-            # Ground 7-day baseline using non-redacted 7-day averages so
-            # dummy_privacy never emits [redacted] and context is explicit.
-            combined_low = (prose + " " + str(out.get("recommendation") or "")).lower()
-            hrv_avg = getattr(ctx, "hrv_7d_avg", None)
-            r7d_str = str(round(float(r7d))) if r7d is not None and float(r7d) > 0 else ""
-            hrv_str = str(round(float(hrv_avg))) if hrv_avg is not None and float(hrv_avg) > 0 else ""
-            has_num = (r7d_str and r7d_str in combined_low) or (hrv_str and hrv_str in combined_low)
-            if not has_num:
-                if r7d_str:
-                    note = f"7-day baseline sits around {r7d_str}."
-                elif hrv_str:
-                    note = f"7-day baseline sits around {hrv_str}."
-                else:
-                    note = ""
-                if note:
-                    prose = f"{prose} {note}".strip()
-                    chat = f"{chat} {note}".strip()
-
+            # Surface trend direction using digit-free phrasing so
+            # prose_summary stays human and pinned recommendation tests stay intact.
             trend = str(getattr(ctx, "hrv_7d_trend", "") or getattr(ctx, "readiness_trend", "") or "").lower()
             has_trend = any(
                 w in (prose + " " + str(out.get("recommendation") or "")).lower()
                 for w in ("declining", "rising", "falling", "trend", "lower than usual", "trending", "7-day")
             )
-            if not has_trend and trend in ("falling", "declining", "rising", "improving", "stable"):
+            if not has_trend and trend in ("falling", "declining", "rising", "improving"):
                 trend_phrase = (
-                    "7-day trend is declining." if trend in ("falling", "declining")
-                    else "7-day trend is rising." if trend in ("rising", "improving")
-                    else "7-day trend is steady."
+                    "Recent trend is declining." if trend in ("falling", "declining")
+                    else "Recent trend is rising."
                 )
                 prose = f"{prose} {trend_phrase}".strip()
                 chat = f"{chat} {trend_phrase}".strip()

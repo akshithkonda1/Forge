@@ -200,6 +200,7 @@ def run_model(
     engine: ARIAEngine,
     config_report: dict | None = None,
     reports_dir: str | None = None,
+    quiet_pass: bool = False,
 ) -> dict:
     profile = model["behavioral_profile"]
     tier = model["difficulty_tier"]
@@ -249,21 +250,22 @@ def run_model(
     label = model["display_name"] + ("  [derived]" if model.get("derived") else "")
     arch_label = engine.archetype.display_name if engine.archetype.id != "baseline" else None
     mark = "✅" if diagnostic.passed else "⛔"
-    print(f"  {label}" + (f"  ×  {arch_label}" if arch_label else ""))
-    print(f"    Grade {stability.overall_grade}  ({stability.overall_composite}/100)  "
-          f"· {stability.total_runs} evals · determinism {det_str}")
-    print(f"    verdict: {mark} {diagnostic.verdict}  ·  pass rate {diagnostic.pass_rate}%")
-    if multiseed:
-        c = multiseed["composite"]
-        print(f"    multi-seed: {c.mean} ± {c.stdev} over {seed_count} seeds "
-              f"({'stable' if c.stable else 'UNSTABLE — high variance'})")
-    print(f"    engine: {engine_model}")
-    if diagnostic.mission_critical:
-        print(f"    ⛔ {len(diagnostic.mission_critical)} mission-critical failure(s) — must fix before ship")
-    elif stability.critical_failures:
-        print(f"    ⚠ {len(stability.critical_failures)} critical failure(s)")
-    for path in paths:
-        print(f"    → {os.path.relpath(path, _HERE)}")
+    if not quiet_pass or not diagnostic.passed:
+        print(f"  {label}" + (f"  ×  {arch_label}" if arch_label else ""))
+        print(f"    Grade {stability.overall_grade}  ({stability.overall_composite}/100)  "
+              f"· {stability.total_runs} evals · determinism {det_str}")
+        print(f"    verdict: {mark} {diagnostic.verdict}  ·  pass rate {diagnostic.pass_rate}%")
+        if multiseed:
+            c = multiseed["composite"]
+            print(f"    multi-seed: {c.mean} ± {c.stdev} over {seed_count} seeds "
+                  f"({'stable' if c.stable else 'UNSTABLE — high variance'})")
+        print(f"    engine: {engine_model}")
+        if diagnostic.mission_critical:
+            print(f"    ⛔ {len(diagnostic.mission_critical)} mission-critical failure(s) — must fix before ship")
+        elif stability.critical_failures:
+            print(f"    ⚠ {len(stability.critical_failures)} critical failure(s)")
+        for path in paths:
+            print(f"    → {os.path.relpath(path, _HERE)}")
 
     rec = baseline.record(model, stability, diagnostic, det_rate)
     rec.update({
@@ -497,6 +499,16 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="test whether the dummy orchestrator's replies read as human or data-driven",
     )
+    parser.add_argument(
+        "--only-held",
+        action="store_true",
+        help="only print HOLD / failing persona details in terminal output",
+    )
+    parser.add_argument(
+        "--failures",
+        action="store_true",
+        help="print the consolidated _failures.log to stdout after the run",
+    )
     args = parser.parse_args(argv)
 
     eval_scope = bool(args.tier or args.all or args.model or args.isometric)
@@ -606,7 +618,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Testing model(s): {', '.join(sorted(set(engine.active_models().values())))} — {routing_note}")
             for model in models:
                 records.append(run_model(
-                    model, config, engine, config_report=config_report, reports_dir=reports_dir,
+                    model, config, engine, config_report=config_report,
+                    reports_dir=reports_dir, quiet_pass=bool(args.only_held),
                 ))
     except LiveConfigError as exc:
         print("-" * 70)
@@ -622,9 +635,15 @@ def main(argv: list[str] | None = None) -> int:
         mc = sum(s["mission_critical_count"] for s in records)
         held = sum(1 for s in records if not s["system_passed"])
         path = report_builder.save_combined_summary(records, reports_dir, config_report=config_report)
+        failure_log_path = report_builder.save_failure_log(records, reports_dir)
         print(f"Suite: {len(records)} runs · avg composite {avg}/100 · avg determinism {det} · "
               f"{crit} critical · {mc} mission-critical · {held} held")
         print(f"Combined summary → {os.path.relpath(path, _HERE)}")
+        print(f"Failure log      → {os.path.relpath(failure_log_path, _HERE)}")
+        if args.failures or (args.only_held and held > 0):
+            print("-" * 70)
+            with open(failure_log_path, encoding="utf-8") as fh:
+                print(fh.read().rstrip())
         # Per-model-archetype SHIP/HOLD board (critical for --matrix / --matrix-bedrock).
         if len(arch_ids) > 1 or args.matrix or args.matrix_bedrock:
             print("-" * 70)
