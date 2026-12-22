@@ -12,7 +12,7 @@ import ForgeCore
 /// API compatibility; nothing animates and no color is washed in.
 struct PremiumAtmosphere: View {
     var accent: Color = ForgePalette.ember
-    var secondary: Color = Color(hex: "A9D8FF")
+    var secondary: Color = ForgeProgressChrome.plate
     var intensity: Double = 1.0
     var animated: Bool = true
     /// Splash uses a single slow drift. Auth / onboarding may loop.
@@ -30,12 +30,12 @@ struct PremiumAtmosphere: View {
 struct PremiumPresenceBloom: View {
     var size: CGFloat = 200
     var accent: Color = ForgePalette.ember
-    var frost: Color = Color(hex: "A9D8FF")
+    var frost: Color = ForgeProgressChrome.plate
     var live: Bool = true
 
     var body: some View {
         Circle()
-            .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
+            .stroke(Color.wellBorder, lineWidth: 0.5)
             .frame(width: size * 0.78, height: size * 0.78)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
@@ -52,7 +52,7 @@ struct ForgeBrandMark: View {
             .frame(width: size, height: size)
             .overlay(
                 RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)
+                    .strokeBorder(Color.chipBorder, lineWidth: 0.5)
             )
             .accessibilityHidden(true)
     }
@@ -91,7 +91,7 @@ struct PremiumProgressDots: View {
         HStack(spacing: FDS.Spacing.sm) {
             ForEach(0..<count, id: \.self) { i in
                 Capsule()
-                    .fill(i == current ? Color.paper : Color.white.opacity(0.16))
+                    .fill(i == current ? Color.paper : Color.trackFill)
                     .frame(width: i == current ? 22 : 6, height: 4)
                     .forgeAnimation(ForgeMotion.snappy, value: current)
             }

@@ -60,6 +60,12 @@ struct AuthSignInView: View {
         .onAppear {
             withAnimation(reduceMotion ? nil : ForgeMotion.gentle) { appeared = true }
         }
+        .onChange(of: email) { _, _ in
+            if errorMessage != nil { errorMessage = nil }
+        }
+        .onChange(of: password) { _, _ in
+            if errorMessage != nil { errorMessage = nil }
+        }
         .onChange(of: errorMessage) { _, message in
             if let message {
                 AccessibilityNotification.Announcement(message).post()
@@ -104,6 +110,13 @@ struct AuthSignInView: View {
                     secure: true,
                     focus: .password
                 )
+            }
+
+            if !password.isEmpty && password.count < 8 {
+                Text("Passwords are at least 8 characters.")
+                    .font(HomeType.body)
+                    .foregroundColor(.textTertiary)
+                    .forgeWrapping()
             }
 
             if let errorMessage {

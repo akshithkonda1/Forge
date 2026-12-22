@@ -202,6 +202,26 @@ final class OnboardingCoordinator {
         return nil
     }
 
+    func jumpToName() {
+        guard !isCompleting else { return }
+        interruptInterviewVoice()
+        step = .name
+        freeText = ""
+        saveDraft()
+        ariaOrbState = .listening
+        Task {
+            let line = AriaInterviewVoice.prompt(
+                .name,
+                profile: profile,
+                healthAuthorized: healthKitState == .authorized,
+                healthPrefill: !profile.healthSourcedFields.isEmpty,
+                vo2Max: healthProfile?.vo2Max
+            )
+            guard !line.isEmpty else { return }
+            await ariaSay(line, mood: .focused)
+        }
+    }
+
     // MARK: - Start
 
     func startIfNeeded(in store: AppStore) {
@@ -211,15 +231,16 @@ final class OnboardingCoordinator {
         }
         guard !hasStarted else { return }
         hasStarted = true
-        seedFromSignUpDraft()
         refreshNestPermissionStates()
         draftOwnerId = store.persistenceUserId()
         if let resumed = restoreDraft() {
+            seedMissingFromSignUpDraft()
             step = resumed
             if isUnderage { showAgeBlocked = true }
             Task { await advanceTo(resumed) }
             return
         }
+        seedFromSignUpDraft()
         step = AriaInterviewStep(OnboardingGraph.normalized(step.graph))
         Task { await runIntro() }
     }
@@ -253,6 +274,21 @@ final class OnboardingCoordinator {
             profile.lastName = draft.trimmedLastName
         }
         if !draft.fitnessGoals.isEmpty {
+            profile.fitnessGoals = draft.fitnessGoals
+        }
+    }
+
+    /// Backfills missing identity fields if a resumed keychain draft predated
+    /// a Day 0 sign-up entry.
+    private func seedMissingFromSignUpDraft() {
+        let draft = AppStore._signUpDraftProfile
+        if profile.trimmedName.isEmpty && !draft.trimmedName.isEmpty {
+            profile.name = draft.trimmedName
+        }
+        if profile.trimmedLastName.isEmpty && !draft.trimmedLastName.isEmpty {
+            profile.lastName = draft.trimmedLastName
+        }
+        if profile.fitnessGoals.isEmpty && !draft.fitnessGoals.isEmpty {
             profile.fitnessGoals = draft.fitnessGoals
         }
     }
@@ -839,6 +875,12 @@ final class OnboardingCoordinator {
         guard !contactsPickerSettled else { return }
         contactsPickerSettled = true
         guard contactsState == .requesting else { return }
+        let directory = PeopleDirectoryStore.load()
+        if !directory.coachingPeople.isEmpty {
+            contactsState = .authorized
+            ariaOrbState = .listening
+            return
+        }
         contactsState = .unknown
         Task {
             await ariaSay(AriaInterviewVoice.acknowledgeContacts(.denied), mood: .calm)

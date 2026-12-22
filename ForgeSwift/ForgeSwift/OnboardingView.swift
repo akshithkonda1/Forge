@@ -66,31 +66,51 @@ private struct DevSkipButton: View {
             HStack {
                 Spacer()
                 if expanded {
-                    if coordinator.isPrepping {
-                        Button("Skip wait →") { coordinator.skipPrepHoldForDebug() }
-                            .font(HomeType.label)
-                            .foregroundColor(.white)
-                            .padding(.horizontal, FDS.Spacing.lg)
-                            .padding(.vertical, FDS.Spacing.sm)
-                            .background(Color.ember)
-                            .clipShape(Capsule())
-                    } else {
-                        Button("Skip All →") { coordinator.devSkipToEnd(in: store) }
-                            .font(HomeType.label)
-                            .foregroundColor(.white)
-                            .padding(.horizontal, FDS.Spacing.lg)
-                            .padding(.vertical, FDS.Spacing.sm)
-                            .background(Color.ember)
-                            .clipShape(Capsule())
+                    HStack(spacing: FDS.Spacing.xs) {
+                        Button {
+                            withForgeMotion(ForgeMotion.snappy) { expanded = false }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                                .foregroundStyle(Color.textSecondary)
+                                .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
+                                .background(Circle().fill(Color.surfaceElevated).frame(width: 32, height: 32))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(ForgePressStyle(scale: 0.94, pressHaptic: false))
+                        .accessibilityLabel("Collapse dev actions")
+
+                        Button(coordinator.isPrepping ? "Skip wait →" : "Skip All →") {
+                            if coordinator.isPrepping {
+                                coordinator.skipPrepHoldForDebug()
+                            } else {
+                                coordinator.devSkipToEnd(in: store)
+                            }
+                        }
+                        .font(HomeType.label)
+                        .foregroundStyle(Color.paper)
+                        .padding(.horizontal, FDS.Spacing.lg)
+                        .frame(minHeight: ForgeUX.minTap)
+                        .background(Capsule().fill(Color.ember).frame(height: 34))
+                        .contentShape(Rectangle())
+                        .buttonStyle(ForgePressStyle(scale: 0.96, pressHaptic: false))
                     }
                 } else {
-                    Button("DEV") { withForgeMotion(ForgeMotion.snappy) { expanded = true } }
-                        .font(HomeType.micro)
-                        .foregroundColor(.black)
-                        .padding(.horizontal, FDS.Spacing.sm)
-                        .padding(.vertical, FDS.Spacing.xs)
-                        .background(Color.warning)
-                        .clipShape(Capsule())
+                    Button {
+                        withForgeMotion(ForgeMotion.snappy) { expanded = true }
+                    } label: {
+                        Text("DEV")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.background)
+                            .padding(.horizontal, FDS.Spacing.sm)
+                            .padding(.vertical, FDS.Spacing.xs)
+                            .background(Color.warning)
+                            .clipShape(Capsule())
+                            .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(ForgePressStyle(scale: 0.94, pressHaptic: false))
+                    .accessibilityLabel("Developer onboarding shortcuts")
                 }
             }
             .padding(.horizontal, ForgeLayout.screenInset)
