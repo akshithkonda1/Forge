@@ -302,6 +302,9 @@ struct HomeCycleModule: View {
             } else if let next = cycleStore.snapshot.nextPeriod {
                 chips.append(("Next \(shortDate(next.medianDayKey))", Color.alert))
             }
+            if !cycleStore.consentedPeople.isEmpty {
+                chips.append(("Partner synced", Color.indigo))
+            }
             return chips
         }
         if !cycleStore.consentedPeople.isEmpty {

@@ -213,10 +213,34 @@ struct HomeHeaderView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
 
-                HomeDataStatusPill(
-                    isLive: store.health.healthKitLive,
-                    updatedAt: store.health.lastMetricsRefresh
-                )
+                HStack(spacing: FDS.Spacing.xs) {
+                    HomeDataStatusPill(
+                        isLive: store.health.healthKitLive,
+                        updatedAt: store.health.lastMetricsRefresh
+                    )
+
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        store.chat.showContextInspector = true
+                    } label: {
+                        HStack(spacing: FDS.Spacing.xxs) {
+                            Image(systemName: "lock.shield.fill")
+                                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                            Text("On-device")
+                                .font(HomeType.micro)
+                        }
+                        .foregroundStyle(Color.vitality)
+                        .padding(.horizontal, FDS.Spacing.sm)
+                        .padding(.vertical, FDS.Spacing.xs)
+                        .background(Color.vitality.opacity(0.10))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Color.vitality.opacity(0.24), lineWidth: 1))
+                        .forgeTapOutset(vertical: 14, horizontal: 6)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("On-device privacy")
+                    .accessibilityHint("Shows what ARIA sees and confirms health data stays on your iPhone")
+                }
                 .padding(.top, FDS.Spacing.xs)
                 if let ingestError = ingestErrorText, !ingestError.isEmpty {
                     Text(ingestError)

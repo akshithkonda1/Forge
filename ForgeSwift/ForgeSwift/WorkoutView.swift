@@ -171,7 +171,13 @@ struct WorkoutIdleView: View {
                 idleHero(workout: workout)
 
                 if scaling.isModified {
-                    AdaptiveScalingCard(scaling: scaling, applied: workout.autoScaled)
+                    AdaptiveScalingCard(
+                        scaling: scaling,
+                        applied: workout.autoScaled,
+                        cyclePhaseLabel: MenstrualHealthStore.shared.settings.enabled && MenstrualHealthStore.shared.snapshot.phase != .unknown
+                            ? MenstrualHealthStore.shared.snapshot.phase.shortLabel
+                            : nil
+                    )
                 }
 
                 exerciseList(workout: workout)
@@ -401,6 +407,7 @@ struct WorkoutIdleView: View {
 private struct AdaptiveScalingCard: View {
     let scaling: PlanScaling
     let applied: Bool
+    var cyclePhaseLabel: String? = nil
 
     private var volumeLabel: String { "Volume \(Int((scaling.volumeMultiplier * 100).rounded()))%" }
     private var hasIntensityShift: Bool { abs(scaling.intensityMultiplier - 1) > 0.01 }
@@ -429,6 +436,9 @@ private struct AdaptiveScalingCard: View {
                     ForgeChip(label: volumeLabel, energy: scaling.tone, selected: true)
                     if hasIntensityShift {
                         ForgeChip(label: intensityLabel, energy: .steel, selected: true)
+                    }
+                    if let cyclePhaseLabel {
+                        ForgeChip(label: "Cycle · \(cyclePhaseLabel)", energy: .indigo, selected: true)
                     }
                 }
             }

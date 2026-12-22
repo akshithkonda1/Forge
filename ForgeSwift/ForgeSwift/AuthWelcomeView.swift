@@ -350,37 +350,37 @@ private struct AuthHookPage: Identifiable {
             id: "aria",
             kicker: "Meet your coach",
             title: AriaOnboardingGuide.welcomeTitle,
-            body: "ARIA adapts to your sleep, readiness, and real week — never loud, never nagging. Small moves compound, and you always call the shots.",
+            body: "Turn Apple Watch, Oura, and Apple Health into one calm daily readiness call — ARIA explains what shifted and what to do today.",
             accent: Color.ember,
             frost: ForgeProgressChrome.plate,
-            reward: "Sleep · Readiness · Lifestyle"
+            reward: "Apple Watch · HealthKit · ARIA"
         ),
         AuthHookPage(
             id: "readiness",
-            kicker: "Train for today",
-            title: "Know when to push, and when to ease off.",
-            body: "Last night and recent training become one clear daily brief — heavier work when recovery is green, crisp edits when life runs late.",
+            kicker: "Your health mosaic",
+            title: "Know when to push, and when to recover.",
+            body: "Last night’s sleep, HRV, resting heart rate, and recent training load become a personal 30-day baseline — no extra hardware required.",
             accent: Color.steel,
             frost: ForgeProgressChrome.plate,
-            reward: "Plans shaped around your morning"
+            reward: "Personal baseline · No hardware lock-in"
         ),
         AuthHookPage(
             id: "life",
-            kicker: "Built around your life",
-            title: "Workouts, habits, and your real week.",
-            body: "Sleep, hydration, movement, calendar rhythm, and cycle tracking live in one private space designed for the schedule you already keep.",
+            kicker: "Cycle-aware & connected",
+            title: "Training that adapts — and consent-gated partner sync.",
+            body: "Switch between AI-Powered and Clinical cycle views that tune your training, with private partner updates shared only when you invite them.",
             accent: Color.success,
             frost: ForgeProgressChrome.plate,
-            reward: "Private by design · on your iPhone"
+            reward: "AI + Clinical · Shared by consent only"
         ),
         AuthHookPage(
             id: "forge",
-            kicker: "Start today",
-            title: "Ninety seconds to a coach who gets you.",
-            body: "Share what you want to work on, connect Apple Health if you choose, and step into a first plan built for tonight and tomorrow.",
+            kicker: "On-device privacy",
+            title: "AI coaching that stays on your iPhone.",
+            body: "Your HealthKit samples, cycle logs, and photos never leave your device. Connect Apple Health when ready and get your first plan in 90 seconds.",
             accent: Color.paper,
             frost: Color.ember,
-            reward: "Ready for your first chat"
+            reward: "On-device first · Zero ad-tech"
         ),
     ]
 }
