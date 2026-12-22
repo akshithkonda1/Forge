@@ -45,6 +45,8 @@ final class PhoneStreamMonitor {
         return "Standby"
     }
 
+    nonisolated init() {}
+
     func syncSession(
         activation: WCSessionActivationState,
         paired: Bool,

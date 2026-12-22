@@ -54,6 +54,8 @@ final class WatchStreamTelemetry {
     var isPinging: Bool = false
     var recentEvents: [StreamEvent] = []
 
+    nonisolated init() {}
+
     func syncSessionState(
         activation: WCSessionActivationState,
         reachable: Bool,
