@@ -136,11 +136,13 @@ struct MacroRingsCard: View {
         VStack(spacing: ForgeLayout.labelValueGap) {
             Text("\(totalCal)")
                 .font(HomeType.heroScore)
+                .monospacedDigit()
                 .foregroundStyle(Color.textPrimary)
                 .forgeGlanceText()
                 .contentTransition(.numericText())
             Text("of \(targetCal) kcal")
                 .font(HomeType.micro)
+                .monospacedDigit()
                 .foregroundStyle(Color.textTertiary)
                 .forgeGlanceText()
         }
@@ -153,11 +155,13 @@ struct MacroRingsCard: View {
         VStack(spacing: ForgeLayout.pairGap) {
             Text("\(totalCal)")
                 .font(HomeType.heroScore)
+                .monospacedDigit()
                 .foregroundStyle(Color.textPrimary)
                 .forgeSingleLine()
                 .contentTransition(.numericText())
             Text("of \(targetCal) kcal")
                 .font(HomeType.body)
+                .monospacedDigit()
                 .foregroundStyle(Color.textTertiary)
                 .forgeWrapping()
         }
@@ -167,8 +171,56 @@ struct MacroRingsCard: View {
 
     // MARK: Legend
 
+    private var macroSplitBar: some View {
+        let stats = vm.healthStats
+        let pCal = max(0, (stats?.protein ?? 0) * 4)
+        let cCal = max(0, (stats?.carbs ?? 0) * 4)
+        let fCal = max(0, (stats?.fat ?? 0) * 9)
+        let sum = pCal + cCal + fCal
+
+        return Group {
+            if sum > 0 {
+                let pPct = Int((pCal / sum * 100).rounded())
+                let cPct = Int((cCal / sum * 100).rounded())
+                let fPct = max(0, 100 - pPct - cPct)
+                VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                    GeometryReader { geo in
+                        HStack(spacing: 2) {
+                            Capsule()
+                                .fill(FoodMacroPalette.protein)
+                                .frame(width: max(4, geo.size.width * CGFloat(pCal / sum)))
+                            Capsule()
+                                .fill(FoodMacroPalette.carbs)
+                                .frame(width: max(4, geo.size.width * CGFloat(cCal / sum)))
+                            Capsule()
+                                .fill(FoodMacroPalette.fat)
+                                .frame(width: max(4, geo.size.width * CGFloat(fCal / sum)))
+                        }
+                    }
+                    .frame(height: 6)
+
+                    HStack(spacing: FDS.Spacing.md) {
+                        Text("P \(pPct)%")
+                            .foregroundStyle(FoodMacroPalette.protein)
+                        Text("C \(cPct)%")
+                            .foregroundStyle(FoodMacroPalette.carbs)
+                        Text("F \(fPct)%")
+                            .foregroundStyle(FoodMacroPalette.fat)
+                        Spacer()
+                        Text("MACRO SPLIT")
+                            .foregroundStyle(Color.textTertiary)
+                    }
+                    .font(HomeType.micro)
+                    .monospacedDigit()
+                }
+                .padding(.vertical, FDS.Spacing.xxs)
+            }
+        }
+    }
+
     private var legend: some View {
         VStack(spacing: ForgeLayout.rowGap) {
+            macroSplitBar
             ForEach(Array(macros.enumerated()), id: \.offset) { _, macro in
                 legendRow(macro)
             }

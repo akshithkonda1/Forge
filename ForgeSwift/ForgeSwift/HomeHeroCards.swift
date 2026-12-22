@@ -346,13 +346,61 @@ private struct TodayTrackRow: View {
 private struct HomeReadinessDetailStrip: View {
     @EnvironmentObject var store: AppStore
 
+    private let columns = [
+        GridItem(.flexible(), spacing: FDS.Spacing.sm),
+        GridItem(.flexible(), spacing: FDS.Spacing.sm)
+    ]
+
+    private var restingHRValue: Int? {
+        let hr = store.health.dailyMetrics.restingHR
+        return hr > 0 ? hr : nil
+    }
+
+    private var hrvValue: Int? {
+        let hrv = store.health.dailyMetrics.hrv
+        return hrv > 0 ? hrv : nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-            HStack(spacing: FDS.Spacing.sm) {
-                readinessFact("Sleep", lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil)
-                readinessFact("Readiness", store.health.readiness.recoveryScore)
-                readinessFact("HRV", store.health.dailyMetrics.hrv, unit: "ms")
+            HStack {
+                Text("BIOMETRIC TELEMETRY")
+                    .forgeSectionLabel()
+                    .foregroundColor(.textTertiary)
+                Spacer()
+                if !store.health.metricSources.isEmpty {
+                    Text(store.health.metricSources.prefix(2).joined(separator: " · "))
+                        .font(HomeType.micro)
+                        .foregroundColor(.textTertiary)
+                        .lineLimit(1)
+                }
             }
+
+            LazyVGrid(columns: columns, spacing: FDS.Spacing.sm) {
+                readinessFact(
+                    "Sleep",
+                    lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil,
+                    accent: .steel
+                )
+                readinessFact(
+                    "Readiness",
+                    store.health.readiness.hasScore ? store.health.readiness.recoveryScore : nil,
+                    accent: HomeReadiness.color(store.health.readiness.recoveryScore)
+                )
+                readinessFact(
+                    "HRV",
+                    hrvValue,
+                    unit: " ms",
+                    accent: .vitality
+                )
+                readinessFact(
+                    "Resting HR",
+                    restingHRValue,
+                    unit: " bpm",
+                    accent: .ember
+                )
+            }
+
             Text(readinessWhyCopy(store: store))
                 .font(HomeType.body)
                 .foregroundColor(.textSecondary)
@@ -362,21 +410,37 @@ private struct HomeReadinessDetailStrip: View {
     }
 
     /// A nil value (nothing measured) shows "—" rather than a fallback number.
-    private func readinessFact(_ label: String, _ value: Int?, unit: String = "") -> some View {
+    private func readinessFact(_ label: String, _ value: Int?, unit: String = "", accent: Color) -> some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {
-            Text(label.uppercased())
-                .font(HomeType.micro)
-                .foregroundColor(.textTertiary)
-                .tracking(0.6)
+            HStack(spacing: FDS.Spacing.xxs) {
+                Circle()
+                    .fill(value == nil ? Color.textMuted : accent)
+                    .frame(width: 6, height: 6)
+                Text(label.uppercased())
+                    .font(HomeType.micro)
+                    .foregroundColor(.textTertiary)
+                    .tracking(0.6)
+            }
             Text(value.map { unit.isEmpty ? "\($0)" : "\($0)\(unit)" } ?? "—")
                 .font(HomeType.metric)
-                .foregroundColor(.textPrimary)
+                .monospacedDigit()
+                .foregroundColor(value == nil ? .textTertiary : .textPrimary)
                 .minimumScaleFactor(0.75)
                 .lineLimit(1)
         }
+        .padding(.horizontal, FDS.Spacing.sm)
+        .padding(.vertical, FDS.Spacing.xs)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
+                .fill(Color.surface.opacity(0.65))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
+                .stroke(Color.borderHairline, lineWidth: 1)
+        )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(value.map { unit.isEmpty ? "\(label) \($0)" : "\(label) \($0) \(unit)" } ?? "\(label) not recorded")
+        .accessibilityLabel(value.map { unit.isEmpty ? "\(label) \($0)" : "\(label) \($0)\(unit)" } ?? "\(label) not recorded")
     }
 }
 

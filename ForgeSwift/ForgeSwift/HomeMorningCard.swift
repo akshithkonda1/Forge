@@ -21,7 +21,12 @@ struct HomeMorningCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Today", meta: AriaPersonalPatternStore.gymLabel(store.profile.userProfile.trainingEquipment))
+            HStack(spacing: FDS.Spacing.sm) {
+                ARIAIdentityMark(state: .idle, mood: .energized, size: 16, amplitude: 0.20)
+                    .environment(\.forgeMinimalAnimation, true)
+                    .accessibilityHidden(true)
+                ForgeCardHeader("Today", meta: AriaPersonalPatternStore.gymLabel(store.profile.userProfile.trainingEquipment))
+            }
 
             if card.empty {
                 ForgeEmptyStateCard(
@@ -36,7 +41,7 @@ struct HomeMorningCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
 
-                VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
                     ForEach(Array(card.actions.enumerated()), id: \.offset) { index, line in
                         let place = SurfaceTalk.morningPlace(for: line)
                         Button {
@@ -46,8 +51,11 @@ struct HomeMorningCard: View {
                             HStack(alignment: .center, spacing: FDS.Spacing.sm) {
                                 Text("\(index + 1)")
                                     .font(HomeType.micro)
-                                    .foregroundStyle(Color.textTertiary)
-                                    .frame(width: 16, alignment: .leading)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Color.ember)
+                                    .frame(width: 22, height: 22)
+                                    .background(Circle().fill(Color.ember.opacity(0.14)))
+                                    .overlay(Circle().stroke(Color.ember.opacity(0.32), lineWidth: 1))
                                 Text(line)
                                     .font(HomeType.body)
                                     .foregroundStyle(Color.textPrimary)
@@ -59,10 +67,20 @@ struct HomeMorningCard: View {
                                     .foregroundStyle(Color.textMuted)
                                     .accessibilityHidden(true)
                             }
+                            .padding(.horizontal, FDS.Spacing.sm)
+                            .padding(.vertical, FDS.Spacing.xs)
                             .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
+                                    .fill(Color.wellFill)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
+                                    .stroke(Color.wellBorder, lineWidth: 1)
+                            )
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(ForgePressStyle(scale: 0.985))
                         .accessibilityLabel("Action \(index + 1), \(line)")
                         .accessibilityHint(morningHint(place))
                     }
