@@ -22,6 +22,8 @@ struct MindfulnessView: View {
     @State private var selectedPractice: PracticeType = .focusReset
     @State private var selectedDuration: TimeInterval = 180
     @State private var showSkipSheet = false
+    @State private var showAriaSheet = false
+    @State private var ariaPulsing = false
     @State private var didPrefill = false
     @State private var durationCrownIndex: Double = 1
     @FocusState private var durationCrownFocused: Bool
@@ -39,6 +41,11 @@ struct MindfulnessView: View {
         }
         .navigationTitle("Reset")
         .onAppear(perform: prefillFromRecommendation)
+        .sheet(isPresented: $showAriaSheet) {
+            NavigationStack {
+                WatchAriaSheet()
+            }
+        }
     }
 
     // MARK: Pre-session
@@ -54,18 +61,49 @@ struct MindfulnessView: View {
                         .accessibilityLabel(ack)
                 }
 
-                // Why this, why now — the ARIA reasoning up front.
+                // Why this, why now — the ARIA reasoning up front, interactive.
                 if let reason = currentReason {
-                    HStack(alignment: .top, spacing: ForgeDS.Spacing.xs) {
-                        AriaNestBadgeWatch(size: 14)
-                            .padding(.top, 2)
-                        Text(reason)
-                            .font(ForgeFont.sans(12.5))
-                            .foregroundStyle(ForgePalette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    HapticButton(haptic: .click) {
+                        withForgeMotion(ForgeMotion.snappy) { ariaPulsing = true }
+                        showAriaSheet = true
+                        Task {
+                            try? await Task.sleep(nanoseconds: 650_000_000)
+                            withForgeMotion(ForgeMotion.smooth) { ariaPulsing = false }
+                        }
+                    } label: {
+                        HStack(alignment: .top, spacing: ForgeDS.Spacing.sm) {
+                            AriaNestBadgeWatch(size: 16, isPulsing: ariaPulsing)
+                                .padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("ARIA")
+                                    .font(ForgeType.Compact.micro)
+                                    .tracking(1.0)
+                                    .foregroundStyle(ForgePalette.ember)
+                                Text(reason)
+                                    .font(ForgeFont.sans(12))
+                                    .foregroundStyle(ForgePalette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                                .foregroundStyle(ForgePalette.textTertiary)
+                                .padding(.top, 2)
+                        }
+                        .padding(ForgeDS.Spacing.sm)
+                        .background(
+                            RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                                .fill(ForgePalette.surface)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                                        .stroke(ForgePalette.ember.opacity(ariaPulsing ? 0.55 : 0.22), lineWidth: 0.75)
+                                )
+                        )
                     }
+                    .buttonStyle(WatchCardPressStyle(scale: 0.97))
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("ARIA: \(reason)")
+                    .accessibilityHint("Opens interactive ARIA coaching and iPhone stream monitor.")
                 }
 
                 practicePicker

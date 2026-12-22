@@ -397,8 +397,12 @@ private struct AdaptiveScalingCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader(title: "ARIA auto-scale", tint: .textTertiary) {
-                ForgeChip(label: volumeLabel, energy: .steel, selected: true)
+            HStack(spacing: FDS.Spacing.sm) {
+                ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.22)
+                    .accessibilityHidden(true)
+                ForgeCardHeader(title: "ARIA auto-scale", tint: .textTertiary) {
+                    ForgeChip(label: volumeLabel, energy: .steel, selected: true)
+                }
             }
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 Text(scaling.headline)

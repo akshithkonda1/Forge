@@ -76,7 +76,9 @@ struct LifestyleInterviewOverlay: View {
     /// ARIA eyebrow plus a quiet step-progress track (visual only; the value
     /// is announced as a percent by `ForgeProgressBar`).
     private var headerRow: some View {
-        HStack(alignment: .center, spacing: FDS.Spacing.md) {
+        HStack(alignment: .center, spacing: FDS.Spacing.sm) {
+            ARIAIdentityMark(state: .idle, mood: .energized, size: 20, amplitude: 0.24)
+                .accessibilityHidden(true)
             Text("ARIA")
                 .forgeSectionLabel(tint: .ember)
                 .accessibilityAddTraits(.isHeader)

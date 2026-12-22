@@ -130,8 +130,12 @@ struct AILifeAnalysisCard: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             // Block 1: eyebrow + lead line
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                ForgeCardHeader(title: "ARIA Life Analysis") {
-                    if analysis != nil { liveBadge }
+                HStack(spacing: FDS.Spacing.sm) {
+                    ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.22)
+                        .accessibilityHidden(true)
+                    ForgeCardHeader(title: "ARIA Life Analysis") {
+                        if analysis != nil { liveBadge }
+                    }
                 }
                 Text("Behavioral pattern analysis")
                     .font(HomeType.body)
@@ -298,8 +302,12 @@ struct AIRecommendationsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             // Block 1: eyebrow + tinted count chip
-            ForgeCardHeader(title: "ARIA Recommendations") {
-                ForgeVibeChip(label: "\(recommendations.count) active", energy: .aurora)
+            HStack(spacing: FDS.Spacing.sm) {
+                ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.22)
+                    .accessibilityHidden(true)
+                ForgeCardHeader(title: "ARIA Recommendations") {
+                    ForgeVibeChip(label: "\(recommendations.count) active", energy: .aurora)
+                }
             }
 
             // Block 2: the recommendations, or a calm in-card empty note

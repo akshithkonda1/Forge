@@ -30,6 +30,32 @@ struct ReadinessRing<Center: View>: View {
 
     var body: some View {
         ZStack {
+            if glance.measured && !luminanceReduced {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [bandTint.opacity(0.22), Color.clear],
+                            center: .center,
+                            startRadius: 8,
+                            endRadius: CGFloat(WatchHomeReadiness.ringSize) * 0.56
+                        )
+                    )
+            }
+
+            // Static instrument bezel ticks (zero clocks, purely structural).
+            ZStack {
+                ForEach(0..<24, id: \.self) { tick in
+                    let fraction = Double(tick) / 24.0
+                    let active = Double(glance.displayedScore ?? 0) / 100.0 >= fraction && glance.measured
+                    Capsule()
+                        .fill(active ? bandTint.opacity(luminanceReduced ? 0.3 : 0.72) : ForgePalette.textTertiary.opacity(0.18))
+                        .frame(width: tick.isMultiple(of: 6) ? 2 : 1, height: tick.isMultiple(of: 6) ? 5 : 3)
+                        .offset(y: -(CGFloat(WatchHomeReadiness.ringSize) * 0.5 + 3))
+                        .rotationEffect(.degrees(fraction * 360))
+                }
+            }
+            .accessibilityHidden(true)
+
             Circle()
                 .stroke(trackColor, lineWidth: lineWidth)
 

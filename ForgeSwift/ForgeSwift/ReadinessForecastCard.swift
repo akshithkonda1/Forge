@@ -81,9 +81,9 @@ struct ReadinessForecastCard: View {
             Button {
                 store.openChat(with: HomeInsightFlow.tomorrowPrompt(picture: picture), voice: false)
             } label: {
-                HStack {
-                    Image(systemName: "message.fill")
-                        .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                HStack(spacing: FDS.Spacing.sm) {
+                    ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.24)
+                        .accessibilityHidden(true)
                     Text("Ask ARIA about tomorrow")
                         .font(FDS.TypeScale.Dynamic.caption)
                     Spacer()

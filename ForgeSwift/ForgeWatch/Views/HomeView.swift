@@ -18,13 +18,22 @@ struct HomeView: View {
     @Environment(HydrationManager.self) private var hydration
     @Environment(CompanionGate.self) private var companionGate
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
 
     @Binding var path: [WatchRoute]
+
+    @State private var showAriaSheet = false
+    @State private var ariaBadgePulsing = false
+    private let telemetry = PhoneLinkService.shared.telemetry
 
     var body: some View {
         ScrollView {
             VStack(spacing: ForgeDS.Spacing.md) {
+                linkStatusPill
+
                 readinessHeader
+
+                vitalsTriadStrip
 
                 ariaBriefCard
 
@@ -69,6 +78,13 @@ struct HomeView: View {
                 .accessibilityHint("Choose what part of your day you're in, like desk work or wind-down.")
             }
         }
+        .sheet(isPresented: $showAriaSheet) {
+            NavigationStack {
+                WatchAriaSheet {
+                    path.append(.mindfulness)
+                }
+            }
+        }
         .task { await initialLoad() }
         .onChange(of: contextEngine.revision) {
             aria.refresh(health: health, context: contextEngine, sessionsToday: session.sessionsCompletedToday, recentSkip: session.recentSkipReason)
@@ -84,44 +100,193 @@ struct HomeView: View {
         }
     }
 
+    // MARK: Link & Vitals Telemetry
+
+    private var linkTint: Color {
+        switch telemetry.phase {
+        case .live:    return ForgePalette.success
+        case .queued:  return ForgePalette.steelLight
+        case .standby: return ForgePalette.steel
+        case .offline: return ForgePalette.textTertiary
+        case .issue:   return ForgePalette.amber
+        }
+    }
+
+    private var linkStatusPill: some View {
+        HapticButton(haptic: .click) {
+            openAriaWithPulse()
+        } label: {
+            HStack(spacing: ForgeDS.Spacing.xs) {
+                Circle()
+                    .fill(linkTint)
+                    .frame(width: 6, height: 6)
+                Text("iPhone · \(telemetry.phase.label)")
+                    .font(ForgeType.Compact.micro)
+                    .foregroundStyle(ForgePalette.textSecondary)
+                if let rtt = telemetry.lastRoundTripMs {
+                    Text("\(rtt)ms")
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(linkTint)
+                        .monospacedDigit()
+                } else if telemetry.packetsSent > 0 {
+                    Text("↑\(telemetry.packetsSent)")
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(ForgePalette.textTertiary)
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "waveform.path.ecg")
+                    .font(.system(size: ForgeDS.Icon.xxs))
+                    .foregroundStyle(linkTint)
+            }
+            .padding(.horizontal, ForgeDS.Spacing.sm)
+            .padding(.vertical, 4)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(ForgePalette.surface)
+                    .overlay(Capsule(style: .continuous).stroke(linkTint.opacity(0.28), lineWidth: 0.5))
+            )
+        }
+        .buttonStyle(WatchCardPressStyle(scale: 0.97))
+        .accessibilityLabel("iPhone link status: \(telemetry.phase.label)")
+        .accessibilityHint("Opens ARIA coaching and live device stream monitor.")
+    }
+
+    private var vitalsTriadStrip: some View {
+        HStack(spacing: ForgeDS.Spacing.xs) {
+            vitalCapsule(
+                label: "Sleep",
+                value: health.sleepSummary?.durationLabel ?? "–",
+                tint: ForgePalette.indigo
+            ) {
+                path.append(.sleep)
+            }
+
+            vitalCapsule(
+                label: "HRV",
+                value: health.hrvRecentMs.map { "\(Int($0.rounded()))" } ?? "–",
+                unit: health.hrvRecentMs != nil ? "ms" : nil,
+                tint: ForgePalette.aurora
+            ) {
+                openAriaWithPulse()
+            }
+
+            vitalCapsule(
+                label: "RHR",
+                value: health.restingHeartRate.map { "\(Int($0.rounded()))" } ?? "–",
+                unit: health.restingHeartRate != nil ? "bpm" : nil,
+                tint: ForgePalette.ember
+            ) {
+                openAriaWithPulse()
+            }
+        }
+    }
+
+    private func vitalCapsule(
+        label: String,
+        value: String,
+        unit: String? = nil,
+        tint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        HapticButton(haptic: .click, action: action) {
+            VStack(spacing: 1) {
+                Text(label.uppercased())
+                    .font(ForgeType.Compact.micro)
+                    .foregroundStyle(tint)
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text(value)
+                        .font(ForgeType.metric(13))
+                        .foregroundStyle(ForgePalette.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    if let unit {
+                        Text(unit)
+                            .font(ForgeType.Compact.micro)
+                            .foregroundStyle(ForgePalette.textTertiary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 4)
+            .background(
+                RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                    .fill(ForgePalette.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                            .stroke(tint.opacity(0.24), lineWidth: 0.5)
+                    )
+            )
+        }
+        .buttonStyle(WatchCardPressStyle(scale: 0.96))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label) \(value) \(unit ?? "")")
+    }
+
     // MARK: Header
 
     private var ariaBriefCard: some View {
-        VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
-            HStack(spacing: ForgeDS.Spacing.xs) {
-                AriaNestBadgeWatch(size: 16)
-                Text("ARIA")
-                    .font(ForgeType.Compact.micro)
-                    .tracking(1.1)
-                    .foregroundStyle(ForgePalette.ember)
-                Spacer(minLength: 0)
-            }
+        HapticButton(haptic: .click) {
+            openAriaWithPulse()
+        } label: {
+            VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
+                HStack(spacing: ForgeDS.Spacing.xs) {
+                    AriaNestBadgeWatch(size: 18, isPulsing: ariaBadgePulsing)
+                    Text("ARIA")
+                        .font(ForgeType.Compact.micro)
+                        .tracking(1.1)
+                        .foregroundStyle(ForgePalette.ember)
+                    Spacer(minLength: 0)
+                    Text("Tap")
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(ForgePalette.textTertiary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                        .foregroundStyle(ForgePalette.textTertiary)
+                }
 
-            Text(aria.greeting)
-                .font(ForgeType.Compact.body)
-                .foregroundStyle(ForgePalette.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if !aria.dayBrief.isEmpty {
-                Text(aria.dayBrief)
-                    .font(ForgeType.Compact.caption)
-                    .foregroundStyle(ForgePalette.textSecondary)
+                Text(aria.greeting)
+                    .font(ForgeType.Compact.body)
+                    .foregroundStyle(ForgePalette.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if !aria.dayBrief.isEmpty {
+                    Text(aria.dayBrief)
+                        .font(ForgeType.Compact.caption)
+                        .foregroundStyle(ForgePalette.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .padding(ForgeDS.Spacing.md)
+            .background(
+                RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                    .fill(ForgePalette.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                            .stroke(ForgePalette.ember.opacity(ariaBadgePulsing ? 0.55 : 0.24), lineWidth: 0.75)
+                    )
+            )
         }
-        .padding(ForgeDS.Spacing.md)
-        .background(
-            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
-                .fill(ForgePalette.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
-                        .stroke(ForgePalette.border, lineWidth: 0.5)
-                )
-        )
+        .buttonStyle(WatchCardPressStyle(scale: 0.97))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(aria.dayBrief.isEmpty ? "ARIA says: \(aria.greeting)" : "ARIA says: \(aria.greeting). \(aria.dayBrief)")
+        .accessibilityHint("Opens interactive ARIA coaching and iPhone stream monitor.")
+    }
+
+    private func openAriaWithPulse() {
+        withForgeMotion(ForgeMotion.snappy) {
+            ariaBadgePulsing = true
+        }
+        showAriaSheet = true
+        Task {
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            withForgeMotion(ForgeMotion.smooth) {
+                ariaBadgePulsing = false
+            }
+        }
     }
 
     private var readinessHeader: some View {
@@ -204,26 +369,26 @@ struct HomeView: View {
                 ) {
                     path.append(.workout)
                 }
-            } else {
-                ForgeActionButton(
-                    title: "Start session",
+            }
+
+            HStack(spacing: ForgeDS.Spacing.sm) {
+                bentoActionTile(
+                    title: workout.phase != .idle && workout.phase != .summary ? "Resume" : "Workout",
                     systemImage: "figure.run",
-                    tint: ForgePalette.ember,
-                    accessibilityHint: "Opens workout options, with today's suggested session first."
+                    tint: ForgePalette.ember
                 ) {
                     path.append(.workout)
                 }
-            }
 
-            ForgeActionButton(
-                title: "Reset now",
-                systemImage: "leaf.fill",
-                tint: ForgePalette.success,
-                accessibilityHint: "Starts the recommended breathing practice."
-            ) {
-                path.append(.mindfulness)
+                bentoActionTile(
+                    title: "Reset",
+                    systemImage: "leaf.fill",
+                    tint: ForgePalette.success
+                ) {
+                    path.append(.mindfulness)
+                }
+                .primaryDoubleTapShortcut()
             }
-            .primaryDoubleTapShortcut() // Double Tap from Home = instant reset
 
             if session.sessionsCompletedToday > 0 || health.mindfulMinutesToday > 0 {
                 Text(consistencyLine)
@@ -233,6 +398,41 @@ struct HomeView: View {
                     .accessibilityLabel(consistencyLine)
             }
         }
+    }
+
+    private func bentoActionTile(
+        title: String,
+        systemImage: String,
+        tint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        HapticButton(haptic: .click, action: action) {
+            VStack(spacing: ForgeDS.Spacing.xs) {
+                ZStack {
+                    Circle()
+                        .fill(tint.opacity(0.18))
+                        .frame(width: 30, height: 30)
+                    Image(systemName: systemImage)
+                        .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                Text(title)
+                    .font(ForgeType.caption(12))
+                    .foregroundStyle(ForgePalette.textPrimary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, ForgeDS.Spacing.sm)
+            .background(
+                RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                    .fill(ForgePalette.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                            .stroke(tint.opacity(0.3), lineWidth: 0.75)
+                    )
+            )
+        }
+        .buttonStyle(WatchCardPressStyle(scale: 0.96))
+        .accessibilityLabel(title)
     }
 
     /// Consistency framed as accumulated benefit — never a streak to break.

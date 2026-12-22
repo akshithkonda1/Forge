@@ -139,22 +139,37 @@ enum WatchAriaConfigBridge {
         }
         do {
             try session.updateApplicationContext(merged)
+            Task { @MainActor in
+                WorkoutActivityCoordinator.shared.recordConfigPush(transport: "Context")
+            }
         } catch {
-            // Context can fail if not activated yet or rate-limited — best effort.
-            // Do not fall back to transferUserInfo when the watch app is missing;
-            // that path logs the same WCError noise.
+            Task { @MainActor in
+                WorkoutActivityCoordinator.shared.recordConfigPush(transport: "Context", error: error.localizedDescription)
+            }
             guard session.isWatchAppInstalled else { return }
             session.transferUserInfo(envelope)
+            Task { @MainActor in
+                WorkoutActivityCoordinator.shared.recordConfigPush(transport: "UserInfo")
+            }
         }
         guard session.isWatchAppInstalled else { return }
         if session.isReachable {
-            session.sendMessage(envelope, replyHandler: nil, errorHandler: { _ in
+            session.sendMessage(envelope, replyHandler: { _ in
+                Task { @MainActor in
+                    WorkoutActivityCoordinator.shared.recordConfigPush(transport: "Direct")
+                }
+            }, errorHandler: { _ in
                 guard WCSession.default.isWatchAppInstalled else { return }
                 WCSession.default.transferUserInfo(envelope)
+                Task { @MainActor in
+                    WorkoutActivityCoordinator.shared.recordConfigPush(transport: "UserInfo")
+                }
             })
         } else {
-            // Guaranteed delivery when the watch next wakes.
             session.transferUserInfo(envelope)
+            Task { @MainActor in
+                WorkoutActivityCoordinator.shared.recordConfigPush(transport: "UserInfo")
+            }
         }
         #endif
     }

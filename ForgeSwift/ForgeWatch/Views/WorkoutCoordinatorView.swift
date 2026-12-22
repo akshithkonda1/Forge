@@ -36,13 +36,57 @@ private struct WorkoutStartView: View {
     @Environment(WorkoutSessionManager.self) private var workout
     @Environment(ARIAWatchService.self) private var aria
 
+    @State private var showAriaSheet = false
+    @State private var ariaPulsing = false
+    private let telemetry = PhoneLinkService.shared.telemetry
+
     private var suggestion: WorkoutSuggestion {
         WorkoutSuggestionEngine.suggest(for: aria.lastContext ?? WatchARIAContext())
+    }
+
+    private var linkTint: Color {
+        switch telemetry.phase {
+        case .live:    return ForgePalette.success
+        case .queued:  return ForgePalette.steelLight
+        case .standby: return ForgePalette.steel
+        case .offline: return ForgePalette.textTertiary
+        case .issue:   return ForgePalette.amber
+        }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: ForgeDS.Spacing.md) {
+                HapticButton(haptic: .click) {
+                    withForgeMotion(ForgeMotion.snappy) { ariaPulsing = true }
+                    showAriaSheet = true
+                    Task {
+                        try? await Task.sleep(nanoseconds: 650_000_000)
+                        withForgeMotion(ForgeMotion.smooth) { ariaPulsing = false }
+                    }
+                } label: {
+                    HStack(spacing: ForgeDS.Spacing.xs) {
+                        AriaNestBadgeWatch(size: 16, isPulsing: ariaPulsing)
+                        Text("ARIA · Ready pick")
+                            .font(ForgeType.Compact.micro)
+                            .foregroundStyle(ForgePalette.ember)
+                        Spacer(minLength: 0)
+                        Circle().fill(linkTint).frame(width: 5, height: 5)
+                        Text(telemetry.phase.label)
+                            .font(ForgeType.Compact.micro)
+                            .foregroundStyle(linkTint)
+                    }
+                    .padding(.horizontal, ForgeDS.Spacing.sm)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(ForgePalette.surface)
+                            .overlay(Capsule(style: .continuous).stroke(ForgePalette.ember.opacity(0.24), lineWidth: 0.5))
+                    )
+                }
+                .buttonStyle(WatchCardPressStyle(scale: 0.97))
+                .accessibilityLabel("ARIA suggestion and iPhone link: \(telemetry.phase.label)")
+
                 let suggested = suggestion
                 ContextCard(
                     systemImage: suggested.type.symbolName,
@@ -90,6 +134,11 @@ private struct WorkoutStartView: View {
             .padding(.horizontal, 2)
         }
         .navigationTitle("Workout")
+        .sheet(isPresented: $showAriaSheet) {
+            NavigationStack {
+                WatchAriaSheet()
+            }
+        }
     }
 }
 
@@ -179,18 +228,56 @@ private struct SessionMetricsPage: View {
     @Environment(\.isLuminanceReduced) private var luminanceReduced
     @State private var metricMode: MetricMode = .heart
     @State private var zoneTapFlash = false
+    @State private var showAriaSheet = false
+    @State private var ariaPulsing = false
+
+    private let telemetry = PhoneLinkService.shared.telemetry
 
     enum MetricMode { case heart, calories, pace }
 
+    private var streamTint: Color {
+        switch telemetry.phase {
+        case .live:    return ForgePalette.success
+        case .queued:  return ForgePalette.steelLight
+        case .standby: return ForgePalette.steel
+        case .offline: return ForgePalette.textTertiary
+        case .issue:   return ForgePalette.amber
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                Text(elapsedLabel)
-                    .font(ForgeType.metric(30))
-                    .foregroundStyle(ForgePalette.textPrimary)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .accessibilityLabel("Elapsed \(elapsedLabel)")
+            HStack(alignment: .firstTextBaseline) {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(elapsedLabel)
+                        .font(ForgeType.metric(30))
+                        .foregroundStyle(ForgePalette.textPrimary)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .accessibilityLabel("Elapsed \(elapsedLabel)")
+                }
+                Spacer(minLength: 0)
+                HapticButton(haptic: .click) {
+                    withForgeMotion(ForgeMotion.snappy) { ariaPulsing = true }
+                    showAriaSheet = true
+                    Task {
+                        try? await Task.sleep(nanoseconds: 650_000_000)
+                        withForgeMotion(ForgeMotion.smooth) { ariaPulsing = false }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Circle().fill(streamTint).frame(width: 5, height: 5)
+                        Text("↑\(telemetry.packetsSent)")
+                            .font(ForgeType.Compact.micro)
+                            .foregroundStyle(streamTint)
+                            .monospacedDigit()
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(streamTint.opacity(0.14)))
+                }
+                .buttonStyle(WatchCardPressStyle(scale: 0.95))
+                .accessibilityLabel("iPhone stream: \(telemetry.phase.label), \(telemetry.packetsSent) packets sent")
             }
 
             // Tap to cycle metric display — HR / calories / zone detail.
@@ -227,11 +314,26 @@ private struct SessionMetricsPage: View {
                     .foregroundStyle(ForgePalette.amber)
                     .transition(.opacity)
             } else if let cue = workout.coachingCue {
-                Text(cue)
-                    .font(ForgeFont.sans(11))
-                    .foregroundStyle(ForgePalette.textSecondary)
-                    .lineLimit(3)
-                    .accessibilityLabel("Coach: \(cue)")
+                HapticButton(haptic: .click) {
+                    withForgeMotion(ForgeMotion.snappy) { ariaPulsing = true }
+                    showAriaSheet = true
+                    Task {
+                        try? await Task.sleep(nanoseconds: 650_000_000)
+                        withForgeMotion(ForgeMotion.smooth) { ariaPulsing = false }
+                    }
+                } label: {
+                    HStack(alignment: .top, spacing: ForgeDS.Spacing.xs) {
+                        AriaNestBadgeWatch(size: 14, isPulsing: ariaPulsing)
+                            .padding(.top, 2)
+                        Text(cue)
+                            .font(ForgeFont.sans(11))
+                            .foregroundStyle(ForgePalette.textSecondary)
+                            .lineLimit(3)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("ARIA cue: \(cue)")
+                .accessibilityHint("Opens ARIA coaching and stream monitor.")
             }
 
             // Hint row
@@ -249,6 +351,11 @@ private struct SessionMetricsPage: View {
         }
         .padding(.horizontal, ForgeDS.Spacing.xs)
         .animation(.easeInOut(duration: 0.2), value: metricMode)
+        .sheet(isPresented: $showAriaSheet) {
+            NavigationStack {
+                WatchAriaSheet()
+            }
+        }
     }
 
     private var nextMode: MetricMode {
@@ -441,6 +548,8 @@ private struct WorkoutSummaryView: View {
     @Environment(MindfulnessSessionManager.self) private var mindfulness
     @Binding var path: [WatchRoute]
 
+    private let telemetry = PhoneLinkService.shared.telemetry
+
     var body: some View {
         ScrollView {
             if let summary = workout.summary {
@@ -484,10 +593,15 @@ private struct WorkoutSummaryView: View {
                     }
 
                     if companionGate.allows(.phoneSyncCTA) {
-                        Text("Full review is on your iPhone.")
-                            .font(ForgeFont.sans(11))
-                            .foregroundStyle(ForgePalette.textTertiary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: ForgeDS.Spacing.xs) {
+                            AriaNestBadgeWatch(size: 14)
+                            Text(telemetry.packetsSent > 0
+                                 ? "Streamed \(telemetry.packetsSent) updates to iPhone."
+                                 : "Full review is on your iPhone.")
+                                .font(ForgeFont.sans(11))
+                                .foregroundStyle(ForgePalette.textTertiary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     } else if let reason = companionGate.explanation(for: .phoneSyncCTA) {
                         PhoneRequiredCaption(message: reason)
                     }

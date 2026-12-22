@@ -80,16 +80,16 @@ struct VoiceQuickLaunchOrb: View {
         Button {
             store.openChat(with: "Voice check-in — what should I do next?", voice: true)
         } label: {
-            ZStack {
-                // Flat accent button — no pulsing halos.
-                Circle()
-                    .fill(Color.ember)
-                    .frame(width: 44, height: 44)
-                    .overlay { Circle().stroke(Color.white.opacity(0.16), lineWidth: 1) }
+            ZStack(alignment: .bottomTrailing) {
+                ARIAIdentityMark(state: .idle, mood: .energized, size: 44, amplitude: 0.3)
 
                 Image(systemName: "mic.fill")
-                    .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: ForgeDS.Icon.xxs, weight: .bold))
+                    .foregroundStyle(Color.ink)
+                    .padding(4)
+                    .background(Circle().fill(Color.ember))
+                    .overlay { Circle().stroke(Color.chipBorder, lineWidth: 1) }
+                    .offset(x: 2, y: 2)
             }
             .scaleEffect(pressed ? 0.94 : (appeared ? 1.0 : 0.9))
             .opacity(appeared ? 1 : 0)

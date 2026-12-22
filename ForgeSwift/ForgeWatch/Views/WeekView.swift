@@ -46,9 +46,17 @@ struct WeekView: View {
     @State private var crownOffset: Double = 0
     @FocusState private var crownFocused: Bool
 
+    private var averageDeltaText: String? {
+        guard scores.count >= 2, let latest = scores.first else { return nil }
+        let avg = scores.reduce(0, +) / scores.count
+        let diff = latest - avg
+        if abs(diff) <= 2 { return "On baseline" }
+        return diff > 0 ? "+\(diff) vs avg" : "\(diff) vs avg"
+    }
+
     private var readinessTrend: some View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
-            HStack {
+            HStack(spacing: ForgeDS.Spacing.xs) {
                 Text("Sleep quality")
                     .font(ForgeFont.sans(11, weight: .semibold))
                     .foregroundStyle(ForgePalette.textSecondary)
@@ -58,6 +66,13 @@ struct WeekView: View {
                         .font(ForgeFont.sans(11, weight: .bold))
                         .foregroundStyle(ForgePalette.steelLight)
                         .contentTransition(.numericText())
+                } else if let delta = averageDeltaText {
+                    Text(delta)
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(ForgePalette.steelLight)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(ForgePalette.steel.opacity(0.16)))
                 }
                 Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
                     .font(.system(size: ForgeDS.Icon.xxs))

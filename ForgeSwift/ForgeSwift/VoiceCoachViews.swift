@@ -172,7 +172,6 @@ struct ForgeAvatarView: View {
 
     var body: some View {
         ZStack {
-            // Pulse ring when speaking or listening
             if isActive && !reduceMotion {
                 Circle()
                     .stroke(ringColor.opacity(0.4), lineWidth: 2)
@@ -181,21 +180,13 @@ struct ForgeAvatarView: View {
                     .opacity(pulse ? 0 : 0.8)
             }
 
-            Circle()
-                .fill(Color.ember.opacity(0.12))
-                .frame(width: 36, height: 36)
-
-            if isThinking {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .controlSize(.mini)
-                    .tint(.ember)
-            } else {
-                Image(systemName: "waveform")
-                    .font(.system(size: FDS.Icon.md, weight: .semibold))
-                    .foregroundStyle(Color.ember)
-                    .symbolEffect(.variableColor.iterative, isActive: isSpeaking && !reduceMotion)
-            }
+            ARIAIdentityMark(
+                state: isThinking ? .processing : (isListening ? .listening : (isSpeaking ? .speaking : .idle)),
+                mood: .energized,
+                size: 36,
+                amplitude: isSpeaking ? 0.85 : (isListening ? 0.65 : 0.28)
+            )
+            .environment(\.forgeMinimalAnimation, reduceMotion || (!isActive && !isThinking))
         }
         .frame(width: 36, height: 36)
         .accessibilityElement(children: .ignore)

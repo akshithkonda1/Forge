@@ -84,4 +84,7 @@ public enum WorkoutLinkKeys {
     public static let mindfulnessPractice = "forge.mindfulness.practice"
     public static let mindfulnessMinutes = "forge.mindfulness.minutes"
     public static let sleepSample = WatchSleepLinkKeys.snapshot
+    public static let ping = "forge.link.ping"
+    public static let pong = "forge.link.pong"
+    public static let pingSeq = "forge.link.seq"
 }
