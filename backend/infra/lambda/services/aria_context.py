@@ -508,19 +508,20 @@ class CoachContextEngine:
         return last is None or last.date() != now.date()
 
     def evaluate_memory(self, user_id: str, *, now: datetime | None = None) -> MemoryReview:
-        """ARIA evaluates its own memory: forget what's done, keep what matters,
-        graduate durable takeaways into long-term memory."""
+        """ARIA evaluates its own memory: forget what's done, resolve contradictions,
+        keep what matters, and graduate durable takeaways into long-term memory."""
         now = now or _utcnow()
         all_items = self.short_term_memories(user_id, now=now, include_expired=True)
         forgotten: list[str] = []
         graduated: list[str] = []
         kept: list[str] = []
+        seen_active: dict[str, int] = {}
         for item in all_items:
             if item.category == "trait":
                 # A durable observation about the user — promote to long-term and
                 # drop the transient copy. Checked before expiry so a trait is
                 # never lost to TTL before it graduates.
-                self.record_life_fact(user_id, item.text)
+                self._record_fact_resolving_conflicts(user_id, item.text)
                 self.forget_short_term(user_id, item.id)
                 graduated.append(item.text)
             elif not item.is_active(now):
@@ -528,11 +529,37 @@ class CoachContextEngine:
                 self.forget_short_term(user_id, item.id)
                 forgotten.append(item.text)
             else:
-                kept.append(item.text)
+                norm = item.text.strip().lower()
+                seen_active[norm] = seen_active.get(norm, 0) + 1
+                if seen_active[norm] >= 2:
+                    # Recurring active observation graduates to durable memory.
+                    self._record_fact_resolving_conflicts(user_id, item.text)
+                    self.forget_short_term(user_id, item.id)
+                    graduated.append(item.text)
+                else:
+                    kept.append(item.text)
         context = self.get_or_create_context(user_id)
         context.last_evaluated_at = now
         self._save(user_id, context)
         return MemoryReview(evaluated_at=now, forgotten=forgotten, graduated=graduated, kept=kept)
+
+    def _record_fact_resolving_conflicts(self, user_id: str, fact: str) -> None:
+        """Record a durable fact while superseding mutually exclusive opposites."""
+        lower = fact.strip().lower()
+        opposites = (
+            ("morning", "evening"),
+            ("prefers morning", "prefers evening"),
+            ("vegetarian", "carnivore"),
+            ("high volume", "low volume"),
+        )
+        context = self.get_or_create_context(user_id)
+        for a, b in opposites:
+            if a in lower:
+                context.life_facts = [f for f in context.life_facts if b not in f.lower()]
+            elif b in lower:
+                context.life_facts = [f for f in context.life_facts if a not in f.lower()]
+        self._save(user_id, context)
+        self.record_life_fact(user_id, fact)
 
     def daily_checkin(
         self,
