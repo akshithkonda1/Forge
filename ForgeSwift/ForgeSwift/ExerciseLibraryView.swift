@@ -543,50 +543,39 @@ struct ExerciseDetailSheet: View {
                 }
             }
 
-            HStack(spacing: FDS.Spacing.sm) {
-                if let ytURL = formSearchURL(base: "https://www.youtube.com/results?search_query=", suffix: " proper form") {
-                    Button {
-                        ForgeHaptics.play(.selection)
-                        openURL(ytURL)
-                    } label: {
-                        Label("YouTube Demo", systemImage: "play.rectangle.fill")
-                            .font(HomeType.micro)
-                            .foregroundStyle(Color.ember)
-                            .frame(maxWidth: .infinity, minHeight: 38)
-                            .background(Color.ember.opacity(0.10))
-                            .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
-                                    .stroke(Color.ember.opacity(0.24), lineWidth: 1)
-                            )
-                    }
-                    .buttonStyle(ForgePressStyle(scale: 0.96))
+            HStack(spacing: FDS.Spacing.md) {
+                ForgeTextLink(title: "Ask ARIA in chat", accent: .ember) {
+                    ForgeHaptics.play(.selection)
+                    dismiss()
+                    store.showHowToPerform(def.name, speakLocally: false, openChat: true)
                 }
-
-                if let googleURL = formSearchURL(base: "https://www.google.com/search?q=", suffix: " proper form cues") {
-                    Button {
-                        ForgeHaptics.play(.selection)
-                        openURL(googleURL)
-                    } label: {
-                        Label("Google Guide", systemImage: "safari.fill")
-                            .font(HomeType.micro)
-                            .foregroundStyle(Color.steel)
-                            .frame(maxWidth: .infinity, minHeight: 38)
-                            .background(Color.steel.opacity(0.10))
-                            .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
-                                    .stroke(Color.steel.opacity(0.24), lineWidth: 1)
-                            )
+                Spacer()
+                Menu {
+                    if let ytURL = formSearchURL(base: "https://www.youtube.com/results?search_query=", suffix: " proper form") {
+                        Button {
+                            openURL(ytURL)
+                        } label: {
+                            Label("YouTube Demo", systemImage: "play.rectangle.fill")
+                        }
                     }
-                    .buttonStyle(ForgePressStyle(scale: 0.96))
+                    if let googleURL = formSearchURL(base: "https://www.google.com/search?q=", suffix: " proper form cues") {
+                        Button {
+                            openURL(googleURL)
+                        } label: {
+                            Label("Google Form Guide", systemImage: "safari.fill")
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Video fallback")
+                            .font(HomeType.micro)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    }
+                    .foregroundStyle(Color.textTertiary)
+                    .padding(.vertical, FDS.Spacing.xs)
                 }
-            }
-
-            ForgeTextLink(title: "Ask ARIA in chat", accent: .ember) {
-                ForgeHaptics.play(.selection)
-                dismiss()
-                store.showHowToPerform(def.name, speakLocally: false, openChat: true)
+                .accessibilityLabel("External video and web form references")
             }
         }
         .frame(maxWidth: .infinity)

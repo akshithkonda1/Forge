@@ -49,10 +49,37 @@ struct ExerciseTechniqueView: View {
             visual
             if let def = definition {
                 cueRows(def)
+                fallbackMenu
             } else {
                 fallbackCopy
+                externalFormGuides
             }
-            externalFormGuides
+        }
+    }
+
+    private var fallbackMenu: some View {
+        HStack {
+            Spacer()
+            Menu {
+                if let ytURL = searchURL(base: "https://www.youtube.com/results?search_query=", suffix: " proper form") {
+                    Button { openURL(ytURL) } label: {
+                        Label("YouTube Demo", systemImage: "play.rectangle.fill")
+                    }
+                }
+                if let googleURL = searchURL(base: "https://www.google.com/search?q=", suffix: " proper form cues") {
+                    Button { openURL(googleURL) } label: {
+                        Label("Google Form Guide", systemImage: "safari.fill")
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Video fallback")
+                        .font(HomeType.micro)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                }
+                .foregroundStyle(Color.textTertiary)
+            }
         }
     }
 
