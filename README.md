@@ -38,7 +38,7 @@ Most health apps give you numbers without context. Sleep lives in one app, worko
 
 ## Meet ARIA
 
-ARIA isn’t a chatbot bolted onto a dashboard — she’s the connective tissue of Forge. Represented by the living **ARIA Nest** mark across iPhone, Apple Watch, and Lock Screen surfaces, she speaks like a thoughtful coach: concise, grounded, and personal.
+ARIA isn’t a chatbot bolted onto a dashboard — it’s the connective tissue of Forge. Represented by the living **ARIA Nest** mark across iPhone, Apple Watch, and Lock Screen surfaces, she speaks like a thoughtful coach: concise, grounded, and personal.
 
 - **Morning Call & Briefings** — Translates overnight HRV, resting heart rate, and sleep stages into a focused daily plan.
 - **Voice & Chat with Memory** — Talk or type anytime; ARIA connects how Tuesday’s late dinner or heavy session affects Thursday’s recovery.
