@@ -15,7 +15,7 @@
 
 **Forge** brings sleep, readiness, training, nutrition, cycle health, and daily habits into a single iPhone and Apple Watch experience — guided by **ARIA**, an AI lifestyle coach who remembers your baseline and adapts with you.
 
-[The Philosophy](#the-philosophy) · [Meet ARIA](#meet-aria) · [The Forge Experience](#the-forge-experience) · [Privacy by Design](#privacy-by-design) · [For Developers](#for-developers)
+[The Philosophy](#the-philosophy) · [Meet ARIA](#meet-aria) · [The Forge Experience](#the-forge-experience) · [Privacy by Design](#privacy-by-design) · [Engineering & Architecture](#engineering--architecture-for-developers--recruiters)
 
 </div>
 
@@ -83,20 +83,21 @@ Your health story belongs to you.
 
 ## Product Status
 
-Forge is an **active indie product** built for iPhone (**iOS 26+**) and Apple Watch (**watchOS 26+**). It is not yet on the App Store or public TestFlight; early testers run local Xcode builds. ARIA’s coaching works deterministically on-device by default, with optional cloud AI via Amazon Bedrock.
+Forge is an **active indie product** built for iPhone (**iOS 26+**) and Apple Watch (**watchOS 26+**). About **80% of the app is self-developed**, while the **backend and cloud infrastructure were architected and built by me with AI assistance** as an engineering force multiplier. It is not yet on the App Store or public TestFlight; early testers run local Xcode builds. ARIA’s coaching works deterministically on-device by default, with optional cloud AI via Amazon Bedrock.
 
 ---
 
-## For Developers
+## Engineering & Architecture (For Developers & Recruiters)
 
-<details>
-<summary>Architecture, Xcode setup, backend, SimRunner, and CI</summary>
+<details open>
+<summary>Architecture, technical highlights, Xcode setup, backend, SimRunner, and CI</summary>
 
 <br>
 
 [![iOS](https://img.shields.io/badge/iOS-26%2B-black?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
 [![watchOS](https://img.shields.io/badge/watchOS-26%2B-black?logo=apple&logoColor=white)](https://developer.apple.com/watchos/)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://python.org)
+[![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC?logo=terraform&logoColor=white)](backend/infra)
 [![License](https://img.shields.io/badge/License-Proprietary-red)](LICENSE.md)
 
 ### Architecture
@@ -105,21 +106,32 @@ Forge is an **active indie product** built for iPhone (**iOS 26+**) and Apple Wa
 forge/
 ├── ForgeSwift/                 # iOS + watchOS (SwiftUI) — the product
 │   ├── ForgeSwift/             # Phone app (Swift Charts, MusicKit, HealthKit)
-│   ├── ForgeCore/              # Shared Swift package (design tokens, HealthKit, on-device coaching)
+│   ├── ForgeCore/              # Shared Swift package (design tokens, HealthKit, safety triage)
 │   ├── ForgeWatch/             # watchOS companion
 │   ├── ForgeWidgetExtension/   # Home / Lock Screen widgets
 │   ├── ForgeMessagesExtension/ # iMessage invite flow
-│   └── LiveActivities/         # Workout, Sleep & Cycle Live Activities
-├── backend/                    # Shared Python backend (local + AWS)
-│   ├── infra/lambda/           # Live handlers, predictive cycle engine, ARIA services
-│   ├── infra/*.tf              # Terraform
-│   ├── ai/simrunner/           # Offline ARIA evaluation
+│   ├── LiveActivities/         # Workout, Sleep & Cycle Live Activities
+│   ├── AriaKokoroRuntime/      # On-device neural TTS runtime (Kokoro CoreML / MLX)
+│   └── Scripts/launch-gate/    # Simulator launch-stability & performance harness
+├── backend/                    # Shared Python backend (local + AWS Lambda)
+│   ├── infra/lambda/aria_core/ # Deterministic ARIA engine, biometrics, fusion, online learner
+│   ├── infra/lambda/services/  # Two-tier memory, feedback loop, privacy & health-leak guards
+│   ├── infra/lambda/ai_router.py # Complexity ladder + Claude/Grok Bedrock ensemble router
+│   ├── infra/*.tf              # AWS Terraform stack (HTTP API, Cognito, DynamoDB, S3, Alarms)
+│   ├── ai/simrunner/           # Offline 26-persona ARIA evaluation & regression gate
 │   └── dev_server.py           # Local API
-├── shared/                     # Cross-client contracts + brand assets
-└── .github/workflows/          # CI
+├── shared/                     # Cross-client contracts, safety corpus & design tokens
+└── .github/workflows/          # 17 CI workflows (Swift, Launch Stability, Backend, SimRunner, Security)
 ```
 
-`ForgeCore`’s package floor is iOS 18 / watchOS 11 so `swift test` can run on CI; day-to-day development uses the iOS 27 SDK with availability checks. Deeper docs: [`FORGE_ARIA_BUILD_PLAN.md`](FORGE_ARIA_BUILD_PLAN.md), [`backend/ai/simrunner/README.md`](backend/ai/simrunner/README.md).
+`ForgeCore`’s package floor is iOS 18 / watchOS 11 so `swift test` can run on CI; day-to-day development uses the iOS 27 SDK with availability checks. Deeper docs: [`FORGE_ARIA_BUILD_PLAN.md`](FORGE_ARIA_BUILD_PLAN.md), [`backend/ARIA_INTELLIGENCE_PLAN.md`](backend/ARIA_INTELLIGENCE_PLAN.md), [`backend/ai/simrunner/README.md`](backend/ai/simrunner/README.md), [`SECURITY.md`](SECURITY.md).
+
+### Technical Highlights
+
+- **Deterministic-First Hybrid AI (`aria_core/`, `ai_router.py`):** Typed HealthKit/wearable ingestion (`biometrics/`), turn fusion (`fusion.py`), deterministic safety triage (`guidance.py`: coach / first aid / emergency 911–988 / refer-out), and online learning (`contextual_learner.py` Dirichlet-multinomial posteriors + TD(0) Q-table, `predictive.py`) run locally with zero network dependency. Opt-in AWS Bedrock (`ARIA_BEDROCK_ENABLED`) adds a Claude Sonnet/Opus + Grok complexity ladder with `_validate_model_numbers()` hallucination guarding.
+- **Two-Tier Memory & Feedback Loop (`services/aria_context.py`, `services/feedback.py`):** Separates durable long-term `UserContext` from TTL-scoped short-term `MemoryItem`s in DynamoDB, with recurring-observation graduation, contradiction resolution, and reaction/workout-outcome learning.
+- **Offline 26-Persona Evaluation Harness (`backend/ai/simrunner/`):** Scores 26 personas across 5 difficulty tiers on 6 dimensions (`context_utilization`, `directional_correctness`, `chronotype_alignment`, `actionability`, `epistemic_honesty`, `tone_compliance`) plus medical-boundary enforcement, determinism checks, and consolidated `_failures.log` reporting.
+- **CI, Security & Launch Stability (`.github/workflows/`):** 17 workflows including adaptive simulator **Launch Stability** (first-frame render time, main-thread hang sampling, memory/CPU budgets, entitlements), **Swift CI**, **Backend CI**, **SimRunner Gate**, **Terraform/Checkov/tflint**, **CodeQL** (Swift, Python, Actions), **Gitleaks**, **Semgrep**, and **Health-Leak Gates**.
 
 ### Getting Started
 
