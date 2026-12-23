@@ -286,6 +286,11 @@ struct HomeTodayHero: View {
                 pulseTrackID = nil
             }
         }
+        .onAppear {
+            if ForgeAuraStore.shared.expandTelemetryByDefault {
+                showScore = true
+            }
+        }
         .onDisappear {
             glowResetTask?.cancel()
             glowResetTask = nil

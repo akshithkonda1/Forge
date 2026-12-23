@@ -1,4 +1,5 @@
 import SwiftUI
+import Observation
 import ForgeCore
 #if canImport(UIKit)
 import UIKit
@@ -155,12 +156,133 @@ extension LinearGradient {
     }
 }
 
+// MARK: - Forge Aura & Studio Customization
+
+enum ForgeAura: String, CaseIterable, Identifiable, Codable {
+    case solarEmber
+    case cyberPulse
+    case bioAurora
+    case prismBloom
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .solarEmber: return "Solar Ember"
+        case .cyberPulse: return "Cyber Pulse"
+        case .bioAurora: return "Bio Aurora"
+        case .prismBloom: return "Prism Bloom"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .solarEmber: return "Warm kinetic energy"
+        case .cyberPulse: return "Precision telemetry"
+        case .bioAurora: return "Bioluminescent recovery"
+        case .prismBloom: return "Iridescent contrast"
+        }
+    }
+
+    var primary: Color {
+        switch self {
+        case .solarEmber: return .ember
+        case .cyberPulse: return .steel
+        case .bioAurora: return .vitality
+        case .prismBloom: return .indigo
+        }
+    }
+
+    var secondary: Color {
+        switch self {
+        case .solarEmber: return .amber
+        case .cyberPulse: return .indigo
+        case .bioAurora: return .steel
+        case .prismBloom: return .ember
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .solarEmber: return "flame.fill"
+        case .cyberPulse: return "waveform.path.ecg"
+        case .bioAurora: return "sparkles"
+        case .prismBloom: return "prism.fill"
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class ForgeAuraStore {
+    static let shared = ForgeAuraStore()
+
+    private enum Keys {
+        static let aura = "forge.studio.aura.v1"
+        static let orbitalMotion = "forge.studio.orbitalMotion.v1"
+        static let showMorning = "forge.studio.showMorning.v1"
+        static let showCycle = "forge.studio.showCycle.v1"
+        static let expandTelemetry = "forge.studio.expandTelemetry.v1"
+    }
+
+    var aura: ForgeAura {
+        didSet { UserDefaults.standard.set(aura.rawValue, forKey: Keys.aura) }
+    }
+
+    var orbitalMotionEnabled: Bool {
+        didSet { UserDefaults.standard.set(orbitalMotionEnabled, forKey: Keys.orbitalMotion) }
+    }
+
+    var showMorningCard: Bool {
+        didSet { UserDefaults.standard.set(showMorningCard, forKey: Keys.showMorning) }
+    }
+
+    var showCycleCard: Bool {
+        didSet { UserDefaults.standard.set(showCycleCard, forKey: Keys.showCycle) }
+    }
+
+    var expandTelemetryByDefault: Bool {
+        didSet { UserDefaults.standard.set(expandTelemetryByDefault, forKey: Keys.expandTelemetry) }
+    }
+
+    private init() {
+        let d = UserDefaults.standard
+        self.aura = d.string(forKey: Keys.aura).flatMap(ForgeAura.init(rawValue:)) ?? .solarEmber
+        self.orbitalMotionEnabled = d.object(forKey: Keys.orbitalMotion) as? Bool ?? true
+        self.showMorningCard = d.object(forKey: Keys.showMorning) as? Bool ?? true
+        self.showCycleCard = d.object(forKey: Keys.showCycle) as? Bool ?? true
+        self.expandTelemetryByDefault = d.object(forKey: Keys.expandTelemetry) as? Bool ?? false
+    }
+
+    func resetDefaults() {
+        aura = .solarEmber
+        orbitalMotionEnabled = true
+        showMorningCard = true
+        showCycleCard = true
+        expandTelemetryByDefault = false
+    }
+}
+
 extension View {
-    /// Screen chrome: one flat near-black field. The accent parameter is kept
-    /// for API compatibility; screens no longer carry colored washes.
+    /// Screen chrome: deep obsidian field with a subtle top-edge bioluminescent wash
+    /// tuned to the user's active Forge Aura.
     func forgeScreenBackground(accent: Color = .ember) -> some View {
         background {
-            Color.background.ignoresSafeArea()
+            ZStack(alignment: .top) {
+                Color.background.ignoresSafeArea()
+                RadialGradient(
+                    colors: [
+                        ForgeAuraStore.shared.aura.primary.opacity(0.11),
+                        ForgeAuraStore.shared.aura.secondary.opacity(0.05),
+                        Color.clear
+                    ],
+                    center: .top,
+                    startRadius: 12,
+                    endRadius: 420
+                )
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            }
         }
     }
 }
