@@ -76,6 +76,7 @@ struct WorkoutIdleView: View {
     @State private var showLibrary = false
     @State private var showDashboard = false
     @State private var showWeekPicker = false
+    @State private var showDevices = false
     @State private var agingStamp = 0
 
     private var scaling: PlanScaling {
@@ -138,6 +139,10 @@ struct WorkoutIdleView: View {
                 ARIADashboardView(snapshot: Self.plannedSnapshot(workout, readiness: store.health.readiness),
                                   isPreWorkout: true)
             }
+        }
+        .sheet(isPresented: $showDevices) {
+            ConnectedDevicesLibraryView()
+                .environmentObject(store)
         }
         .onAppear {
             if let current = store.workout.todayWorkout, !current.autoScaled, scaling.isModified {
@@ -295,22 +300,24 @@ struct WorkoutIdleView: View {
     }
 
     private var trainWedgeChips: some View {
-        let cycleStore = MenstrualHealthStore.shared
-        let cycleActive = cycleStore.settings.enabled && cycleStore.snapshot.phase != .unknown
+        let sources = store.health.metricSources.prefix(2).map { CloudSourceLabel.displayName(for: $0) }
+        let sourcesLabel = sources.isEmpty
+            ? (store.health.healthKitLive ? "Apple Health" : "Connect Sources")
+            : sources.joined(separator: " · ")
         let hrv = store.health.dailyMetrics.hrv
 
         return ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap) {
-            // Wedge 1: Watch & HealthKit biometric readiness
+            // Connected Platforms & Resources (Apple Health, Oura, Watch, wearables)
             Button {
                 ForgeHaptics.play(.selection)
-                showDashboard = true
+                showDevices = true
             } label: {
                 HStack(spacing: FDS.Spacing.xxs) {
-                    Image(systemName: store.health.healthKitLive ? "applewatch" : "waveform.path.ecg")
+                    Image(systemName: store.health.healthKitLive ? "applewatch" : "link.circle.fill")
                         .font(.system(size: FDS.Icon.xxs, weight: .semibold))
-                    Text(hrv > 0 ? "HRV \(hrv) ms" : (store.health.healthKitLive ? "Watch + Health" : "Baseline"))
+                    Text(sourcesLabel)
                         .font(HomeType.micro)
-                        .monospacedDigit()
+                        .lineLimit(1)
                 }
                 .foregroundStyle(Color.steel)
                 .padding(.horizontal, FDS.Spacing.sm)
@@ -320,32 +327,32 @@ struct WorkoutIdleView: View {
                 .overlay(Capsule().stroke(Color.steel.opacity(0.28), lineWidth: 1))
             }
             .buttonStyle(ForgePressStyle(scale: 0.94))
-            .accessibilityLabel("Biometric readiness brief")
+            .accessibilityLabel("Connected platforms and resources: \(sourcesLabel)")
 
-            // Wedge 2: Cycle-aware training context
-            if cycleActive {
-                Button {
-                    ForgeHaptics.play(.selection)
-                    store.openCycleHealth()
-                } label: {
-                    HStack(spacing: FDS.Spacing.xxs) {
-                        Image(systemName: cycleStore.snapshot.phase.icon)
-                            .font(.system(size: FDS.Icon.xxs, weight: .semibold))
-                        Text("Cycle · \(cycleStore.snapshot.phase.shortLabel)")
-                            .font(HomeType.micro)
-                    }
-                    .foregroundStyle(Color.indigo)
-                    .padding(.horizontal, FDS.Spacing.sm)
-                    .padding(.vertical, FDS.Spacing.xs)
-                    .background(Color.indigo.opacity(0.14))
-                    .clipShape(Capsule())
-                    .overlay(Capsule().stroke(Color.indigo.opacity(0.32), lineWidth: 1))
+            // ARIA Biometric & Gear Context
+            Button {
+                ForgeHaptics.play(.selection)
+                showDashboard = true
+            } label: {
+                HStack(spacing: FDS.Spacing.xxs) {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    Text(hrv > 0 ? "HRV \(hrv) ms · \(store.profile.userProfile.trainingEquipment.label)" : "ARIA · \(store.profile.userProfile.trainingEquipment.label)")
+                        .font(HomeType.micro)
+                        .monospacedDigit()
+                        .lineLimit(1)
                 }
-                .buttonStyle(ForgePressStyle(scale: 0.94))
-                .accessibilityLabel("Cycle-aware training, \(cycleStore.snapshot.phase.label)")
+                .foregroundStyle(Color.ember)
+                .padding(.horizontal, FDS.Spacing.sm)
+                .padding(.vertical, FDS.Spacing.xs)
+                .background(Color.ember.opacity(0.12))
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Color.ember.opacity(0.28), lineWidth: 1))
             }
+            .buttonStyle(ForgePressStyle(scale: 0.94))
+            .accessibilityLabel("ARIA biometric brief and equipment")
 
-            // Wedge 3: On-device AI privacy
+            // On-device AI privacy
             Button {
                 ForgeHaptics.play(.selection)
                 store.chat.showContextInspector = true
