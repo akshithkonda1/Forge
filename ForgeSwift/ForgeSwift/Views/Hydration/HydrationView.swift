@@ -345,27 +345,46 @@ struct HydrationView: View {
         .accessibilityLabel("Log \(preset.title), \(Int(preset.milliliters)) milliliters")
     }
 
+    private var parsedCustomMilliliters: Double? {
+        let trimmed = customMilliliters.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let ml = Double(trimmed), ml > 0, ml <= 2_000 else { return nil }
+        return ml
+    }
+
+    private var customInputOutOfRange: Bool {
+        let trimmed = customMilliliters.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return parsedCustomMilliliters == nil
+    }
+
     private var customField: some View {
-        ForgeAdaptiveStack(spacing: ForgeLayout.tileGap) {
-            TextField("ml", text: $customMilliliters)
-                .keyboardType(.numberPad)
-                .focused($customFocused)
-                .accessibilityLabel("Amount in milliliters")
-                .font(HomeType.body)
-                .foregroundStyle(Color.textPrimary)
-                .frame(minHeight: ForgeUX.minTap - ForgeLayout.tilePadding * 2)
-                .forgeWell()
-                .contentShape(Rectangle())
-                .onTapGesture { customFocused = true }
-            ForgeSecondaryButton(title: "Add", accent: Color.steel) {
-                addCustom()
+        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+            ForgeAdaptiveStack(spacing: ForgeLayout.tileGap) {
+                TextField("ml", text: $customMilliliters)
+                    .keyboardType(.numberPad)
+                    .focused($customFocused)
+                    .accessibilityLabel("Amount in milliliters")
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textPrimary)
+                    .frame(minHeight: ForgeUX.minTap - ForgeLayout.tilePadding * 2)
+                    .forgeWell()
+                    .contentShape(Rectangle())
+                    .onTapGesture { customFocused = true }
+                ForgeSecondaryButton(title: "Add", accent: Color.steel, isLoading: writing) {
+                    addCustom()
+                }
+                .disabled(parsedCustomMilliliters == nil)
             }
-            .disabled(writing)
+            if customInputOutOfRange {
+                Text("Enter an amount between 1 and 2,000 ml.")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textMuted)
+            }
         }
     }
 
     private func addCustom() {
-        guard let ml = Double(customMilliliters), ml > 0, ml <= 2_000 else { return }
+        guard let ml = parsedCustomMilliliters else { return }
         customFocused = false
         Task { await log(ml); customMilliliters = ""; showCustom = false }
     }
@@ -588,6 +607,7 @@ struct HydrationView: View {
     private func delete(_ log: WaterLog) async {
         do {
             try await health.deleteWaterLog(log)
+            store.publishHomeWidgets()
             lastError = nil
         } catch {
             lastError = "Could not delete that sample from Apple Health."

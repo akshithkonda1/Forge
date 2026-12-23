@@ -24,7 +24,11 @@ struct AuthSignUpFlowView: View {
     @State private var codeDestination = ""
     @State private var celebrate = false
     @State private var appeared = false
-    @FocusState private var nameFieldFocused: Bool
+    @State private var completionTask: Task<Void, Never>?
+    @FocusState private var nameFocus: NameFieldFocus?
+    @FocusState private var accountFieldFocus: String?
+
+    private enum NameFieldFocus: Hashable { case first, last }
 
     enum SignUpStep: Int, CaseIterable {
         case identity, spark, account
@@ -131,9 +135,15 @@ struct AuthSignUpFlowView: View {
         }
         .onAppear {
             withAnimation(reduceMotion ? nil : ForgeMotion.gentle) { appeared = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                nameFieldFocused = true
-            }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled, step == .identity, nameFocus == nil else { return }
+            nameFocus = .first
+        }
+        .onDisappear {
+            completionTask?.cancel()
+            completionTask = nil
         }
         .onChange(of: errorMessage) { _, message in
             if let message {
@@ -192,7 +202,7 @@ struct AuthSignUpFlowView: View {
     private var progressBar: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.08))
+                Capsule().fill(Color.trackFill)
                 Capsule()
                     .fill(Color.paper)
                     .frame(width: max(12, geo.size.width * step.progress))
@@ -226,10 +236,10 @@ struct AuthSignUpFlowView: View {
 
                     primaryButton(
                         title: "Continue",
-                        enabled: trimmedName.count >= 2,
+                        enabled: nameIsValid,
                         icon: "arrow.right"
                     ) {
-                        withAnimation(stepAnimation) { step = .spark }
+                        advanceFromIdentity()
                     }
                 }
             }
@@ -240,13 +250,27 @@ struct AuthSignUpFlowView: View {
     }
 
     private var nameIsValid: Bool {
-        firstName.trimmingCharacters(in: .whitespaces).count >= 2
+        (2...32).contains(trimmedName.count)
+    }
+
+    private var identityValidationMessage: String? {
+        let count = trimmedName.count
+        if count == 1 { return "Enter at least 2 characters so ARIA can use your name." }
+        if count > 32 { return "Keep your preferred name under 32 characters (\(count)/32)." }
+        return nil
     }
 
     private var firstNameStrokeColor: Color {
+        if identityValidationMessage != nil { return Color.warning }
         if nameIsValid { return Color.paper.opacity(0.35) }
-        if nameFieldFocused { return Color.ember.opacity(0.32) }
+        if nameFocus == .first { return Color.ember.opacity(0.32) }
         return Color.clear
+    }
+
+    private func advanceFromIdentity() {
+        guard nameIsValid else { return }
+        nameFocus = nil
+        withAnimation(stepAnimation) { step = .spark }
     }
 
     private var nameFields: some View {
@@ -263,7 +287,12 @@ struct AuthSignUpFlowView: View {
                 lastNameField
             }
 
-            if nameIsValid {
+            if let identityValidationMessage {
+                Text(identityValidationMessage)
+                    .font(HomeType.body)
+                    .foregroundColor(.warning)
+                    .forgeWrapping()
+            } else if nameIsValid {
                 nameConfirmation
             }
         }
@@ -272,10 +301,12 @@ struct AuthSignUpFlowView: View {
     private var firstNameField: some View {
         TextField("Maya", text: $firstName)
             .accessibilityLabel("First name")
-            .focused($nameFieldFocused)
+            .focused($nameFocus, equals: .first)
             .textContentType(.givenName)
             .textInputAutocapitalization(.words)
             .autocorrectionDisabled()
+            .submitLabel(.next)
+            .onSubmit { nameFocus = .last }
             .font(FDS.TypeScale.Dynamic.pageTitle)
             .foregroundColor(.textPrimary)
             .padding(.horizontal, ForgeLayout.compactCardPadding)
@@ -291,15 +322,22 @@ struct AuthSignUpFlowView: View {
     private var lastNameField: some View {
         TextField("Optional", text: $lastName)
             .accessibilityLabel("Last name, optional")
+            .focused($nameFocus, equals: .last)
             .textContentType(.familyName)
             .textInputAutocapitalization(.words)
             .autocorrectionDisabled()
+            .submitLabel(nameIsValid ? .continue : .done)
+            .onSubmit { advanceFromIdentity() }
             .font(FDS.TypeScale.Dynamic.title)
             .foregroundColor(.textPrimary)
             .padding(.horizontal, ForgeLayout.compactCardPadding)
             .padding(.vertical, ForgeLayout.tilePadding)
             .frame(minHeight: 48)
             .forgeInsetTile(radius: FDS.Radius.lg)
+            .overlay(
+                RoundedRectangle(cornerRadius: FDS.Radius.lg, style: .continuous)
+                    .strokeBorder(nameFocus == .last ? Color.ember.opacity(0.32) : Color.clear, lineWidth: 1.5)
+            )
     }
 
     private var nameConfirmation: some View {
@@ -377,8 +415,8 @@ struct AuthSignUpFlowView: View {
             Spacer(minLength: 0)
 
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 20))
-                .foregroundStyle(isSelected ? option.accent : Color.white.opacity(0.2))
+                .font(.system(size: FDS.Icon.xl))
+                .foregroundStyle(isSelected ? option.accent : Color.chipBorder)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, ForgeLayout.compactCardPadding)
@@ -389,7 +427,7 @@ struct AuthSignUpFlowView: View {
         .overlay(
             RoundedRectangle(cornerRadius: FDS.Radius.lg, style: .continuous)
                 .strokeBorder(
-                    isSelected ? option.accent.opacity(0.28) : Color.white.opacity(0.06),
+                    isSelected ? option.accent.opacity(0.28) : Color.borderHairline,
                     lineWidth: isSelected ? 1 : ForgeUX.hairline
                 )
         )
@@ -667,16 +705,19 @@ struct AuthSignUpFlowView: View {
         secure: Bool
     ) -> some View {
         let keyboard: UIKeyboardType = contentType == .oneTimeCode ? .numberPad : .emailAddress
+        let isFocused = accountFieldFocus == title
         return Group {
             if secure {
                 SecureField(title, text: text)
                     .textContentType(contentType)
+                    .focused($accountFieldFocus, equals: title)
             } else {
                 TextField(title, text: text)
                     .textContentType(contentType)
                     .textInputAutocapitalization(.never)
                     .keyboardType(keyboard)
                     .autocorrectionDisabled()
+                    .focused($accountFieldFocus, equals: title)
             }
         }
         .font(ForgeFont.sans(.body))
@@ -685,6 +726,10 @@ struct AuthSignUpFlowView: View {
         .padding(.vertical, ForgeLayout.tilePadding)
         .frame(minHeight: 48)
         .forgeInsetTile(radius: FDS.Radius.md)
+        .overlay(
+            RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
+                .strokeBorder(isFocused ? Color.ember.opacity(0.35) : Color.clear, lineWidth: 1)
+        )
     }
 
     // MARK: Actions
@@ -797,7 +842,11 @@ struct AuthSignUpFlowView: View {
     private func complete(with session: ForgeAuthSession) {
         withAnimation(reduceMotion ? nil : ForgeMotion.gentle) { celebrate = true }
         ForgeHaptics.play(.success)
-        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.35 : 1.15)) {
+        completionTask?.cancel()
+        let delayMs = reduceMotion ? 350 : 1150
+        completionTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            guard !Task.isCancelled else { return }
             store.applyAuthSession(session, isNewAccount: true)
             if !trimmedName.isEmpty {
                 store.profile.userProfile.name = [trimmedName, lastName.trimmingCharacters(in: .whitespacesAndNewlines)]

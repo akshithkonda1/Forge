@@ -63,7 +63,7 @@ struct HydrationCard: View {
 
                 HStack(spacing: ForgeDS.Spacing.xs) {
                     Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
-                        .font(.system(size: 8))
+                        .font(.system(size: ForgeDS.Icon.xxs))
                         .foregroundStyle(ForgePalette.textTertiary.opacity(crownFocused ? 1 : 0.45))
                     Text(crownPreset.title)
                         .font(ForgeFont.sans(10, weight: .medium))
@@ -116,28 +116,66 @@ struct HydrationCard: View {
             }
         }
         .padding(ForgeDS.Spacing.md)
-        .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.lg).fill(ForgePalette.surface))
+        .background(
+            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                .fill(ForgePalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [tint.opacity(0.35), ForgePalette.border],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.75
+                        )
+                )
+        )
         .sheet(isPresented: $showingSizes) { sizePicker }
         .forgeAnimation(ForgeMotion.snappy, value: crownIndex)
     }
 
     private var header: some View {
-        HStack(spacing: ForgeDS.Spacing.sm) {
-            Gauge(value: hydration.progress) { EmptyView() }
-                .gaugeStyle(.accessoryCircularCapacity)
-                .tint(tint)
-                .scaleEffect(0.55)
-                .frame(width: 34, height: 34)
+        let fraction = min(1, max(0, hydration.progress))
+        return VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
+            HStack(spacing: ForgeDS.Spacing.sm) {
+                ZStack {
+                    Circle()
+                        .stroke(tint.opacity(0.22), lineWidth: 3)
+                    Circle()
+                        .trim(from: 0, to: fraction)
+                        .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.35), value: fraction)
+                    Image(systemName: "drop.fill")
+                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                .frame(width: 30, height: 30)
 
-            VStack(alignment: .leading, spacing: 0) {
-                Text(headline)
-                    .font(ForgeFont.sans(13, weight: .semibold))
-                    .foregroundStyle(ForgePalette.textPrimary)
-                Text(subhead)
-                    .font(ForgeFont.sans(10.5))
-                    .foregroundStyle(ForgePalette.textSecondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(headline)
+                        .font(ForgeFont.sans(13, weight: .semibold))
+                        .foregroundStyle(ForgePalette.textPrimary)
+                        .contentTransition(.numericText())
+                    Text(subhead)
+                        .font(ForgeFont.sans(10.5))
+                        .foregroundStyle(ForgePalette.textSecondary)
+                        .contentTransition(.numericText())
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+
+            // Glass-by-glass visual pace strip
+            let targetCount = min(8, max(4, Int(HydrationEngine.glasses(fromMilliliters: hydration.targetMilliliters).rounded())))
+            let filledCount = min(targetCount, Int((fraction * Double(targetCount)).rounded(.down)))
+            HStack(spacing: 3) {
+                ForEach(0..<targetCount, id: \.self) { index in
+                    Capsule()
+                        .fill(index < filledCount ? tint : ForgePalette.surfaceElevated)
+                        .frame(height: 3)
+                }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(headline). \(subhead). \(hydration.guidance)")

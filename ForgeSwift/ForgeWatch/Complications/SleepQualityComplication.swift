@@ -67,7 +67,7 @@ private struct SleepQualityComplicationView: View {
                 .widgetAccentable()
             } else {
                 Image(systemName: "bed.double.fill")
-                    .font(.system(size: 15))
+                    .font(.system(size: ForgeDS.Icon.md))
             }
         }
         .accessibilityLabel(accessibilityText)
@@ -75,7 +75,7 @@ private struct SleepQualityComplicationView: View {
 
     private var corner: some View {
         Image(systemName: "bed.double.fill")
-            .font(.system(size: 17, weight: .semibold))
+            .font(.system(size: ForgeDS.Icon.lg, weight: .semibold))
             .foregroundStyle(ForgePalette.indigo)
             .widgetAccentable()
             .widgetLabel {

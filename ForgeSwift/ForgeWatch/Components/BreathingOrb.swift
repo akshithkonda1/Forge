@@ -91,18 +91,47 @@ struct BreathingOrb: View {
             return
         }
 
-        // Breathing disc.
-        let radius = maxRadius * (0.42 + 0.40 * fraction)
-        let disc = Path(ellipseIn: CGRect(
+        // Outer subtle breath halo
+        let radius = maxRadius * (0.40 + 0.40 * fraction)
+        let haloRadius = min(maxRadius * 0.92, radius * 1.16)
+        let halo = Path(ellipseIn: CGRect(
+            x: center.x - haloRadius, y: center.y - haloRadius,
+            width: haloRadius * 2, height: haloRadius * 2
+        ))
+        context.stroke(halo, with: .color(accent.opacity(0.22)), lineWidth: 1)
+
+        // Main harmonic breath disc with soft radial gradient
+        let discRect = CGRect(
             x: center.x - radius, y: center.y - radius,
             width: radius * 2, height: radius * 2
-        ))
-        // Flat disc: its size is the breath; no radial glow.
-        context.fill(disc, with: .color(accent.opacity(0.18)))
-        context.stroke(disc, with: .color(accent.opacity(0.85)), lineWidth: 1.5)
+        )
+        let disc = Path(ellipseIn: discRect)
+        context.fill(
+            disc,
+            with: .radialGradient(
+                Gradient(colors: [accent.opacity(0.36), accent.opacity(0.08)]),
+                center: center,
+                startRadius: 2,
+                endRadius: radius
+            )
+        )
+        context.stroke(disc, with: .color(accent.opacity(0.88)), lineWidth: 1.5)
 
-        // Phase progress tick ring — a thin arc completing over the phase,
-        // helpful once users learn to pace holds by it.
+        // Inner resonant core
+        let coreRadius = radius * 0.34
+        let core = Path(ellipseIn: CGRect(
+            x: center.x - coreRadius, y: center.y - coreRadius,
+            width: coreRadius * 2, height: coreRadius * 2
+        ))
+        context.fill(core, with: .color(accent.opacity(0.35 + 0.25 * fraction)))
+
+        // Outer phase progress track + live arc
+        let track = Path(ellipseIn: CGRect(
+            x: center.x - maxRadius, y: center.y - maxRadius,
+            width: maxRadius * 2, height: maxRadius * 2
+        ))
+        context.stroke(track, with: .color(ForgePalette.surfaceElevated), lineWidth: 2)
+
         var arc = Path()
         arc.addArc(
             center: center, radius: maxRadius,
@@ -110,6 +139,6 @@ struct BreathingOrb: View {
             endAngle: .degrees(-90 + 360 * progress),
             clockwise: false
         )
-        context.stroke(arc, with: .color(accent.opacity(0.35)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        context.stroke(arc, with: .color(accent.opacity(0.75)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
     }
 }

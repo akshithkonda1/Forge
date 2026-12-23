@@ -83,11 +83,11 @@ struct LocationQuickLogCard: View {
             ForgeSecondaryButton(
                 title: locationLogger.isDetectingLocation ? "Detecting location..." : "Detect Current Location & Log Meal",
                 icon: "location.circle.fill",
-                accent: .ember
+                accent: .ember,
+                isLoading: locationLogger.isDetectingLocation
             ) {
                 Task { await locationLogger.detectCurrentLocationAndLog() }
             }
-            .disabled(locationLogger.isDetectingLocation)
 
             if let error = locationLogger.errorMessage {
                 Text(error)
@@ -156,7 +156,7 @@ struct LocationMealConfirmationSheet: View {
                     subtitle: "\(item.calories) cal · \(item.protein)g protein"
                 )
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xl, weight: .semibold))
                     .foregroundStyle(Color.ember)
                     .accessibilityHidden(true)
             }

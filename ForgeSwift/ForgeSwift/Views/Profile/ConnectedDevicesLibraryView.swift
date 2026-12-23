@@ -622,10 +622,10 @@ private struct DeviceDetailSheet: View {
             if !isConnected {
                 ForgePrimaryButton(
                     title: isBusy ? "Adding…" : "Add this product",
-                    icon: isBusy ? "arrow.triangle.2.circlepath" : "plus",
+                    icon: isBusy ? nil : "plus",
+                    isLoading: isBusy,
                     action: onConnect
                 )
-                .disabled(isBusy)
             }
             if device.appStoreURL != nil {
                 ForgeSecondaryButton(
@@ -641,6 +641,7 @@ private struct DeviceDetailSheet: View {
                     title: "Remove from Forge",
                     icon: "minus.circle",
                     accent: .danger,
+                    isLoading: isBusy,
                     action: onDisconnect
                 )
             }

@@ -180,7 +180,7 @@ struct ChatInputAreaView: View {
     }
 
     private var fieldBorder: Color {
-        isInputFocused ? Color.ember.opacity(0.55) : Color.white.opacity(0.12)
+        isInputFocused ? Color.ember.opacity(0.55) : Color.chipBorder
     }
 
     private var textFieldBlock: some View {
@@ -215,12 +215,13 @@ struct ChatInputAreaView: View {
                 Circle()
                     .fill(canSend
                         ? AnyShapeStyle(FDS.Gradient.ember)
-                        : AnyShapeStyle(Color.white.opacity(0.06)))
+                        : AnyShapeStyle(Color.wellFill))
                 Image(systemName: "arrow.up")
                     .font(.system(size: FDS.Icon.md, weight: .bold))
                     .foregroundColor(canSend ? .white : .textMuted)
             }
             .frame(width: sendDiameter, height: sendDiameter)
+            .scaleEffect(!canSend && !reduceMotion ? 0.92 : 1)
             .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
             .contentShape(Circle())
             .animation(reduceMotion ? nil : ForgeMotion.snappy, value: canSend)

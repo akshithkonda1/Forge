@@ -120,7 +120,7 @@ struct AriaInterviewLayout: View {
         .padding(.bottom, FDS.Spacing.md)
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.white.opacity(0.08))
+                .fill(Color.borderHairline)
                 .frame(height: 0.5)
         }
         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -149,7 +149,7 @@ struct AriaInterviewLayout: View {
 
             progressBar
 
-            if coordinator.canSkipCurrentBeat {
+            if coordinator.canSkipCurrentBeat && !coordinator.isReviewingBirthday {
                 Button {
                     dictation.cancel()
                     coordinator.skipCurrentBeat()
@@ -157,10 +157,21 @@ struct AriaInterviewLayout: View {
                     Text("Skip")
                         .font(HomeType.label)
                         .foregroundStyle(Color.textSecondary)
+                        .padding(.horizontal, FDS.Spacing.sm)
                         .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
+                        .background(
+                            Capsule()
+                                .fill(Color.wellFill)
+                                .frame(height: 30)
+                        )
+                        .overlay(
+                            Capsule()
+                                .stroke(Color.wellBorder, lineWidth: ForgeUX.hairline)
+                                .frame(height: 30)
+                        )
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ForgePressStyle(scale: 0.96, pressHaptic: false))
                 .accessibilityLabel("Skip")
                 .accessibilityHint("Skip this question. Everything is optional.")
             }
@@ -168,6 +179,7 @@ struct AriaInterviewLayout: View {
             AriaSpokenMuteButton()
         }
         .animation(motion(ForgeMotion.smooth), value: coordinator.step)
+        .animation(motion(ForgeMotion.snappy), value: coordinator.isReviewingBirthday)
     }
 
     private var progressBar: some View {
@@ -183,9 +195,17 @@ struct AriaInterviewLayout: View {
             orbButton
 
             VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
-                Text(presenceCaption)
-                    .forgeSectionLabel(tint: coordinator.ariaMood.accentColor)
-                    .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+                HStack(spacing: FDS.Spacing.sm) {
+                    Text(presenceCaption)
+                        .forgeSectionLabel(tint: coordinator.ariaMood.accentColor)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+                    Spacer(minLength: FDS.Spacing.xs)
+                    Text("\(coordinator.progressStepIndex) / \(coordinator.progressStepCount)")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                }
                 Text(coordinator.step.progressLabel)
                     .font(ForgeType.title)
                     .foregroundStyle(Color.textPrimary)
@@ -418,7 +438,7 @@ struct AriaInterviewLayout: View {
         .padding(.top, FDS.Spacing.md)
         .padding(.bottom, FDS.Spacing.md)
         .overlay(alignment: .top) {
-            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
+            Rectangle().fill(Color.borderHairline).frame(height: 0.5)
         }
         .accessibilityElement(children: .contain)
     }

@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 import UIKit
 import ForgeCore
 
@@ -380,6 +381,7 @@ struct StatsMosaicCard: View {
 struct StatsManualEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var entry = StatsManualLog.load()
+    @FocusState private var numericFieldFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -394,16 +396,19 @@ struct StatsManualEntrySheet: View {
                     TextField("7.5", value: $entry.sleepHours, format: .number)
                         .accessibilityLabel("Sleep hours")
                         .keyboardType(.decimalPad)
+                        .focused($numericFieldFocused)
                 }
                 Section("Water (glasses)") {
                     TextField("8", value: $entry.waterGlasses, format: .number)
                         .accessibilityLabel("Water glasses")
                         .keyboardType(.decimalPad)
+                        .focused($numericFieldFocused)
                 }
                 Section("Steps") {
                     TextField("8000", value: $entry.steps, format: .number)
                         .accessibilityLabel("Steps")
                         .keyboardType(.numberPad)
+                        .focused($numericFieldFocused)
                 }
                 Section("Habits marked") {
                     Stepper(value: Binding(
@@ -425,12 +430,17 @@ struct StatsManualEntrySheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
+                        numericFieldFocused = false
                         var next = entry
                         next.dayKey = StatsManualLog.dayKey()
                         StatsManualLog.save(next)
                         ForgeHaptics.play(.success)
                         dismiss()
                     }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { numericFieldFocused = false }
                 }
             }
         }
@@ -446,39 +456,148 @@ struct QuickStatsOverviewView: View {
     let timeRange: ProgressPageView.TimeRange
     @State private var focus: SurfaceTalk.RangeFocus = .workouts
 
-    private var filteredWorkouts: [WorkoutHistory] {
-        let days: Int
+    private var windowDays: Int {
         switch timeRange {
-        case .week: days = 7
-        case .month: days = 30
-        case .year: days = 365
+        case .week: return 7
+        case .month: return 30
+        case .year: return 365
         }
-        let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+    }
+
+    private var filteredWorkouts: [WorkoutHistory] {
+        let cutoff = Calendar.current.date(byAdding: .day, value: -windowDays, to: Date()) ?? Date()
         return store.health.workoutHistory.filter { workout in
             guard let date = ForgeDates.parse(workout.date) else { return false }
             return date >= cutoff
         }
     }
 
-    private var workoutCountText: String {
-        if let completed = store.progressSummary?.workoutsCompleted, timeRange == .month {
-            return String(completed)
+    private var previousWindowWorkouts: [WorkoutHistory] {
+        let cal = Calendar.current
+        let end = cal.date(byAdding: .day, value: -windowDays, to: Date()) ?? Date()
+        let start = cal.date(byAdding: .day, value: -windowDays * 2, to: Date()) ?? end
+        return store.health.workoutHistory.filter { workout in
+            guard let date = ForgeDates.parse(workout.date) else { return false }
+            return date >= start && date < end
         }
-        return String(filteredWorkouts.count)
+    }
+
+    private var workoutCountValue: Int {
+        if let completed = store.progressSummary?.workoutsCompleted, timeRange == .month {
+            return completed
+        }
+        return filteredWorkouts.count
+    }
+
+    private var workoutCountText: String {
+        String(workoutCountValue)
+    }
+
+    private var workoutDelta: (text: String, up: Bool)? {
+        let prev = previousWindowWorkouts.count
+        guard prev > 0 else { return nil }
+        let diff = workoutCountValue - prev
+        guard diff != 0 else { return ("Even", true) }
+        return (diff > 0 ? "+\(diff)" : "\(diff)", diff > 0)
+    }
+
+    private var caloriesValue: Int {
+        filteredWorkouts.reduce(0) { $0 + ($1.duration * 5) }
     }
 
     private var caloriesText: String {
-        let calories = filteredWorkouts.reduce(0) { $0 + ($1.duration * 5) }
-        if calories >= 1000 {
-            return String(format: "%.1fk", Double(calories) / 1000.0)
+        if caloriesValue >= 1000 {
+            return String(format: "%.1fk", Double(caloriesValue) / 1000.0)
         }
-        return String(calories)
+        return String(caloriesValue)
+    }
+
+    private var caloriesDelta: (text: String, up: Bool)? {
+        let prev = previousWindowWorkouts.reduce(0) { $0 + ($1.duration * 5) }
+        guard prev > 0 else { return nil }
+        let pct = Int((Double(caloriesValue - prev) / Double(prev) * 100.0).rounded())
+        guard pct != 0 else { return nil }
+        return (pct > 0 ? "+\(pct)%" : "\(pct)%", pct > 0)
+    }
+
+    private var avgDurationValue: Int? {
+        guard !filteredWorkouts.isEmpty else { return nil }
+        return filteredWorkouts.reduce(0) { $0 + $1.duration } / filteredWorkouts.count
     }
 
     private var avgDurationText: String {
-        guard !filteredWorkouts.isEmpty else { return "—" }
-        let avg = filteredWorkouts.reduce(0) { $0 + $1.duration } / filteredWorkouts.count
-        return String(avg)
+        avgDurationValue.map { String($0) } ?? "—"
+    }
+
+    private var durationDelta: (text: String, up: Bool)? {
+        guard let curr = avgDurationValue, !previousWindowWorkouts.isEmpty else { return nil }
+        let prev = previousWindowWorkouts.reduce(0) { $0 + $1.duration } / previousWindowWorkouts.count
+        let diff = curr - prev
+        guard diff != 0 else { return nil }
+        return (diff > 0 ? "+\(diff)m" : "\(diff)m", diff > 0)
+    }
+
+    private struct TrendBucket: Identifiable {
+        let id: Int
+        let label: String
+        let minutes: Int
+        let calories: Int
+        let count: Int
+    }
+
+    private var chartBuckets: [TrendBucket] {
+        let cal = Calendar.current
+        let now = Date()
+        let bucketCount: Int
+        let daysPerBucket: Int
+        switch timeRange {
+        case .week:
+            bucketCount = 7
+            daysPerBucket = 1
+        case .month:
+            bucketCount = 6
+            daysPerBucket = 5
+        case .year:
+            bucketCount = 12
+            daysPerBucket = 30
+        }
+
+        return (0..<bucketCount).map { idx in
+            let offsetFromEnd = (bucketCount - 1 - idx) * daysPerBucket
+            let bucketEnd = cal.date(byAdding: .day, value: -offsetFromEnd, to: cal.startOfDay(for: now).addingTimeInterval(86_400)) ?? now
+            let bucketStart = cal.date(byAdding: .day, value: -daysPerBucket, to: bucketEnd) ?? bucketEnd
+            let items = store.health.workoutHistory.filter { w in
+                guard let d = ForgeDates.parse(w.date) else { return false }
+                return d >= bucketStart && d < bucketEnd
+            }
+            let mins = items.reduce(0) { $0 + $1.duration }
+            let cals = items.reduce(0) { $0 + ($1.duration * 5) }
+            let label: String = {
+                switch timeRange {
+                case .week:
+                    return bucketStart.formatted(.dateTime.weekday(.narrow))
+                case .month:
+                    return bucketStart.formatted(.dateTime.day())
+                case .year:
+                    return bucketStart.formatted(.dateTime.month(.narrow))
+                }
+            }()
+            return TrendBucket(id: idx, label: label, minutes: mins, calories: cals, count: items.count)
+        }
+    }
+
+    private func metricValue(for bucket: TrendBucket) -> Int {
+        switch focus {
+        case .workouts: return bucket.count
+        case .calories: return bucket.calories
+        case .minutes: return bucket.minutes
+        }
+    }
+
+    private var averageBucketValue: Double {
+        let values = chartBuckets.map { Double(metricValue(for: $0)) }
+        guard !values.isEmpty else { return 0 }
+        return values.reduce(0, +) / Double(values.count)
     }
 
     var body: some View {
@@ -486,9 +605,82 @@ struct QuickStatsOverviewView: View {
             ForgeCardHeader("Overview", meta: timeRange.rawValue, tint: .ember)
 
             ForgeStatGrid(columns: 3) {
-                rangeStat(.workouts, icon: "figure.strengthtraining.traditional", value: workoutCountText, label: "Workouts")
-                rangeStat(.calories, icon: "flame.fill", value: caloriesText, label: "Est. calories")
-                rangeStat(.minutes, icon: "timer", value: avgDurationText, label: "Avg Min")
+                rangeStat(
+                    .workouts,
+                    icon: "figure.strengthtraining.traditional",
+                    value: workoutCountText,
+                    label: "Workouts",
+                    delta: workoutDelta
+                )
+                rangeStat(
+                    .calories,
+                    icon: "flame.fill",
+                    value: caloriesText,
+                    label: "Est. calories",
+                    delta: caloriesDelta
+                )
+                rangeStat(
+                    .minutes,
+                    icon: "timer",
+                    value: avgDurationText,
+                    label: "Avg Min",
+                    delta: durationDelta
+                )
+            }
+
+            if chartBuckets.contains(where: { metricValue(for: $0) > 0 }) {
+                VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                    HStack {
+                        Text(focusChartTitle.uppercased())
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                            .tracking(0.8)
+                        Spacer()
+                        if averageBucketValue > 0 {
+                            Text(String(format: "Avg %.1f", averageBucketValue))
+                                .font(HomeType.micro)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.textTertiary)
+                        }
+                    }
+
+                    Chart {
+                        ForEach(chartBuckets) { bucket in
+                            BarMark(
+                                x: .value("Period", bucket.id),
+                                y: .value("Value", metricValue(for: bucket))
+                            )
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [Color.ember, Color.ember.opacity(0.45)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .cornerRadius(4)
+                        }
+                        if averageBucketValue > 0 {
+                            RuleMark(y: .value("Average", averageBucketValue))
+                                .foregroundStyle(Color.steel.opacity(0.75))
+                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        }
+                    }
+                    .chartXAxis {
+                        AxisMarks(values: chartBuckets.map(\.id)) { value in
+                            AxisValueLabel {
+                                if let idx = value.as(Int.self), idx >= 0, idx < chartBuckets.count {
+                                    Text(chartBuckets[idx].label)
+                                        .font(HomeType.micro)
+                                        .foregroundStyle(Color.textTertiary)
+                                }
+                            }
+                        }
+                    }
+                    .chartYAxis(.hidden)
+                    .frame(height: 92)
+                    .accessibilityHidden(true)
+                }
+                .forgeWell()
             }
 
             Text(SurfaceTalk.rangeLine(focus: focus, value: focusValue, range: timeRange.rawValue))
@@ -499,6 +691,14 @@ struct QuickStatsOverviewView: View {
         .forgeContentCard(tint: .ember)
         .animation(reduceMotion ? nil : ForgeMotion.smooth, value: timeRange)
         .animation(reduceMotion ? nil : ForgeMotion.smooth, value: focus)
+    }
+
+    private var focusChartTitle: String {
+        switch focus {
+        case .workouts: return "Sessions cadence"
+        case .calories: return "Calorie burn trend"
+        case .minutes: return "Training minutes"
+        }
     }
 
     private var focusValue: String {
@@ -513,7 +713,8 @@ struct QuickStatsOverviewView: View {
         _ kind: SurfaceTalk.RangeFocus,
         icon: String,
         value: String,
-        label: String
+        label: String,
+        delta: (text: String, up: Bool)?
     ) -> some View {
         let selected = focus == kind
         return Button {
@@ -524,8 +725,8 @@ struct QuickStatsOverviewView: View {
                 icon: icon,
                 value: value,
                 label: label,
-                trend: nil,
-                trendUp: true,
+                trend: delta?.text,
+                trendUp: delta?.up ?? true,
                 selected: selected
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -570,6 +771,7 @@ struct QuickStatCard: View {
             VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
                 Text(value)
                     .font(HomeType.metric)
+                    .monospacedDigit()
                     .foregroundStyle(Color.textPrimary)
                     .forgeSingleLine()
                     .contentTransition(.numericText())
@@ -597,7 +799,7 @@ struct QuickStatCard: View {
     private func trendChip(_ trend: String) -> some View {
         HStack(spacing: 3) {
             Image(systemName: trendUp ? "arrow.up.right" : "arrow.down.right")
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: FDS.Icon.xxs, weight: .bold))
                 .accessibilityHidden(true)
             Text(trend)
                 .font(HomeType.micro)

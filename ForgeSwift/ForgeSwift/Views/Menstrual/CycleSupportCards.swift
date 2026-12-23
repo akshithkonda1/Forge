@@ -67,6 +67,7 @@ struct AddSupportedPersonSheet: View {
                 }
             }
         }
+        .preferredColorScheme(.dark)
     }
 
     // MARK: - Who
@@ -85,8 +86,8 @@ struct AddSupportedPersonSheet: View {
 
     private func roleRow(_ option: CycleSupportRole) -> some View {
         let isSelected = role == option
-        let fill = isSelected ? Color.indigo.opacity(0.12) : Color.white.opacity(0.045)
-        let edge = isSelected ? Color.indigo.opacity(0.32) : Color.white.opacity(0.08)
+        let fill = isSelected ? Color.indigo.opacity(0.12) : Color.wellFill
+        let edge = isSelected ? Color.indigo.opacity(0.32) : Color.wellBorder
         return Button {
             role = option
             label = option.suggestedLabels.first ?? label
@@ -124,7 +125,7 @@ struct AddSupportedPersonSheet: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityLabel(option.label)
         .accessibilityHint(option.pickerDetail)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -144,6 +145,17 @@ struct AddSupportedPersonSheet: View {
                 placeholder: role == .child ? "Label (daughter / child…)" : "Label (partner / wife…)",
                 text: $label
             )
+            ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
+                ForEach(role.suggestedLabels, id: \.self) { preset in
+                    ForgeChipButton(
+                        label: preset.capitalized,
+                        energy: .indigo,
+                        selected: label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == preset.lowercased()
+                    ) {
+                        label = preset
+                    }
+                }
+            }
         }
     }
 
@@ -214,7 +226,7 @@ struct CycleAccuracyExplainerSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+                ForgeScreenStack(top: FDS.Spacing.lg) {
                     intro
                     if let mae = report.maeDays {
                         scoreCard(mae: mae)
@@ -223,11 +235,9 @@ struct CycleAccuracyExplainerSheet: View {
                     sexualHealthCard
                     footer
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .forgeScreenInsets(top: FDS.Spacing.lg)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color.background.ignoresSafeArea())
+            .forgeScreenBackground(accent: .ember)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -236,17 +246,21 @@ struct CycleAccuracyExplainerSheet: View {
             }
             .navigationBarTitleDisplayMode(.inline)
         }
+        .preferredColorScheme(.dark)
     }
 
     // MARK: - Blocks
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-            Text("Science behind your estimates")
-                .font(HomeType.sessionTitle)
-                .foregroundStyle(Color.textPrimary)
-                .forgeWrapping()
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: ForgeLayout.rowGap) {
+                ARIAIdentityMark(state: .idle, mood: .focused, size: 28, amplitude: 0.22)
+                Text("Science behind your estimates")
+                    .font(HomeType.sessionTitle)
+                    .foregroundStyle(Color.textPrimary)
+                    .forgeWrapping()
+                    .accessibilityAddTraits(.isHeader)
+            }
             Text("Evidence-informed lifestyle methods. Personal timing error — not a global accuracy stamp. Forge is a coach, not a clinic.")
                 .font(HomeType.body)
                 .foregroundStyle(Color.textSecondary)
@@ -260,6 +274,7 @@ struct CycleAccuracyExplainerSheet: View {
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 Text(String(format: "Avg ±%.1f days over last %d starts", mae, report.sampleCount))
                     .font(HomeType.cta)
+                    .monospacedDigit()
                     .foregroundStyle(Color.textPrimary)
                     .forgeWrapping()
                 Text(report.gradeDetail)
@@ -269,10 +284,12 @@ struct CycleAccuracyExplainerSheet: View {
             }
         }
         .forgeContentCard(tint: .vitality)
+        .privacySensitive()
     }
 
     private var methodCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            ForgeCardHeader("HOW FORGE LEARNS", tint: .ember)
             explainerRow("1", "Period episodes", "Group bleeding days into starts (light+ preferred). Reduces false short cycles from lone spotting.")
             explainerRow("2", "Recency-weighted median + MAD", "Recent cycles count more; robust stats resist outlier months.")
             explainerRow("3", "Ensemble forecast", "Blend recency median, last cycle, robust median, and ovu+luteal when high-signal.")
@@ -354,9 +371,15 @@ struct SexualHealthEntryCard: View {
                 .foregroundStyle(Color.textSecondary)
                 .forgeWrapping()
 
-            VStack(spacing: ForgeLayout.rowGap) {
-                ForEach(IntimacyFlow.allCases) { flow in
+            VStack(spacing: 0) {
+                ForEach(Array(IntimacyFlow.allCases.enumerated()), id: \.element.id) { index, flow in
                     entryButton(flow)
+                    if index < IntimacyFlow.allCases.count - 1 {
+                        Rectangle()
+                            .fill(Color.forgeSeparator)
+                            .frame(height: 0.5)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
 
@@ -366,6 +389,7 @@ struct SexualHealthEntryCard: View {
                 .forgeWrapping()
         }
         .forgeContentCard(tint: .indigo)
+        .privacySensitive()
         .sheet(isPresented: $showDifficultyGuide) {
             DifficultyConceivingGuideView {
                 showDifficultyGuide = false
@@ -376,6 +400,7 @@ struct SexualHealthEntryCard: View {
 
     private func entryButton(_ flow: IntimacyFlow) -> some View {
         Button {
+            ForgeHaptics.play(.selection)
             if flow == .difficultyConceiving {
                 showDifficultyGuide = true
             } else {
@@ -401,14 +426,14 @@ struct SexualHealthEntryCard: View {
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }
-            .padding(.vertical, ForgeLayout.rowVerticalPadding)
+            .padding(.vertical, ForgeLayout.tileGap)
             .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
             .accessibilityLabel(flow.label)
             .accessibilityValue(flow.subtitle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityHint(flow.opensChat ? "Opens ARIA" : "Opens a guide")
     }
 
@@ -489,7 +514,9 @@ struct CycleNotificationSettingsCard: View {
                 set: { val in cycleStore.updateSettings { $0.bbtReminderHour = val } }
             )) {
                 ForEach(4..<10) { h in
-                    Text("\(h):00 AM").tag(h)
+                    Text("\(h):00 AM")
+                        .monospacedDigit()
+                        .tag(h)
                 }
             }
             .pickerStyle(.menu)

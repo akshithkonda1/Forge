@@ -213,10 +213,34 @@ struct HomeHeaderView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
 
-                HomeDataStatusPill(
-                    isLive: store.health.healthKitLive,
-                    updatedAt: store.health.lastMetricsRefresh
-                )
+                HStack(spacing: FDS.Spacing.xs) {
+                    HomeDataStatusPill(
+                        isLive: store.health.healthKitLive,
+                        updatedAt: store.health.lastMetricsRefresh
+                    )
+
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        store.chat.showContextInspector = true
+                    } label: {
+                        HStack(spacing: FDS.Spacing.xxs) {
+                            Image(systemName: "lock.shield.fill")
+                                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                            Text("On-device")
+                                .font(HomeType.micro)
+                        }
+                        .foregroundStyle(Color.vitality)
+                        .padding(.horizontal, FDS.Spacing.sm)
+                        .padding(.vertical, FDS.Spacing.xs)
+                        .background(Color.vitality.opacity(0.10))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Color.vitality.opacity(0.24), lineWidth: 1))
+                        .forgeTapOutset(vertical: 14, horizontal: 6)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("On-device privacy")
+                    .accessibilityHint("Shows what ARIA sees and confirms health data stays on your iPhone")
+                }
                 .padding(.top, FDS.Spacing.xs)
                 if let ingestError = ingestErrorText, !ingestError.isEmpty {
                     Text(ingestError)
@@ -255,16 +279,17 @@ struct HomeHeaderView: View {
                 store.setQuietMode(!store.profile.quietMode)
             } label: {
                 Image(systemName: store.profile.quietMode ? "moon.fill" : "moon")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: FDS.Icon.md, weight: .semibold))
                     .foregroundStyle(store.profile.quietMode ? Color.steel : Color.textSecondary)
                     .frame(width: 40, height: 40)
-                    .background(Color.white.opacity(0.06))
+                    .background(store.profile.quietMode ? Color.steel.opacity(0.14) : Color.chipFill)
                     .clipShape(Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 1))
+                    .overlay(Circle().stroke(store.profile.quietMode ? Color.steel.opacity(0.32) : Color.chipBorder, lineWidth: 1))
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
+                    .forgeAnimation(ForgeMotion.snappy, value: store.profile.quietMode)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.92))
             .accessibilityLabel("Quiet mode")
             .accessibilityValue(store.profile.quietMode ? "On" : "Off")
             .accessibilityAddTraits(.isToggle)

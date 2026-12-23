@@ -10,6 +10,15 @@ struct LifestyleTargets: Equatable {
     let waterGlassesTarget: Int
     let activeCalorieTarget: Int
 
+    var fatGrams: Int {
+        max(40, Int((Double(calorieTarget) * 0.25 / 9.0).rounded()))
+    }
+
+    var carbGrams: Int {
+        let remaining = max(0, calorieTarget - (proteinGrams * 4) - (fatGrams * 9))
+        return max(80, Int((Double(remaining) / 4.0).rounded()))
+    }
+
     static func resolve(profile: UserProfile, overrides: NutritionPreferences? = nil) -> LifestyleTargets {
         let weightKg = profile.weight ?? 75
         let computed = computedDefaults(profile: profile, weightKg: weightKg)

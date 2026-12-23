@@ -56,7 +56,7 @@ private struct ActiveWorkoutComplicationView: View {
             if let workout {
                 VStack(spacing: 0) {
                     Image(systemName: workout.workoutType.symbolName)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
                         .foregroundStyle(tint)
                         .widgetAccentable()
                     Text(workout.elapsedLabel)
@@ -74,7 +74,7 @@ private struct ActiveWorkoutComplicationView: View {
 
     private var corner: some View {
         Image(systemName: workout?.workoutType.symbolName ?? "figure.run")
-            .font(.system(size: 17, weight: .semibold))
+            .font(.system(size: ForgeDS.Icon.lg, weight: .semibold))
             .foregroundStyle(tint)
             .widgetAccentable()
             .widgetLabel {

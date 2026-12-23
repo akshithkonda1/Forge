@@ -51,7 +51,7 @@ struct LoadTimelineView: View {
                 HStack(alignment: .top, spacing: FDS.Spacing.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(Color.amber)
-                        .font(.system(size: 13))
+                        .font(.system(size: FDS.Icon.sm))
                         .accessibilityHidden(true)
                     Text("\(pic.heavyStreak) heavy days in a row. Ease the next one so fatigue does not stack.")
                         .font(HomeType.body)

@@ -91,9 +91,20 @@ private struct SupportGlanceWidgetView: View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
             WidgetChrome.eyebrow("Support today", color: tint)
             if let glance {
-                Text(glance.firstName.isEmpty ? "Someone you support" : glance.firstName)
-                    .font(ForgeFont.sans(.headline, weight: .semibold))
-                    .foregroundStyle(ForgePalette.textPrimary)
+                HStack(spacing: ForgeDS.Spacing.sm) {
+                    ZStack {
+                        Circle()
+                            .fill(tint.opacity(0.18))
+                            .frame(width: 28, height: 28)
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                            .foregroundStyle(tint)
+                    }
+                    Text(glance.firstName.isEmpty ? "Someone you support" : glance.firstName)
+                        .font(ForgeFont.sans(.headline, weight: .semibold))
+                        .foregroundStyle(ForgePalette.textPrimary)
+                        .lineLimit(1)
+                }
                 Text(glance.isPaused || glance.isStale ? glance.lockScreenLine : glance.headline)
                     .font(ForgeFont.sans(.caption))
                     .foregroundStyle(ForgePalette.textSecondary)

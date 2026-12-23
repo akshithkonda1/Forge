@@ -22,11 +22,11 @@ private struct CycleChoiceTile: View {
     }
 
     private var fill: Color {
-        selected ? tint.opacity(0.14) : Color.white.opacity(0.045)
+        selected ? tint.opacity(0.14) : Color.wellFill
     }
 
     private var stroke: Color {
-        selected ? tint.opacity(0.32) : Color.white.opacity(0.08)
+        selected ? tint.opacity(0.32) : Color.wellBorder
     }
 
     private var foreground: Color {
@@ -68,7 +68,7 @@ private struct CycleChoiceTile: View {
             Text(title)
                 .font(HomeType.micro)
                 .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.85)
+                .minimumScaleFactor(ForgeLayout.labelMinScale)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, FDS.Spacing.sm)
@@ -90,7 +90,7 @@ private struct CycleChoiceTile: View {
             Spacer(minLength: FDS.Spacing.sm)
             if selected {
                 Image(systemName: "checkmark")
-                    .font(ForgeFont.sans(14, weight: .semibold, relativeTo: .subheadline))
+                    .font(ForgeFont.sans(FDS.Icon.sm, weight: .semibold, relativeTo: .subheadline))
                     .accessibilityHidden(true)
             }
         }
@@ -150,12 +150,17 @@ struct FertileScoreCard: View {
     let onAskARIA: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Peak-window tone: the cycle palette's pink, declared once for this file.
     private static let peakTone = Color(hex: "F472B6")
 
+    private var clampedScore: Int {
+        min(100, max(0, score))
+    }
+
     private var band: (label: String, color: Color) {
-        switch score {
+        switch clampedScore {
         case 75...: return ("Peak window", Self.peakTone)
         case 45..<75: return ("Elevated", Color.ember)
         case 20..<45: return ("Rising / fading", Color.steel)
@@ -177,39 +182,57 @@ struct FertileScoreCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("FERTILE SCORE")
+            ForgeCardHeader("FERTILE SCORE", meta: phase.shortLabel, metaColor: band.color)
 
             scoreHeader
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Fertile score \(score) out of 100, \(band.label)")
+                .accessibilityLabel("Fertile score \(clampedScore) out of 100, \(band.label)")
 
             VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
                 meter
+                HStack {
+                    Text("0")
+                    Spacer(minLength: FDS.Spacing.sm)
+                    Text("50")
+                    Spacer(minLength: FDS.Spacing.sm)
+                    Text("100")
+                }
+                .font(HomeType.micro)
+                .monospacedDigit()
+                .foregroundStyle(Color.textTertiary)
+                .accessibilityHidden(true)
+
                 Text("Multi-signal confidence from ovulation method, cycle history, and phase proximity. Lifestyle timing only — not contraception.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textTertiary)
                     .forgeWrapping()
             }
 
-            ForgeTextLink(title: "Ask ARIA about this score", accent: .ember) {
-                onAskARIA()
+            HStack(spacing: FDS.Spacing.sm) {
+                ARIAIdentityMark(state: .idle, mood: .focused, size: 20, amplitude: 0.22)
+                ForgeTextLink(title: "Ask ARIA about this score", accent: .ember) {
+                    onAskARIA()
+                }
             }
         }
         .forgeContentCard(tint: band.color)
+        .privacySensitive()
         .accessibilityElement(children: .contain)
     }
 
     private var scoreHeader: some View {
         ForgeAdaptiveStack(spacing: ForgeLayout.rowGap, alignment: .firstTextBaseline) {
             HStack(alignment: .firstTextBaseline, spacing: ForgeLayout.pairGap) {
-                Text("\(score)")
+                Text("\(clampedScore)")
                     .font(HomeType.heroScore)
+                    .monospacedDigit()
                     .foregroundStyle(band.color)
                     .forgeSingleLine()
                     .contentTransition(.numericText())
                     .layoutPriority(1)
                 Text("/ 100")
                     .font(HomeType.label)
+                    .monospacedDigit()
                     .foregroundStyle(Color.textTertiary)
                     .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
             }
@@ -231,11 +254,14 @@ struct FertileScoreCard: View {
 
     private var meter: some View {
         GeometryReader { geo in
+            let fraction = CGFloat(clampedScore) / 100.0
+            let fillWidth = max(8, geo.size.width * fraction)
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.08))
+                Capsule().fill(Color.trackFill)
                 Capsule()
                     .fill(meterGradient)
-                    .frame(width: max(8, geo.size.width * CGFloat(score) / 100.0))
+                    .frame(width: fillWidth)
+                    .animation(reduceMotion ? nil : ForgeMotion.sweep, value: clampedScore)
             }
         }
         .frame(height: 8)
@@ -255,6 +281,8 @@ struct CycleGoalSelectorCard: View {
     var onLifestyle: (CycleLifestyleGoal) -> Void = { _ in }
     var onPeriodStyle: (CyclePeriodTrainingStyle) -> Void = { _ in }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     /// Training goals in display order, with "Ask me" (`.none`) last.
     private var lifestyleOptions: [CycleLifestyleGoal] {
         CycleLifestyleGoal.allCases.filter { $0 != .none } + [CycleLifestyleGoal.none]
@@ -266,14 +294,18 @@ struct CycleGoalSelectorCard: View {
             trainingGroup
             if lifestyleGoal != .none {
                 periodGroup
+                    .forgeTransition(.opacity)
             }
             if goal == .intimacy {
                 Text("Healthy sex, safe sex, positions, period sex, partner tips — on this iPhone. Forge is not a contraceptive.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textTertiary)
                     .forgeWrapping()
+                    .forgeTransition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : ForgeMotion.smooth, value: lifestyleGoal)
+        .animation(reduceMotion ? nil : ForgeMotion.smooth, value: goal)
         .forgeContentCard(tint: .ember)
     }
 
@@ -293,10 +325,13 @@ struct CycleGoalSelectorCard: View {
 
     private var trainingGroup: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-            Text("What ARIA should design training around")
-                .forgeSectionLabel()
-                .forgeWrapping()
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: FDS.Spacing.xs) {
+                ARIAIdentityMark(state: .idle, mood: .focused, size: 18, amplitude: 0.2)
+                Text("What ARIA should design training around")
+                    .forgeSectionLabel()
+                    .forgeWrapping()
+                    .accessibilityAddTraits(.isHeader)
+            }
             CycleChoiceGrid(
                 items: lifestyleOptions,
                 columns: 3,
@@ -356,6 +391,17 @@ struct TWWSectionCard: View {
         daysElapsed >= windowLength ? Color.ember : Color.steel
     }
 
+    private var remainingDays: Int {
+        max(0, windowLength - daysElapsed)
+    }
+
+    private var timingLine: String {
+        if daysElapsed >= windowLength {
+            return "Test window reached — a sensitive test can read today"
+        }
+        return "\(ForgePlural.count(remainingDays, "day")) until you can test"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader("Two-Week Wait")
@@ -368,17 +414,20 @@ struct TWWSectionCard: View {
                 ) {
                     Text("\(daysElapsed)")
                         .font(HomeType.metric)
+                        .monospacedDigit()
                         .foregroundStyle(Color.textPrimary)
                         .forgeGlanceText()
                 }
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                     Text("Day \(daysElapsed)")
                         .font(HomeType.metric)
+                        .monospacedDigit()
                         .foregroundStyle(Color.textPrimary)
                         .forgeSingleLine()
                         .contentTransition(.numericText())
                     Text("of \(windowLength)")
                         .font(HomeType.micro)
+                        .monospacedDigit()
                         .foregroundStyle(Color.textTertiary)
                 }
                 .layoutPriority(1)
@@ -388,18 +437,22 @@ struct TWWSectionCard: View {
             .accessibilityLabel("Day \(daysElapsed) of your two-week wait")
             .accessibilityValue("\(progressPercent) percent")
 
-            Text("\(max(0, windowLength - daysElapsed)) days until you can test")
+            Text(timingLine)
                 .font(HomeType.body)
                 .foregroundStyle(Color.textTertiary)
                 .forgeWrapping()
                 .accessibilityLabel("Days until you can test")
-                .accessibilityValue("\(max(0, windowLength - daysElapsed))")
+                .accessibilityValue("\(remainingDays)")
 
-            ForgeTextLink(title: "Ask ARIA about the two-week wait", accent: .ember) {
-                onAskARIA()
+            HStack(spacing: FDS.Spacing.sm) {
+                ARIAIdentityMark(state: .idle, mood: .calm, size: 20, amplitude: 0.2)
+                ForgeTextLink(title: "Ask ARIA about the two-week wait", accent: .ember) {
+                    onAskARIA()
+                }
             }
         }
         .forgeContentCard(tint: tone)
+        .privacySensitive()
         .accessibilityElement(children: .contain)
     }
 }
@@ -437,6 +490,8 @@ struct CycleLifeStageSelectorCard: View {
                     .font(HomeType.body)
                     .foregroundStyle(Color.textSecondary)
                     .forgeWrapping()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .forgeWell()
             }
         }
     }
@@ -464,6 +519,14 @@ struct CycleConditionSelectorCard: View {
                 isSelected: { $0 == condition },
                 onSelect: { condition = $0 }
             )
+            if let active = condition.activeCase {
+                Text(active.trackingImplication)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .forgeWell()
+            }
         }
     }
 }

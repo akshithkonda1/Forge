@@ -46,9 +46,17 @@ struct WeekView: View {
     @State private var crownOffset: Double = 0
     @FocusState private var crownFocused: Bool
 
+    private var averageDeltaText: String? {
+        guard scores.count >= 2, let latest = scores.first else { return nil }
+        let avg = scores.reduce(0, +) / scores.count
+        let diff = latest - avg
+        if abs(diff) <= 2 { return "On baseline" }
+        return diff > 0 ? "+\(diff) vs avg" : "\(diff) vs avg"
+    }
+
     private var readinessTrend: some View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
-            HStack {
+            HStack(spacing: ForgeDS.Spacing.xs) {
                 Text("Sleep quality")
                     .font(ForgeFont.sans(11, weight: .semibold))
                     .foregroundStyle(ForgePalette.textSecondary)
@@ -58,9 +66,16 @@ struct WeekView: View {
                         .font(ForgeFont.sans(11, weight: .bold))
                         .foregroundStyle(ForgePalette.steelLight)
                         .contentTransition(.numericText())
+                } else if let delta = averageDeltaText {
+                    Text(delta)
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(ForgePalette.steelLight)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(ForgePalette.steel.opacity(0.16)))
                 }
                 Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
-                    .font(.system(size: 8))
+                    .font(.system(size: ForgeDS.Icon.xxs))
                     .foregroundStyle(ForgePalette.textTertiary.opacity(crownFocused ? 0.9 : 0.35))
             }
 
@@ -117,8 +132,8 @@ struct WeekView: View {
                     }
                 HStack(spacing: ForgeDS.Spacing.xs) {
                     Text(highlightedNight != nil ? "Crown to scrub · tap to pin" : "Tap or crown to inspect")
-                        .font(ForgeFont.sans(8))
-                        .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(ForgePalette.textTertiary)
                     Spacer(minLength: 0)
                 }
             } else {
@@ -129,7 +144,14 @@ struct WeekView: View {
             }
         }
         .padding(ForgeDS.Spacing.md)
-        .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.lg).fill(ForgePalette.surface))
+        .background(
+            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                .fill(ForgePalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                        .stroke(ForgePalette.border, lineWidth: 0.5)
+                )
+        )
         .animation(.easeInOut(duration: 0.2), value: highlightedNight)
     }
 
@@ -172,15 +194,23 @@ struct WeekView: View {
             Text(value)
                 .font(ForgeType.metric(18))
                 .foregroundStyle(tint)
+                .contentTransition(.numericText())
             Text(label)
-                .font(ForgeFont.sans(9))
+                .font(ForgeType.Compact.micro)
                 .foregroundStyle(ForgePalette.textTertiary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, ForgeDS.Spacing.sm)
-        .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.md).fill(isTapped ? tint.opacity(0.18) : ForgePalette.surface))
+        .background(
+            RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                .fill(isTapped ? tint.opacity(0.18) : ForgePalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                        .stroke(isTapped ? tint.opacity(0.45) : ForgePalette.border, lineWidth: 0.5)
+                )
+        )
         .scaleEffect(isTapped ? 0.97 : 1)
         .forgeAnimation(ForgeMotion.snappy, value: tappedTile)
         .contentShape(Rectangle())
@@ -212,25 +242,51 @@ struct WeekView: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(Array(health.recentNights.prefix(7).enumerated()), id: \.offset) { _, night in
-                    HStack {
-                        Text(night.start.map(Self.dayLabel) ?? "—")
-                            .font(ForgeFont.sans(11))
-                            .foregroundStyle(ForgePalette.textSecondary)
-                            .frame(width: 34, alignment: .leading)
-                        Text(night.durationLabel)
-                            .font(ForgeFont.sans(12, weight: .medium))
-                            .foregroundStyle(ForgePalette.textPrimary)
-                        Spacer(minLength: 0)
-                        Text("\(Int(night.deepMinutes.rounded()))m deep")
-                            .font(ForgeFont.sans(10))
-                            .foregroundStyle(ForgePalette.textTertiary)
+                    let goalFraction = min(1, max(0.15, night.totalMinutes / 480.0))
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(night.start.map(Self.dayLabel) ?? "—")
+                                .font(ForgeFont.sans(11, weight: .medium))
+                                .foregroundStyle(ForgePalette.textSecondary)
+                                .frame(width: 34, alignment: .leading)
+                            Text(night.durationLabel)
+                                .font(ForgeFont.sans(12, weight: .semibold))
+                                .foregroundStyle(ForgePalette.textPrimary)
+                            Spacer(minLength: 0)
+                            Text("\(Int(night.deepMinutes.rounded()))m deep")
+                                .font(ForgeType.Compact.micro)
+                                .foregroundStyle(ForgePalette.indigo)
+                        }
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(ForgePalette.surfaceElevated)
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [ForgePalette.indigo, ForgePalette.steelLight],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: max(6, geo.size.width * CGFloat(goalFraction)))
+                            }
+                        }
+                        .frame(height: 4)
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
         }
         .padding(ForgeDS.Spacing.md)
-        .background(RoundedRectangle(cornerRadius: ForgeDS.Radius.lg).fill(ForgePalette.surface))
+        .background(
+            RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                .fill(ForgePalette.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                        .stroke(ForgePalette.border, lineWidth: 0.5)
+                )
+        )
     }
 
     private static func dayLabel(_ date: Date) -> String {
@@ -263,6 +319,20 @@ private struct Sparkline: View {
                 let y = size.height * (1 - CGFloat(normalized)) * 0.86 + size.height * 0.07
                 return CGPoint(x: x, y: y)
             }
+
+            var areaPath = Path()
+            areaPath.move(to: CGPoint(x: 0, y: size.height))
+            for index in 0..<values.count { areaPath.addLine(to: point(index)) }
+            areaPath.addLine(to: CGPoint(x: size.width, y: size.height))
+            areaPath.closeSubpath()
+            context.fill(
+                areaPath,
+                with: .linearGradient(
+                    Gradient(colors: [ForgePalette.steel.opacity(0.28), Color.clear]),
+                    startPoint: CGPoint(x: 0, y: 0),
+                    endPoint: CGPoint(x: 0, y: size.height)
+                )
+            )
 
             var path = Path()
             path.move(to: point(0))

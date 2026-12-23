@@ -23,12 +23,13 @@ struct CycleFertileWindowLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     Label("Forge Cycle", systemImage: CycleSurfacePolicy.phaseIcon(state.phase))
                         .font(ForgeFont.sans(13, weight: .semibold))
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(ForgePalette.ember)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if let day = state.dayInCycle {
                         Text("Day \(day)")
                             .font(ForgeFont.sans(15, weight: .bold))
+                            .monospacedDigit()
                             .foregroundStyle(.white)
                             .privacySensitive()
                     }
@@ -38,11 +39,12 @@ struct CycleFertileWindowLiveActivity: Widget {
                         if state.isActiveFertileWindow {
                             Label("Fertile window open", systemImage: "waveform.path.ecg")
                                 .font(ForgeFont.sans(12))
-                                .foregroundStyle(Color.orange)
+                                .foregroundStyle(ForgePalette.ember)
                         }
                         if let score = state.fertileScore {
                             Text("Fertile Score: \(score)/100")
                                 .font(ForgeFont.sans(12, weight: .medium))
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -51,22 +53,23 @@ struct CycleFertileWindowLiveActivity: Widget {
                 }
             } compactLeading: {
                 Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(ForgePalette.ember)
             } compactTrailing: {
                 Group {
                     if let days = state.daysUntilOvulation {
                         Text("\(days)d")
                             .font(ForgeFont.sans(12, weight: .semibold))
+                            .monospacedDigit()
                     } else if state.isActiveFertileWindow {
                         Text("Fertile")
                             .font(ForgeFont.sans(12, weight: .semibold))
-                            .foregroundStyle(Color.orange)
+                            .foregroundStyle(ForgePalette.ember)
                     }
                 }
                 .privacySensitive()
             } minimal: {
                 Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(ForgePalette.ember)
             }
         }
     }
@@ -76,11 +79,16 @@ private struct LockScreenCycleView: View {
     let state: CycleLiveActivityAttributes.ContentState
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
-                .font(.system(size: ForgeDS.Icon.xl, weight: .semibold))
-                .foregroundStyle(Color.orange)
-                .accessibilityHidden(true)
+        HStack(spacing: ForgeDS.Spacing.md) {
+            ZStack {
+                Circle()
+                    .fill(ForgePalette.ember.opacity(0.18))
+                    .frame(width: 38, height: 38)
+                Image(systemName: CycleSurfacePolicy.phaseIcon(state.phase))
+                    .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
+                    .foregroundStyle(ForgePalette.ember)
+            }
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
                 Text(CycleSurfacePolicy.phaseLabel(state.phase))
@@ -89,11 +97,11 @@ private struct LockScreenCycleView: View {
                 if state.isActiveFertileWindow {
                     Text("Fertile window open")
                         .font(ForgeFont.sans(12))
-                        .foregroundStyle(Color.orange.opacity(0.9))
+                        .foregroundStyle(ForgePalette.ember)
                 } else if let days = state.daysUntilOvulation {
                     Text("Ovulation in ~\(days) day\(days == 1 ? "" : "s")")
                         .font(ForgeFont.sans(12))
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(.white.opacity(0.74))
                 }
             }
 

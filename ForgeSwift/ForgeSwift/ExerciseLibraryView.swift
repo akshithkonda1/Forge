@@ -4,6 +4,8 @@ import ForgeCore
 struct ExerciseLibraryView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var query = ""
     @State private var muscle: TargetMuscle? = nil
     @State private var equipment: GearType? = nil
@@ -158,15 +160,21 @@ struct ExerciseLibraryView: View {
                 .forgeWrapping()
                 .accessibilityAddTraits(.isHeader)
             if organize == .style || muscle != nil {
-                VStack(spacing: ForgeLayout.tileGap) {
+                let both = organize == .style && muscle != nil
+                ForgeEqualColumnsLayout(
+                    columns: (both && !typeSize.isAccessibilitySize) ? 2 : 1,
+                    spacing: ForgeLayout.tileGap
+                ) {
                     if organize == .style {
-                        ForgeSecondaryButton(title: "Build calisthenics", icon: "figure.strengthtraining.functional", accent: .ember) {
+                        ForgeSecondaryButton(title: "Calisthenics plan", icon: "figure.strengthtraining.functional", accent: .ember) {
+                            ForgeHaptics.play(.selection)
                             store.adoptCalisthenicsSession()
                             dismiss()
                         }
                     }
                     if let muscle {
-                        ForgeSecondaryButton(title: "Build session", icon: "figure.strengthtraining.traditional", accent: .ember) {
+                        ForgeSecondaryButton(title: "Build \(muscle.label.lowercased())", icon: "figure.strengthtraining.traditional", accent: .steel) {
+                            ForgeHaptics.play(.selection)
                             store.adoptLibrarySession(for: muscle)
                             dismiss()
                         }
@@ -224,7 +232,9 @@ struct ExerciseLibraryView: View {
     private func sectionHeader(_ section: ExerciseLibrary.Section, open: Bool) -> some View {
         Button {
             ForgeHaptics.play(.selection)
-            if open { collapsed.insert(section.id) } else { collapsed.remove(section.id) }
+            withAnimation(reduceMotion ? nil : ForgeMotion.smooth) {
+                if open { collapsed.insert(section.id) } else { collapsed.remove(section.id) }
+            }
         } label: {
             HStack(spacing: ForgeLayout.rowGap) {
                 Circle()
@@ -242,17 +252,19 @@ struct ExerciseLibraryView: View {
                     .foregroundStyle(Color.textTertiary)
                     .padding(.horizontal, FDS.Spacing.sm)
                     .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.white.opacity(0.06)))
+                    .background(Capsule().fill(Color.chipFill))
                 Spacer(minLength: 0)
-                Image(systemName: open ? "chevron.down" : "chevron.right")
+                Image(systemName: "chevron.down")
                     .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .foregroundStyle(Color.textMuted)
+                    .rotationEffect(.degrees(open ? 0 : -90))
+                    .animation(reduceMotion ? nil : ForgeMotion.smooth, value: open)
                     .accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.99))
         .accessibilityAddTraits(.isHeader)
         .accessibilityLabel("\(section.title), \(section.items.count) movements")
         .accessibilityValue(open ? "Expanded" : "Collapsed")
@@ -262,6 +274,7 @@ struct ExerciseLibraryView: View {
     private func libraryCard(_ def: ExerciseDefinition) -> some View {
         HStack(spacing: ForgeLayout.rowGap) {
             Button {
+                ForgeHaptics.play(.selection)
                 selected = def
             } label: {
                 HStack(spacing: ForgeLayout.rowGap) {
@@ -270,22 +283,27 @@ struct ExerciseLibraryView: View {
                         Text(def.name)
                             .font(HomeType.status)
                             .foregroundStyle(Color.textPrimary)
+                            .multilineTextAlignment(.leading)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(def.muscleSummary)
                             .font(HomeType.micro)
                             .foregroundStyle(Color.textTertiary)
+                            .multilineTextAlignment(.leading)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
-                        repChip(def.repRangeLabel)
+                        ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap) {
+                            compactTag(def.repRangeLabel, icon: "repeat")
+                            compactTag(def.equipment.label, icon: def.equipment.icon)
+                        }
                     }
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(def.name), \(def.repRangeLabel) reps, \(def.muscleSummary)")
+            .buttonStyle(ForgePressStyle(scale: 0.985))
+            .accessibilityLabel("\(def.name), \(def.repRangeLabel) reps, \(def.equipment.label), \(def.muscleSummary)")
             .accessibilityHint("Opens the movement details")
 
             howButton(def)
@@ -293,10 +311,10 @@ struct ExerciseLibraryView: View {
         .forgeWell()
     }
 
-    private func repChip(_ text: String) -> some View {
+    private func compactTag(_ text: String, icon: String) -> some View {
         HStack(spacing: FDS.Spacing.xs) {
-            Image(systemName: "repeat")
-                .font(.system(size: 9, weight: .semibold))
+            Image(systemName: icon)
+                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .accessibilityHidden(true)
             Text(text)
                 .font(HomeType.micro)
@@ -306,12 +324,13 @@ struct ExerciseLibraryView: View {
         .foregroundStyle(Color.textSecondary)
         .padding(.horizontal, FDS.Spacing.sm)
         .padding(.vertical, 3)
-        .background(Capsule().fill(Color.white.opacity(0.08)))
-        .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: ForgeUX.hairline))
+        .background(Capsule().fill(Color.chipFill))
+        .overlay(Capsule().stroke(Color.chipBorder, lineWidth: ForgeUX.hairline))
     }
 
     private func howButton(_ def: ExerciseDefinition) -> some View {
         Button {
+            ForgeHaptics.play(.selection)
             selected = def
             AriaTrainVoice.speakHowTo(def)
         } label: {
@@ -322,7 +341,7 @@ struct ExerciseLibraryView: View {
                 .clipShape(Circle())
                 .overlay(Circle().stroke(Color.ember.opacity(0.28), lineWidth: ForgeUX.hairline))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.92))
         .accessibilityLabel("ARIA, show me how to do \(def.name)")
         .accessibilityHint("ARIA explains the movement out loud")
     }
@@ -334,13 +353,13 @@ struct ExerciseDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var added = false
+    @State private var inspectSwap: ExerciseDefinition? = nil
 
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
-                    heroBlock
-                    FlowChips(items: specChips)
+                    heroCard
                     detailCards
                     actionsBlock
                 }
@@ -353,31 +372,38 @@ struct ExerciseDetailSheet: View {
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() }.foregroundColor(.ember).fontWeight(.semibold) } }
             .forgeHaptic(.success, trigger: added)
+            .sheet(item: $inspectSwap) { swapDef in
+                ExerciseDetailSheet(def: swapDef)
+            }
         }
         .presentationDragIndicator(.visible)
     }
 
     // MARK: Blocks
 
-    private var heroBlock: some View {
-        ForgeAdaptiveStack(spacing: ForgeLayout.rowGap, alignment: .center) {
-            ForgeIconWell(systemImage: def.icon, tint: def.accent, diameter: 64)
-            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                Text(def.pattern.label)
-                    .forgeSectionLabel(tint: def.accent)
-                    .forgeWrapping()
-                Text(def.name)
-                    .font(HomeType.sessionTitle)
-                    .foregroundStyle(Color.textPrimary)
-                    .forgeWrapping()
-                    .accessibilityAddTraits(.isHeader)
-                Text(def.muscleSummary)
-                    .font(HomeType.body)
-                    .foregroundStyle(Color.textTertiary)
-                    .forgeWrapping()
+    private var heroCard: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeAdaptiveStack(spacing: ForgeLayout.rowGap, alignment: .center) {
+                ForgeIconWell(systemImage: def.icon, tint: def.accent, diameter: 60)
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(def.pattern.label)
+                        .forgeSectionLabel(tint: def.accent)
+                        .forgeWrapping()
+                    Text(def.name)
+                        .font(HomeType.sessionTitle)
+                        .foregroundStyle(Color.textPrimary)
+                        .forgeWrapping()
+                        .accessibilityAddTraits(.isHeader)
+                    Text(def.muscleSummary)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textTertiary)
+                        .forgeWrapping()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            FlowChips(items: specChips)
         }
+        .forgeContentCard(tint: def.accent)
     }
 
     private var specChips: [(String, String, Color)] {
@@ -400,35 +426,32 @@ struct ExerciseDetailSheet: View {
     }
 
     private var noteCard: some View {
-        HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
-            ARIAIdentityMark(state: .idle, mood: .focused, size: 14)
-                .environment(\.forgeMinimalAnimation, true)
-                .padding(.top, 3)
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            HStack(spacing: FDS.Spacing.sm) {
+                ARIAIdentityMark(state: .idle, mood: .focused, size: 18)
+                    .environment(\.forgeMinimalAnimation, true)
+                    .accessibilityHidden(true)
+                ForgeCardHeader("ARIA coaching note", tint: .textTertiary)
+            }
             Text(def.note)
                 .font(HomeType.body)
                 .foregroundStyle(Color.textSecondary)
                 .forgeWrapping()
-            Spacer(minLength: 0)
         }
         .forgeContentCard(tint: .ember)
     }
 
     private var swapsCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("ARIA SWAPS")
+            ForgeCardHeader("ARIA SWAPS", meta: "\(def.substitutes.count) options")
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
-                ForEach(def.substitutes, id: \.self) { s in
-                    HStack(alignment: .firstTextBaseline, spacing: ForgeLayout.rowGap) {
-                        Image(systemName: "arrow.triangle.swap")
-                            .font(HomeType.body)
-                            .imageScale(.small)
-                            .foregroundStyle(Color.steel)
+                ForEach(Array(def.substitutes.enumerated()), id: \.offset) { idx, name in
+                    swapRow(name)
+                    if idx < def.substitutes.count - 1 {
+                        Rectangle()
+                            .fill(Color.forgeSeparator)
+                            .frame(height: 0.5)
                             .accessibilityHidden(true)
-                        Text(s)
-                            .font(HomeType.body)
-                            .foregroundStyle(Color.textSecondary)
-                            .forgeWrapping()
-                        Spacer(minLength: 0)
                     }
                 }
             }
@@ -436,12 +459,68 @@ struct ExerciseDetailSheet: View {
         .forgeContentCard(tint: .steel)
     }
 
+    @ViewBuilder
+    private func swapRow(_ name: String) -> some View {
+        if let matched = ExerciseLibrary.match(name) {
+            Button {
+                ForgeHaptics.play(.selection)
+                inspectSwap = matched
+            } label: {
+                HStack(spacing: ForgeLayout.rowGap) {
+                    Image(systemName: "arrow.triangle.swap")
+                        .font(HomeType.body)
+                        .imageScale(.small)
+                        .foregroundStyle(Color.steel)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
+                        Text(matched.name)
+                            .font(HomeType.status)
+                            .foregroundStyle(Color.textPrimary)
+                            .multilineTextAlignment(.leading)
+                            .forgeWrapping()
+                        Text("\(matched.equipment.label) · \(matched.repRangeLabel) reps")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                            .monospacedDigit()
+                    }
+                    Spacer(minLength: FDS.Spacing.xs)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                        .foregroundStyle(Color.textMuted)
+                        .accessibilityHidden(true)
+                }
+                .padding(.vertical, ForgeLayout.rowVerticalPadding)
+                .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(ForgePressStyle(scale: 0.985))
+            .accessibilityLabel("\(matched.name), \(matched.equipment.label), \(matched.repRangeLabel) reps")
+            .accessibilityHint("Opens swap movement details")
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: ForgeLayout.rowGap) {
+                Image(systemName: "arrow.triangle.swap")
+                    .font(HomeType.body)
+                    .imageScale(.small)
+                    .foregroundStyle(Color.steel)
+                    .accessibilityHidden(true)
+                Text(name)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, ForgeLayout.rowVerticalPadding)
+        }
+    }
+
     private var actionsBlock: some View {
         VStack(spacing: ForgeLayout.rowGap) {
             ForgeSecondaryButton(title: "ARIA, show me how", icon: "speaker.wave.2.fill", accent: .ember) {
+                ForgeHaptics.play(.selection)
                 AriaTrainVoice.speakHowTo(def)
             }
             ForgeTextLink(title: "Ask ARIA in chat", accent: .ember) {
+                ForgeHaptics.play(.selection)
                 dismiss()
                 store.showHowToPerform(def.name, speakLocally: false, openChat: true)
             }

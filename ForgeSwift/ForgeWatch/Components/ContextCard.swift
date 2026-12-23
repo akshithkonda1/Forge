@@ -19,7 +19,7 @@ struct ContextCard: View {
         Group {
             if let action {
                 HapticButton(haptic: .click, action: action) { cardContent }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WatchCardPressStyle())
             } else {
                 cardContent
             }
@@ -33,14 +33,24 @@ struct ContextCard: View {
     private var cardContent: some View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
             HStack(spacing: ForgeDS.Spacing.sm) {
-                Image(systemName: systemImage)
-                    .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
-                    .foregroundStyle(accent)
+                ZStack {
+                    Circle()
+                        .fill(accent.opacity(0.18))
+                        .frame(width: 24, height: 24)
+                    Image(systemName: systemImage)
+                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                        .foregroundStyle(accent)
+                }
                 Text(title)
                     .font(ForgeType.caption(13))
                     .foregroundStyle(ForgePalette.textPrimary)
                     .lineLimit(2)
                 Spacer(minLength: 0)
+                if action != nil {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                        .foregroundStyle(ForgePalette.textTertiary)
+                }
             }
             Text(body_)
                 .font(ForgeFont.sans(12))
@@ -55,7 +65,14 @@ struct ContextCard: View {
                 .fill(ForgePalette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
-                        .stroke(accent.opacity(0.35), lineWidth: 1)
+                        .stroke(
+                            LinearGradient(
+                                colors: [accent.opacity(0.45), ForgePalette.border],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.9
+                        )
                 )
         )
     }

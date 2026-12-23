@@ -26,8 +26,15 @@ extension Color {
     static let borderLight = ForgePalette.borderLight
     /// Brightens under Increase Contrast so card edges stay visible.
     static let borderHairline = Color.forgeContrast(Color.white.opacity(0.08), high: Color.white.opacity(0.24))
+    /// Nested well surface & stroke, chip fills, progress tracks, and pinned bar rules.
+    static let wellFill       = Color.forgeContrast(Color.white.opacity(0.045), high: Color.white.opacity(0.09))
+    static let wellBorder     = Color.forgeContrast(Color.white.opacity(0.08), high: Color.white.opacity(0.22))
+    static let chipFill       = Color.forgeContrast(Color.white.opacity(0.08), high: Color.white.opacity(0.14))
+    static let chipBorder     = Color.forgeContrast(Color.white.opacity(0.12), high: Color.white.opacity(0.28))
+    static let trackFill      = Color.forgeContrast(Color.white.opacity(0.08), high: Color.white.opacity(0.20))
+    static let barHairline    = Color.forgeContrast(Color.white.opacity(0.08), high: Color.white.opacity(0.22))
     /// The one separator: a 0.5–1 pt line at this opacity.
-    static let forgeSeparator = Color.white.opacity(0.07)
+    static let forgeSeparator = Color.forgeContrast(Color.white.opacity(0.07), high: Color.white.opacity(0.18))
     static let borderEmber = Color.ember.opacity(0.35)
 
     // Ember (primary brand energy)

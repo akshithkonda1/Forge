@@ -8,13 +8,19 @@ import ForgeCore
 /// grabber and a scroll fallback so fixed content never runs off a small
 /// phone. The scrim ignores the safe area; the panel respects it, so the
 /// tab bar never covers its actions.
-private struct WorkoutBottomPanel<Content: View>: View {
+private struct WorkoutBottomPanel<Content: View, Footer: View>: View {
     let onCancel: () -> Void
     let content: Content
+    let footer: Footer
 
-    init(onCancel: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+    init(
+        onCancel: @escaping () -> Void,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder footer: () -> Footer
+    ) {
         self.onCancel = onCancel
         self.content = content()
+        self.footer = footer()
     }
 
     private var panelShape: UnevenRoundedRectangle {
@@ -31,13 +37,13 @@ private struct WorkoutBottomPanel<Content: View>: View {
         content
             .padding(.horizontal, ForgeLayout.cardPadding)
             .padding(.top, FDS.Spacing.xs)
-            .padding(.bottom, ForgeLayout.sectionGap)
+            .padding(.bottom, ForgeLayout.blockGap)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var grabber: some View {
         Capsule()
-            .fill(Color.white.opacity(0.18))
+            .fill(Color.chipBorder)
             .frame(width: 36, height: 4)
             .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap / 2)
             .contentShape(Rectangle())
@@ -51,7 +57,7 @@ private struct WorkoutBottomPanel<Content: View>: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.black.opacity(0.55)
+            Color.background.opacity(0.72)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { onCancel() }
@@ -63,14 +69,28 @@ private struct WorkoutBottomPanel<Content: View>: View {
                     padded
                     ScrollView(showsIndicators: false) { padded }
                 }
+                Rectangle()
+                    .fill(Color.barHairline)
+                    .frame(height: 0.5)
+                    .accessibilityHidden(true)
+                footer
+                    .padding(.horizontal, ForgeLayout.cardPadding)
+                    .padding(.top, FDS.Spacing.sm)
+                    .padding(.bottom, ForgeLayout.blockGap)
             }
             .frame(maxWidth: .infinity)
             .background(panelShape.fill(Color.surfaceElevated))
-            .overlay(panelShape.stroke(Color.white.opacity(0.08), lineWidth: ForgeUX.hairline))
+            .overlay(panelShape.stroke(Color.wellBorder, lineWidth: ForgeUX.hairline))
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
             .accessibilityAction(.escape) { onCancel() }
         }
+    }
+}
+
+private extension WorkoutBottomPanel where Footer == EmptyView {
+    init(onCancel: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.init(onCancel: onCancel, content: content) { EmptyView() }
     }
 }
 
@@ -113,6 +133,7 @@ struct AutoRegStrip: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .forgeWell()
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -180,8 +201,13 @@ struct SetLoggerPanel: View {
     @Binding var proposedRPE: Int
     /// The user's units; weights are stored in pounds either way.
     var units: MeasurementSystem = .imperial
+    var previousBestWeight: Int = 0
     let onConfirm: () -> Void
     let onCancel:  () -> Void
+
+    private var isLivePR: Bool {
+        exercise.weight != nil && proposedWeight > previousBestWeight && proposedWeight > 0
+    }
 
     private func rpeLabel(_ r: Int) -> String {
         switch r {
@@ -190,7 +216,7 @@ struct SetLoggerPanel: View {
         case 6...7: return "Hard"
         case 8: return "Very Hard"
         case 9: return "Max Effort"
-        default: return "All Out 🔥"
+        default: return "All Out"
         }
     }
 
@@ -199,6 +225,35 @@ struct SetLoggerPanel: View {
         if r <= 4 { return .steel }
         if r <= 7 { return .amber }
         return .ember
+    }
+
+    private var headerRow: some View {
+        HStack(alignment: .center, spacing: ForgeLayout.rowGap) {
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                HStack(spacing: FDS.Spacing.sm) {
+                    Text("SET \(currentSet) OF \(exercise.sets)")
+                        .forgeSectionLabel(tint: .ember)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+                        .accessibilityAddTraits(.isHeader)
+                    if isLivePR {
+                        ForgeVibeChip(label: "New PR", energy: .amber)
+                    }
+                }
+                Text(exercise.name)
+                    .font(HomeType.status)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            ForgeIconButton(
+                systemImage: "xmark",
+                accent: .textSecondary,
+                accessibilityLabel: "Cancel set logging",
+                tinted: false,
+                action: onCancel
+            )
+        }
     }
 
     private var rationaleRow: some View {
@@ -214,7 +269,7 @@ struct SetLoggerPanel: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .forgeWell()
+        .forgeWell(padding: ForgeLayout.tilePadding)
     }
 
     private var repsBlock: some View {
@@ -225,10 +280,11 @@ struct SetLoggerPanel: View {
             onMinus: { if proposedReps > 1 { proposedReps -= 1 } },
             onPlus: { proposedReps += 1 }
         )
+        .forgeWell(padding: ForgeLayout.tilePadding)
     }
 
     private var weightBlock: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             LoggerStepper(
                 title: "WEIGHT (\(TrainingWeight.unit(units).uppercased()))",
                 spokenName: "Weight in \(TrainingWeight.spokenUnit(units))",
@@ -251,6 +307,7 @@ struct SetLoggerPanel: View {
                 }
             }
         }
+        .forgeWell(padding: ForgeLayout.tilePadding)
     }
 
     private var effortBlock: some View {
@@ -258,6 +315,7 @@ struct SetLoggerPanel: View {
             ForgeCardHeader(title: "EFFORT") {
                 Text("RPE \(proposedRPE) — \(rpeLabel(proposedRPE))")
                     .font(HomeType.label)
+                    .monospacedDigit()
                     .foregroundStyle(rpeColor(proposedRPE))
                     .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
             }
@@ -266,8 +324,8 @@ struct SetLoggerPanel: View {
                     ForgeScaleCell(
                         title: "\(level)",
                         selected: level == proposedRPE,
-                        tint: .ember,
-                        accessibilityLabel: "RPE \(level)"
+                        tint: rpeColor(level),
+                        accessibilityLabel: "RPE \(level), \(rpeLabel(level))"
                     ) {
                         proposedRPE = level
                     }
@@ -276,28 +334,26 @@ struct SetLoggerPanel: View {
         }
     }
 
-    private var actions: some View {
-        VStack(spacing: ForgeLayout.tileGap) {
-            ForgePrimaryButton(title: "Log Set", icon: "checkmark.circle.fill", accent: .ember, action: onConfirm)
-            ForgeSecondaryButton(title: "Cancel", accent: ForgeProgressChrome.emberSteel, action: onCancel)
+    private var confirmTitle: String {
+        if exercise.weight != nil, proposedWeight > 0 {
+            return "Log \(TrainingWeight.label(proposedWeight, units)) × \(proposedReps)"
         }
+        return "Log \(proposedReps) reps"
     }
 
     var body: some View {
         WorkoutBottomPanel(onCancel: onCancel) {
-            VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
-                Text("SET \(currentSet) — \(exercise.name)")
-                    .forgeSectionLabel(tint: .textTertiary)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                headerRow
                 rationaleRow
                 repsBlock
-                if exercise.weight != nil && proposedWeight > 0 {
+                if exercise.weight != nil {
                     weightBlock
                 }
                 effortBlock
-                actions
             }
+        } footer: {
+            ForgePrimaryButton(title: confirmTitle, icon: "checkmark.circle.fill", accent: .ember, action: onConfirm)
         }
     }
 }
@@ -313,10 +369,10 @@ private struct LoggerStepper: View {
     let onMinus: () -> Void
     let onPlus: () -> Void
 
-    @ScaledMetric(relativeTo: .largeTitle) private var numeralSize: CGFloat = 64
+    @ScaledMetric(relativeTo: .largeTitle) private var numeralSize: CGFloat = 52
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             Text(title)
                 .forgeSectionLabel(tint: .textTertiary)
                 .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
@@ -330,7 +386,7 @@ private struct LoggerStepper: View {
                     action: onMinus
                 )
                 Text(display ?? "\(value)")
-                    .font(ForgeFont.sans(ForgeLayout.scaledCap(numeralSize, base: 64), weight: .bold))
+                    .font(ForgeFont.sans(ForgeLayout.scaledCap(numeralSize, base: 52), weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Color.textPrimary)
                     .lineLimit(1)
@@ -379,11 +435,24 @@ struct PainLoggerPanel: View {
     private var headerRow: some View {
         HStack(spacing: ForgeLayout.rowGap) {
             ForgeIconWell(systemImage: "exclamationmark.triangle.fill", tint: .amber)
-            Text("LOG PAIN / DISCOMFORT")
-                .forgeSectionLabel(tint: .textTertiary)
-                .lineLimit(2)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
+                Text("LOG PAIN / DISCOMFORT")
+                    .forgeSectionLabel(tint: .textTertiary)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Text(exerciseName)
+                    .font(HomeType.status)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ForgeIconButton(
+                systemImage: "xmark",
+                accent: .textSecondary,
+                accessibilityLabel: "Cancel pain logging",
+                tinted: false,
+                action: onCancel
+            )
         }
     }
 
@@ -394,7 +463,7 @@ struct PainLoggerPanel: View {
                 .accessibilityAddTraits(.isHeader)
             ForgeFlowLayout(lineSpacing: ForgeLayout.interactiveChipLineGap) {
                 ForEach(locations, id: \.self) { loc in
-                    ForgeChipButton(label: loc, selected: selectedLocation == loc) {
+                    ForgeChipButton(label: loc, energy: .amber, selected: selectedLocation == loc) {
                         selectedLocation = loc
                     }
                 }
@@ -413,11 +482,12 @@ struct PainLoggerPanel: View {
             }
             ForgeEqualColumnsLayout(columns: 5, spacing: FDS.Spacing.sm) {
                 ForEach(1...10, id: \.self) { level in
+                    let cellTint: Color = level >= 7 ? ForgeProgressChrome.miss : .amber
                     ForgeScaleCell(
                         title: "\(level)",
                         selected: level == severity,
-                        tint: ForgeProgressChrome.miss,
-                        accessibilityLabel: "Severity \(level)"
+                        tint: cellTint,
+                        accessibilityLabel: "Severity \(level) out of 10"
                     ) {
                         severity = level
                     }
@@ -430,22 +500,16 @@ struct PainLoggerPanel: View {
         }
     }
 
-    private var actions: some View {
-        VStack(spacing: ForgeLayout.tileGap) {
-            ForgePrimaryButton(title: "Log Pain", icon: "plus.circle.fill", accent: .ember) {
-                onLog(PainEntry(location: selectedLocation, severity: severity, exerciseName: exerciseName))
-            }
-            ForgeSecondaryButton(title: "Cancel", accent: ForgeProgressChrome.emberSteel, action: onCancel)
-        }
-    }
-
     var body: some View {
         WorkoutBottomPanel(onCancel: onCancel) {
             VStack(alignment: .leading, spacing: ForgeLayout.groupBreak) {
                 headerRow
                 locationBlock
                 severityBlock
-                actions
+            }
+        } footer: {
+            ForgePrimaryButton(title: "Log Pain", icon: "plus.circle.fill", accent: .ember) {
+                onLog(PainEntry(location: selectedLocation, severity: severity, exerciseName: exerciseName))
             }
         }
     }
@@ -489,6 +553,7 @@ struct RestTimerView: View {
     let restTimeLeft: Int
     let totalRest:    Int
     let nextLabel:    String
+    var nextDetail:   String? = nil
     let onSkip:       () -> Void
     /// Optional nudge (-15 / +15 seconds). When nil only Skip is offered.
     var onAdjust:     ((Int) -> Void)? = nil
@@ -517,7 +582,7 @@ struct RestTimerView: View {
                 .contentTransition(.numericText())
             Text(getReady ? "Get ready" : "sec")
                 .font(HomeType.micro)
-                .foregroundStyle(Color.textTertiary)
+                .foregroundStyle(getReady ? Color.ember : Color.textTertiary)
                 .forgeGlanceText()
         }
         .padding(.horizontal, ForgeLayout.cardPadding)
@@ -533,8 +598,8 @@ struct RestTimerView: View {
             ringCenter
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Rest")
-        .accessibilityValue("\(restTimeLeft) seconds left")
+        .accessibilityLabel("Rest timer")
+        .accessibilityValue("\(restTimeLeft) seconds remaining")
         .accessibilityAddTraits(.updatesFrequently)
     }
 
@@ -542,8 +607,10 @@ struct RestTimerView: View {
     private var controlButtons: some View {
         if let onAdjust {
             ForgeSecondaryButton(title: "−15s", accent: ForgeProgressChrome.emberSteel) { onAdjust(-15) }
+                .accessibilityLabel("Subtract 15 seconds rest")
             ForgeSecondaryButton(title: "Skip", icon: "forward.fill", accent: ForgeProgressChrome.emberSteel, action: onSkip)
             ForgeSecondaryButton(title: "+15s", accent: ForgeProgressChrome.emberSteel) { onAdjust(15) }
+                .accessibilityLabel("Add 15 seconds rest")
         } else {
             ForgeSecondaryButton(title: "Skip Rest", icon: "forward.fill", accent: ForgeProgressChrome.emberSteel, action: onSkip)
         }
@@ -563,7 +630,12 @@ struct RestTimerView: View {
     private var upNext: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader("Up next")
-            ForgeListRow(icon: "figure.strengthtraining.traditional", iconColor: .steel, title: nextLabel)
+            ForgeListRow(
+                icon: "figure.strengthtraining.traditional",
+                iconColor: .steel,
+                title: nextLabel,
+                subtitle: nextDetail
+            )
         }
         .forgeContentCard(tint: .steel)
     }

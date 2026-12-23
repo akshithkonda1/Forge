@@ -1129,3 +1129,1155 @@ def from_turn(ctx: Any, persona: Any = None, context_key: str | None = None) -> 
         memory=model,
         context_key=context_key,
     )
+
+
+# ---------------------------------------------------------------------------
+# Cycle Health predictive modeling (request-scoped, pure stdlib, deterministic)
+# ---------------------------------------------------------------------------
+
+CYCLE_MIN_DAYS = 15.0
+CYCLE_MAX_DAYS = 60.0
+CYCLE_DEFAULT_DAYS = 28.0
+BLEED_MIN_DAYS = 1.0
+BLEED_MAX_DAYS = 14.0
+BLEED_DEFAULT_DAYS = 5.0
+MIN_CYCLE_HISTORY = 2
+MAX_CYCLE_HISTORY = 24
+
+CYCLE_DISCLAIMER = (
+    "Lifestyle and physiological estimate for personal planning only — not medical "
+    "advice and not a contraceptive method."
+)
+
+_PARTNER_GUIDANCE_BY_BAND: dict[tuple[str, str], str] = {
+    ("bleeding", "low"): (
+        "Lower-energy days right now — warm meals, fewer logistics on their plate, "
+        "and a quiet evening usually land well."
+    ),
+    ("bleeding", "steady"): (
+        "Keep plans flexible and check in warmly — small acts of practical support "
+        "go a long way right now."
+    ),
+    ("bleeding", "high"): (
+        "Keep plans flexible and follow their lead — ask what sounds good rather "
+        "than guessing."
+    ),
+    ("rebuilding", "high"): (
+        "Momentum is usually stronger in this stretch — a great time for shared "
+        "activities, walks, or plans you have been meaning to make."
+    ),
+    ("rebuilding", "steady"): (
+        "Steady, rebuilding days — good window for normal routines, active plans, "
+        "and easy quality time together."
+    ),
+    ("rebuilding", "low"): (
+        "Energy may still be ramping up — keep plans light and supportive, and "
+        "leave room to rest."
+    ),
+    ("winding", "low"): (
+        "Winding-down stretch with lower reserves — extra patience, earlier nights, "
+        "and taking a chore off their list can really help."
+    ),
+    ("winding", "steady"): (
+        "A calmer wind-down stretch — steady encouragement, comfort food, and "
+        "unhurried evenings tend to land best."
+    ),
+    ("winding", "high"): (
+        "Transitioning toward a quieter stretch — enjoy the energy while keeping "
+        "the rest of the week uncluttered."
+    ),
+    ("unknown", "low"): (
+        "Still learning their rhythm — check in gently and offer practical help "
+        "without making it a quiz."
+    ),
+    ("unknown", "steady"): (
+        "Still learning their rhythm — a simple check-in and steady support are "
+        "always welcome."
+    ),
+    ("unknown", "high"): (
+        "Still learning their rhythm — match their pace and stay open to whatever "
+        "sounds good today."
+    ),
+}
+
+
+@dataclass(frozen=True)
+class CycleRhythmInput:
+    """Request-scoped inputs for Cycle Health predictive modeling.
+
+    Never persisted by this module. Lists are oldest-first unless ``newest_first``
+    is True.
+    """
+
+    cycle_lengths: list[Any] | None = None
+    bleed_durations: list[Any] | None = None
+    day_in_cycle: int | None = None
+    last_period_start: str | None = None
+    as_of_date: str | None = None
+    symptoms: list[str] | None = None
+    moods: list[str] | None = None
+    resting_hr_delta_bpm: float | None = None
+    hrv_delta_pct: float | None = None
+    temp_delta_c: float | None = None
+    ovulation_test: str | None = None
+    mucus_quality: str | None = None
+    is_bleeding: bool | None = None
+    hormonal_contraception: bool = False
+    newest_first: bool = False
+
+
+@dataclass(frozen=True)
+class NextPeriodWindow:
+    earliest_day: int
+    likely_day: int
+    latest_day: int
+    earliest_days_remaining: int | None
+    likely_days_remaining: int | None
+    latest_days_remaining: int | None
+    earliest_date: str | None
+    likely_date: str | None
+    latest_date: str | None
+    is_overdue: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "earliestDay": self.earliest_day,
+            "likelyDay": self.likely_day,
+            "latestDay": self.latest_day,
+            "earliestDaysRemaining": self.earliest_days_remaining,
+            "likelyDaysRemaining": self.likely_days_remaining,
+            "latestDaysRemaining": self.latest_days_remaining,
+            "earliestDate": self.earliest_date,
+            "likelyDate": self.likely_date,
+            "latestDate": self.latest_date,
+            "isOverdue": self.is_overdue,
+        }
+
+
+@dataclass(frozen=True)
+class FertileWindow:
+    start_day: int
+    peak_day: int
+    end_day: int
+    start_date: str | None
+    peak_date: str | None
+    end_date: str | None
+    uncertainty_days: float
+    confidence: float
+    method: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "startDay": self.start_day,
+            "peakDay": self.peak_day,
+            "endDay": self.end_day,
+            "startDate": self.start_date,
+            "peakDate": self.peak_date,
+            "endDate": self.end_date,
+            "uncertaintyDays": self.uncertainty_days,
+            "confidence": self.confidence,
+            "method": self.method,
+        }
+
+
+@dataclass(frozen=True)
+class ExpectedSymptomSignal:
+    signal: str
+    label: str
+    likelihood: str  # "low" | "moderate" | "elevated"
+    direction: str   # "up" | "down" | "variable"
+    rationale: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "signal": self.signal,
+            "label": self.label,
+            "likelihood": self.likelihood,
+            "direction": self.direction,
+            "rationale": self.rationale,
+        }
+
+
+@dataclass
+class CycleRhythmForecast:
+    predicted_cycle_length: float
+    cycle_length_ci_days: float
+    cycle_length_range: tuple[float, float]
+    predicted_bleed_duration: float
+    next_period_window: NextPeriodWindow
+    fertile_window: FertileWindow | None
+    ovulation_estimate_day: int | None
+    ovulation_confidence: float
+    ovulation_uncertainty_days: float | None
+    current_phase: str
+    phase_progress: float
+    day_in_cycle: int | None
+    expected_symptom_signals: list[ExpectedSymptomSignal]
+    aria_clinical_explanation: str
+    aria_simple_explanation: str
+    aria_partner_guidance: str
+    confidence: str
+    confidence_score: float
+    firm: bool
+    abstained: bool
+    abstention_reason: str | None
+    irregularity_flag: bool
+    regime_shift: bool
+    method: str
+    n_cycles: int
+    biometric_signals_used: list[str]
+    support_phase: str
+    energy_band: str
+    disclaimer: str = CYCLE_DISCLAIMER
+
+    def to_dict(self) -> dict[str, Any]:
+        ovulation_block: dict[str, Any] | None = None
+        if self.ovulation_estimate_day is not None and self.fertile_window is not None:
+            ovulation_block = {
+                "day": self.ovulation_estimate_day,
+                "date": self.fertile_window.peak_date,
+                "confidence": self.ovulation_confidence,
+                "uncertaintyDays": self.ovulation_uncertainty_days,
+                "method": self.fertile_window.method,
+            }
+        return {
+            "schemaVersion": SCHEMA_VERSION,
+            "source": SOURCE,
+            "firm": self.firm,
+            "abstained": self.abstained,
+            "abstentionReason": self.abstention_reason,
+            "method": self.method,
+            "nCycles": self.n_cycles,
+            "confidence": self.confidence,
+            "confidenceScore": self.confidence_score,
+            "irregularityFlag": self.irregularity_flag,
+            "regimeShift": self.regime_shift,
+            "predictedCycleLength": self.predicted_cycle_length,
+            "cycleLengthCIDays": self.cycle_length_ci_days,
+            "cycleLengthRange": [self.cycle_length_range[0], self.cycle_length_range[1]],
+            "predictedBleedDuration": self.predicted_bleed_duration,
+            "dayInCycle": self.day_in_cycle,
+            "currentPhase": self.current_phase,
+            "phaseProgress": self.phase_progress,
+            "nextPeriodWindow": self.next_period_window.to_dict(),
+            "fertileWindow": self.fertile_window.to_dict() if self.fertile_window else None,
+            "ovulationEstimate": ovulation_block,
+            "ovulationEstimateDay": self.ovulation_estimate_day,
+            "expectedSymptomSignals": [s.to_dict() for s in self.expected_symptom_signals],
+            "biometricSignalsUsed": list(self.biometric_signals_used),
+            "ariaClinicalExplanation": self.aria_clinical_explanation,
+            "ariaSimpleExplanation": self.aria_simple_explanation,
+            "ariaPartnerGuidance": self.aria_partner_guidance,
+            "disclaimer": self.disclaimer,
+        }
+
+    def to_partner_dict(self) -> dict[str, Any]:
+        """Strictly redacted partner projection.
+
+        Never includes fertile window, ovulation, flow volume, raw symptoms,
+        moods, temperatures, exact dates, cycle day, or clinical rationale.
+        """
+        extra_thoughtfulness = (
+            self.support_phase == "bleeding"
+            or (self.support_phase == "winding" and self.energy_band == "low")
+        )
+        return {
+            "schemaVersion": SCHEMA_VERSION,
+            "source": SOURCE,
+            "supportPhase": self.support_phase,
+            "energyBand": self.energy_band,
+            "extraThoughtfulnessHelps": extra_thoughtfulness,
+            "ariaPartnerGuidance": self.aria_partner_guidance,
+            "confidence": self.confidence,
+            "disclaimer": self.disclaimer,
+        }
+
+
+def _parse_iso_date(raw: str | None):
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if len(text) < 10:
+        return None
+    try:
+        from datetime import date as _date
+
+        return _date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def _add_iso_days(anchor, days: int) -> str | None:
+    if anchor is None:
+        return None
+    from datetime import timedelta as _timedelta
+
+    return (anchor + _timedelta(days=int(days))).isoformat()
+
+
+def _clean_bounded_series(
+    values: list[Any] | None,
+    lo: float,
+    hi: float,
+    *,
+    newest_first: bool = False,
+    limit: int = MAX_CYCLE_HISTORY,
+) -> tuple[list[float], bool]:
+    raw = list(values or [])
+    if newest_first:
+        raw = list(reversed(raw))
+    raw = raw[-limit:]
+    kept: list[float] = []
+    saw_numeric = False
+    for item in raw:
+        number = _finite(item)
+        if number is None:
+            continue
+        saw_numeric = True
+        if lo <= number <= hi:
+            kept.append(number)
+    return kept, saw_numeric
+
+
+def _normalize_tokens(items: list[Any] | None) -> set[str]:
+    tokens: set[str] = set()
+    for item in items or []:
+        if isinstance(item, dict):
+            item = item.get("symptom") or item.get("name") or item.get("mood") or ""
+        if not isinstance(item, str):
+            continue
+        cleaned = "".join(ch for ch in item.strip().lower() if ch.isalnum())
+        if cleaned:
+            tokens.add(cleaned)
+    return tokens
+
+
+def _support_phase_for(phase: str) -> str:
+    """Coarse partner-safe phase band.
+
+    Deliberately merges follicular, fertileWindow, and ovulation into
+    ``rebuilding`` so fertility timing can never be inferred by a partner.
+    """
+    if phase == "menstruation":
+        return "bleeding"
+    if phase in ("follicular", "fertileWindow", "ovulation"):
+        return "rebuilding"
+    if phase == "luteal":
+        return "winding"
+    return "unknown"
+
+
+def _energy_band_for(phase: str, phase_progress: float) -> str:
+    """Coarse energy band derived from phase only — never raw symptom/mood logs."""
+    if phase == "menstruation":
+        return "low" if phase_progress < 0.7 else "steady"
+    if phase in ("follicular", "fertileWindow", "ovulation"):
+        return "high" if phase in ("fertileWindow", "ovulation") or phase_progress >= 0.45 else "steady"
+    if phase == "luteal":
+        return "low" if phase_progress >= 0.65 else "steady"
+    return "steady"
+
+
+def _build_expected_signals(
+    phase: str,
+    phase_progress: float,
+    *,
+    symptoms: set[str],
+    moods: set[str],
+    resting_hr_delta_bpm: float | None,
+    hrv_delta_pct: float | None,
+    temp_delta_c: float | None,
+) -> list[ExpectedSymptomSignal]:
+    signals: list[ExpectedSymptomSignal] = []
+
+    def _add(sig: str, label: str, likelihood: str, direction: str, rationale: str) -> None:
+        if any(existing.signal == sig for existing in signals):
+            return
+        signals.append(
+            ExpectedSymptomSignal(
+                signal=sig,
+                label=label,
+                likelihood=likelihood,
+                direction=direction,
+                rationale=rationale,
+            )
+        )
+
+    autonomic_strain = (
+        (hrv_delta_pct is not None and hrv_delta_pct <= -6.0)
+        or (resting_hr_delta_bpm is not None and resting_hr_delta_bpm >= 2.0)
+    )
+    temp_up = temp_delta_c is not None and temp_delta_c >= 0.20
+
+    cramp_logged = bool(symptoms & {"cramps", "backache", "pelvicpain"})
+    fatigue_logged = bool(symptoms & {"fatigue", "brainfog", "headache"})
+    sleep_logged = bool(symptoms & {"insomnia", "nightsweats", "hotflash"})
+    mood_logged = bool(
+        (symptoms & {"moodlow", "anxietyhigh", "cravings", "bloating"})
+        or (moods & {"low", "irritable", "anxious", "stressed", "sensitive"})
+    )
+
+    if phase == "menstruation":
+        _add(
+            "energy_dip",
+            "Energy dip",
+            "elevated" if (phase_progress < 0.6 or fatigue_logged) else "moderate",
+            "down",
+            "Low estrogen and progesterone early in menstruation commonly lower perceived energy and favor auto-regulated pacing.",
+        )
+        _add(
+            "cramp_sensitivity",
+            "Cramp & recovery sensitivity",
+            "elevated" if (phase_progress < 0.65 or cramp_logged) else "moderate",
+            "up",
+            "Prostaglandin activity during early bleed days can increase uterine tension, lower-back tightness, and perceived soreness.",
+        )
+        _add(
+            "hydration_need",
+            "Hydration & iron focus",
+            "elevated",
+            "up",
+            "Fluid balance and iron replenishment support steady circulation and post-bleed stamina.",
+        )
+        if autonomic_strain or sleep_logged:
+            _add(
+                "hrv_shift",
+                "HRV & autonomic shift",
+                "elevated" if autonomic_strain else "moderate",
+                "down",
+                "Recent autonomic readings show slightly tighter recovery headroom; prioritizing sleep duration helps rebound.",
+            )
+    elif phase == "follicular":
+        _add(
+            "recovery_rebound",
+            "Recovery & energy rebound",
+            "elevated",
+            "up",
+            "Rising estradiol after bleeding typically supports steadier sleep architecture and faster between-session recovery.",
+        )
+        _add(
+            "strength_window",
+            "Training readiness window",
+            "elevated" if not autonomic_strain else "moderate",
+            "up",
+            "Follicular physiology generally supports progressive training, skill work, and sharper focus.",
+        )
+        _add(
+            "hrv_shift",
+            "Parasympathetic stability",
+            "moderate",
+            "up" if not autonomic_strain else "down",
+            (
+                "Current resting HR/HRV signals look slightly taxed despite the follicular window; match intensity to today's readiness."
+                if autonomic_strain
+                else "HRV often trends steadier or slightly higher relative to late-luteal baselines."
+            ),
+        )
+    elif phase in ("fertileWindow", "ovulation"):
+        _add(
+            "strength_window",
+            "Peak energy & drive",
+            "elevated" if not fatigue_logged else "moderate",
+            "up",
+            "Estrogen peaks around mid-cycle, often pairing with higher motivation, focus, and high-output capacity.",
+        )
+        _add(
+            "hydration_need",
+            "Warm-up & hydration focus",
+            "moderate",
+            "up",
+            "Higher intensity output and mid-cycle hormonal shifts reward thorough joint warm-ups and consistent electrolytes.",
+        )
+        _add(
+            "hrv_shift",
+            "Mid-cycle autonomic transition",
+            "elevated" if autonomic_strain else "moderate",
+            "variable",
+            "Resting HR begins nudging upward around ovulation as the body prepares for the luteal phase.",
+        )
+        if temp_up:
+            _add(
+                "temp_elevation",
+                "Post-ovulatory temperature rise",
+                "elevated",
+                "up",
+                "An upward shift in baseline temperature aligns with rising progesterone right after ovulation.",
+            )
+    elif phase == "luteal":
+        late_luteal = phase_progress >= 0.65
+        _add(
+            "hrv_shift",
+            "HRV dip & RHR elevation",
+            "elevated" if (late_luteal or autonomic_strain) else "moderate",
+            "down",
+            "Progesterone raises resting metabolic rate and heart rate, commonly nudging HRV slightly below follicular baselines.",
+        )
+        _add(
+            "sleep_sensitivity",
+            "Sleep & heat sensitivity",
+            "elevated" if (late_luteal or temp_up or sleep_logged) else "moderate",
+            "up",
+            "Higher luteal core temperature can make sleep lighter or warmer; a cooler room and earlier wind-down help.",
+        )
+        if late_luteal or fatigue_logged:
+            _add(
+                "energy_dip",
+                "Late-luteal energy dip",
+                "elevated" if (late_luteal and (fatigue_logged or autonomic_strain)) else "moderate",
+                "down",
+                "Declining progesterone and estrogen late in the luteal phase can lower high-intensity tolerance and increase fatigue.",
+            )
+        if temp_up:
+            _add(
+                "temp_elevation",
+                "Luteal temperature elevation",
+                "elevated",
+                "up",
+                "Elevated skin/basal temperature reflects progesterone's thermogenic effect during the luteal phase.",
+            )
+        if late_luteal or mood_logged:
+            _add(
+                "mood_sensitivity",
+                "Mood & stress sensitivity",
+                "elevated" if mood_logged else "moderate",
+                "variable",
+                "Late-luteal hormone shifts can amplify stress reactivity and cravings; steady meals and lower friction help.",
+            )
+    else:
+        _add(
+            "energy_dip",
+            "Baseline rhythm calibration",
+            "low",
+            "variable",
+            "Log period start and end days across at least two cycles so ARIA can personalize phase-specific energy and recovery signals.",
+        )
+        if autonomic_strain:
+            _add(
+                "hrv_shift",
+                "Autonomic strain signal",
+                "elevated",
+                "down",
+                "Today's HRV/resting HR deviation points to extra recovery demand regardless of cycle phase.",
+            )
+
+    return signals[:4]
+
+
+def _build_clinical_explanation(
+    *,
+    phase: str,
+    day_in_cycle: int | None,
+    predicted_cycle_length: float,
+    ci_days: float,
+    n_cycles: int,
+    abstained: bool,
+    abstention_reason: str | None,
+    irregularity_flag: bool,
+    regime_shift: bool,
+    ovulation_day: int | None,
+    ovu_uncertainty: float | None,
+    ovu_method: str,
+    hormonal_contraception: bool,
+    biometrics_used: list[str],
+    resting_hr_delta_bpm: float | None,
+    hrv_delta_pct: float | None,
+    temp_delta_c: float | None,
+) -> str:
+    parts: list[str] = []
+
+    if abstained:
+        if abstention_reason == "no_cycle_history" or abstention_reason == "out_of_range_history":
+            parts.append(
+                f"Using a 28.0 ± {ci_days:.1f} day population reference because fewer than two valid "
+                "completed cycles are logged (low confidence; personal forecast withheld)."
+            )
+        elif abstention_reason == "insufficient_cycle_history":
+            parts.append(
+                f"Shrinking 1 logged cycle toward a 28-day prior yields {predicted_cycle_length:.1f} ± {ci_days:.1f} days "
+                "(low confidence until at least 2 completed cycles establish personal variability)."
+            )
+        elif abstention_reason == "high_cycle_variability":
+            parts.append(
+                f"Across {n_cycles} logged cycles, high cycle-to-cycle spread produces a wide "
+                f"{predicted_cycle_length:.1f} ± {ci_days:.1f} day band (low confidence; point timing withheld)."
+            )
+        else:
+            parts.append(
+                f"Baseline cycle estimate is {predicted_cycle_length:.1f} ± {ci_days:.1f} days (low confidence)."
+            )
+    else:
+        shift_note = " after refitting to a recent length shift" if regime_shift else ""
+        parts.append(
+            f"Calibrated damped-trend and robust-median model over {n_cycles} completed cycles{shift_note} "
+            f"projects a {predicted_cycle_length:.1f} ± {ci_days:.1f} day cycle."
+        )
+
+    day_prefix = f"Cycle Day {day_in_cycle} maps to the " if day_in_cycle is not None else "Current state maps to the "
+    phase_phys = {
+        "menstruation": (
+            f"{day_prefix}menstrual phase, where estradiol and progesterone are at cycle lows "
+            "and endometrial shedding is driven by local prostaglandin signaling."
+        ),
+        "follicular": (
+            f"{day_prefix}follicular phase, where rising estradiol supports follicular maturation, "
+            "lower resting cardiovascular load, and stronger neuromuscular recovery."
+        ),
+        "fertileWindow": (
+            f"{day_prefix}pre-ovulatory fertile window, characterized by peaking estradiol ahead of "
+            "the luteinizing hormone (LH) surge."
+        ),
+        "ovulation": (
+            f"{day_prefix}estimated ovulatory window around the mid-cycle LH surge and transition "
+            "from estradiol dominance toward luteal progesterone secretion."
+        ),
+        "luteal": (
+            f"{day_prefix}luteal phase, where corpus luteum progesterone elevates core temperature "
+            "and sympathetic tone, often nudging resting HR up and HRV down before tapering near menses."
+        ),
+        "unknown": (
+            "Current cycle day is unknown without a recent period start date, so phase physiology "
+            "cannot be localized yet."
+        ),
+    }
+    parts.append(phase_phys.get(phase, phase_phys["unknown"]))
+
+    if hormonal_contraception:
+        parts.append(
+            "Hormonal contraception mode is active, so natural ovulation and fertile-window timing "
+            "are intentionally suppressed."
+        )
+    elif ovulation_day is not None and ovu_uncertainty is not None:
+        method_label = ovu_method.replace("_", " ")
+        parts.append(
+            f"Ovulation is estimated near Day {ovulation_day} (±{ovu_uncertainty:.1f}d, {method_label})."
+        )
+
+    bio_notes: list[str] = []
+    if temp_delta_c is not None:
+        bio_notes.append(f"temperature {temp_delta_c:+.2f}°C vs baseline")
+    if resting_hr_delta_bpm is not None:
+        bio_notes.append(f"resting HR {resting_hr_delta_bpm:+.1f} bpm")
+    if hrv_delta_pct is not None:
+        bio_notes.append(f"HRV {hrv_delta_pct:+.1f}%")
+    if bio_notes:
+        parts.append("Observed physiological telemetry (" + ", ".join(bio_notes) + ") was integrated into phase signals.")
+    elif biometrics_used:
+        parts.append(f"Biomarker inputs integrated: {', '.join(biometrics_used)}.")
+
+    if irregularity_flag:
+        parts.append(
+            "Wide cycle-length variation is present; treat window dates as broad planning ranges."
+        )
+
+    parts.append("For personal planning and educational telemetry only — not medical advice or contraception.")
+    return " ".join(parts)
+
+
+def _build_simple_explanation(
+    *,
+    phase: str,
+    phase_progress: float,
+    day_in_cycle: int | None,
+    likely_days_remaining: int | None,
+    abstained: bool,
+    irregularity_flag: bool,
+    hormonal_contraception: bool,
+    is_overdue: bool,
+) -> str:
+    if phase == "menstruation":
+        body = (
+            "Your body is in its period phase right now, when hormones are at their lowest and "
+            "energy can feel a bit quieter. Give yourself permission to pace workouts by feel, "
+            "stay hydrated, and lean into warmth or extra rest."
+        )
+    elif phase == "follicular":
+        body = (
+            "You are in your follicular rebuild — estrogen is climbing back up, which often brings "
+            "steadier energy, clearer focus, and easier recovery. It is usually a great stretch "
+            "to build momentum on training or bigger projects."
+        )
+    elif phase == "fertileWindow":
+        body = (
+            "You are moving into your higher-energy mid-cycle stretch as estrogen builds toward "
+            "its peak. Many people notice stronger drive and stamina here — just keep hydration "
+            "and warm-ups steady."
+        )
+    elif phase == "ovulation":
+        body = (
+            "You are right around mid-cycle peak, when energy and focus often feel strongest. "
+            "Enjoy the momentum while warming up thoroughly and keeping sleep steady as your body "
+            "gets ready to shift gears."
+        )
+    elif phase == "luteal":
+        if is_overdue:
+            body = (
+                "You are slightly past your usual cycle window — small shifts from sleep, travel, "
+                "or stress are common. Keep things gentle and log Day 1 whenever bleeding begins "
+                "so I can recalibrate your rhythm."
+            )
+        elif phase_progress >= 0.65:
+            soon = (
+                f"Your next period is likely about {likely_days_remaining} days away. "
+                if likely_days_remaining is not None and likely_days_remaining > 0
+                else ""
+            )
+            body = (
+                f"You are in the home stretch of your luteal phase. {soon}"
+                "Sleep can feel a little lighter and energy may dip, so a cooler bedroom, steady "
+                "meals, and lighter recovery margins usually feel best."
+            )
+        else:
+            body = (
+                "You are in your luteal phase, where progesterone gently shifts your body toward "
+                "a calmer, warmer pace. Steady aerobic work, quality technique, and protecting "
+                "your wind-down routine tend to pay off most right now."
+            )
+    else:
+        body = (
+            "I do not have a recent period start date yet, so I am holding off on guessing your "
+            "current phase. Once you log your last period start, I will tailor daily energy and "
+            "planning guidance to your rhythm."
+        )
+
+    if abstained:
+        if irregularity_flag:
+            body += " Because your recent cycles have varied quite a bit, I am keeping dates as wide estimates rather than over-promising a single day."
+        else:
+            body += " I am still learning your personal pattern — logging at least two full cycles will noticeably sharpen your forecast."
+    elif day_in_cycle is not None and likely_days_remaining is not None and likely_days_remaining > 0 and phase not in ("luteal", "unknown"):
+        body += f" Right now you are on Day {day_in_cycle}, with your next period window likely about {likely_days_remaining} days out."
+
+    if hormonal_contraception:
+        body += " Since hormonal contraception is on, I keep the focus on your bleed and energy rhythm rather than ovulation timing."
+
+    return body
+
+
+def forecast_cycle_rhythm(
+    inp: CycleRhythmInput | None = None,
+    *,
+    cycle_lengths: list[Any] | None = None,
+    bleed_durations: list[Any] | None = None,
+    day_in_cycle: int | None = None,
+    last_period_start: str | None = None,
+    as_of_date: str | None = None,
+    symptoms: list[str] | None = None,
+    moods: list[str] | None = None,
+    resting_hr_delta_bpm: float | None = None,
+    hrv_delta_pct: float | None = None,
+    temp_delta_c: float | None = None,
+    ovulation_test: str | None = None,
+    mucus_quality: str | None = None,
+    is_bleeding: bool | None = None,
+    hormonal_contraception: bool = False,
+    newest_first: bool = False,
+) -> CycleRhythmForecast:
+    """Calibrated Cycle Health forecast with graceful abstention on sparse history.
+
+    Pure stdlib, deterministic, request-scoped (writes nothing to storage).
+    Combines damped Holt local trend with robust median/MAD dispersion and
+    optional physiological telemetry (RHR, HRV, temperature, LH/mucus cues).
+    """
+    if inp is not None:
+        cycle_lengths = inp.cycle_lengths if cycle_lengths is None else cycle_lengths
+        bleed_durations = inp.bleed_durations if bleed_durations is None else bleed_durations
+        day_in_cycle = inp.day_in_cycle if day_in_cycle is None else day_in_cycle
+        last_period_start = inp.last_period_start if last_period_start is None else last_period_start
+        as_of_date = inp.as_of_date if as_of_date is None else as_of_date
+        symptoms = inp.symptoms if symptoms is None else symptoms
+        moods = inp.moods if moods is None else moods
+        resting_hr_delta_bpm = (
+            inp.resting_hr_delta_bpm if resting_hr_delta_bpm is None else resting_hr_delta_bpm
+        )
+        hrv_delta_pct = inp.hrv_delta_pct if hrv_delta_pct is None else hrv_delta_pct
+        temp_delta_c = inp.temp_delta_c if temp_delta_c is None else temp_delta_c
+        ovulation_test = inp.ovulation_test if ovulation_test is None else ovulation_test
+        mucus_quality = inp.mucus_quality if mucus_quality is None else mucus_quality
+        is_bleeding = inp.is_bleeding if is_bleeding is None else is_bleeding
+        hormonal_contraception = bool(inp.hormonal_contraception or hormonal_contraception)
+        newest_first = bool(inp.newest_first or newest_first)
+
+    cleaned_cycles, saw_numeric_cycle = _clean_bounded_series(
+        cycle_lengths, CYCLE_MIN_DAYS, CYCLE_MAX_DAYS, newest_first=newest_first
+    )
+    cleaned_bleeds, _ = _clean_bounded_series(
+        bleed_durations, BLEED_MIN_DAYS, BLEED_MAX_DAYS, newest_first=newest_first
+    )
+    n_cycles = len(cleaned_cycles)
+
+    # Resolve dates & current day in cycle
+    anchor_date = _parse_iso_date(last_period_start)
+    ref_date = _parse_iso_date(as_of_date)
+    resolved_day: int | None = None
+    if day_in_cycle is not None and not isinstance(day_in_cycle, bool):
+        try:
+            candidate_day = int(day_in_cycle)
+            if 1 <= candidate_day <= 180:
+                resolved_day = candidate_day
+        except (TypeError, ValueError):
+            resolved_day = None
+    if resolved_day is None and anchor_date is not None and ref_date is not None:
+        delta_days = (ref_date - anchor_date).days + 1
+        if 1 <= delta_days <= 180:
+            resolved_day = delta_days
+    if anchor_date is None and ref_date is not None and resolved_day is not None:
+        from datetime import timedelta as _timedelta
+
+        anchor_date = ref_date - _timedelta(days=resolved_day - 1)
+
+    # Bleed duration estimate
+    if len(cleaned_bleeds) >= 2:
+        bleed_base = st.robust_baseline(cleaned_bleeds)
+        bleed_ewma = st.ewma(cleaned_bleeds, alpha=0.4)
+        predicted_bleed = round(_clip(0.5 * bleed_base.median + 0.5 * bleed_ewma, 2.0, 10.0), 1)
+    elif len(cleaned_bleeds) == 1:
+        predicted_bleed = round(_clip(0.6 * cleaned_bleeds[0] + 0.4 * BLEED_DEFAULT_DAYS, 2.0, 10.0), 1)
+    else:
+        predicted_bleed = BLEED_DEFAULT_DAYS
+
+    # Cycle length & calibrated variability
+    abstained = False
+    abstention_reason: str | None = None
+    regime_shift = False
+    irregularity_flag = False
+    firm = False
+
+    if n_cycles == 0:
+        abstained = True
+        abstention_reason = "out_of_range_history" if saw_numeric_cycle else "no_cycle_history"
+        predicted_length = CYCLE_DEFAULT_DAYS
+        ci_days = 5.0
+        confidence = "low"
+        confidence_score = 0.20
+        method = "population_baseline"
+    elif n_cycles == 1:
+        abstained = True
+        abstention_reason = "insufficient_cycle_history"
+        predicted_length = round(0.55 * cleaned_cycles[0] + 0.45 * CYCLE_DEFAULT_DAYS, 1)
+        ci_days = 4.0
+        confidence = "low"
+        confidence_score = 0.35
+        method = "single_cycle_shrinkage"
+    else:
+        window = cleaned_cycles
+        if len(cleaned_cycles) >= 6:
+            change = st.detect_change_point(cleaned_cycles)
+            if change.detected and change.index is not None:
+                tail = cleaned_cycles[change.index:]
+                if len(tail) >= 3:
+                    window = tail
+                    regime_shift = True
+
+        base = st.robust_baseline(window)
+        med = base.median
+        if len(window) >= 3:
+            level, trend, residuals = _holt(window)
+            holt_next = _clip(_holt_step(level, trend, 1), med - 4.0, med + 4.0)
+            w_holt = min(0.65, 0.35 + 0.06 * len(window))
+            predicted_length = round(_clip(w_holt * holt_next + (1.0 - w_holt) * med, 18.0, 55.0), 1)
+            rmse = math.sqrt(sum(r * r for r in residuals) / len(residuals)) if residuals else 0.0
+            method = "damped_holt_robust"
+        else:
+            # 2 cycles: recency-weighted average blended slightly with prior for stability
+            weighted = 0.60 * window[-1] + 0.40 * window[0]
+            predicted_length = round(_clip(0.85 * weighted + 0.15 * CYCLE_DEFAULT_DAYS, 18.0, 55.0), 1)
+            rmse = abs(window[-1] - window[0]) / 2.0
+            method = "recency_weighted_empirical"
+
+        robust_sigma = (
+            1.4826 * base.mad
+            if base.mad > 1e-6
+            else (1.2533 * base.mean_ad if base.mean_ad > 1e-6 else st.stdev(window))
+        )
+        sigma = max(robust_sigma, rmse, 0.65)
+        t_factor = (
+            1.96 if len(window) >= 8 else (2.15 if len(window) >= 5 else (2.45 if len(window) >= 3 else 2.75))
+        )
+        ci_days = round(_clip(sigma * (t_factor / 1.5), 1.0, 8.0), 1)
+        irregularity_flag = sigma >= 4.0 or ci_days >= 5.0
+
+        if irregularity_flag:
+            abstained = True
+            abstention_reason = "high_cycle_variability"
+            firm = False
+            confidence = "low"
+            confidence_score = round(_clip(0.32 - 0.02 * max(0.0, ci_days - 5.0), 0.18, 0.35), 2)
+        else:
+            firm = True
+            base_score = 0.50 + min(0.32, 0.055 * len(window)) - 0.06 * max(0.0, ci_days - 1.0)
+            if regime_shift:
+                base_score -= 0.06
+            confidence_score = round(_clip(base_score, 0.42, 0.90), 2)
+            if len(window) >= 5 and ci_days <= 2.2 and not regime_shift:
+                confidence = "high"
+            elif ci_days <= 4.0:
+                confidence = "medium"
+            else:
+                confidence = "low"
+
+    cycle_range = (
+        round(max(CYCLE_MIN_DAYS, predicted_length - ci_days), 1),
+        round(min(CYCLE_MAX_DAYS, predicted_length + ci_days), 1),
+    )
+
+    # Biometrics & biomarkers normalization
+    rhr_delta = _finite(resting_hr_delta_bpm)
+    hrv_delta = _finite(hrv_delta_pct)
+    temp_delta = _finite(temp_delta_c)
+    if rhr_delta is not None:
+        rhr_delta = _clip(rhr_delta, -25.0, 35.0)
+    if hrv_delta is not None:
+        hrv_delta = _clip(hrv_delta, -80.0, 120.0)
+    if temp_delta is not None:
+        temp_delta = _clip(temp_delta, -1.5, 2.5)
+
+    ovu_test_norm = str(ovulation_test or "").strip()
+    mucus_norm = str(mucus_quality or "").strip()
+    biometrics_used: list[str] = []
+    if rhr_delta is not None:
+        biometrics_used.append("resting_hr_delta")
+    if hrv_delta is not None:
+        biometrics_used.append("hrv_delta")
+    if temp_delta is not None:
+        biometrics_used.append("temp_delta")
+
+    # Ovulation & fertile window
+    ovulation_estimate_day: int | None = None
+    ovulation_confidence = 0.0
+    ovulation_uncertainty_days: float | None = None
+    fertile_window: FertileWindow | None = None
+    ovu_method = "suppressed_hormonal" if hormonal_contraception else (
+        "baseline_estimate" if abstained else "calendar_calibrated"
+    )
+
+    if not hormonal_contraception:
+        luteal_est = _clip(13.5 + 0.05 * (predicted_length - 28.0), 12.0, 15.0)
+        ovu_float = _clip(
+            predicted_length - luteal_est,
+            max(predicted_bleed + 2.0, 8.0),
+            max(9.0, predicted_length - 10.0),
+        )
+        ovu_conf = confidence_score * 0.85
+        biomarker_confirmed = False
+
+        if ovu_test_norm in ("lhSurge", "positive"):
+            biometrics_used.append("ovulation_test")
+            if resolved_day is not None and abs(resolved_day - ovu_float) <= 6:
+                ovu_float = _clip(resolved_day + 1.0, 8.0, predicted_length - 9.0)
+            ovu_conf += 0.18
+            biomarker_confirmed = True
+            ovu_method = "lh_calibrated"
+        elif ovu_test_norm == "estrogenSurge":
+            biometrics_used.append("ovulation_test")
+            ovu_conf += 0.08
+            ovu_method = "estrogen_calibrated"
+
+        if temp_delta is not None and temp_delta >= 0.20:
+            if resolved_day is not None and resolved_day >= max(9, int(round(ovu_float)) - 3):
+                if resolved_day <= int(round(ovu_float)) + 2:
+                    ovu_float = _clip(float(resolved_day - 1), 8.0, predicted_length - 9.0)
+                ovu_conf += 0.14
+                biomarker_confirmed = True
+                if ovu_method in ("calendar_calibrated", "baseline_estimate"):
+                    ovu_method = "bbt_calibrated"
+
+        if mucus_norm in ("eggWhite", "watery"):
+            biometrics_used.append("cervical_mucus")
+            if resolved_day is not None and abs(resolved_day - ovu_float) <= 4:
+                ovu_conf += 0.08
+                if ovu_method == "calendar_calibrated":
+                    ovu_method = "biomarker_calibrated"
+
+        if rhr_delta is not None and rhr_delta >= 1.5 and hrv_delta is not None and hrv_delta <= -4.0:
+            ovu_conf += 0.06
+            if ovu_method == "calendar_calibrated":
+                ovu_method = "biometric_calibrated"
+
+        ovulation_estimate_day = int(round(ovu_float))
+        ovulation_uncertainty_days = round(
+            _clip(ci_days * 0.70 + (0.0 if biomarker_confirmed else 0.9), 1.0, 5.0),
+            1,
+        )
+        ovulation_confidence = round(_clip(ovu_conf, 0.15, 0.94), 2)
+        if biomarker_confirmed and confidence_score < 0.85:
+            confidence_score = round(_clip(confidence_score + 0.05, 0.20, 0.94), 2)
+
+        bleed_int = max(1, int(round(predicted_bleed)))
+        cycle_int = max(15, int(round(predicted_length)))
+        fertile_start = max(bleed_int + 1, ovulation_estimate_day - 5)
+        fertile_end = min(cycle_int - 1, ovulation_estimate_day + 1)
+        if fertile_start > fertile_end:
+            fertile_start = max(1, fertile_end - 2)
+        fertile_window = FertileWindow(
+            start_day=fertile_start,
+            peak_day=ovulation_estimate_day,
+            end_day=fertile_end,
+            start_date=_add_iso_days(anchor_date, fertile_start - 1),
+            peak_date=_add_iso_days(anchor_date, ovulation_estimate_day - 1),
+            end_date=_add_iso_days(anchor_date, fertile_end - 1),
+            uncertainty_days=ovulation_uncertainty_days,
+            confidence=ovulation_confidence,
+            method=ovu_method,
+        )
+
+    # Next period window
+    earliest_day = max(int(CYCLE_MIN_DAYS), int(math.floor(predicted_length - ci_days)) + 1)
+    likely_day = int(round(predicted_length)) + 1
+    latest_day = int(math.ceil(predicted_length + ci_days)) + 1
+    if resolved_day is not None:
+        earliest_rem: int | None = earliest_day - resolved_day
+        likely_rem: int | None = likely_day - resolved_day
+        latest_rem: int | None = latest_day - resolved_day
+        is_overdue = resolved_day > latest_day or (resolved_day > likely_day and not abstained)
+    else:
+        earliest_rem = None
+        likely_rem = None
+        latest_rem = None
+        is_overdue = False
+
+    next_window = NextPeriodWindow(
+        earliest_day=earliest_day,
+        likely_day=likely_day,
+        latest_day=latest_day,
+        earliest_days_remaining=earliest_rem,
+        likely_days_remaining=likely_rem,
+        latest_days_remaining=latest_rem,
+        earliest_date=_add_iso_days(anchor_date, earliest_day - 1),
+        likely_date=_add_iso_days(anchor_date, likely_day - 1),
+        latest_date=_add_iso_days(anchor_date, latest_day - 1),
+        is_overdue=is_overdue,
+    )
+
+    # Current phase & phase progress
+    bleed_end = max(1, int(round(predicted_bleed)))
+    cycle_int = max(15, int(round(predicted_length)))
+    if resolved_day is None:
+        if is_bleeding is True:
+            current_phase = "menstruation"
+            phase_progress = 0.25
+        else:
+            current_phase = "unknown"
+            phase_progress = 0.0
+    elif is_bleeding is True and resolved_day <= max(bleed_end + 3, 10):
+        current_phase = "menstruation"
+        phase_progress = round(_clip(resolved_day / max(1, bleed_end), 0.0, 1.0), 2)
+    elif is_bleeding is not False and resolved_day <= bleed_end:
+        current_phase = "menstruation"
+        phase_progress = round(_clip(resolved_day / max(1, bleed_end), 0.0, 1.0), 2)
+    elif hormonal_contraception or fertile_window is None or ovulation_estimate_day is None:
+        midpoint = max(bleed_end + 2, cycle_int // 2)
+        if resolved_day <= midpoint:
+            current_phase = "follicular"
+            phase_progress = round(
+                _clip((resolved_day - bleed_end) / max(1, midpoint - bleed_end), 0.0, 1.0), 2
+            )
+        else:
+            current_phase = "luteal"
+            phase_progress = round(
+                _clip((resolved_day - midpoint) / max(1, cycle_int - midpoint), 0.0, 1.0), 2
+            )
+    else:
+        if resolved_day < fertile_window.start_day:
+            current_phase = "follicular"
+            phase_progress = round(
+                _clip(
+                    (resolved_day - bleed_end) / max(1, fertile_window.start_day - bleed_end),
+                    0.0,
+                    1.0,
+                ),
+                2,
+            )
+        elif resolved_day == ovulation_estimate_day:
+            current_phase = "ovulation"
+            phase_progress = 0.85 if (temp_delta is not None and temp_delta >= 0.20) else 0.5
+        elif fertile_window.start_day <= resolved_day <= fertile_window.end_day:
+            current_phase = "fertileWindow"
+            span_fw = max(1, fertile_window.end_day - fertile_window.start_day + 1)
+            phase_progress = round(_clip((resolved_day - fertile_window.start_day + 1) / span_fw, 0.0, 1.0), 2)
+        else:
+            current_phase = "luteal"
+            luteal_span = max(1, cycle_int - fertile_window.end_day)
+            phase_progress = round(_clip((resolved_day - fertile_window.end_day) / luteal_span, 0.0, 1.0), 2)
+
+    symptom_tokens = _normalize_tokens(symptoms)
+    mood_tokens = _normalize_tokens(moods)
+    expected_signals = _build_expected_signals(
+        current_phase,
+        phase_progress,
+        symptoms=symptom_tokens,
+        moods=mood_tokens,
+        resting_hr_delta_bpm=rhr_delta,
+        hrv_delta_pct=hrv_delta,
+        temp_delta_c=temp_delta,
+    )
+
+    # Strictly redacted partner guidance (coarse phase + coarse energy ONLY)
+    support_phase = _support_phase_for(current_phase)
+    energy_band = _energy_band_for(current_phase, phase_progress)
+    partner_guidance = _PARTNER_GUIDANCE_BY_BAND.get(
+        (support_phase, energy_band),
+        _PARTNER_GUIDANCE_BY_BAND[("unknown", "steady")],
+    )
+
+    clinical_explanation = _build_clinical_explanation(
+        phase=current_phase,
+        day_in_cycle=resolved_day,
+        predicted_cycle_length=predicted_length,
+        ci_days=ci_days,
+        n_cycles=n_cycles,
+        abstained=abstained,
+        abstention_reason=abstention_reason,
+        irregularity_flag=irregularity_flag,
+        regime_shift=regime_shift,
+        ovulation_day=ovulation_estimate_day,
+        ovu_uncertainty=ovulation_uncertainty_days,
+        ovu_method=ovu_method,
+        hormonal_contraception=hormonal_contraception,
+        biometrics_used=biometrics_used,
+        resting_hr_delta_bpm=rhr_delta,
+        hrv_delta_pct=hrv_delta,
+        temp_delta_c=temp_delta,
+    )
+
+    simple_explanation = _build_simple_explanation(
+        phase=current_phase,
+        phase_progress=phase_progress,
+        day_in_cycle=resolved_day,
+        likely_days_remaining=next_window.likely_days_remaining,
+        abstained=abstained,
+        irregularity_flag=irregularity_flag,
+        hormonal_contraception=hormonal_contraception,
+        is_overdue=is_overdue,
+    )
+
+    return CycleRhythmForecast(
+        predicted_cycle_length=predicted_length,
+        cycle_length_ci_days=ci_days,
+        cycle_length_range=cycle_range,
+        predicted_bleed_duration=predicted_bleed,
+        next_period_window=next_window,
+        fertile_window=fertile_window,
+        ovulation_estimate_day=ovulation_estimate_day,
+        ovulation_confidence=ovulation_confidence,
+        ovulation_uncertainty_days=ovulation_uncertainty_days,
+        current_phase=current_phase,
+        phase_progress=phase_progress,
+        day_in_cycle=resolved_day,
+        expected_symptom_signals=expected_signals,
+        aria_clinical_explanation=clinical_explanation,
+        aria_simple_explanation=simple_explanation,
+        aria_partner_guidance=partner_guidance,
+        confidence=confidence,
+        confidence_score=confidence_score,
+        firm=firm,
+        abstained=abstained,
+        abstention_reason=abstention_reason,
+        irregularity_flag=irregularity_flag,
+        regime_shift=regime_shift,
+        method=method,
+        n_cycles=n_cycles,
+        biometric_signals_used=biometrics_used,
+        support_phase=support_phase,
+        energy_band=energy_band,
+    )
+

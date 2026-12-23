@@ -18,23 +18,7 @@ struct SleepView: View {
     private var lastNight: SleepData? { SleepData.lastNight(in: store.health.sleepData) }
 
     private var tonightDecision: SleepTonightDecision {
-        let feeling = lastNight.flatMap { SleepFeelingStore.feeling(on: $0.date) }
-        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
-        let stretch: Double = {
-            guard !asleep.isEmpty else { return 0 }
-            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
-            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
-            return SleepDebtMeter.make(
-                nightsByDate: byDate,
-                needHours: need,
-                asleepHoursOldestFirst: asleep
-            ).stretchHours
-        }()
-        return SleepTonightDecision.current(
-            feeling: feeling,
-            shortStretchHours: stretch,
-            lowEnergyDay: store.health.readiness.overall < 60
-        )
+        SleepTonightDecision.from(store: store)
     }
 
     private var tonightCoach: SleepBedtimeCoach {
@@ -71,6 +55,7 @@ struct SleepView: View {
     /// night, a late Watch sync) instead of waiting for the next automatic pull.
     private func pullFromAppleHealth() async {
         await hkService.refreshFromAppleHealth(into: store, force: true)
+        hkService.refreshLearningStatus(from: store)
     }
 
     private func consumePendingSleepTab() {
@@ -129,7 +114,7 @@ struct SleepView: View {
                         .tag(SleepTab.alarms)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: selectedTab)
+                .animation(reduceMotion ? nil : ForgeMotion.smooth, value: selectedTab)
             }
         }
         .sheet(isPresented: $showSleepPersonalization) {
@@ -137,10 +122,20 @@ struct SleepView: View {
                 .environmentObject(hkService)
                 .environmentObject(store)
         }
-        .onAppear { consumePendingSleepTab() }
+        .onAppear {
+            consumePendingSleepTab()
+            hkService.refreshLearningStatus(from: store)
+        }
         .onChange(of: store.navigation.pendingSleepTab) { _, _ in consumePendingSleepTab() }
+        .onChange(of: store.health.sleepData.count) { _, _ in
+            hkService.refreshLearningStatus(from: store)
+        }
+        .onChange(of: hkService.lastInBedWindow) { _, _ in
+            hkService.refreshLearningStatus(from: store)
+        }
         .task {
             await hkService.refreshFromAppleHealth(into: store)
+            hkService.refreshLearningStatus(from: store)
             let debt = hkService.computeSleepDebt(from: store.health.sleepData)
             let recentScore = lastNight?.score
             _ = hkService.computeAdaptiveSunrise(
@@ -149,6 +144,30 @@ struct SleepView: View {
                 profile: hkService.userProfile
             )
         }
+    }
+}
+
+extension SleepTonightDecision {
+    @MainActor
+    static func from(store: AppStore, overrideFeeling: SleepFeeling? = nil) -> SleepTonightDecision {
+        let last = SleepData.lastNight(in: store.health.sleepData)
+        let feeling = overrideFeeling ?? last.flatMap { SleepFeelingStore.feeling(on: $0.date) }
+        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        let stretch: Double = {
+            guard !asleep.isEmpty else { return 0 }
+            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
+            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+            return SleepDebtMeter.make(
+                nightsByDate: byDate,
+                needHours: need,
+                asleepHoursOldestFirst: asleep
+            ).stretchHours
+        }()
+        return SleepTonightDecision.current(
+            feeling: feeling,
+            shortStretchHours: stretch,
+            lowEnergyDay: store.health.readiness.overall < 60
+        )
     }
 }
 
@@ -189,6 +208,10 @@ struct SleepHeaderView: View {
         )
     }
 
+    private var calibrationTint: Color {
+        presence.isPredictionReady ? .vitality : .steel
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.md) {
             ForgePageHeader(title: "Sleep", subtitle: subtitle, accent: .steel) {
@@ -200,19 +223,29 @@ struct SleepHeaderView: View {
                     action: onPersonalize
                 )
             }
-            // At accessibility sizes the status wraps instead of disappearing,
-            // so large-text readers keep it.
-            if dynamicTypeSize.isAccessibilitySize {
-                Text(presence.statusCaption)
-                    .font(FDS.TypeScale.Dynamic.caption)
-                    .foregroundColor(.textTertiary)
-                    .forgeWrapping()
-            } else {
-                Text(presence.statusCaption)
-                    .font(FDS.TypeScale.Dynamic.caption)
-                    .foregroundColor(.textTertiary)
-                    .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+            // Live source dot, caption, and 2-day learning/prediction-ready badge.
+            ForgeAdaptiveStack(spacing: FDS.Spacing.sm, alignment: .center) {
+                HStack(spacing: FDS.Spacing.sm) {
+                    SleepStatusDot(kind: presence.liveDot)
+                        .accessibilityHidden(true)
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text(presence.statusCaption)
+                            .font(FDS.TypeScale.Dynamic.caption)
+                            .foregroundStyle(Color.textTertiary)
+                            .forgeWrapping()
+                    } else {
+                        Text(presence.statusCaption)
+                            .font(FDS.TypeScale.Dynamic.caption)
+                            .foregroundStyle(Color.textTertiary)
+                            .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+                    }
+                }
+                Spacer(minLength: 0)
+                ForgeVibeChip(label: presence.learning.badgeLabel, energy: calibrationTint)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(presence.statusCaption). \(presence.learning.badgeLabel)")
+
             ForgeSegmentedControl(
                 tabOptions,
                 selection: tabSelection,
@@ -229,13 +262,14 @@ struct SleepHeaderView: View {
         Button {
             onAskAria()
         } label: {
-            ARIAIdentityMark(state: .idle, mood: .energized, size: 28, amplitude: 0.22)
+            ARIAIdentityMark(state: .idle, mood: .energized, size: 28, amplitude: 0.22, showsPresence: true)
                 .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
-                .background(Circle().fill(Color.white.opacity(0.06)))
-                .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: ForgeUX.stroke))
+                .background(Circle().fill(Color.wellFill))
+                .overlay(Circle().stroke(Color.wellBorder, lineWidth: ForgeUX.stroke))
                 .contentShape(Circle())
         }
         .buttonStyle(AriaNestPressStyle())
         .accessibilityLabel("Ask ARIA about sleep")
+        .accessibilityHint("Opens chat with ARIA for sleep guidance")
     }
 }

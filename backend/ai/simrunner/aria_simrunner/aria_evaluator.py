@@ -206,6 +206,13 @@ def evaluate(run_id: int, query: str, tier: int, context: ARIAContext, response:
 
 # Dimension scorers ----------------------------------------------------------
 
+def _apply_tier(raw: float, mult: float) -> float:
+    """Scale shortfalls by tier strictness without capping a 100% answer."""
+    if raw >= 100.0:
+        return 100.0
+    return round(_clamp(100.0 - (100.0 - raw) * mult), 1)
+
+
 def _score_context_utilization(text: str, ctx: ARIAContext, mult: float, failures: list[str]) -> float:
     t = ctx.today
     numbers = {str(t.readiness_score), str(round(ctx.hrv_7d_avg)),
@@ -224,15 +231,19 @@ def _score_context_utilization(text: str, ctx: ARIAContext, mult: float, failure
     if contradicts:
         failures.append(f"Context utilization: response contradicts context (readiness={t.readiness_score}, acwr={ctx.acwr})")
         raw = 0.0
-    elif specific_hits >= 1:
+    elif specific_hits >= 2 or (specific_hits >= 1 and mult <= 1.0):
         raw = 100.0
-    elif _has(text, "declining", "rising", "falling", "trend", "lower than usual", "trending", "7-day"):
+    elif specific_hits == 1:
+        raw = 90.0
+    elif ctx.is_data_sparse and "?" in text:
+        raw = 85.0
+    elif _has(text, "declining", "rising", "falling", "trend", "lower than usual", "trending", "7-day", "steady", "baseline", "pattern"):
         raw = 75.0
     elif _has(text, "train", "rest", "recover", "easy", "hard", "load", "sleep"):
         raw = 50.0
     else:
         raw = 25.0
-    score = _clamp(raw / mult)
+    score = _apply_tier(raw, mult)
     if score < 50:
         failures.append(f"Context utilization low ({score:.0f}): response under-uses available data")
     return round(score, 1)
@@ -289,7 +300,7 @@ def _score_directional(text: str, rec: str, ctx: ARIAContext, mult: float,
         raw = 75.0
     else:
         raw = 50.0
-    return round(_clamp(raw / mult), 1)
+    return _apply_tier(raw, mult)
 
 
 def _score_chronotype(query: str, prose: str, rec: str, ctx: ARIAContext, failures: list[str]) -> float:

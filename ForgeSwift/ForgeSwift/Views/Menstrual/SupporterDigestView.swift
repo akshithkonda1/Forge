@@ -51,6 +51,7 @@ struct SupporterDigestView: View {
                 .foregroundStyle(Color.textSecondary)
                 .forgeWrapping()
         }
+        .privacySensitive()
     }
 
     // ------------------------------------------------------------
@@ -59,7 +60,7 @@ struct SupporterDigestView: View {
     private func banner(icon: String, text: String, tint: Color) -> some View {
         HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
             Image(systemName: icon)
-                .font(ForgeFont.sans(14, weight: .semibold, relativeTo: .subheadline))
+                .font(ForgeFont.sans(FDS.Icon.sm, weight: .semibold, relativeTo: .subheadline))
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             Text(text)
@@ -112,6 +113,10 @@ struct SupporterDigestView: View {
     private var glance: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
             glanceHeader
+
+            if digest.extraThoughtfulnessHelps {
+                ForgeVibeChip(label: "Extra thoughtfulness helps", energy: .indigo)
+            }
 
             // Support card is whole-person intent — single line, 280 chars, owner-authored.
             // It travels while cramping/flow/notes stay vaulted. Prefer it when present.
@@ -175,7 +180,9 @@ struct SupporterDigestView: View {
         let diameter = ForgeLayout.scaledCap(digestCircleSize, base: 62)
         return ZStack {
             Circle()
-                .fill(accent.opacity(0.18))
+                .fill(accent.opacity(0.16))
+            Circle()
+                .strokeBorder(accent.opacity(0.32), lineWidth: ForgeUX.stroke)
             Image(systemName: phaseIcon)
                 .font(ForgeFont.sans(diameter * 0.39, weight: .semibold, relativeTo: .title3))
                 .foregroundStyle(accent)
@@ -189,6 +196,7 @@ struct SupporterDigestView: View {
         if let day = digest.periodDay {
             Text("Day \(day)")
                 .font(HomeType.metric)
+                .monospacedDigit()
                 .foregroundStyle(Color.textPrimary)
                 .forgeSingleLine()
                 .contentTransition(.numericText())
@@ -201,16 +209,20 @@ struct SupporterDigestView: View {
     }
 
     private func supportCardQuote(_ card: String) -> some View {
-        HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
-            Image(systemName: "heart.text.square.fill")
-                .font(ForgeFont.sans(16, weight: .semibold, relativeTo: .callout))
-                .foregroundStyle(Color.indigo)
-                .accessibilityHidden(true)
-            Text(card)
-                .font(HomeType.body)
-                .foregroundStyle(Color.textPrimary)
-                .forgeWrapping()
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+            Text("IN THEIR WORDS")
+                .forgeSectionLabel(tint: .indigo)
+            HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+                Image(systemName: "heart.text.square.fill")
+                    .font(ForgeFont.sans(FDS.Icon.md, weight: .semibold, relativeTo: .callout))
+                    .foregroundStyle(Color.indigo)
+                    .accessibilityHidden(true)
+                Text("“\(card)”")
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textPrimary)
+                    .forgeWrapping()
+                Spacer(minLength: 0)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .forgeWell()
@@ -231,6 +243,8 @@ struct SupporterDigestView: View {
                 .forgeWrapping()
             Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .forgeWell()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(text)
     }
@@ -249,13 +263,26 @@ struct SupporterDigestView: View {
                 )
             }
             if !guidance.doThis.isEmpty {
-                iconBulletList(guidance.doThis, tint: .indigo, icon: "checkmark.circle.fill", spokenPrefix: "Do:")
+                VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
+                    Text("DO THIS")
+                        .forgeSectionLabel(tint: .indigo)
+                        .accessibilityAddTraits(.isHeader)
+                    iconBulletList(guidance.doThis, tint: .indigo, icon: "checkmark.circle.fill", spokenPrefix: "Do:")
+                }
             }
             if !guidance.doThis.isEmpty && !guidance.notThis.isEmpty {
-                Divider().overlay(Color.white.opacity(0.08))
+                Rectangle()
+                    .fill(Color.forgeSeparator)
+                    .frame(height: 0.5)
+                    .accessibilityHidden(true)
             }
             if !guidance.notThis.isEmpty {
-                iconBulletList(guidance.notThis, tint: ForgeProgressChrome.miss, icon: "minus.circle.fill", spokenPrefix: "Avoid:")
+                VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
+                    Text("EASE OFF")
+                        .forgeSectionLabel()
+                        .accessibilityAddTraits(.isHeader)
+                    iconBulletList(guidance.notThis, tint: ForgeProgressChrome.miss, icon: "minus.circle.fill", spokenPrefix: "Avoid:")
+                }
             }
         }
         .forgeContentCard(tint: .indigo)

@@ -126,7 +126,7 @@ private struct OnboardingOptionRow: View {
     private var accessory: some View {
         if let selection {
             Image(systemName: selection ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 20, weight: .regular))
+                .font(.system(size: FDS.Icon.xl, weight: .regular))
                 .foregroundStyle(selection ? tint : Color.textMuted)
                 .accessibilityHidden(true)
         } else if showsChevron {
@@ -148,7 +148,7 @@ struct IntroComposer: View {
                 PremiumPresenceBloom(
                     size: 176,
                     accent: .ember,
-                    frost: Color(hex: "A9D8FF")
+                    frost: ForgeProgressChrome.plate
                 )
                 AuroraOrbView(
                     state: coordinator.ariaOrbState,
@@ -187,6 +187,13 @@ struct NameComposer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum NameField: Hashable { case preferred, last }
+
+    private var nameFeedback: String? {
+        let count = coordinator.profile.trimmedName.count
+        if count == 1 { return "Enter at least 2 characters so ARIA can use your name." }
+        if count > 32 { return "Keep your preferred name under 32 characters (\(count)/32)." }
+        return nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.cardPadding) {
@@ -227,9 +234,13 @@ struct NameComposer: View {
                 .accessibilityLabel("Preferred name")
                 .modifier(OnboardingFieldChrome(
                     focused: focusedField == .preferred || dictation.isListening,
-                    tint: Color.aurora
+                    tint: nameFeedback != nil ? Color.warning : Color.aurora
                 ))
-            OnboardingFootnote("What I’ll call you. First name is enough.")
+            if let nameFeedback {
+                OnboardingFootnote(nameFeedback, tint: Color.warning)
+            } else {
+                OnboardingFootnote("What I’ll call you. First name is enough.")
+            }
         }
     }
 
@@ -267,6 +278,7 @@ struct DetailsComposer: View {
     @State private var heightCmText = ""
     @State private var weightText = ""
     @State private var hydratingFields = false
+    @FocusState private var bodyFieldFocused: Bool
 
     /// Content height that makes a default-padded well a 44 pt target.
     private var wellContentMinHeight: CGFloat {
@@ -330,6 +342,12 @@ struct DetailsComposer: View {
         .onChange(of: coordinator.profile.heightCm) { _, _ in hydrateBodyFields() }
         .onChange(of: coordinator.profile.weightKg) { _, _ in hydrateBodyFields() }
         .onChange(of: coordinator.profile.usesMetricUnits) { _, _ in hydrateBodyFields() }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { bodyFieldFocused = false }
+            }
+        }
     }
 
     private var birthdayBlock: some View {
@@ -481,6 +499,7 @@ struct DetailsComposer: View {
         HStack(spacing: FDS.Spacing.sm) {
             TextField(placeholder, text: text)
                 .keyboardType(.numberPad)
+                .focused($bodyFieldFocused)
                 .font(HomeType.metric)
                 .multilineTextAlignment(.center)
                 .accessibilityLabel(label)
@@ -497,6 +516,7 @@ struct DetailsComposer: View {
         HStack(spacing: FDS.Spacing.sm) {
             TextField(placeholder, text: text)
                 .keyboardType(.decimalPad)
+                .focused($bodyFieldFocused)
                 .font(HomeType.metric)
                 .multilineTextAlignment(.center)
                 .accessibilityLabel(label)
@@ -593,12 +613,12 @@ struct DictationMicButton: View {
                         .frame(width: 44 + CGFloat(dictation.amplitude) * 10, height: 44 + CGFloat(dictation.amplitude) * 10)
                 }
                 Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: FDS.Icon.lg, weight: .bold))
                     .foregroundStyle(dictation.isListening ? Color.ember : Color.textSecondary)
                     .symbolEffect(.variableColor.iterative, isActive: dictation.isListening && !reduceMotion)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.92))
         .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate answer")
         .onChange(of: dictation.voiceState) { _, new in
             switch new {
@@ -763,18 +783,30 @@ struct HealthComposer: View {
             }
             .forgeContentCard(accent: Color.steel)
 
-            ForgePrimaryButton(
-                title: AriaInterviewVoice.healthWhyConnect,
-                icon: "heart.text.square.fill",
-                variant: .paper,
-                action: { coordinator.connectHealthKit() }
-            )
+            if coordinator.healthKitState == .unavailable {
+                OnboardingFootnote(
+                    "Apple Health isn’t available on this device — you can still share Calendar, Contacts, or Reminders."
+                )
+                ForgePrimaryButton(
+                    title: AriaInterviewVoice.healthWhyChoose,
+                    icon: "arrow.right",
+                    variant: .paper,
+                    action: { coordinator.dismissHealthWhy() }
+                )
+            } else {
+                ForgePrimaryButton(
+                    title: AriaInterviewVoice.healthWhyConnect,
+                    icon: "heart.text.square.fill",
+                    variant: .paper,
+                    action: { coordinator.connectHealthKit() }
+                )
 
-            ForgeSecondaryButton(
-                title: AriaInterviewVoice.healthWhyChoose,
-                accent: Color.steel,
-                action: { coordinator.dismissHealthWhy() }
-            )
+                ForgeSecondaryButton(
+                    title: AriaInterviewVoice.healthWhyChoose,
+                    accent: Color.steel,
+                    action: { coordinator.dismissHealthWhy() }
+                )
+            }
 
             Button {
                 coordinator.skipHealthAndContinue()
@@ -785,7 +817,7 @@ struct HealthComposer: View {
                     .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.98, pressHaptic: false))
             .accessibilityLabel(AriaInterviewVoice.healthWhyLater)
             .accessibilityHint("Skip Apple Health. You can connect it later.")
         }
@@ -914,7 +946,7 @@ private struct ConnectionRow: View {
 
     private var statusPill: some View {
         let tone: Color = isLive ? Color.success : Color.textSecondary
-        let fill: Color = isLive ? Color.success.opacity(0.14) : Color.white.opacity(0.08)
+        let fill: Color = isLive ? Color.success.opacity(0.14) : Color.trackFill
         return Text(statusText)
             .font(HomeType.micro)
             .foregroundStyle(tone)
@@ -1100,73 +1132,91 @@ struct HabitsComposer: View {
 
 struct CoachingComposer: View {
     @Bindable var coordinator: OnboardingCoordinator
+    @FocusState private var focusedField: CoachingFocus?
+
+    private enum CoachingFocus: Hashable { case model, gear }
+
+    private var hasAnyCoachingInput: Bool {
+        !coordinator.profile.adaptiveTrainingModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !coordinator.profile.equipmentNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || coordinator.profile.gymType != nil
+    }
 
     var body: some View {
-        VStack(spacing: ForgeLayout.tileGap) {
-            OnboardingFieldLabel(
-                title: "How can I help you train?",
-                detail: "Optional. Your words, mindset and method only. Skip anytime."
-            )
-            TextField(
-                ForgeCoachingPersonality.modelPlaceholder,
-                text: $coordinator.profile.adaptiveTrainingModel,
-                axis: .vertical
-            )
-            .font(HomeType.body)
-            .foregroundStyle(Color.textPrimary)
-            .lineLimit(3...6)
-            .accessibilityLabel("Describe your training style")
-            .accessibilityHint("Optional. Hashira is an intensity reference, not a preset.")
-
-            OnboardingFootnote(
-                "ARIA coaches against this description — never exercise form, never past comfort or safety. Progress is named when it is real."
-            )
-
-            Text("Where do you usually train? (optional)")
-                .font(HomeType.micro)
-                .foregroundStyle(Color.textTertiary)
-
-            ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
-                ForEach(TrainingEquipment.allCases) { gym in
-                    ForgeChipButton(
-                        label: gym.rawValue,
-                        energy: Color.ember,
-                        selected: coordinator.profile.gymType == gym
-                    ) {
-                        coordinator.profile.gymType = gym
-                    }
-                }
-            }
-
-            TextField("Exact gear, if you want (optional)", text: $coordinator.profile.equipmentNotes, axis: .vertical)
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                OnboardingFieldLabel(
+                    title: "How can I help you train?",
+                    detail: "Optional. Your words, mindset and method only. Skip anytime."
+                )
+                TextField(
+                    ForgeCoachingPersonality.modelPlaceholder,
+                    text: $coordinator.profile.adaptiveTrainingModel,
+                    axis: .vertical
+                )
+                .focused($focusedField, equals: .model)
                 .font(HomeType.body)
                 .foregroundStyle(Color.textPrimary)
-                .lineLimit(1...3)
+                .lineLimit(3...6)
+                .padding(.vertical, FDS.Spacing.sm)
+                .modifier(OnboardingFieldChrome(focused: focusedField == .model, tint: Color.ember))
+                .accessibilityLabel("Describe your training style")
+                .accessibilityHint("Optional. Hashira is an intensity reference, not a preset.")
 
-            Text("Speaking tone (optional)")
-                .font(HomeType.micro)
-                .foregroundStyle(Color.textTertiary)
+                OnboardingFootnote(
+                    "ARIA coaches against this description — never exercise form, never past comfort or safety. Progress is named when it is real."
+                )
+            }
 
-            ForEach(OnboardingCoachingStyle.friendToneStyles) { style in
-                Button {
-                    ForgeHaptics.play(.selection)
-                    coordinator.selectCoachingStyle(style)
-                } label: {
-                    OnboardingOptionRow(
-                        icon: style.icon,
-                        tint: style.color,
-                        title: style.friendToneTitle,
-                        subtitle: style.friendToneLine,
-                        showsChevron: true
-                    )
+            VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                OnboardingFieldLabel(title: "Where do you usually train?", detail: "optional")
+
+                ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
+                    ForEach(TrainingEquipment.allCases) { gym in
+                        ForgeChipButton(
+                            label: gym.rawValue,
+                            energy: Color.ember,
+                            selected: coordinator.profile.gymType == gym
+                        ) {
+                            coordinator.profile.gymType = coordinator.profile.gymType == gym ? nil : gym
+                        }
+                    }
                 }
-                .buttonStyle(ForgePressStyle())
+
+                TextField("Exact gear, if you want (optional)", text: $coordinator.profile.equipmentNotes, axis: .vertical)
+                    .focused($focusedField, equals: .gear)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1...3)
+                    .padding(.vertical, FDS.Spacing.sm)
+                    .modifier(OnboardingFieldChrome(focused: focusedField == .gear, tint: Color.ember))
+            }
+
+            VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
+                OnboardingFieldLabel(title: "Speaking tone", detail: "tap to pick & continue")
+
+                ForEach(OnboardingCoachingStyle.friendToneStyles) { style in
+                    let isChosen = coordinator.profile.coachingStyle == style
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        coordinator.selectCoachingStyle(style)
+                    } label: {
+                        OnboardingOptionRow(
+                            icon: style.icon,
+                            tint: style.color,
+                            title: style.friendToneTitle,
+                            subtitle: style.friendToneLine,
+                            showsChevron: true,
+                            selection: isChosen
+                        )
+                    }
+                    .buttonStyle(ForgePressStyle())
+                    .accessibilityAddTraits(isChosen ? .isSelected : [])
+                }
             }
 
             ForgePrimaryButton(
-                title: coordinator.profile.adaptiveTrainingModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    ? "Skip"
-                    : "Continue",
+                title: hasAnyCoachingInput ? "Continue" : "Skip",
                 icon: "arrow.right",
                 variant: .paper,
                 action: coordinator.confirmAdaptiveTrainingModel
@@ -1179,6 +1229,7 @@ struct ReadyComposer: View {
     @Bindable var coordinator: OnboardingCoordinator
     let onFinish: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var inlineNameFocused: Bool
 
     var body: some View {
         VStack(spacing: ForgeLayout.blockGap) {
@@ -1186,7 +1237,7 @@ struct ReadyComposer: View {
                 PremiumPresenceBloom(
                     size: 120,
                     accent: .ember,
-                    frost: Color(hex: "A9D8FF")
+                    frost: ForgeProgressChrome.plate
                 )
                 AuroraOrbView(
                     state: .idle,
@@ -1215,6 +1266,10 @@ struct ReadyComposer: View {
                     .multilineTextAlignment(.center)
                     .forgeWrapping()
                     .frame(maxWidth: .infinity)
+            }
+
+            if !coordinator.profile.isPreferredNameValid {
+                inlineNameCard
             }
 
             // Liability disclaimer — must be agreed at the very end
@@ -1250,6 +1305,36 @@ struct ReadyComposer: View {
         }
     }
 
+    private var inlineNameCard: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            HStack {
+                OnboardingFieldLabel(title: "What should ARIA call you?")
+                Spacer(minLength: FDS.Spacing.xs)
+                Button {
+                    coordinator.jumpToName()
+                } label: {
+                    Text("Name step")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.aurora)
+                        .frame(minHeight: ForgeUX.minTap)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(ForgePressStyle(scale: 0.96, pressHaptic: false))
+            }
+            TextField("Maya", text: $coordinator.profile.name)
+                .focused($inlineNameFocused)
+                .textContentType(.givenName)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .font(HomeType.status)
+                .foregroundStyle(Color.textPrimary)
+                .accessibilityLabel("Preferred name")
+                .modifier(OnboardingFieldChrome(focused: inlineNameFocused, tint: Color.aurora))
+            OnboardingFootnote("First name (2+ characters) so I know what to call you.")
+        }
+    }
+
     private var termsRow: some View {
         let agreed = coordinator.hasAgreedToTerms
         return Button {
@@ -1281,7 +1366,7 @@ struct ReadyComposer: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.99, pressHaptic: false))
         .accessibilityLabel("Agree to the Terms of Use")
         .accessibilityHint("The full terms are in this row.")
         .accessibilityAddTraits(.isToggle)
@@ -1304,22 +1389,44 @@ struct MessageBubble: View {
         }
     }
 
-    private var ariaBubble: some View {
-        HStack(alignment: .top, spacing: 0) {
+    private var ariaBubbleContent: some View {
+        HStack(alignment: .top, spacing: FDS.Spacing.sm) {
             Text(message.text)
                 .font(HomeType.body)
                 .foregroundStyle(Color.textPrimary)
                 .lineSpacing(3)
                 .multilineTextAlignment(.leading)
                 .forgeWrapping()
-                .padding(.horizontal, FDS.Spacing.lg)
-                .padding(.vertical, FDS.Spacing.md)
-                .forgeInsetTile(radius: FDS.Radius.lg)
+            if onTap != nil {
+                Image(systemName: "speaker.wave.2")
+                    .font(.system(size: FDS.Icon.xs, weight: .medium))
+                    .foregroundStyle(Color.textTertiary)
+                    .padding(.top, 3)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, FDS.Spacing.lg)
+        .padding(.vertical, FDS.Spacing.md)
+        .forgeInsetTile(radius: FDS.Radius.lg)
+    }
+
+    private var ariaBubble: some View {
+        HStack(alignment: .top, spacing: 0) {
+            if let onTap {
+                Button {
+                    ForgeHaptics.play(.press)
+                    onTap()
+                } label: {
+                    ariaBubbleContent
+                }
+                .buttonStyle(ForgePressStyle(scale: 0.985, pressHaptic: false))
+                .accessibilityLabel(message.text)
+                .accessibilityHint("Plays this line")
+            } else {
+                ariaBubbleContent
+            }
             Spacer(minLength: 36)
         }
-        .onTapGesture { onTap?() }
-        .accessibilityAddTraits(onTap == nil ? AccessibilityTraits() : .isButton)
-        .accessibilityHint(onTap == nil ? "" : "Plays this line")
     }
 
     private var userBubble: some View {
@@ -1346,7 +1453,7 @@ struct MessageBubble: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, FDS.Spacing.md)
                 .padding(.vertical, FDS.Spacing.sm)
-                .background(Color.white.opacity(0.05))
+                .background(Color.wellFill)
                 .clipShape(Capsule())
             Spacer()
         }

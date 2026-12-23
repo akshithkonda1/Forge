@@ -152,11 +152,11 @@ struct ClinicalDataNonPHIView: View {
         } else if !health.hasStructuredRecordsAccess {
             ForgePrimaryButton(
                 title: healthLoading ? "Asking Health…" : "Allow Apple Health records",
-                icon: "heart.text.square"
+                icon: "heart.text.square",
+                isLoading: healthLoading
             ) {
                 Task { await connect() }
             }
-            .disabled(healthLoading)
             .accessibilityLabel("Allow Apple Health records")
         } else if healthLoading && summary == nil {
             VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
@@ -343,17 +343,16 @@ struct ClinicalDataNonPHIView: View {
     @ViewBuilder
     private var bottleScanButton: some View {
         let title = scanningBottle ? "Reading label…" : "Photograph the bottle"
+        let isBusy = scanningBottle || catalogLoading
         if healthNeedsAllow {
-            ForgeSecondaryButton(title: title, icon: "camera.fill", accent: .steel) {
+            ForgeSecondaryButton(title: title, icon: "camera.fill", accent: .steel, isLoading: isBusy) {
                 showCamera = true
             }
-            .disabled(scanningBottle || catalogLoading)
             .accessibilityLabel("Photograph the medication bottle to add it instantly")
         } else {
-            ForgePrimaryButton(title: title, icon: "camera.fill") {
+            ForgePrimaryButton(title: title, icon: "camera.fill", isLoading: isBusy) {
                 showCamera = true
             }
-            .disabled(scanningBottle || catalogLoading)
             .accessibilityLabel("Photograph the medication bottle to add it instantly")
         }
     }

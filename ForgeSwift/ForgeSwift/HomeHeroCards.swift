@@ -80,6 +80,7 @@ struct HomeTodayHero: View {
     @State private var pulseTrackID: String?
     @State private var selectedTrackID: String?
     @State private var showWhyDetail = false
+    @State private var glowResetTask: Task<Void, Never>? = nil
 
     private var showInArcMeta: Bool {
         HomeReadinessTokens.showsInArcMeta(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
@@ -249,7 +250,7 @@ struct HomeTodayHero: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ForgePressStyle(scale: 0.985))
                 .accessibilityLabel(aging.oneBreathLine)
                 .accessibilityHint("Opens Lifetime in Life for the age comparison")
             }
@@ -277,10 +278,17 @@ struct HomeTodayHero: View {
             if new >= snap.total {
                 onDayClosed()
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            glowResetTask?.cancel()
+            glowResetTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1_400))
+                guard !Task.isCancelled else { return }
                 eventGlow = false
                 pulseTrackID = nil
             }
+        }
+        .onDisappear {
+            glowResetTask?.cancel()
+            glowResetTask = nil
         }
     }
 
@@ -322,7 +330,7 @@ private struct TodayTrackRow: View {
                     .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ForgePressStyle(scale: 0.94))
                 .accessibilityLabel(
                     closing
                         ? "\(track.title), \(track.detail). One left — close the picture."
@@ -338,13 +346,61 @@ private struct TodayTrackRow: View {
 private struct HomeReadinessDetailStrip: View {
     @EnvironmentObject var store: AppStore
 
+    private let columns = [
+        GridItem(.flexible(), spacing: FDS.Spacing.sm),
+        GridItem(.flexible(), spacing: FDS.Spacing.sm)
+    ]
+
+    private var restingHRValue: Int? {
+        let hr = store.health.dailyMetrics.restingHR
+        return hr > 0 ? hr : nil
+    }
+
+    private var hrvValue: Int? {
+        let hrv = store.health.dailyMetrics.hrv
+        return hrv > 0 ? hrv : nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-            HStack(spacing: FDS.Spacing.sm) {
-                readinessFact("Sleep", lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil)
-                readinessFact("Readiness", store.health.readiness.recoveryScore)
-                readinessFact("HRV", store.health.dailyMetrics.hrv, unit: "ms")
+            HStack {
+                Text("BIOMETRIC TELEMETRY")
+                    .forgeSectionLabel()
+                    .foregroundColor(.textTertiary)
+                Spacer()
+                if !store.health.metricSources.isEmpty {
+                    Text(store.health.metricSources.prefix(2).joined(separator: " · "))
+                        .font(HomeType.micro)
+                        .foregroundColor(.textTertiary)
+                        .lineLimit(1)
+                }
             }
+
+            LazyVGrid(columns: columns, spacing: FDS.Spacing.sm) {
+                readinessFact(
+                    "Sleep",
+                    lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil,
+                    accent: .steel
+                )
+                readinessFact(
+                    "Readiness",
+                    store.health.readiness.hasScore ? store.health.readiness.recoveryScore : nil,
+                    accent: HomeReadiness.color(store.health.readiness.recoveryScore)
+                )
+                readinessFact(
+                    "HRV",
+                    hrvValue,
+                    unit: " ms",
+                    accent: .vitality
+                )
+                readinessFact(
+                    "Resting HR",
+                    restingHRValue,
+                    unit: " bpm",
+                    accent: .ember
+                )
+            }
+
             Text(readinessWhyCopy(store: store))
                 .font(HomeType.body)
                 .foregroundColor(.textSecondary)
@@ -354,21 +410,37 @@ private struct HomeReadinessDetailStrip: View {
     }
 
     /// A nil value (nothing measured) shows "—" rather than a fallback number.
-    private func readinessFact(_ label: String, _ value: Int?, unit: String = "") -> some View {
+    private func readinessFact(_ label: String, _ value: Int?, unit: String = "", accent: Color) -> some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {
-            Text(label.uppercased())
-                .font(HomeType.micro)
-                .foregroundColor(.textTertiary)
-                .tracking(0.6)
+            HStack(spacing: FDS.Spacing.xxs) {
+                Circle()
+                    .fill(value == nil ? Color.textMuted : accent)
+                    .frame(width: 6, height: 6)
+                Text(label.uppercased())
+                    .font(HomeType.micro)
+                    .foregroundColor(.textTertiary)
+                    .tracking(0.6)
+            }
             Text(value.map { unit.isEmpty ? "\($0)" : "\($0)\(unit)" } ?? "—")
                 .font(HomeType.metric)
-                .foregroundColor(.textPrimary)
+                .monospacedDigit()
+                .foregroundColor(value == nil ? .textTertiary : .textPrimary)
                 .minimumScaleFactor(0.75)
                 .lineLimit(1)
         }
+        .padding(.horizontal, FDS.Spacing.sm)
+        .padding(.vertical, FDS.Spacing.xs)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
+                .fill(Color.surface.opacity(0.65))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
+                .stroke(Color.borderHairline, lineWidth: 1)
+        )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(value.map { unit.isEmpty ? "\(label) \($0)" : "\(label) \($0) \(unit)" } ?? "\(label) not recorded")
+        .accessibilityLabel(value.map { unit.isEmpty ? "\(label) \($0)" : "\(label) \($0)\(unit)" } ?? "\(label) not recorded")
     }
 }
 
@@ -465,12 +537,13 @@ private struct HomeWhyTodayLine: View {
                         .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                         .foregroundColor(.textSecondary)
                         .rotationEffect(.degrees(expanded ? 180 : 0))
+                        .forgeAnimation(ForgeMotion.snappy, value: expanded)
                         .accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.985))
             .accessibilityLabel("Why today. \(HomeWhyTodayCopy.line(picture.readiness))")
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             .accessibilityHint("Shows the signals behind today's readiness")

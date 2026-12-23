@@ -19,6 +19,7 @@ struct SettingsPageView: View {
     @State private var offlineWindow: AriaOfflineWindow? = AriaOfflineStore.shared.state.window
     @State private var showDevicesSheet = false
     @State private var showStandBySheet = false
+    @State private var showWatchStreamSheet = false
     @State private var catalogRevision = 0
     @State private var showWhatIKnow = false
     @State private var showPatterns = false
@@ -138,6 +139,9 @@ struct SettingsPageView: View {
         }
         .sheet(isPresented: $showStandBySheet) {
             StandByCustomizationView()
+        }
+        .sheet(isPresented: $showWatchStreamSheet) {
+            WatchStreamMonitorSheet()
         }
         .sheet(isPresented: $showDevicesSheet) {
             ConnectedDevicesLibraryView()
@@ -830,6 +834,9 @@ struct SettingsPageView: View {
                     iconColor: .steel,
                     label: "Customize StandBy face"
                 ) { showStandBySheet = true }
+
+                SettingsHairline()
+                WatchStreamMonitorRow { showWatchStreamSheet = true }
             }
 
             sectionHeader(
@@ -1415,6 +1422,204 @@ struct SettingsPageView: View {
         ForgeSectionHeader(title: title, subtitle: subtitle)
             .padding(.top, SettingsMetrics.sectionTop)
             .padding(.bottom, SettingsMetrics.headerBottom)
+    }
+}
+
+// MARK: - Apple Watch Link & Stream Monitor
+
+private struct WatchStreamMonitorRow: View {
+    let action: () -> Void
+    @State private var monitor = WorkoutActivityCoordinator.shared.monitor
+
+    private var statusColor: Color {
+        if monitor.lastError != nil { return .amber }
+        if monitor.isReachable { return .vitality }
+        if monitor.isPaired && monitor.isWatchAppInstalled { return .steel }
+        return .textTertiary
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: SettingsMetrics.rowGap) {
+                ARIAIdentityMark(
+                    state: monitor.isReachable ? .speaking : .idle,
+                    mood: .energized,
+                    size: 24,
+                    amplitude: monitor.isReachable ? 0.55 : 0.24
+                )
+                .frame(width: ForgeLayout.iconWell, height: ForgeLayout.iconWell)
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Apple Watch stream")
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.textPrimary)
+                    Text(monitor.lastInboundAt.map { "Last packet \($0.formatted(.relative(presentation: .named)))" } ?? "Live link, latency, and sync monitor")
+                        .font(HomeType.caption)
+                        .foregroundStyle(Color.textSecondary)
+                }
+
+                Spacer(minLength: 0)
+
+                HStack(spacing: FDS.Spacing.xs) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 7, height: 7)
+                    Text(monitor.statusLabel)
+                        .font(HomeType.label)
+                        .foregroundStyle(statusColor)
+                        .lineLimit(1)
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .foregroundStyle(Color.textTertiary)
+            }
+            .padding(.horizontal, SettingsMetrics.rowInset)
+            .padding(.vertical, FDS.Spacing.md)
+        }
+        .buttonStyle(SettingsRowButtonStyle())
+        .onAppear { WorkoutActivityCoordinator.shared.refreshMonitorSnapshot() }
+    }
+}
+
+private struct WatchStreamMonitorSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var monitor = WorkoutActivityCoordinator.shared.monitor
+
+    private var linkTint: Color {
+        if monitor.lastError != nil { return .amber }
+        if monitor.isReachable { return .vitality }
+        if monitor.isPaired && monitor.isWatchAppInstalled { return .steel }
+        return .textTertiary
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                ForgeScreenStack(top: ForgeLayout.screenTop) {
+                    heroCard
+                    metricsGrid
+                    actionsCard
+                    streamLogCard
+                }
+            }
+            .forgeScreenBackground(accent: linkTint)
+            .navigationTitle("Watch Link")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .foregroundStyle(Color.ember)
+                }
+            }
+            .onAppear { WorkoutActivityCoordinator.shared.refreshMonitorSnapshot() }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var heroCard: some View {
+        HStack(spacing: ForgeLayout.blockGap) {
+            ARIAIdentityMark(
+                state: monitor.isPinging ? .processing : (monitor.isReachable ? .speaking : .idle),
+                mood: .energized,
+                size: 52,
+                amplitude: monitor.isReachable ? 0.65 : 0.28
+            )
+
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                Text(monitor.statusLabel)
+                    .font(HomeType.title)
+                    .foregroundStyle(Color.textPrimary)
+                Text(monitor.isPaired
+                     ? (monitor.isWatchAppInstalled ? "Bidirectional WatchConnectivity transport ready." : "Install Forge on your paired Apple Watch.")
+                     : "Pair an Apple Watch in the Watch app to enable wrist streaming.")
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .forgeContentCard(tint: linkTint)
+    }
+
+    private var metricsGrid: some View {
+        HStack(spacing: ForgeLayout.tileGap) {
+            streamStatTile("\(monitor.packetsReceived)", "Inbound", .steel)
+            streamStatTile("\(monitor.configPushesSent)", "Config Push", .ember)
+            streamStatTile(monitor.lastRoundTripMs.map { "\($0)ms" } ?? "—", "Ping RTT", .vitality)
+            streamStatTile(monitor.isLiveActivityActive ? "Live" : "Idle", "Activity", .aurora)
+        }
+    }
+
+    private func streamStatTile(_ value: String, _ label: String, _ tint: Color) -> some View {
+        VStack(spacing: ForgeLayout.pairGap) {
+            Text(value)
+                .font(HomeType.metric)
+                .foregroundStyle(tint)
+                .contentTransition(.numericText())
+            Text(label)
+                .font(HomeType.label)
+                .foregroundStyle(Color.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, FDS.Spacing.md)
+        .forgeInsetTile(radius: FDS.Radius.md)
+    }
+
+    private var actionsCard: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader(title: "Transport Diagnostics", tint: linkTint)
+            if let err = monitor.lastError {
+                Text(err)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.amber)
+                    .forgeWrapping()
+            }
+            HStack(spacing: ForgeLayout.tileGap) {
+                ForgePrimaryButton(title: monitor.isPinging ? "Pinging…" : "Ping Watch") {
+                    WorkoutActivityCoordinator.shared.sendPingToWatch()
+                }
+                .disabled(monitor.isPinging)
+
+                ForgeSecondaryButton(title: "Sync Config", accent: ForgeProgressChrome.emberSteel) {
+                    WatchAriaConfigBridge.sync(force: true)
+                }
+            }
+        }
+        .forgeContentCard(tint: linkTint)
+    }
+
+    private var streamLogCard: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader(title: "Recent Packets", tint: .steel)
+            if monitor.recentEvents.isEmpty {
+                Text("No Watch ↔ iPhone packets observed in this session yet.")
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+            } else {
+                ForEach(monitor.recentEvents) { event in
+                    HStack(spacing: ForgeLayout.rowGap) {
+                        Image(systemName: event.inbound ? "arrow.down.left" : "arrow.up.right")
+                            .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                            .foregroundStyle(event.succeeded ? (event.inbound ? Color.steel : Color.ember) : Color.amber)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(event.label)
+                                .font(HomeType.status)
+                                .foregroundStyle(Color.textPrimary)
+                            Text(event.timestamp.formatted(date: .omitted, time: .standard))
+                                .font(HomeType.caption)
+                                .foregroundStyle(Color.textTertiary)
+                        }
+                        Spacer(minLength: 0)
+                        ForgeVibeChip(label: event.transport, energy: event.succeeded ? .steel : .ember)
+                    }
+                }
+            }
+        }
+        .forgeContentCard()
     }
 }
 

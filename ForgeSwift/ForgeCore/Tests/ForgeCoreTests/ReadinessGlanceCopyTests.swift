@@ -205,3 +205,53 @@ final class AriaDayBriefTests: XCTestCase {
         XCTAssertTrue(line.contains("Earlier wind-down"), line)
     }
 }
+
+final class WatchLinkAndNestTests: XCTestCase {
+
+    func testWorkoutLinkKeysIncludeDistinctHeartbeatKeys() {
+        let keys = [
+            WorkoutLinkKeys.state,
+            WorkoutLinkKeys.ended,
+            WorkoutLinkKeys.vitals,
+            WorkoutLinkKeys.mindfulnessCompleted,
+            WorkoutLinkKeys.sleepSample,
+            WorkoutLinkKeys.ping,
+            WorkoutLinkKeys.pong,
+            WorkoutLinkKeys.pingSeq,
+        ]
+        XCTAssertEqual(Set(keys).count, keys.count)
+        XCTAssertFalse(WorkoutLinkKeys.ping.isEmpty)
+        XCTAssertFalse(WorkoutLinkKeys.pong.isEmpty)
+        XCTAssertFalse(WorkoutLinkKeys.pingSeq.isEmpty)
+    }
+
+    func testWatchAndPhoneInteractiveNestAndStreamSurfacesExist() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let watchPhoneLink = try String(contentsOf: root.appendingPathComponent("ForgeWatch/Managers/PhoneLinkService.swift"), encoding: .utf8)
+        let iosCoordinator = try String(contentsOf: root.appendingPathComponent("ForgeSwift/WorkoutActivityCoordinator.swift"), encoding: .utf8)
+        let nestMark = try String(contentsOf: root.appendingPathComponent("ForgeWatch/Components/AriaNestMarkWatch.swift"), encoding: .utf8)
+        let home = try String(contentsOf: root.appendingPathComponent("ForgeWatch/Views/HomeView.swift"), encoding: .utf8)
+        let workout = try String(contentsOf: root.appendingPathComponent("ForgeWatch/Views/WorkoutCoordinatorView.swift"), encoding: .utf8)
+
+        XCTAssertTrue(watchPhoneLink.contains("WatchStreamTelemetry"))
+        XCTAssertTrue(watchPhoneLink.contains("sendHeartbeatPing()"))
+        XCTAssertTrue(watchPhoneLink.contains("replyHandler: @escaping ([String: Any]) -> Void"))
+
+        XCTAssertTrue(iosCoordinator.contains("PhoneStreamMonitor"))
+        XCTAssertTrue(iosCoordinator.contains("sendPingToWatch()"))
+        XCTAssertTrue(iosCoordinator.contains("replyHandler: @escaping ([String: Any]) -> Void"))
+
+        XCTAssertTrue(nestMark.contains("struct WatchAriaSheet"))
+        XCTAssertTrue(nestMark.contains("isPulsing"))
+        XCTAssertTrue(home.contains("WatchAriaSheet"))
+        XCTAssertTrue(home.contains("AriaNestBadgeWatch"))
+        XCTAssertTrue(workout.contains("WatchAriaSheet"))
+        XCTAssertTrue(workout.contains("AriaNestBadgeWatch"))
+    }
+}
+

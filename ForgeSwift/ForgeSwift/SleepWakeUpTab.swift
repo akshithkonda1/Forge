@@ -251,28 +251,35 @@ struct SleepWakeScreen: View {
         } label: {
             HStack(spacing: FDS.Spacing.md) {
                 Image(systemName: done ? "checkmark.circle.fill" : item.icon)
-                    .foregroundColor(done ? .white : .white.opacity(0.78))
+                    .foregroundStyle(done ? Color.vitality : Color.white.opacity(0.78))
                     .accessibilityHidden(true)
                 Text(item.name)
                     .font(HomeType.status)
-                    .foregroundColor(.white)
+                    .foregroundStyle(done ? Color.white.opacity(0.72) : Color.white)
+                    .strikethrough(done)
                     .lineLimit(2)
                     .layoutPriority(1)
                 Spacer(minLength: FDS.Spacing.xs)
                 Text("\(item.duration) min")
                     .font(HomeType.label)
                     .monospacedDigit()
-                    .foregroundColor(.white.opacity(0.78))
+                    .foregroundStyle(Color.white.opacity(0.78))
                     .forgeSingleLine()
             }
             .padding(.horizontal, FDS.Spacing.lg)
             .padding(.vertical, FDS.Spacing.md)
             .frame(minHeight: ForgeUX.minTap)
-            .background(Color.white.opacity(done ? 0.22 : 0.10))
+            .background(Color.white.opacity(done ? 0.20 : 0.10))
             .clipShape(RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
+                    .strokeBorder(Color.white.opacity(done ? 0.28 : 0.12), lineWidth: ForgeUX.hairline)
+            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.98))
+        .forgeAnimation(ForgeMotion.snappy, value: done)
         .accessibilityLabel("\(item.name), \(item.duration) minutes")
+        .accessibilityHint(done ? "Marks as not done" : "Marks as done")
         .accessibilityAddTraits(done ? .isSelected : [])
     }
 
@@ -293,22 +300,25 @@ struct SleepWakeScreen: View {
     private var snoozeControl: some View {
         if wake.remainingSnoozes > 0 {
             Button {
+                ForgeHaptics.play(.selection)
                 wake.snooze()
             } label: {
                 Text("Snooze \(alarm.snoozeMinutes) min · \(wake.remainingSnoozes) left")
                     .font(HomeType.status)
-                    .foregroundColor(.white.opacity(0.9))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.white.opacity(0.92))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .background(Capsule().fill(Color.white.opacity(0.10)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: ForgeUX.hairline))
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Snooze. \(wake.remainingSnoozes) remaining.")
+            .buttonStyle(ForgePressStyle(scale: 0.97))
+            .accessibilityLabel("Snooze \(alarm.snoozeMinutes) minutes. \(wake.remainingSnoozes) remaining.")
         } else {
             Text("No snoozes left. Get up.")
                 .font(HomeType.body)
-                .foregroundColor(.white.opacity(0.8))
+                .foregroundStyle(Color.white.opacity(0.84))
                 .multilineTextAlignment(.center)
                 .forgeWrapping()
         }
@@ -321,41 +331,43 @@ struct SleepWakeScreen: View {
             store.openChat(with: prompt, voice: false)
         } label: {
             HStack(spacing: FDS.Spacing.sm) {
-                ARIAIdentityMark(state: .idle, mood: .energized, size: 16, amplitude: 0.22)
+                ARIAIdentityMark(state: .idle, mood: .energized, size: 18, amplitude: 0.22, showsPresence: true)
+                    .accessibilityHidden(true)
                 Text("Ask ARIA to start the morning")
                     .font(HomeType.label)
                     .multilineTextAlignment(.leading)
             }
-            .foregroundColor(.white.opacity(0.9))
+            .foregroundStyle(Color.white.opacity(0.92))
             .frame(minHeight: ForgeUX.minTap)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.97))
+        .accessibilityHint("Dismisses the alarm and opens chat with ARIA")
     }
 
     private func sunrise(progress: Double) -> some View {
-        let t = alarms.sunriseEnabled ? progress : 0.12
+        let t = alarms.sunriseEnabled ? min(1, max(0, progress)) : 0.12
         return ZStack {
             LinearGradient(
                 colors: [
-                    Color(red: 0.03, green: 0.05, blue: 0.10),
-                    Color(red: 0.08 + 0.12 * t, green: 0.16 + 0.18 * t, blue: 0.28 + 0.22 * t),
-                    Color(red: 0.98, green: 0.55 + 0.2 * t, blue: 0.22 + 0.18 * t)
+                    SleepPalette.wakeNavy,
+                    SleepPalette.wakeSlate,
+                    SleepPalette.sunriseWarm.opacity(0.45 + 0.55 * t)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
             RadialGradient(
-                colors: [ForgeProgressChrome.plate.opacity(0.18 + 0.35 * t), .clear],
+                colors: [ForgeProgressChrome.plate.opacity(0.16 + 0.34 * t), .clear],
                 center: UnitPoint(x: 0.5, y: 0.22),
                 startRadius: 8,
                 endRadius: 220
             )
             RadialGradient(
-                colors: [Color.ember.opacity(0.12 + 0.45 * t), .clear],
-                center: UnitPoint(x: 0.5, y: 0.78),
+                colors: [SleepPalette.sunriseMid.opacity(0.08 + 0.34 * t), Color.ember.opacity(0.10 + 0.40 * t), .clear],
+                center: UnitPoint(x: 0.5, y: 0.80),
                 startRadius: 10,
-                endRadius: 280
+                endRadius: 300
             )
         }
         .ignoresSafeArea()
@@ -392,19 +404,22 @@ struct HoldToWakeButton: View {
     var body: some View {
         Text(progress > 0.05 ? "Keep holding" : "Hold — I'm up")
             .font(FDS.TypeScale.Dynamic.headline)
-            .foregroundColor(.white)
+            .foregroundStyle(Color.white)
             .multilineTextAlignment(.center)
             .padding(.horizontal, FDS.Spacing.lg)
             .padding(.vertical, FDS.Spacing.md)
             .frame(maxWidth: .infinity, minHeight: 58)
-            .background(Capsule().fill(Color.white.opacity(0.14)))
+            .background(Capsule().fill(Color.white.opacity(0.16)))
             .overlay(alignment: .leading) {
                 GeometryReader { geo in
                     Capsule()
-                        .fill(Color.white.opacity(0.32))
+                        .fill(Color.ember.opacity(0.55))
                         .frame(width: geo.size.width * progress)
                 }
             }
+            .overlay(
+                Capsule().strokeBorder(Color.white.opacity(progress > 0.05 ? 0.45 : 0.26), lineWidth: ForgeUX.stroke)
+            )
             .clipShape(Capsule())
             .contentShape(Capsule())
             .gesture(
@@ -415,10 +430,12 @@ struct HoldToWakeButton: View {
             .accessibilityLabel("Hold to dismiss. I'm up.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { action() }
+            .onDisappear { cancelHold() }
     }
 
     private func beginHold() {
         guard holdTask == nil else { return }
+        ForgeHaptics.play(.press)
         if reduceMotion {
             progress = 1
         } else {
@@ -451,24 +468,7 @@ struct WakeUpTab: View {
     @State private var colorTemp = 0.5
 
     private var tonightDecision: SleepTonightDecision {
-        let last = SleepData.lastNight(in: appStore.health.sleepData)
-        let feeling = last.flatMap { SleepFeelingStore.feeling(on: $0.date) }
-        let asleep = Array(appStore.health.sleepData.map(\.totalHours).reversed())
-        let stretch: Double = {
-            guard !asleep.isEmpty else { return 0 }
-            let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
-            let byDate = SleepDebtMeter.uniquedNightsByDate(appStore.health.sleepData.map { ($0.date, $0.totalHours) })
-            return SleepDebtMeter.make(
-                nightsByDate: byDate,
-                needHours: need,
-                asleepHoursOldestFirst: asleep
-            ).stretchHours
-        }()
-        return SleepTonightDecision.current(
-            feeling: feeling,
-            shortStretchHours: stretch,
-            lowEnergyDay: appStore.health.readiness.overall < 60
-        )
+        SleepTonightDecision.from(store: appStore)
     }
 
     private var coach: SleepWakeCoach {
@@ -576,24 +576,49 @@ struct NextWakePlanCard: View {
             }
             leadBlock
             if decision.softerWake {
-                Text(decision.receiptLine)
-                    .font(HomeType.status)
-                    .foregroundStyle(Color.ember)
-                    .forgeWrapping()
-                Text("Softer wake window · same hard floor.")
-                    .font(HomeType.body)
-                    .foregroundStyle(Color.textTertiary)
-                    .forgeWrapping()
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(decision.receiptLine)
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.ember)
+                        .forgeWrapping()
+                    Text("Softer wake window · same hard floor.")
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textTertiary)
+                        .forgeWrapping()
+                }
             }
             Text(coach.cue)
                 .font(HomeType.body)
                 .foregroundStyle(Color.textSecondary)
                 .forgeWrapping()
             if let line = smartHardLine {
-                Text(line)
-                    .font(HomeType.label)
-                    .foregroundStyle(Color.textTertiary)
-                    .forgeWrapping()
+                HStack(spacing: ForgeLayout.rowGap) {
+                    Image(systemName: "sunrise.fill")
+                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .foregroundStyle(Color.steel)
+                        .accessibilityHidden(true)
+                    Text(line)
+                        .font(HomeType.label)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                    Spacer(minLength: 0)
+                }
+                .forgeWell()
+            }
+            if !store.sleepSurface.isPredictionReady {
+                HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .foregroundStyle(Color.steel)
+                        .padding(.top, 2)
+                        .accessibilityHidden(true)
+                    Text("\(store.sleepSurface.learning.badgeLabel) · Hard alarm fires on time while Smart Wake learns from your first \(store.sleepSurface.requiredCalibrationDays) nights.")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .forgeWrapping()
+                    Spacer(minLength: 0)
+                }
             }
             askAriaButton
         }
@@ -608,6 +633,7 @@ struct NextWakePlanCard: View {
                 Text(hard.formatted(date: .omitted, time: .shortened))
                     .font(HomeType.heroScore)
                     .foregroundStyle(Color.textPrimary)
+                    .monospacedDigit()
                     .forgeSingleLine()
                     .contentTransition(.numericText())
                 Text(coach.headline)
@@ -631,7 +657,8 @@ struct NextWakePlanCard: View {
             store.openChat(with: prompt, voice: false)
         } label: {
             HStack(spacing: FDS.Spacing.sm) {
-                ARIAIdentityMark(state: .idle, mood: .energized, size: 16, amplitude: 0.22)
+                ARIAIdentityMark(state: .idle, mood: .energized, size: 20, amplitude: 0.22, showsPresence: true)
+                    .accessibilityHidden(true)
                 Text(decision.softerWake ? "ARIA softens this wake" : "Ask ARIA about this morning")
                     .font(HomeType.label)
                     .foregroundStyle(Color.textPrimary)
@@ -646,6 +673,7 @@ struct NextWakePlanCard: View {
             .forgeWell()
         }
         .buttonStyle(ForgePressStyle())
+        .accessibilityHint("Opens chat with ARIA about this morning")
     }
 }
 
@@ -709,6 +737,7 @@ struct SmartWakeCard: View {
                         .forgeTransition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
                 }
             }
+            .forgeAnimation(ForgeMotion.snappy, value: enabled)
         }
     }
 
@@ -733,9 +762,18 @@ struct SmartWakeCard: View {
 
     private var leadWindow: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            Text("Lead window")
-                .font(HomeType.label)
-                .foregroundStyle(Color.textSecondary)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Lead window")
+                    .font(HomeType.label)
+                    .foregroundStyle(Color.textSecondary)
+                Spacer(minLength: FDS.Spacing.xs)
+                Text(adaptedMinutes == windowMinutes
+                     ? "\(windowMinutes) min tonight"
+                     : "\(adaptedMinutes) min tonight (base \(windowMinutes)m)")
+                    .font(HomeType.micro)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.steel)
+            }
             ForgeSegmentedControl(
                 leadOptions,
                 selection: $windowMinutes,
@@ -750,17 +788,18 @@ struct SmartWakeCard: View {
 
     private var leadTimeline: some View {
         let maxWindow = CGFloat(max(1, windowChoices.last ?? 45))
-        let fraction = min(1, CGFloat(windowMinutes) / maxWindow)
+        let fraction = min(1, CGFloat(adaptedMinutes) / maxWindow)
         return HStack(spacing: FDS.Spacing.sm) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.08))
+                    Capsule().fill(Color.trackFill)
                     Capsule()
                         .fill(Color.steel)
                         .frame(width: geo.size.width * fraction)
                 }
             }
             .frame(height: 8)
+            .forgeAnimation(ForgeMotion.snappy, value: adaptedMinutes)
             VStack(spacing: ForgeLayout.labelValueGap) {
                 Image(systemName: "alarm.fill")
                     .font(.system(size: FDS.Icon.xs))
@@ -771,7 +810,7 @@ struct SmartWakeCard: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Smart Wake starts \(windowMinutes) minutes before the alarm")
+        .accessibilityLabel("Smart Wake opens \(adaptedMinutes) minutes before the alarm")
     }
 }
 
@@ -832,14 +871,15 @@ struct VolumeRampCard: View {
             .forgeWell()
             .overlay(selectionStroke(selected))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985))
+        .forgeAnimation(ForgeMotion.snappy, value: curve)
         .accessibilityLabel("\(option.rawValue), \(option.description)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func selectionStroke(_ selected: Bool) -> some View {
         RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
-            .strokeBorder(selected ? Color.steel.opacity(0.4) : Color.clear, lineWidth: 1)
+            .strokeBorder(selected ? Color.steel.opacity(0.45) : Color.clear, lineWidth: ForgeUX.stroke)
     }
 }
 
@@ -854,11 +894,22 @@ struct VolumeRampPreview: View {
         ))
     }
 
+    private var climbLabel: String {
+        curve == .instant ? "Immediate" : "\(Int(curve.rampSeconds.rounded()))s climb"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-            Text("Volume preview")
-                .font(HomeType.micro)
-                .foregroundStyle(Color.textTertiary)
+            HStack {
+                Text("Volume preview")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                Spacer(minLength: FDS.Spacing.xs)
+                Text(climbLabel)
+                    .font(HomeType.micro)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.steel)
+            }
             GeometryReader { geo in
                 HStack(alignment: .bottom, spacing: 0) {
                     ForEach(0..<80, id: \.self) { i in
@@ -869,7 +920,7 @@ struct VolumeRampPreview: View {
                             .frame(width: geo.size.width / 80, height: geo.size.height * h)
                     }
                 }
-                .animation(reduceMotion ? nil : Animation.easeInOut(duration: 0.4), value: curve)
+                .animation(reduceMotion ? nil : ForgeMotion.smooth, value: curve)
             }
             .frame(height: 44)
             .clipShape(RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous))
@@ -887,6 +938,7 @@ struct MorningRoutineCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var totalMinutes: Int { items.filter { $0.isEnabled }.reduce(0) { $0 + $1.duration } }
+    private var enabledCount: Int { items.filter { $0.isEnabled }.count }
 
     private var motion: Animation? { reduceMotion ? nil : ForgeMotion.smooth }
 
@@ -896,10 +948,9 @@ struct MorningRoutineCard: View {
                 summaryRow
 
                 VStack(spacing: ForgeLayout.rowGap) {
-                    ForEach($items) { $item in
-                        routineRow($item)
+                    ForEach(Array(items.indices), id: \.self) { index in
+                        routineRow(index: index)
                     }
-                    .onMove { from, to in items.move(fromOffsets: from, toOffset: to) }
                 }
                 .animation(motion, value: items.map { $0.id })
             }
@@ -908,26 +959,21 @@ struct MorningRoutineCard: View {
 
     private var summaryRow: some View {
         HStack(spacing: FDS.Spacing.md) {
-            Text("Total: \(totalMinutes) min")
+            Text("\(enabledCount) active · \(totalMinutes) min")
                 .font(HomeType.body)
                 .foregroundStyle(Color.textSecondary)
                 .monospacedDigit()
                 .contentTransition(.numericText())
             Spacer(minLength: FDS.Spacing.sm)
-            Button {
+            ForgeTextLink(title: editMode ? "Done" : "Edit", accent: .steel) {
                 withAnimation(motion) { editMode.toggle() }
-            } label: {
-                Text(editMode ? "Done" : "Edit")
-                    .font(HomeType.label)
-                    .foregroundStyle(Color.steel)
-                    .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .accessibilityHint(editMode ? "Finishes editing morning routine" : "Edits routine order and durations")
         }
     }
 
-    private func routineRow(_ item: Binding<RoutineItem>) -> some View {
+    private func routineRow(index: Int) -> some View {
+        let item = $items[index]
         let enabled = item.wrappedValue.isEnabled
         return VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
             Toggle(isOn: item.isEnabled) {
@@ -959,11 +1005,37 @@ struct MorningRoutineCard: View {
                 .tint(.steel)
                 .accessibilityLabel("\(item.wrappedValue.name) duration")
                 .accessibilityValue("\(item.wrappedValue.duration) minutes")
+
+                if items.count > 1 {
+                    HStack(spacing: ForgeLayout.chipGap) {
+                        ForgeChipButton(label: "Move up", icon: "chevron.up", energy: .steel) {
+                            moveItem(from: index, by: -1)
+                        }
+                        .disabled(index == 0)
+                        .opacity(index == 0 ? ForgeDS.disabledOpacity : 1)
+                        .accessibilityLabel("Move \(item.wrappedValue.name) up")
+
+                        ForgeChipButton(label: "Move down", icon: "chevron.down", energy: .steel) {
+                            moveItem(from: index, by: 1)
+                        }
+                        .disabled(index == items.count - 1)
+                        .opacity(index == items.count - 1 ? ForgeDS.disabledOpacity : 1)
+                        .accessibilityLabel("Move \(item.wrappedValue.name) down")
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .forgeWell()
         .animation(motion, value: enabled)
+    }
+
+    private func moveItem(from index: Int, by offset: Int) {
+        let target = index + offset
+        guard items.indices.contains(index), items.indices.contains(target) else { return }
+        withAnimation(motion) {
+            items.swapAt(index, target)
+        }
     }
 }
 
@@ -1000,6 +1072,7 @@ struct WakeGreetingCard: View {
                     .font(HomeType.body)
                     .foregroundStyle(Color.textPrimary)
                     .tint(Color.steel)
+                    .submitLabel(.done)
                     .accessibilityLabel("Wake greeting")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .forgeWell()
@@ -1027,10 +1100,11 @@ struct WakeGreetingCard: View {
             Text(previewTime)
                 .font(HomeType.heroScore)
                 .foregroundStyle(Color.white)
+                .monospacedDigit()
                 .forgeSingleLine()
             Text(greeting)
                 .font(HomeType.body)
-                .foregroundStyle(Color.white.opacity(0.85))
+                .foregroundStyle(Color.white.opacity(0.88))
                 .multilineTextAlignment(.center)
                 .forgeWrapping()
             ForgeFlowLayout(spacing: FDS.Spacing.sm, lineSpacing: ForgeLayout.chipGap, alignment: .center) {
@@ -1053,11 +1127,21 @@ struct WakeGreetingCard: View {
         .frame(maxWidth: .infinity, minHeight: 140)
         .background(
             RoundedRectangle(cornerRadius: FDS.Radius.lg, style: .continuous)
-                .fill(Color.surfaceElevated)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            SleepPalette.wakeNavy,
+                            SleepPalette.wakeSlate,
+                            SleepPalette.sunriseWarm.opacity(0.28)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
         )
         .overlay(
             RoundedRectangle(cornerRadius: FDS.Radius.lg, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: ForgeUX.hairline)
+                .strokeBorder(Color.wellBorder, lineWidth: ForgeUX.hairline)
         )
         .accessibilityElement(children: .combine)
     }
@@ -1102,12 +1186,12 @@ struct ChronotypeBadge: View {
     let onTap: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
+        Button {
+            ForgeHaptics.play(.selection)
+            onTap()
+        } label: {
             HStack(spacing: ForgeLayout.rowGap) {
-                Image(systemName: hkService.userProfile.chronotype.icon)
-                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
-                    .foregroundStyle(Color.steel)
-                    .accessibilityHidden(true)
+                ForgeIconWell(systemImage: hkService.userProfile.chronotype.icon, tint: .steel)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                     Text("\(hkService.userProfile.chronotype.displayName) Chronotype")
                         .font(HomeType.status)
@@ -1125,11 +1209,13 @@ struct ChronotypeBadge: View {
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
             }
-            .padding(.vertical, ForgeLayout.rowVerticalPadding)
-            .frame(minHeight: ForgeUX.minTap)
+            .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+            .forgeContentCard(tint: .steel, padding: ForgeLayout.compactCardPadding)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens Sleep Profile preferences")
     }
 }
 
@@ -1140,11 +1226,9 @@ struct AdaptiveSunriseCard: View {
     @Binding var colorTemp: Double
 
     private var displayColor: Color {
-        Color(
-            red: 1.0,
-            green: 0.6 + colorTemp * 0.35,
-            blue: 0.3 + colorTemp * 0.7
-        ).opacity(0.9)
+        if colorTemp < 0.3 { return SleepPalette.sunriseWarm }
+        if colorTemp < 0.7 { return SleepPalette.sunriseMid }
+        return SleepPalette.sunriseCool
     }
 
     private var temperatureLabel: String {
@@ -1157,6 +1241,16 @@ struct AdaptiveSunriseCard: View {
             startPoint: .leading,
             endPoint: .trailing
         )
+    }
+
+    private var intensityStops: [Color] {
+        [
+            SleepPalette.sunriseWarm,
+            SleepPalette.sunriseMid,
+            SleepPalette.sunrisePale,
+            SleepPalette.sunriseCool,
+            Color.steel
+        ]
     }
 
     var body: some View {
@@ -1180,6 +1274,7 @@ struct AdaptiveSunriseCard: View {
                         .forgeTransition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
                 }
             }
+            .forgeAnimation(ForgeMotion.snappy, value: enabled)
         }
     }
 
@@ -1224,6 +1319,10 @@ struct AdaptiveSunriseCard: View {
                 temperatureGradient
                     .frame(height: 24)
                     .clipShape(RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
+                            .strokeBorder(Color.wellBorder, lineWidth: ForgeUX.hairline)
+                    )
                 Slider(value: $colorTemp)
                     .tint(.clear)
                     .padding(.horizontal, 2)
@@ -1235,13 +1334,10 @@ struct AdaptiveSunriseCard: View {
 
     private var intensityDots: some View {
         HStack(spacing: FDS.Spacing.sm) {
-            ForEach(Array(stride(from: 0.1, through: 1.0, by: 0.18)), id: \.self) { t in
+            ForEach(Array(intensityStops.enumerated()), id: \.offset) { index, stopColor in
+                let t = Double(index + 1) / Double(intensityStops.count)
                 Circle()
-                    .fill(Color(
-                        red: 1.0,
-                        green: 0.4 + t * 0.55,
-                        blue: 0.1 + t * 0.85
-                    ))
+                    .fill(stopColor)
                     .frame(width: 8, height: 8)
                     .frame(maxWidth: .infinity)
                     .opacity(0.3 + t * Double(config.intensity))

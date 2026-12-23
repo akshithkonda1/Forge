@@ -53,6 +53,7 @@ private struct HydrationComplicationView: View {
             } currentValueLabel: {
                 Text("\(glasses)")
                     .font(ForgeFont.sans(16, weight: .bold))
+                    .monospacedDigit()
             }
             .gaugeStyle(.accessoryCircular)
             .tint(ForgePalette.steel)
@@ -65,6 +66,7 @@ private struct HydrationComplicationView: View {
     private var corner: some View {
         Text("\(glasses)")
             .font(ForgeFont.sans(20, weight: .bold))
+            .monospacedDigit()
             .foregroundStyle(ForgePalette.steel)
             .widgetAccentable()
             .widgetLabel {
@@ -77,16 +79,25 @@ private struct HydrationComplicationView: View {
 
     /// The one family with room to name the target as well as the count.
     private var rectangular: some View {
-        HStack(spacing: 6) {
-            Gauge(value: progress) { EmptyView() }
-                .gaugeStyle(.accessoryCircularCapacity)
-                .tint(ForgePalette.steel)
-                .scaleEffect(0.62)
-                .frame(width: 30, height: 30)
+        HStack(spacing: ForgeDS.Spacing.sm) {
+            ZStack {
+                Circle()
+                    .stroke(ForgePalette.steel.opacity(0.25), lineWidth: 3)
+                Circle()
+                    .trim(from: 0, to: progress)
+                    .stroke(ForgePalette.steel, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .widgetAccentable()
+                Image(systemName: "drop.fill")
+                    .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                    .foregroundStyle(ForgePalette.steel)
+            }
+            .frame(width: 28, height: 28)
 
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(glasses) of \(targetGlasses)")
                     .font(ForgeFont.sans(13, weight: .semibold))
+                    .monospacedDigit()
                     .widgetAccentable()
                 Text("glasses today")
                     .font(ForgeFont.sans(10))
@@ -96,7 +107,7 @@ private struct HydrationComplicationView: View {
             Spacer(minLength: 0)
 
             Image(systemName: "drop.fill")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
                 .foregroundStyle(ForgePalette.steel)
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(Color.white.opacity(0.12)))

@@ -16,6 +16,8 @@ struct SleepSummaryView: View {
     @Environment(MindfulnessSessionManager.self) private var session
 
     @State private var reminderScheduled = false
+    @State private var showAriaSheet = false
+    @State private var ariaPulsing = false
 
     var body: some View {
         ScrollView {
@@ -23,6 +25,7 @@ struct SleepSummaryView: View {
                 header
 
                 if let night = health.sleepSummary, !night.segments.isEmpty {
+                    sleepArchitectureBar(night: night)
                     SleepTimelineCanvas(night: night)
                         .frame(height: 34)
                     legend
@@ -35,12 +38,45 @@ struct SleepSummaryView: View {
                     accent: ForgePalette.indigo
                 )
 
-                ContextCard(
-                    systemImage: "sparkles",
-                    title: "ARIA's pick tonight",
-                    body_: tonightDecision.briefingBeat,
-                    accent: ForgePalette.aurora
-                )
+                HapticButton(haptic: .click) {
+                    withForgeMotion(ForgeMotion.snappy) { ariaPulsing = true }
+                    showAriaSheet = true
+                    Task {
+                        try? await Task.sleep(nanoseconds: 650_000_000)
+                        withForgeMotion(ForgeMotion.smooth) { ariaPulsing = false }
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
+                        HStack(spacing: ForgeDS.Spacing.xs) {
+                            AriaNestBadgeWatch(size: 16, isPulsing: ariaPulsing)
+                            Text("ARIA's pick tonight")
+                                .font(ForgeType.caption(13))
+                                .foregroundStyle(ForgePalette.textPrimary)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                                .foregroundStyle(ForgePalette.textTertiary)
+                        }
+                        Text(tonightDecision.briefingBeat)
+                            .font(ForgeFont.sans(12))
+                            .foregroundStyle(ForgePalette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(ForgeDS.Spacing.md)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                            .fill(ForgePalette.surface)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                                    .stroke(ForgePalette.ember.opacity(ariaPulsing ? 0.6 : 0.35), lineWidth: 1)
+                            )
+                    )
+                }
+                .buttonStyle(WatchCardPressStyle(scale: 0.97))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("ARIA's pick tonight. \(tonightDecision.briefingBeat)")
+                .accessibilityHint("Opens interactive ARIA coaching and link monitor.")
 
                 ContextCard(
                     systemImage: "text.bubble",
@@ -58,6 +94,47 @@ struct SleepSummaryView: View {
             .padding(.horizontal, 2)
         }
         .navigationTitle("Sleep")
+        .sheet(isPresented: $showAriaSheet) {
+            NavigationStack {
+                WatchAriaSheet()
+            }
+        }
+    }
+
+    private func sleepArchitectureBar(night: SleepNight) -> some View {
+        let total = max(1, night.deepMinutes + night.coreMinutes + night.remMinutes + night.awakeMinutes)
+        return VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { geo in
+                HStack(spacing: 2) {
+                    if night.deepMinutes > 0 {
+                        Capsule()
+                            .fill(SleepStage.deep.color)
+                            .frame(width: max(4, geo.size.width * CGFloat(night.deepMinutes / total)))
+                    }
+                    if night.coreMinutes > 0 {
+                        Capsule()
+                            .fill(SleepStage.core.color)
+                            .frame(width: max(4, geo.size.width * CGFloat(night.coreMinutes / total)))
+                    }
+                    if night.remMinutes > 0 {
+                        Capsule()
+                            .fill(SleepStage.rem.color)
+                            .frame(width: max(4, geo.size.width * CGFloat(night.remMinutes / total)))
+                    }
+                    if night.awakeMinutes > 0 {
+                        Capsule()
+                            .fill(SleepStage.awake.color)
+                            .frame(width: max(3, geo.size.width * CGFloat(night.awakeMinutes / total)))
+                    }
+                }
+            }
+            .frame(height: 6)
+
+            Text("\(Int(night.deepMinutes.rounded()))m deep · \(Int(night.remMinutes.rounded()))m REM")
+                .font(ForgeType.Compact.micro)
+                .foregroundStyle(ForgePalette.textTertiary)
+        }
+        .accessibilityHidden(true)
     }
 
     // MARK: Pieces
@@ -111,18 +188,39 @@ struct SleepSummaryView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: ForgeDS.Spacing.sm) {
-            Text(health.sleepSummary?.durationLabel ?? HomeWidgetSleepDisplay.emptyCopy)
-                .font(ForgeType.metric(28))
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-                .foregroundStyle(ForgePalette.textPrimary)
-            if let quality = health.sleepQuality, quality > 0 {
-                Text("quality \(quality) · \(HomeWidgetSleepDisplay.estimateLabel)")
-                    .font(ForgeType.Compact.caption)
-                    .foregroundStyle(ForgePalette.indigo)
+        HStack(alignment: .center, spacing: ForgeDS.Spacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(health.sleepSummary?.durationLabel ?? HomeWidgetSleepDisplay.emptyCopy)
+                    .font(ForgeType.metric(28))
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                    .foregroundStyle(ForgePalette.textPrimary)
+                if let start = health.sleepSummary?.start, let end = health.sleepSummary?.end {
+                    Text("\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))")
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(ForgePalette.textTertiary)
+                }
             }
             Spacer(minLength: 0)
+            if let quality = health.sleepQuality, quality > 0 {
+                ZStack {
+                    Circle()
+                        .stroke(ForgePalette.indigo.opacity(0.24), lineWidth: 3.5)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(min(100, quality)) / 100)
+                        .stroke(ForgePalette.indigo, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    VStack(spacing: -1) {
+                        Text("\(quality)")
+                            .font(ForgeType.metric(13))
+                            .foregroundStyle(ForgePalette.textPrimary)
+                        Text(HomeWidgetSleepDisplay.estimateLabel)
+                            .font(ForgeType.Compact.micro)
+                            .foregroundStyle(ForgePalette.indigo)
+                    }
+                }
+                .frame(width: 40, height: 40)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(headerAccessibility)

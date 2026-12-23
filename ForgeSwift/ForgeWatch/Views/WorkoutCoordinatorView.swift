@@ -36,13 +36,57 @@ private struct WorkoutStartView: View {
     @Environment(WorkoutSessionManager.self) private var workout
     @Environment(ARIAWatchService.self) private var aria
 
+    @State private var showAriaSheet = false
+    @State private var ariaPulsing = false
+    private let telemetry = PhoneLinkService.shared.telemetry
+
     private var suggestion: WorkoutSuggestion {
         WorkoutSuggestionEngine.suggest(for: aria.lastContext ?? WatchARIAContext())
+    }
+
+    private var linkTint: Color {
+        switch telemetry.phase {
+        case .live:    return ForgePalette.success
+        case .queued:  return ForgePalette.steelLight
+        case .standby: return ForgePalette.steel
+        case .offline: return ForgePalette.textTertiary
+        case .issue:   return ForgePalette.amber
+        }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: ForgeDS.Spacing.md) {
+                HapticButton(haptic: .click) {
+                    withForgeMotion(ForgeMotion.snappy) { ariaPulsing = true }
+                    showAriaSheet = true
+                    Task {
+                        try? await Task.sleep(nanoseconds: 650_000_000)
+                        withForgeMotion(ForgeMotion.smooth) { ariaPulsing = false }
+                    }
+                } label: {
+                    HStack(spacing: ForgeDS.Spacing.xs) {
+                        AriaNestBadgeWatch(size: 16, isPulsing: ariaPulsing)
+                        Text("ARIA · Ready pick")
+                            .font(ForgeType.Compact.micro)
+                            .foregroundStyle(ForgePalette.ember)
+                        Spacer(minLength: 0)
+                        Circle().fill(linkTint).frame(width: 5, height: 5)
+                        Text(telemetry.phase.label)
+                            .font(ForgeType.Compact.micro)
+                            .foregroundStyle(linkTint)
+                    }
+                    .padding(.horizontal, ForgeDS.Spacing.sm)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(ForgePalette.surface)
+                            .overlay(Capsule(style: .continuous).stroke(ForgePalette.ember.opacity(0.24), lineWidth: 0.5))
+                    )
+                }
+                .buttonStyle(WatchCardPressStyle(scale: 0.97))
+                .accessibilityLabel("ARIA suggestion and iPhone link: \(telemetry.phase.label)")
+
                 let suggested = suggestion
                 ContextCard(
                     systemImage: suggested.type.symbolName,
@@ -65,31 +109,68 @@ private struct WorkoutStartView: View {
                     }
                 }
 
-                Text("Or pick your own — every option is a good one.")
-                    .font(ForgeFont.sans(11))
+                Text("Pick an activity")
+                    .font(ForgeType.Compact.micro)
+                    .tracking(0.8)
                     .foregroundStyle(ForgePalette.textTertiary)
+                    .textCase(.uppercase)
 
-                ForEach(ForgeWorkoutType.allCases) { type in
-                    HapticButton(haptic: .click) {
-                        workout.start(type: type)
-                    } label: {
-                        HStack {
-                            Image(systemName: type.symbolName)
-                                .foregroundStyle(type.accentColor)
-                                .frame(width: 24)
-                            Text(type.displayName)
-                                .font(ForgeFont.sans(13))
-                            Spacer()
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: ForgeDS.Spacing.xs), GridItem(.flexible(), spacing: ForgeDS.Spacing.xs)],
+                    spacing: ForgeDS.Spacing.xs
+                ) {
+                    ForEach(ForgeWorkoutType.allCases) { type in
+                        HapticButton(haptic: .click) {
+                            workout.start(type: type)
+                        } label: {
+                            VStack(spacing: ForgeDS.Spacing.xs) {
+                                ZStack {
+                                    Circle()
+                                        .fill(type.accentColor.opacity(0.18))
+                                        .frame(width: 28, height: 28)
+                                    Image(systemName: type.symbolName)
+                                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                                        .foregroundStyle(type.accentColor)
+                                }
+                                Text(type.displayName)
+                                    .font(ForgeType.caption(12))
+                                    .foregroundStyle(ForgePalette.textPrimary)
+                                    .lineLimit(1)
+                                Text("Zone \(type.targetZone)")
+                                    .font(ForgeType.Compact.micro)
+                                    .foregroundStyle(ForgePalette.textTertiary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, ForgeDS.Spacing.sm)
+                            .background(
+                                RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                                    .fill(ForgePalette.surface)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
+                                            .stroke(
+                                                LinearGradient(
+                                                    colors: [type.accentColor.opacity(0.35), ForgePalette.border],
+                                                    startPoint: .top,
+                                                    endPoint: .bottom
+                                                ),
+                                                lineWidth: 0.75
+                                            )
+                                    )
+                            )
                         }
-                        .padding(.vertical, 2)
+                        .buttonStyle(WatchCardPressStyle(scale: 0.96))
+                        .accessibilityLabel("Start \(type.displayName) workout, target zone \(type.targetZone)")
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Start \(type.displayName) workout")
                 }
             }
             .padding(.horizontal, 2)
         }
         .navigationTitle("Workout")
+        .sheet(isPresented: $showAriaSheet) {
+            NavigationStack {
+                WatchAriaSheet()
+            }
+        }
     }
 }
 
@@ -107,14 +188,39 @@ private struct CountdownView: View {
         workout.countdownRemaining ?? WorkoutSessionManager.countdownSeconds
     }
 
+    private var fraction: CGFloat {
+        CGFloat(count) / CGFloat(max(1, WorkoutSessionManager.countdownSeconds))
+    }
+
     var body: some View {
-        Text("\(count)")
-            .font(ForgeType.metric(64))
-            .foregroundStyle(ForgePalette.ember)
-            .scaleEffect(reduceMotion ? 1 : 1 + CGFloat(WorkoutSessionManager.countdownSeconds - count) * 0.06)
-            .animation(reduceMotion ? nil : ForgeMotion.snappy, value: count)
-            .navigationBarBackButtonHidden(true)
-            .accessibilityLabel("Starting in \(count)")
+        VStack(spacing: ForgeDS.Spacing.md) {
+            ZStack {
+                Circle()
+                    .stroke(workout.workoutType.accentColor.opacity(0.2), lineWidth: 6)
+                Circle()
+                    .trim(from: 0, to: fraction)
+                    .stroke(
+                        workout.workoutType.accentColor,
+                        style: StrokeStyle(lineWidth: 6, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : ForgeMotion.smooth, value: count)
+
+                Text("\(count)")
+                    .font(ForgeType.metric(48))
+                    .foregroundStyle(workout.workoutType.accentColor)
+                    .contentTransition(.numericText())
+                    .scaleEffect(reduceMotion ? 1 : 1 + CGFloat(WorkoutSessionManager.countdownSeconds - count) * 0.05)
+                    .animation(reduceMotion ? nil : ForgeMotion.snappy, value: count)
+            }
+            .frame(width: 96, height: 96)
+
+            Label(workout.workoutType.displayName, systemImage: workout.workoutType.symbolName)
+                .font(ForgeType.caption(13))
+                .foregroundStyle(ForgePalette.textSecondary)
+        }
+        .navigationBarBackButtonHidden(true)
+        .accessibilityLabel("Starting \(workout.workoutType.displayName) in \(count)")
     }
 }
 
@@ -141,36 +247,78 @@ private struct SessionControlsPage: View {
 
     var body: some View {
         VStack(spacing: ForgeDS.Spacing.md) {
-            HapticButton(haptic: .click) {
-                if workout.phase == .paused {
-                    workout.resume()
-                } else {
-                    workout.pause()
+            HStack(spacing: ForgeDS.Spacing.xs) {
+                Circle()
+                    .fill(workout.phase == .paused ? ForgePalette.amber : ForgePalette.success)
+                    .frame(width: 6, height: 6)
+                Text(workout.phase == .paused ? "Paused" : workout.workoutType.displayName)
+                    .font(ForgeType.caption(12.5))
+                    .foregroundStyle(ForgePalette.textSecondary)
+                Spacer(minLength: 0)
+                if let bpm = workout.heartRate {
+                    Label("\(Int(bpm))", systemImage: "heart.fill")
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(workout.currentZone?.color ?? ForgePalette.ember)
+                        .monospacedDigit()
                 }
-            } label: {
-                Label(
-                    workout.phase == .paused ? "Resume" : "Pause",
-                    systemImage: workout.phase == .paused ? "play.fill" : "pause.fill"
-                )
-                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
-            .tint(ForgePalette.amber)
-            .accessibilityLabel(workout.phase == .paused ? "Resume workout" : "Pause workout")
+            .padding(.horizontal, ForgeDS.Spacing.xs)
 
-            HapticButton(haptic: .stop) {
-                Task { await workout.end() }
-            } label: {
-                Label("End", systemImage: "checkmark")
-                    .frame(maxWidth: .infinity)
+            HStack(spacing: ForgeDS.Spacing.md) {
+                controlMedallion(
+                    title: workout.phase == .paused ? "Resume" : "Pause",
+                    systemImage: workout.phase == .paused ? "play.fill" : "pause.fill",
+                    tint: ForgePalette.amber,
+                    haptic: .click
+                ) {
+                    if workout.phase == .paused {
+                        workout.resume()
+                    } else {
+                        workout.pause()
+                    }
+                }
+                .accessibilityLabel(workout.phase == .paused ? "Resume workout" : "Pause workout")
+
+                controlMedallion(
+                    title: "End",
+                    systemImage: "xmark",
+                    tint: ForgePalette.success,
+                    haptic: .stop
+                ) {
+                    Task { await workout.end() }
+                }
+                .accessibilityLabel("End workout")
+                .accessibilityHint("Saves the session to Health and shows your summary.")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(ForgePalette.success.opacity(0.85))
-            .foregroundStyle(.black)
-            .accessibilityLabel("End workout")
-            .accessibilityHint("Saves the session to Health and shows your summary.")
         }
         .padding(.horizontal, ForgeDS.Spacing.xs)
+    }
+
+    private func controlMedallion(
+        title: String,
+        systemImage: String,
+        tint: Color,
+        haptic: WKHapticType,
+        action: @escaping () -> Void
+    ) -> some View {
+        HapticButton(haptic: haptic, action: action) {
+            VStack(spacing: ForgeDS.Spacing.xs) {
+                ZStack {
+                    Circle()
+                        .fill(tint.opacity(0.22))
+                        .frame(width: 52, height: 52)
+                        .overlay(Circle().stroke(tint.opacity(0.6), lineWidth: 1))
+                    Image(systemName: systemImage)
+                        .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                Text(title)
+                    .font(ForgeType.Compact.caption)
+                    .foregroundStyle(ForgePalette.textPrimary)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(WatchCardPressStyle(scale: 0.94))
     }
 }
 
@@ -179,17 +327,56 @@ private struct SessionMetricsPage: View {
     @Environment(\.isLuminanceReduced) private var luminanceReduced
     @State private var metricMode: MetricMode = .heart
     @State private var zoneTapFlash = false
+    @State private var showAriaSheet = false
+    @State private var ariaPulsing = false
+
+    private let telemetry = PhoneLinkService.shared.telemetry
 
     enum MetricMode { case heart, calories, pace }
 
+    private var streamTint: Color {
+        switch telemetry.phase {
+        case .live:    return ForgePalette.success
+        case .queued:  return ForgePalette.steelLight
+        case .standby: return ForgePalette.steel
+        case .offline: return ForgePalette.textTertiary
+        case .issue:   return ForgePalette.amber
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                Text(elapsedLabel)
-                    .font(ForgeType.metric(30))
-                    .foregroundStyle(ForgePalette.textPrimary)
-                    .monospacedDigit()
-                    .accessibilityLabel("Elapsed \(elapsedLabel)")
+            HStack(alignment: .firstTextBaseline) {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(elapsedLabel)
+                        .font(ForgeType.metric(30))
+                        .foregroundStyle(ForgePalette.textPrimary)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .accessibilityLabel("Elapsed \(elapsedLabel)")
+                }
+                Spacer(minLength: 0)
+                HapticButton(haptic: .click) {
+                    withForgeMotion(ForgeMotion.snappy) { ariaPulsing = true }
+                    showAriaSheet = true
+                    Task {
+                        try? await Task.sleep(nanoseconds: 650_000_000)
+                        withForgeMotion(ForgeMotion.smooth) { ariaPulsing = false }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Circle().fill(streamTint).frame(width: 5, height: 5)
+                        Text("↑\(telemetry.packetsSent)")
+                            .font(ForgeType.Compact.micro)
+                            .foregroundStyle(streamTint)
+                            .monospacedDigit()
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(streamTint.opacity(0.14)))
+                }
+                .buttonStyle(WatchCardPressStyle(scale: 0.95))
+                .accessibilityLabel("iPhone stream: \(telemetry.phase.label), \(telemetry.packetsSent) packets sent")
             }
 
             // Tap to cycle metric display — HR / calories / zone detail.
@@ -226,21 +413,36 @@ private struct SessionMetricsPage: View {
                     .foregroundStyle(ForgePalette.amber)
                     .transition(.opacity)
             } else if let cue = workout.coachingCue {
-                Text(cue)
-                    .font(ForgeFont.sans(11))
-                    .foregroundStyle(ForgePalette.textSecondary)
-                    .lineLimit(3)
-                    .accessibilityLabel("Coach: \(cue)")
+                HapticButton(haptic: .click) {
+                    withForgeMotion(ForgeMotion.snappy) { ariaPulsing = true }
+                    showAriaSheet = true
+                    Task {
+                        try? await Task.sleep(nanoseconds: 650_000_000)
+                        withForgeMotion(ForgeMotion.smooth) { ariaPulsing = false }
+                    }
+                } label: {
+                    HStack(alignment: .top, spacing: ForgeDS.Spacing.xs) {
+                        AriaNestBadgeWatch(size: 14, isPulsing: ariaPulsing)
+                            .padding(.top, 2)
+                        Text(cue)
+                            .font(ForgeFont.sans(11))
+                            .foregroundStyle(ForgePalette.textSecondary)
+                            .lineLimit(3)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("ARIA cue: \(cue)")
+                .accessibilityHint("Opens ARIA coaching and stream monitor.")
             }
 
             // Hint row
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "hand.tap.fill")
-                    .font(.system(size: 7))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
+                    .font(.system(size: ForgeDS.Icon.xxs))
+                    .foregroundStyle(ForgePalette.textTertiary)
                 Text("Tap metric to cycle")
-                    .font(ForgeFont.sans(8))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.55))
+                    .font(ForgeType.Compact.micro)
+                    .foregroundStyle(ForgePalette.textTertiary)
                 Spacer(minLength: 0)
             }
 
@@ -248,6 +450,11 @@ private struct SessionMetricsPage: View {
         }
         .padding(.horizontal, ForgeDS.Spacing.xs)
         .animation(.easeInOut(duration: 0.2), value: metricMode)
+        .sheet(isPresented: $showAriaSheet) {
+            NavigationStack {
+                WatchAriaSheet()
+            }
+        }
     }
 
     private var nextMode: MetricMode {
@@ -306,19 +513,24 @@ private struct SessionMetricsPage: View {
             ForEach(1...5, id: \.self) { number in
                 let zone = ForgeHRZones.zone(number: number)
                 let isActive = workout.currentZone?.zone == number
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(zone.color.opacity(isActive ? 1 : 0.25))
-                    .frame(height: isActive ? 8 : 6)
-                    .animation(.easeInOut(duration: 0.2), value: workout.currentZone?.zone)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        WKInterfaceDevice.current().play(isActive ? .success : .click)
-                        withForgeMotion(ForgeMotion.snappy) {
-                            zoneTapFlash.toggle()
-                        }
+                VStack(spacing: 2) {
+                    RoundedRectangle(cornerRadius: 2.5)
+                        .fill(zone.color.opacity(isActive ? 1 : 0.25))
+                        .frame(height: isActive ? 8 : 5)
+                    Text("\(number)")
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(isActive ? zone.color : ForgePalette.textTertiary.opacity(0.6))
+                }
+                .animation(.easeInOut(duration: 0.2), value: workout.currentZone?.zone)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    WKInterfaceDevice.current().play(isActive ? .success : .click)
+                    withForgeMotion(ForgeMotion.snappy) {
+                        zoneTapFlash.toggle()
                     }
-                    .accessibilityLabel("Zone \(number)")
-                    .accessibilityValue(isActive ? "Active" : "Inactive")
+                }
+                .accessibilityLabel("Zone \(number)")
+                .accessibilityValue(isActive ? "Active" : "Inactive")
             }
         }
         .accessibilityHidden(false)
@@ -339,7 +551,7 @@ private struct SessionExercisePage: View {
             } else if workout.planIsComplete {
                 VStack(spacing: ForgeDS.Spacing.sm) {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 28))
+                        .font(.system(size: ForgeDS.Icon.xl))
                         .foregroundStyle(ForgePalette.success)
                     Text("Plan complete — end whenever you're ready.")
                         .font(ForgeFont.sans(12.5))
@@ -353,14 +565,34 @@ private struct SessionExercisePage: View {
     }
 
     private func exerciseView(_ exercise: WorkoutExercise) -> some View {
-        VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
+        let totalEx = workout.plan?.exercises.count ?? 1
+        return VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
+            if totalEx > 1 {
+                Text("EXERCISE \(workout.exerciseIndex + 1) OF \(totalEx)")
+                    .font(ForgeType.Compact.micro)
+                    .tracking(0.8)
+                    .foregroundStyle(ForgePalette.steelLight)
+            }
+
             Text(exercise.name)
                 .font(ForgeType.title(17))
                 .foregroundStyle(ForgePalette.textPrimary)
                 .lineLimit(2)
+
             Text("Set \(workout.setIndex + 1) of \(exercise.sets.count) · \(exercise.sets[min(workout.setIndex, exercise.sets.count - 1)].reps) reps")
                 .font(ForgeFont.sans(12.5))
                 .foregroundStyle(ForgePalette.textSecondary)
+
+            // Visual set progress strip
+            HStack(spacing: 4) {
+                ForEach(0..<exercise.sets.count, id: \.self) { idx in
+                    Capsule()
+                        .fill(idx < workout.setIndex
+                              ? ForgePalette.success
+                              : (idx == workout.setIndex ? ForgePalette.ember : ForgePalette.surfaceElevated))
+                        .frame(height: 4)
+                }
+            }
 
             HapticButton(haptic: .click) {
                 workout.completeSet()
@@ -377,18 +609,34 @@ private struct SessionExercisePage: View {
     }
 
     private func restView(_ remaining: Int) -> some View {
-        VStack(spacing: ForgeDS.Spacing.sm) {
-            Text("Rest")
-                .font(ForgeType.caption(13))
-                .foregroundStyle(ForgePalette.textSecondary)
-            Text("\(remaining)")
-                .font(ForgeType.metric(44))
-                .foregroundStyle(ForgePalette.steelLight)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .scaleEffect(remaining <= 3 ? 1.08 : 1)
-                .forgeAnimation(ForgeMotion.snappy, value: remaining)
-                .accessibilityLabel("\(remaining) seconds of rest left. Wrist taps count the last three. Turn crown to skip.")
+        let totalRest = max(1, workout.currentExercise?.restSeconds ?? 60)
+        let fraction = min(1, max(0, CGFloat(remaining) / CGFloat(totalRest)))
+        return VStack(spacing: ForgeDS.Spacing.xs) {
+            ZStack {
+                Circle()
+                    .stroke(ForgePalette.steel.opacity(0.22), lineWidth: 5)
+                Circle()
+                    .trim(from: 0, to: fraction)
+                    .stroke(ForgePalette.steelLight, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 0.9), value: remaining)
+
+                VStack(spacing: 0) {
+                    Text("REST")
+                        .font(ForgeType.Compact.micro)
+                        .foregroundStyle(ForgePalette.textTertiary)
+                    Text("\(remaining)")
+                        .font(ForgeType.metric(32))
+                        .foregroundStyle(ForgePalette.steelLight)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .scaleEffect(remaining <= 3 ? 1.08 : 1)
+                        .forgeAnimation(ForgeMotion.snappy, value: remaining)
+                }
+            }
+            .frame(width: 86, height: 86)
+            .accessibilityLabel("\(remaining) seconds of rest left. Wrist taps count the last three. Turn crown to skip.")
+
             // Crown-scrub to skip — flick crown to dismiss rest.
             Color.clear
                 .frame(height: 0)
@@ -418,13 +666,14 @@ private struct SessionExercisePage: View {
             }
             .buttonStyle(.bordered)
             .accessibilityHint("Ends the rest early. Or turn the Digital Crown.")
+
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
-                    .font(.system(size: 8))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.5))
+                    .font(.system(size: ForgeDS.Icon.xxs))
+                    .foregroundStyle(ForgePalette.textTertiary)
                 Text("Crown to skip")
-                    .font(ForgeFont.sans(9))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.6))
+                    .font(ForgeType.Compact.micro)
+                    .foregroundStyle(ForgePalette.textTertiary)
             }
         }
         .frame(maxWidth: .infinity)
@@ -439,6 +688,8 @@ private struct WorkoutSummaryView: View {
     @Environment(WatchHealthKitManager.self) private var health
     @Environment(MindfulnessSessionManager.self) private var mindfulness
     @Binding var path: [WatchRoute]
+
+    private let telemetry = PhoneLinkService.shared.telemetry
 
     var body: some View {
         ScrollView {
@@ -483,22 +734,29 @@ private struct WorkoutSummaryView: View {
                     }
 
                     if companionGate.allows(.phoneSyncCTA) {
-                        Text("Full review is on your iPhone.")
-                            .font(ForgeFont.sans(11))
-                            .foregroundStyle(ForgePalette.textTertiary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: ForgeDS.Spacing.xs) {
+                            AriaNestBadgeWatch(size: 14)
+                            Text(telemetry.packetsSent > 0
+                                 ? "Streamed \(telemetry.packetsSent) updates to iPhone."
+                                 : "Full review is on your iPhone.")
+                                .font(ForgeFont.sans(11))
+                                .foregroundStyle(ForgePalette.textTertiary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     } else if let reason = companionGate.explanation(for: .phoneSyncCTA) {
                         PhoneRequiredCaption(message: reason)
                     }
 
-                    Button("Done for now") {
+                    HapticButton(haptic: .click) {
                         workout.dismissSummary()
                         path.removeAll()
+                    } label: {
+                        Text("Done for now")
+                            .font(ForgeType.Compact.caption)
+                            .foregroundStyle(ForgePalette.textSecondary)
+                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.plain)
-                    .font(ForgeFont.sans(12))
-                    .foregroundStyle(ForgePalette.textTertiary)
-                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.bordered)
                     .accessibilityHint(
                         companionGate.allows(.phoneSyncCTA)
                             ? "Closes the summary. Full review is on your iPhone."
@@ -521,8 +779,9 @@ private struct WorkoutSummaryView: View {
             Text(value)
                 .font(ForgeType.metric(18))
                 .foregroundStyle(ForgePalette.textPrimary)
+                .contentTransition(.numericText())
             Text(label)
-                .font(ForgeFont.sans(9.5))
+                .font(ForgeType.Compact.micro)
                 .foregroundStyle(ForgePalette.textTertiary)
         }
         .accessibilityElement(children: .combine)

@@ -121,44 +121,47 @@ struct CyclePhaseWidgetView: View {
                 VStack(spacing: ForgeDS.Spacing.xxs) {
                     Image(systemName: phaseIcon)
                         .font(.title3)
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(ForgePalette.ember)
                     if let day = snap.cycleDayInCycle {
                         Text("Day \(day)")
                             .font(ForgeFont.sans(.caption2))
+                            .monospacedDigit()
                     }
                 }
             case .accessoryRectangular:
                 HStack(spacing: 6) {
                     Image(systemName: phaseIcon)
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(ForgePalette.ember)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(phaseLabel)
                             .font(ForgeFont.sans(.caption)).fontWeight(.semibold)
                         if let day = snap.cycleDayInCycle {
                             Text("Day \(day)")
                                 .font(ForgeFont.sans(.caption2))
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
             default:
                 VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
-                    HStack(spacing: 5) {
-                        Text("CYCLE")
-                            .font(ForgeFont.sans(10, weight: .bold))
-                            .tracking(0.6)
-                            .foregroundStyle(Color.orange)
-                        Spacer()
+                    WidgetChrome.eyebrow("Cycle", color: ForgePalette.ember, showNest: false)
+                    ZStack {
+                        Circle()
+                            .fill(ForgePalette.ember.opacity(0.16))
+                            .frame(width: 34, height: 34)
+                        Image(systemName: phaseIcon)
+                            .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
+                            .foregroundStyle(ForgePalette.ember)
                     }
-                    Image(systemName: phaseIcon)
-                        .font(.title2)
-                        .foregroundStyle(Color.orange)
                     Text(phaseLabel)
                         .font(ForgeFont.sans(.headline, weight: .semibold))
+                        .foregroundStyle(ForgePalette.textPrimary)
                     if let day = snap.cycleDayInCycle {
                         Text("Day \(day)")
                             .font(ForgeFont.sans(.caption))
-                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .foregroundStyle(ForgePalette.textSecondary)
                     }
                     Spacer(minLength: 0)
                 }

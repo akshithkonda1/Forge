@@ -58,7 +58,7 @@ struct ReadinessInsightRow: View {
         HStack(spacing: FDS.Spacing.md) {
             ZStack {
                 Circle().fill(color.opacity(0.15)).frame(width: 36, height: 36)
-                Image(systemName: icon).font(.system(size: 15)).foregroundColor(color)
+                Image(systemName: icon).font(.system(size: FDS.Icon.md)).foregroundColor(color)
             }
             Text(title)
                 .font(HomeType.status)
@@ -194,7 +194,7 @@ struct StreakCalendarSection: View {
             HStack {
                 HStack(spacing: FDS.Spacing.xs) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 13))
+                        .font(.system(size: FDS.Icon.sm))
                         .foregroundColor(.ember)
                     Text("THIS WEEK")
                         .font(HomeType.micro)
@@ -220,7 +220,7 @@ struct StreakCalendarSection: View {
                             if day.hasWorkout {
                                 Circle().stroke(Color.ember.opacity(0.4), lineWidth: 1).frame(width: 34, height: 34)
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
                                     .foregroundColor(.ember)
                             } else if day.isToday {
                                 Circle().stroke(Color.ember.opacity(0.6), lineWidth: 1.5).frame(width: 34, height: 34)
@@ -309,21 +309,52 @@ struct HomeContributorRow: View {
 
     private var clamped: Int? { value.map { min(max($0, 0), 100) } }
 
+    private var bandLabel: String? {
+        clamped.map { HomeReadiness.label($0) }
+    }
+
     var body: some View {
         HStack(spacing: FDS.Spacing.sm) {
             RoundedRectangle(cornerRadius: 1, style: .continuous)
                 .fill(color)
-                .frame(width: 2, height: 16)
+                .frame(width: 2.5, height: 18)
+
             Text(title)
                 .font(HomeType.label)
                 .foregroundColor(.textSecondary)
-            Spacer(minLength: 8)
+                .frame(minWidth: 56, alignment: .leading)
+
+            GeometryReader { geo in
+                let fraction = CGFloat(clamped ?? 0) / 100.0
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.trackFill)
+                        .frame(height: 5)
+                    if clamped != nil {
+                        Capsule()
+                            .fill(color)
+                            .frame(width: max(6, geo.size.width * fraction), height: 5)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+            }
+            .frame(height: 18)
+
+            if let bandLabel {
+                Text(bandLabel)
+                    .font(HomeType.micro)
+                    .foregroundColor(color)
+                    .lineLimit(1)
+            }
+
             Text(clamped.map { "\($0)" } ?? "—")
                 .font(HomeType.metric)
+                .monospacedDigit()
                 .foregroundColor(clamped == nil ? Color.textTertiary : Color.textPrimary)
+                .frame(minWidth: 28, alignment: .trailing)
                 .contentTransition(.numericText())
         }
         .padding(.vertical, FDS.Spacing.xs)
-        .accessibilityLabel(clamped.map { "\(title) \($0)" } ?? "\(title) not recorded")
+        .accessibilityLabel(clamped.map { "\(title) \($0), \(HomeReadiness.label($0))" } ?? "\(title) not recorded")
     }
 }

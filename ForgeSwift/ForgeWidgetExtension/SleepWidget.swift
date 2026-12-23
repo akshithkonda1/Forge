@@ -35,23 +35,46 @@ struct SleepWidgetView: View {
         default:
             VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
                 WidgetChrome.eyebrow("Sleep", color: ForgePalette.aurora)
-                if HomeWidgetSleepDisplay.hasHoursToShow(snap.sleepHours) {
-                    HStack(alignment: .firstTextBaseline, spacing: ForgeDS.Spacing.xs) {
-                        Text(HomeWidgetSleepDisplay.hoursText(snap, style: .number))
-                            .font(ForgeType.Compact.metric)
-                            .foregroundStyle(ForgePalette.textPrimary)
-                        Text("hours")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(ForgePalette.textSecondary)
+
+                HStack(alignment: .center, spacing: ForgeDS.Spacing.sm) {
+                    if HomeWidgetSleepDisplay.hasHoursToShow(snap.sleepHours) {
+                        HStack(alignment: .firstTextBaseline, spacing: ForgeDS.Spacing.xs) {
+                            Text(HomeWidgetSleepDisplay.hoursText(snap, style: .number))
+                                .font(ForgeType.Compact.metric)
+                                .monospacedDigit()
+                                .foregroundStyle(ForgePalette.textPrimary)
+                            Text("hr")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(ForgePalette.textSecondary)
+                        }
+                    } else {
+                        WidgetChrome.empty(HomeWidgetSleepDisplay.emptyCopy)
                     }
-                } else {
-                    WidgetChrome.empty(HomeWidgetSleepDisplay.emptyCopy)
+
+                    Spacer(minLength: 0)
+
+                    if let score = snap.sleepScore {
+                        ZStack {
+                            Circle()
+                                .stroke(ForgePalette.aurora.opacity(0.22), lineWidth: 3.5)
+                            Circle()
+                                .trim(from: 0, to: CGFloat(min(100, max(0, score))) / 100)
+                                .stroke(ForgePalette.aurora, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                            VStack(spacing: -2) {
+                                Text("\(score)")
+                                    .font(ForgeFont.sans(12, weight: .bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(ForgePalette.textPrimary)
+                                Text(HomeWidgetSleepDisplay.estimateLabel)
+                                    .font(ForgeFont.sans(7, weight: .semibold))
+                                    .foregroundStyle(ForgePalette.aurora)
+                            }
+                        }
+                        .frame(width: 38, height: 38)
+                    }
                 }
-                if let score = snap.sleepScore {
-                    Text("Score \(score) · \(HomeWidgetSleepDisplay.estimateLabel)")
-                        .font(ForgeType.Compact.caption)
-                        .foregroundStyle(ForgePalette.aurora)
-                }
+
                 if let debtNeed = HomeWidgetSleepDisplay.debtNeedLine(snap), family != .systemSmall {
                     Text(debtNeed)
                         .font(.caption.weight(.medium))
@@ -64,10 +87,13 @@ struct SleepWidgetView: View {
                         .lineLimit(1)
                 }
                 if let action = HomeWidgetSleepDisplay.tonightActionLine(snap), family != .systemSmall {
-                    Text(action)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ForgePalette.aurora)
-                        .lineLimit(2)
+                    HStack(spacing: 5) {
+                        ForgeNestBadgeView(size: 13)
+                        Text(action)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ForgePalette.aurora)
+                            .lineLimit(2)
+                    }
                 }
                 if let energy = HomeWidgetSleepDisplay.energyGlanceLine(snap), family != .systemSmall {
                     Text(energy)

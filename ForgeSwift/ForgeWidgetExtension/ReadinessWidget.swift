@@ -21,6 +21,7 @@ struct ReadinessWidgetView: View {
             } currentValueLabel: {
                 Text(scoreText)
                     .font(ForgeFont.sans(.caption, weight: .bold))
+                    .monospacedDigit()
             }
             .gaugeStyle(.accessoryCircularCapacity)
             .accessibilityElement(children: .ignore)
@@ -30,27 +31,45 @@ struct ReadinessWidgetView: View {
                 Image(systemName: "bolt.heart.fill")
                 Text(hasScore ? "\(score) · \(band.label)" : "Readiness —")
                     .font(.caption.weight(.semibold))
+                    .monospacedDigit()
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(WidgetSpokenSummary.readiness(entry.snapshot))
         default:
-            VStack(alignment: .leading, spacing: ForgeDS.Spacing.sm) {
+            VStack(alignment: .leading, spacing: ForgeDS.Spacing.xs) {
                 WidgetChrome.eyebrow("Readiness", color: tint)
-                HStack(alignment: .firstTextBaseline, spacing: ForgeDS.Spacing.xs) {
-                    Text(scoreText)
-                        .font(ForgeFont.sans(42, weight: .bold))
-                        .foregroundStyle(ForgePalette.textPrimary)
-                        .contentTransition(.numericText())
-                    if hasScore {
-                        Text(band.label)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(band.color)
+
+                Spacer(minLength: 0)
+
+                HStack(spacing: ForgeDS.Spacing.sm) {
+                    ZStack {
+                        Circle()
+                            .stroke(tint.opacity(0.2), lineWidth: 6)
+                        if hasScore {
+                            Circle()
+                                .trim(from: 0, to: CGFloat(min(100, max(0, score))) / 100)
+                                .stroke(tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        Text(scoreText)
+                            .font(ForgeFont.sans(22, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(ForgePalette.textPrimary)
+                            .contentTransition(.numericText())
+                    }
+                    .frame(width: 62, height: 62)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(hasScore ? band.label : "Pending")
+                            .font(ForgeFont.sans(14, weight: .semibold))
+                            .foregroundStyle(tint)
+                        Text(hasScore ? band.supportiveDescriptor : "Open Forge to score today.")
+                            .font(ForgeFont.sans(10.5))
+                            .foregroundStyle(ForgePalette.textSecondary)
+                            .lineLimit(3)
                     }
                 }
-                Text(hasScore ? band.supportiveDescriptor : "Open Forge after you wake to see today's score.")
-                    .font(ForgeFont.sans(.caption2))
-                    .foregroundStyle(ForgePalette.textSecondary)
-                    .lineLimit(2)
+
                 Spacer(minLength: 0)
             }
             .padding(ForgeDS.Spacing.lg)

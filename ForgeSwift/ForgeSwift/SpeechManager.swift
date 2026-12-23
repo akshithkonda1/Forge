@@ -170,11 +170,13 @@ final class SpeechManager: ObservableObject {
             voiceState = .processing
             hardStop(clearText: false)
             ForgeHaptics.play(.success)
+            let stopGeneration = recognitionGeneration
             // Deliver final idle so overlays can fire onRecognized
             Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(150))
-                guard let self else { return }
+                guard let self, !Task.isCancelled, self.recognitionGeneration == stopGeneration else { return }
                 self.voiceState = .idle
+                self.amplitude = 0
                 self.preserveTranscriptOnStop = false
             }
         } else {

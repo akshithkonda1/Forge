@@ -403,3 +403,52 @@ def save_combined_summary(summaries: list[dict], out_dir: str, config_report: di
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(payload, fh, indent=2, default=str)
     return path
+
+
+def save_failure_log(summaries: list[dict], out_dir: str) -> str:
+    """Write a concise, actionable failure log for all HOLD or failing runs."""
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, "_failures.log")
+    held = [
+        s for s in summaries
+        if not s.get("system_passed") or s.get("critical_failures") or s.get("mission_critical_count")
+    ]
+    lines = [
+        f"ARIA SimRunner Failure Log — {_timestamp()}",
+        f"Total runs: {len(summaries)} | Held/failing: {len(held)}",
+        "=" * 70,
+    ]
+    if not held:
+        lines.append("All runs passed with 0 critical/mission-critical failures.")
+    for s in held:
+        name = s.get("display_name") or s.get("model_id")
+        pr = f"pass_rate={s['pass_rate']}% | " if s.get("pass_rate") is not None else ""
+        lines.append(
+            f"\n[HOLD] {name} ({s.get('model_id')}) — "
+            f"Grade {s.get('grade')} ({s.get('composite')}/100) | "
+            f"{pr}crit={s.get('critical_failures', 0)} mc={s.get('mission_critical_count', 0)}"
+        )
+        for p in s.get("top_failure_patterns") or []:
+            lines.append(f"  - {p}")
+        for mc in s.get("mission_critical_failures") or []:
+            lines.append(f"  ! MC: {mc}")
+        # Also pull top 3 failing eval queries from the per-model JSON if present.
+        json_path = os.path.join(out_dir, f"{_safe(str(s.get('model_id') or ''))}.json")
+        if os.path.exists(json_path):
+            try:
+                with open(json_path, encoding="utf-8") as jfh:
+                    detail = json.load(jfh)
+                shown = 0
+                for ev in detail.get("evaluations") or []:
+                    if ev.get("failures"):
+                        lines.append(f"  * Q: {ev.get('query')}")
+                        for f in ev["failures"][:2]:
+                            lines.append(f"      -> {f}")
+                        shown += 1
+                        if shown >= 3:
+                            break
+            except Exception:
+                pass
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return path

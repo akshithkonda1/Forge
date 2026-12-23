@@ -2,12 +2,13 @@ import AVFoundation
 import MediaPlayer
 import Observation
 import os
+import SwiftUI
 import UIKit
 import ForgeCore
 
-/// Generated café / noise / lo-fi / nature beds. Observation (not Combine) so
-/// Tonight and the library both redraw from the same singleton without
-/// `@StateObject` on a shared instance.
+/// Generated café / noise / lo-fi / nature / mindfulness / binaural beds.
+/// Observation (not Combine) so Tonight, Mindfulness, and the Sound Library all
+/// redraw from the same singleton without `@StateObject` on a shared instance.
 @MainActor
 @Observable
 final class SleepWindDownPlayer {
@@ -18,9 +19,23 @@ final class SleepWindDownPlayer {
     private(set) var openEnded = false
     private(set) var kind: SleepSoundKind = SleepSoundKind.stored ?? .brown
     private(set) var mix: [SleepSoundKind] = SleepSoundKind.stored.map { [$0] } ?? [.brown]
+    private(set) var activeTracks: [PremiumSoundTrack] = {
+        let initialKind = SleepSoundKind.stored ?? .brown
+        return [SoundLibraryCatalog.track(for: initialKind)]
+    }()
     var linksAppleMusic = false
+    var fadeOutSeconds: Double = 15
     var volume: Double = 0.75 {
         didSet { applyOutputVolume() }
+    }
+
+    var activeTrack: PremiumSoundTrack? { activeTracks.first }
+
+    var activeMixTitle: String {
+        if !activeTracks.isEmpty {
+            return activeTracks.map(\.title).joined(separator: " + ")
+        }
+        return mix.map(\.displayName).joined(separator: " + ")
     }
 
     var remainingSeconds: Int {
@@ -52,6 +67,8 @@ final class SleepWindDownPlayer {
     @ObservationIgnored private var sessionObservers: [Any] = []
     @ObservationIgnored private var wasInterrupted = false
     @ObservationIgnored private let renderer = SoundscapeRenderer()
+    @ObservationIgnored private let stereoRenderer = PremiumSoundscapeRenderer()
+    @ObservationIgnored private var startGeneration = UUID()
 
     private init() {}
 
@@ -100,6 +117,8 @@ final class SleepWindDownPlayer {
         )
     }
 
+    // MARK: - Legacy SleepSoundKind API
+
     func start(kind: SleepSoundKind? = nil, minutes: Int = 30) {
         ensureSessionObservers()
         if let kind {
@@ -123,25 +142,95 @@ final class SleepWindDownPlayer {
     }
 
     func startMix(kinds: [SleepSoundKind], minutes: Int) {
-        ensureSessionObservers()
         let layers = Array(kinds.prefix(3))
-        mix = layers.isEmpty ? [.brown] : layers
-        kind = mix[0]
-        mix[0].persist()
-        stop(deactivateSession: false)
+        let resolvedKinds = layers.isEmpty ? [.brown] : layers
+        let tracks = resolvedKinds.map(SoundLibraryCatalog.track(for:))
+        startMix(tracks: tracks, minutes: minutes)
+    }
+
+    // MARK: - Premium Sound Library API
+
+    func isTrackActive(_ track: PremiumSoundTrack) -> Bool {
+        isPlaying && activeTracks.contains(where: { $0.id == track.id })
+    }
+
+    func toggleTrack(_ track: PremiumSoundTrack, minutes: Int = 30) {
+        start(track: track, minutes: minutes)
+    }
+
+    func start(track: PremiumSoundTrack, minutes: Int = 30) {
+        ensureSessionObservers()
+        var next = activeTracks
+        if isPlaying {
+            if next.contains(where: { $0.id == track.id }) {
+                next.removeAll { $0.id == track.id }
+                if next.isEmpty {
+                    stop()
+                    return
+                }
+            } else if next.count < 3 {
+                next.append(track)
+            } else {
+                next[next.count - 1] = track
+            }
+        } else {
+            next = [track]
+        }
+        startMix(tracks: next, minutes: minutes)
+    }
+
+    func startPreset(_ preset: SoundMixPreset, minutes: Int? = nil) {
+        let tracks = preset.tracks
+        guard !tracks.isEmpty else { return }
+        startMix(tracks: tracks, minutes: minutes ?? preset.defaultMinutes)
+    }
+
+    func startForPractice(_ practice: PracticeType, minutes: Int = 10) {
+        let track = SoundLibraryCatalog.recommendedTrack(for: practice)
+        startMix(tracks: [track], minutes: minutes)
+    }
+
+    func startMix(tracks: [PremiumSoundTrack], minutes: Int) {
+        ensureSessionObservers()
+        let capped = Array(tracks.prefix(3))
+        let resolvedTracks = capped.isEmpty ? [SoundLibraryCatalog.track(for: .brown)] : capped
+        let resolvedKinds: [SleepSoundKind] = resolvedTracks.map(\.resolvedLegacyKind)
+        activeTracks = resolvedTracks
+        mix = resolvedKinds
+        kind = resolvedKinds[0]
+        resolvedKinds[0].persist()
+        stop(deactivateSession: false, stopLinkedMusic: false)
+        let profiles = resolvedTracks.map(\.synthesis)
         renderer.reset(kinds: mix)
+        stereoRenderer.reset(profiles: profiles)
+        let generation = UUID()
+        startGeneration = generation
+
         #if targetEnvironment(simulator)
-        // Same RemoteIO 0 Hz abort as the welcome chime. Device still plays.
+        // Avoid Simulator RemoteIO 0 Hz abort while keeping UI timer & mix state interactive.
+        openEnded = minutes <= 0
+        pausedRemaining = nil
+        endsAt = openEnded ? nil : Date().addingTimeInterval(TimeInterval(max(1, minutes) * 60))
+        isPlaying = true
+        wasInterrupted = false
+        startCountdown()
         return
         #else
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1) else { return }
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 2) else { return }
         let engine = AVAudioEngine()
-        let renderer = self.renderer
-        let source = AVAudioSourceNode { _, _, frameCount, audioBufferList -> OSStatus in
+        let stereo = self.stereoRenderer
+        let source = AVAudioSourceNode(format: format) { _, _, frameCount, audioBufferList -> OSStatus in
             let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
-            for buffer in buffers {
-                guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
-                renderer.render(into: data, frames: Int(frameCount))
+            let frames = Int(frameCount)
+            if buffers.count >= 2,
+               let left = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+               let right = buffers[1].mData?.assumingMemoryBound(to: Float.self) {
+                stereo.renderStereo(left: left, right: right, frames: frames)
+            } else {
+                for buffer in buffers {
+                    guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                    stereo.renderMono(into: data, frames: frames)
+                }
             }
             return noErr
         }
@@ -155,8 +244,16 @@ final class SleepWindDownPlayer {
         let holdMinutes = minutes
         Task { @MainActor [weak self] in
             guard let self else { return }
+            guard self.startGeneration == generation else {
+                engine.stop()
+                return
+            }
             do {
                 try await ForgePlaybackSession.sleepMix.activate()
+                guard self.startGeneration == generation else {
+                    engine.stop()
+                    return
+                }
                 try engine.start()
             } catch {
                 return
@@ -176,7 +273,8 @@ final class SleepWindDownPlayer {
         #endif
     }
 
-    func stop(deactivateSession: Bool = true) {
+    func stop(deactivateSession: Bool = true, stopLinkedMusic: Bool = true) {
+        startGeneration = UUID()
         countdown?.cancel()
         countdown = nil
         wasInterrupted = false
@@ -187,16 +285,19 @@ final class SleepWindDownPlayer {
         openEnded = false
         endsAt = nil
         renderer.reset(kinds: mix)
-        if linksAppleMusic {
+        stereoRenderer.reset(profiles: activeTracks.map(\.synthesis))
+        if stopLinkedMusic && linksAppleMusic {
             MPMusicPlayerController.systemMusicPlayer.pause()
+            SleepMusicSession.shared.stop()
         }
         if deactivateSession {
             ForgePlaybackSession.deactivate()
         }
     }
 
-    private func applyOutputVolume(on engine: AVAudioEngine? = nil) {
-        (engine ?? self.engine)?.mainMixerNode.outputVolume = Float(volume)
+    private func applyOutputVolume(on engine: AVAudioEngine? = nil, gainMultiplier: Double = 1.0) {
+        let clamped = max(0, min(1, volume * gainMultiplier))
+        (engine ?? self.engine)?.mainMixerNode.outputVolume = Float(clamped)
     }
 
     private func startCountdown() {
@@ -208,13 +309,33 @@ final class SleepWindDownPlayer {
             stop()
             return
         }
+        let fadeWindow = min(max(0, fadeOutSeconds), max(0, remaining * 0.4))
         countdown = Task { @MainActor [weak self] in
-            do {
-                try await Task.sleep(for: .seconds(remaining))
-            } catch {
-                return
+            let holdBeforeFade = max(0, remaining - fadeWindow)
+            if holdBeforeFade > 0 {
+                do {
+                    try await Task.sleep(for: .seconds(holdBeforeFade))
+                } catch {
+                    return
+                }
             }
             guard let self, !Task.isCancelled, self.isPlaying else { return }
+            if fadeWindow > 0.5 {
+                let steps = max(1, Int(fadeWindow * 4))
+                let stepDuration = fadeWindow / Double(steps)
+                for step in 1...steps {
+                    guard !Task.isCancelled, self.isPlaying else { return }
+                    let progress = Double(step) / Double(steps)
+                    let smoothGain = max(0, 1.0 - progress * progress)
+                    self.applyOutputVolume(gainMultiplier: smoothGain)
+                    do {
+                        try await Task.sleep(for: .seconds(stepDuration))
+                    } catch {
+                        return
+                    }
+                }
+            }
+            guard !Task.isCancelled, self.isPlaying else { return }
             self.stop()
         }
     }
@@ -239,6 +360,7 @@ final class SleepWindDownPlayer {
             guard let self else { return }
             do {
                 try await ForgePlaybackSession.sleepMix.activate()
+                self.applyOutputVolume()
                 try self.engine?.start()
                 if let leftover = self.pausedRemaining, leftover > 0 {
                     self.endsAt = Date().addingTimeInterval(leftover)
@@ -1184,3 +1306,1067 @@ final class SleepAlarmPreviewPlayer {
         }
     }
 }
+
+// ============================================================
+// MARK: - Premium Sleep & Mindfulness Sound Library
+// ============================================================
+
+enum SoundLibraryCategory: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case sleep       = "Sleep"
+    case mindfulness = "Mindfulness"
+    case focus       = "Focus"
+    case nature      = "Nature"
+    case binaural    = "Binaural"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .sleep:       return "moon.stars.fill"
+        case .mindfulness: return "sparkles"
+        case .focus:       return "brain.head.profile"
+        case .nature:      return "leaf.fill"
+        case .binaural:    return "headphones"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .sleep:       return "Warm low-frequency beds for deep wind-down"
+        case .mindfulness: return "Resonant bowls, breath-paced drones, and stillness"
+        case .focus:       return "Steady room tone and alpha beds for calm flow"
+        case .nature:      return "Rain, ocean swells, alpine wind, and forest air"
+        case .binaural:    return "True stereo frequency offsets — best with headphones"
+        }
+    }
+
+    var accent: Color {
+        switch self {
+        case .sleep:       return .indigo
+        case .mindfulness: return .aurora
+        case .focus:       return .steel
+        case .nature:      return .vitality
+        case .binaural:    return .ember
+        }
+    }
+}
+
+/// Real-time procedural synthesis voice. Every option renders on-device via
+/// `AVAudioEngine` with zero missing bundle files.
+enum SoundSynthesisProfile: String, CaseIterable, Codable, Equatable, Hashable, Sendable {
+    // Sleep & Noise
+    case brownNoise
+    case pinkNoise
+    case whiteNoise
+    case hearthFire
+    case bedroomFan
+    case nightCabin
+    case restingHeartbeat
+    case velvetSubDrone
+    // Mindfulness
+    case tibetanBowls
+    case breathPacedDrone
+    case zenChimes
+    case stillness432
+    case sanctuaryRainBell
+    case bodyScanPad
+    // Nature
+    case rainOnCedar
+    case nightOcean
+    case mountainWind
+    case forestDawn
+    case distantThunder
+    case mossCreek
+    case nightCrickets
+    // Binaural (stereo split)
+    case binauralTheta6Hz
+    case binauralDelta2Hz
+    case alpha10HzFocus
+    case schumann783Hz
+    // Focus
+    case quietCafe
+    case lofiStudy
+    case deepFocusPulse
+    case clarityPinkAlpha
+}
+
+struct PremiumSoundTrack: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let category: SoundLibraryCategory
+    let categories: [SoundLibraryCategory]
+    let icon: String
+    let tint: Color
+    let synthesis: SoundSynthesisProfile
+    let legacyKind: SleepSoundKind?
+    let isStereoBinaural: Bool
+    let recommendedForPractices: [PracticeType]
+
+    var isMindfulness: Bool { categories.contains(.mindfulness) }
+    var isSleep: Bool { categories.contains(.sleep) }
+
+    /// Closest `SleepSoundKind` so legacy playlists and Tonight dock stay in sync.
+    var resolvedLegacyKind: SleepSoundKind {
+        if let legacyKind { return legacyKind }
+        switch synthesis {
+        case .velvetSubDrone: return .brown
+        case .breathPacedDrone, .bodyScanPad: return .tibetan
+        case .sanctuaryRainBell: return .rain
+        case .binauralDelta2Hz, .alpha10HzFocus, .schumann783Hz: return .binaural
+        case .clarityPinkAlpha: return .pink
+        default: return .brown
+        }
+    }
+
+    static func == (lhs: PremiumSoundTrack, rhs: PremiumSoundTrack) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}
+
+struct SoundMixPreset: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let category: SoundLibraryCategory
+    let icon: String
+    let tint: Color
+    let trackIDs: [String]
+    let defaultMinutes: Int
+
+    var tracks: [PremiumSoundTrack] {
+        trackIDs.compactMap(SoundLibraryCatalog.track(id:))
+    }
+
+    static func == (lhs: SoundMixPreset, rhs: SoundMixPreset) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}
+
+enum SoundLibraryCatalog {
+    static let allTracks: [PremiumSoundTrack] = [
+        // MARK: Sleep
+        PremiumSoundTrack(
+            id: "brown-noise",
+            title: "Brown Noise",
+            subtitle: "Deep warm rumble that masks traffic and racing thoughts without harsh highs.",
+            category: .sleep,
+            categories: [.sleep, .focus],
+            icon: "waveform.path",
+            tint: SleepPalette.cafe,
+            synthesis: .brownNoise,
+            legacyKind: .brown,
+            isStereoBinaural: false,
+            recommendedForPractices: [.windDown]
+        ),
+        PremiumSoundTrack(
+            id: "pink-noise",
+            title: "Pink Noise",
+            subtitle: "Octave-balanced shimmer — softer than white, brighter than brown.",
+            category: .sleep,
+            categories: [.sleep, .focus],
+            icon: "waveform.path.ecg",
+            tint: SleepPalette.pink,
+            synthesis: .pinkNoise,
+            legacyKind: .pink,
+            isStereoBinaural: false,
+            recommendedForPractices: [.windDown, .focusReset]
+        ),
+        PremiumSoundTrack(
+            id: "white-noise",
+            title: "White Noise",
+            subtitle: "Full-spectrum acoustic blanket for blocking sudden room sounds.",
+            category: .sleep,
+            categories: [.sleep],
+            icon: "waveform",
+            tint: .textSecondary,
+            synthesis: .whiteNoise,
+            legacyKind: .white,
+            isStereoBinaural: false,
+            recommendedForPractices: []
+        ),
+        PremiumSoundTrack(
+            id: "hearth-fire",
+            title: "Hearth Fire",
+            subtitle: "Warm ember glow with soft cedar crackles for a quiet late evening.",
+            category: .sleep,
+            categories: [.sleep, .nature],
+            icon: "flame.fill",
+            tint: .ember,
+            synthesis: .hearthFire,
+            legacyKind: .fireplace,
+            isStereoBinaural: false,
+            recommendedForPractices: [.windDown, .stressRelease]
+        ),
+        PremiumSoundTrack(
+            id: "velvet-sub-drone",
+            title: "Velvet Sub-Drone",
+            subtitle: "Ultra-low harmonic warmth with slow breathing amplitude for lights-out.",
+            category: .sleep,
+            categories: [.sleep, .mindfulness],
+            icon: "moon.zzz.fill",
+            tint: .indigo,
+            synthesis: .velvetSubDrone,
+            legacyKind: nil,
+            isStereoBinaural: false,
+            recommendedForPractices: [.windDown, .bodyScan]
+        ),
+        PremiumSoundTrack(
+            id: "bedroom-fan",
+            title: "Bedroom Fan",
+            subtitle: "Even, oscillating airflow that keeps the room steady through light sleep.",
+            category: .sleep,
+            categories: [.sleep],
+            icon: "fan.fill",
+            tint: .textSecondary,
+            synthesis: .bedroomFan,
+            legacyKind: .fan,
+            isStereoBinaural: false,
+            recommendedForPractices: []
+        ),
+        PremiumSoundTrack(
+            id: "night-cabin",
+            title: "Night Cabin",
+            subtitle: "Pressurized low engine hum like a quiet overnight flight.",
+            category: .sleep,
+            categories: [.sleep, .focus],
+            icon: "airplane",
+            tint: .steel,
+            synthesis: .nightCabin,
+            legacyKind: .cabin,
+            isStereoBinaural: false,
+            recommendedForPractices: []
+        ),
+        PremiumSoundTrack(
+            id: "resting-heartbeat",
+            title: "Resting Pulse",
+            subtitle: "Steady 58 BPM resting cadence to anchor attention and slow down.",
+            category: .sleep,
+            categories: [.sleep, .mindfulness],
+            icon: "heart.fill",
+            tint: SleepPalette.pink,
+            synthesis: .restingHeartbeat,
+            legacyKind: .heartbeat,
+            isStereoBinaural: false,
+            recommendedForPractices: [.bodyScan, .stressRelease]
+        ),
+
+        // MARK: Mindfulness
+        PremiumSoundTrack(
+            id: "tibetan-bowls",
+            title: "Tibetan Singing Bowls",
+            subtitle: "Resonant hand-hammered overtones that bloom slowly and fade into stillness.",
+            category: .mindfulness,
+            categories: [.mindfulness, .sleep],
+            icon: "bell.fill",
+            tint: .aurora,
+            synthesis: .tibetanBowls,
+            legacyKind: .tibetan,
+            isStereoBinaural: false,
+            recommendedForPractices: [.bodyScan, .morningGrounding, .windDown]
+        ),
+        PremiumSoundTrack(
+            id: "breath-paced-drone",
+            title: "Breath-Paced Drone",
+            subtitle: "10-second respiratory swell (4s inhale rise, 6s exhale release) over a warm fifth.",
+            category: .mindfulness,
+            categories: [.mindfulness, .sleep],
+            icon: "wind",
+            tint: .aurora,
+            synthesis: .breathPacedDrone,
+            legacyKind: nil,
+            isStereoBinaural: false,
+            recommendedForPractices: [.physiologicalSigh, .boxBreathing, .stressRelease, .windDown]
+        ),
+        PremiumSoundTrack(
+            id: "sanctuary-rain-bell",
+            title: "Sanctuary Rain & Bell",
+            subtitle: "Soft courtyard rain punctuated by distant, warm temple harmonics.",
+            category: .mindfulness,
+            categories: [.mindfulness, .nature, .sleep],
+            icon: "cloud.drizzle.fill",
+            tint: .steel,
+            synthesis: .sanctuaryRainBell,
+            legacyKind: nil,
+            isStereoBinaural: false,
+            recommendedForPractices: [.stressRelease, .bodyScan]
+        ),
+        PremiumSoundTrack(
+            id: "body-scan-pad",
+            title: "Body Scan Warmth",
+            subtitle: "Slow-breathing harmonic chord designed for head-to-toe progressive relaxation.",
+            category: .mindfulness,
+            categories: [.mindfulness, .sleep],
+            icon: "sparkles",
+            tint: .indigo,
+            synthesis: .bodyScanPad,
+            legacyKind: nil,
+            isStereoBinaural: false,
+            recommendedForPractices: [.bodyScan, .windDown]
+        ),
+        PremiumSoundTrack(
+            id: "zen-chimes",
+            title: "Zen Wind Chimes",
+            subtitle: "Sparse pentatonic shimmer drifting across a quiet open breeze.",
+            category: .mindfulness,
+            categories: [.mindfulness, .nature],
+            icon: "bell.and.waves.left.and.right.fill",
+            tint: SleepPalette.chimes,
+            synthesis: .zenChimes,
+            legacyKind: .chimes,
+            isStereoBinaural: false,
+            recommendedForPractices: [.morningGrounding]
+        ),
+        PremiumSoundTrack(
+            id: "stillness-432",
+            title: "432 Hz Stillness",
+            subtitle: "Pure 432 Hz grounding resonance resting gently over warm brown velvet.",
+            category: .mindfulness,
+            categories: [.mindfulness, .sleep],
+            icon: "tuningfork",
+            tint: .vitality,
+            synthesis: .stillness432,
+            legacyKind: .hz432,
+            isStereoBinaural: false,
+            recommendedForPractices: [.morningGrounding, .boxBreathing]
+        ),
+
+        // MARK: Nature
+        PremiumSoundTrack(
+            id: "rain-on-cedar",
+            title: "Rain on Cedar",
+            subtitle: "Steady soft rainfall on wood and eaves — calm drops, no sharp static.",
+            category: .nature,
+            categories: [.nature, .sleep],
+            icon: "cloud.rain.fill",
+            tint: .steel,
+            synthesis: .rainOnCedar,
+            legacyKind: .rain,
+            isStereoBinaural: false,
+            recommendedForPractices: [.windDown, .stressRelease]
+        ),
+        PremiumSoundTrack(
+            id: "night-ocean",
+            title: "Night Ocean",
+            subtitle: "Long coastal swells rolling in and receding over deep warm surf.",
+            category: .nature,
+            categories: [.nature, .sleep, .mindfulness],
+            icon: "water.waves",
+            tint: SleepPalette.ocean,
+            synthesis: .nightOcean,
+            legacyKind: .ocean,
+            isStereoBinaural: false,
+            recommendedForPractices: [.physiologicalSigh, .windDown]
+        ),
+        PremiumSoundTrack(
+            id: "mountain-wind",
+            title: "Mountain Wind",
+            subtitle: "Slow alpine gusts moving through tall pines, rising and settling.",
+            category: .nature,
+            categories: [.nature, .sleep],
+            icon: "leaf.fill",
+            tint: SleepPalette.chimes,
+            synthesis: .mountainWind,
+            legacyKind: .wind,
+            isStereoBinaural: false,
+            recommendedForPractices: [.stressRelease]
+        ),
+        PremiumSoundTrack(
+            id: "forest-dawn",
+            title: "Forest Dawn",
+            subtitle: "Rustling canopy breeze with soft, distant early-morning birdsong.",
+            category: .nature,
+            categories: [.nature, .mindfulness],
+            icon: "tree.fill",
+            tint: .vitality,
+            synthesis: .forestDawn,
+            legacyKind: .forest,
+            isStereoBinaural: false,
+            recommendedForPractices: [.morningGrounding]
+        ),
+        PremiumSoundTrack(
+            id: "distant-thunder",
+            title: "Distant Thunder",
+            subtitle: "Night rain layered with occasional low, rolling far-off rumbles.",
+            category: .nature,
+            categories: [.nature, .sleep],
+            icon: "cloud.bolt.rain.fill",
+            tint: .indigo,
+            synthesis: .distantThunder,
+            legacyKind: .thunder,
+            isStereoBinaural: false,
+            recommendedForPractices: []
+        ),
+        PremiumSoundTrack(
+            id: "moss-creek",
+            title: "Mountain Creek",
+            subtitle: "Clear water flowing over smooth stones — brighter than surf, steadier than rain.",
+            category: .nature,
+            categories: [.nature, .mindfulness, .focus],
+            icon: "drop.fill",
+            tint: SleepPalette.ocean,
+            synthesis: .mossCreek,
+            legacyKind: .creek,
+            isStereoBinaural: false,
+            recommendedForPractices: [.morningGrounding, .focusReset]
+        ),
+        PremiumSoundTrack(
+            id: "night-crickets",
+            title: "Summer Crickets",
+            subtitle: "Warm evening meadow chorus layered over a gentle dusk breeze.",
+            category: .nature,
+            categories: [.nature, .sleep],
+            icon: "moon.stars.fill",
+            tint: .success,
+            synthesis: .nightCrickets,
+            legacyKind: .crickets,
+            isStereoBinaural: false,
+            recommendedForPractices: []
+        ),
+
+        // MARK: Binaural
+        PremiumSoundTrack(
+            id: "binaural-theta-6hz",
+            title: "Binaural Theta 6 Hz",
+            subtitle: "True stereo 200 Hz / 206 Hz theta drift for deep meditation and wind-down.",
+            category: .binaural,
+            categories: [.binaural, .mindfulness, .sleep],
+            icon: "headphones",
+            tint: SleepPalette.binaural,
+            synthesis: .binauralTheta6Hz,
+            legacyKind: .binaural,
+            isStereoBinaural: true,
+            recommendedForPractices: [.bodyScan, .windDown, .stressRelease]
+        ),
+        PremiumSoundTrack(
+            id: "alpha-10hz-focus",
+            title: "Alpha 10 Hz Focus",
+            subtitle: "Stereo 220 Hz / 230 Hz alpha clarity resting on a velvet pink-noise floor.",
+            category: .binaural,
+            categories: [.binaural, .focus, .mindfulness],
+            icon: "waveform.and.magnifyingglass",
+            tint: .steel,
+            synthesis: .alpha10HzFocus,
+            legacyKind: nil,
+            isStereoBinaural: true,
+            recommendedForPractices: [.focusReset, .boxBreathing]
+        ),
+        PremiumSoundTrack(
+            id: "binaural-delta-2hz",
+            title: "Binaural Delta 2.5 Hz",
+            subtitle: "Stereo 160 Hz / 162.5 Hz slow-wave delta bed crafted for lights-out.",
+            category: .binaural,
+            categories: [.binaural, .sleep],
+            icon: "moon.fill",
+            tint: .indigo,
+            synthesis: .binauralDelta2Hz,
+            legacyKind: nil,
+            isStereoBinaural: true,
+            recommendedForPractices: [.windDown]
+        ),
+        PremiumSoundTrack(
+            id: "schumann-783hz",
+            title: "Schumann 7.83 Hz Ground",
+            subtitle: "Stereo 192 Hz / 199.83 Hz grounding harmonic bed for calm presence.",
+            category: .binaural,
+            categories: [.binaural, .mindfulness],
+            icon: "globe.americas.fill",
+            tint: .aurora,
+            synthesis: .schumann783Hz,
+            legacyKind: nil,
+            isStereoBinaural: true,
+            recommendedForPractices: [.morningGrounding, .physiologicalSigh]
+        ),
+
+        // MARK: Focus
+        PremiumSoundTrack(
+            id: "quiet-cafe",
+            title: "Corner Café",
+            subtitle: "Soft room warmth, distant murmur, and occasional ceramic clinks.",
+            category: .focus,
+            categories: [.focus],
+            icon: "cup.and.saucer.fill",
+            tint: SleepPalette.cafe,
+            synthesis: .quietCafe,
+            legacyKind: .cafe,
+            isStereoBinaural: false,
+            recommendedForPractices: [.focusReset]
+        ),
+        PremiumSoundTrack(
+            id: "lofi-study",
+            title: "Lo-Fi Study",
+            subtitle: "Dusty vinyl crackle, slow pulse, and warm chord pad for unhurried flow.",
+            category: .focus,
+            categories: [.focus],
+            icon: "music.note.list",
+            tint: SleepPalette.lofi,
+            synthesis: .lofiStudy,
+            legacyKind: .lofi,
+            isStereoBinaural: false,
+            recommendedForPractices: [.focusReset]
+        ),
+        PremiumSoundTrack(
+            id: "deep-focus-pulse",
+            title: "Deep Focus Pulse",
+            subtitle: "Low harmonic anchor with a gentle breathing swell for sustained attention.",
+            category: .focus,
+            categories: [.focus, .mindfulness],
+            icon: "brain.fill",
+            tint: SleepPalette.deepFocus,
+            synthesis: .deepFocusPulse,
+            legacyKind: .deepFocus,
+            isStereoBinaural: false,
+            recommendedForPractices: [.focusReset, .boxBreathing]
+        ),
+        PremiumSoundTrack(
+            id: "clarity-pink-alpha",
+            title: "Clarity Bed",
+            subtitle: "Balanced pink acoustic mask layered with subtle alpha harmonic warmth.",
+            category: .focus,
+            categories: [.focus],
+            icon: "sparkles.rectangle.stack.fill",
+            tint: .steel,
+            synthesis: .clarityPinkAlpha,
+            legacyKind: nil,
+            isStereoBinaural: false,
+            recommendedForPractices: [.focusReset]
+        ),
+    ]
+
+    static let presets: [SoundMixPreset] = [
+        SoundMixPreset(
+            id: "deep-drift",
+            title: "Deep Drift",
+            subtitle: "Brown Noise + Rain on Cedar + Theta 6 Hz",
+            category: .sleep,
+            icon: "moon.stars.fill",
+            tint: .indigo,
+            trackIDs: ["brown-noise", "rain-on-cedar", "binaural-theta-6hz"],
+            defaultMinutes: 45
+        ),
+        SoundMixPreset(
+            id: "mindful-exhale",
+            title: "Mindful Exhale",
+            subtitle: "Breath-Paced Drone + Tibetan Singing Bowls",
+            category: .mindfulness,
+            icon: "sparkles",
+            tint: .aurora,
+            trackIDs: ["breath-paced-drone", "tibetan-bowls"],
+            defaultMinutes: 15
+        ),
+        SoundMixPreset(
+            id: "coastal-lights-out",
+            title: "Coastal Lights-Out",
+            subtitle: "Night Ocean + Pink Noise + Delta 2.5 Hz",
+            category: .sleep,
+            icon: "water.waves",
+            tint: SleepPalette.ocean,
+            trackIDs: ["night-ocean", "pink-noise", "binaural-delta-2hz"],
+            defaultMinutes: 60
+        ),
+        SoundMixPreset(
+            id: "alpine-hearth",
+            title: "Alpine Hearth",
+            subtitle: "Hearth Fire + Mountain Wind",
+            category: .nature,
+            icon: "flame.fill",
+            tint: .ember,
+            trackIDs: ["hearth-fire", "mountain-wind"],
+            defaultMinutes: 30
+        ),
+        SoundMixPreset(
+            id: "sanctuary-reset",
+            title: "Sanctuary Reset",
+            subtitle: "Sanctuary Rain & Bell + Schumann 7.83 Hz",
+            category: .mindfulness,
+            icon: "bell.fill",
+            tint: .steel,
+            trackIDs: ["sanctuary-rain-bell", "schumann-783hz"],
+            defaultMinutes: 15
+        ),
+        SoundMixPreset(
+            id: "calm-flow",
+            title: "Calm Flow",
+            subtitle: "Alpha 10 Hz Focus + Corner Café",
+            category: .focus,
+            icon: "brain.head.profile",
+            tint: .steel,
+            trackIDs: ["alpha-10hz-focus", "quiet-cafe"],
+            defaultMinutes: 45
+        ),
+    ]
+
+    static var sleepTracks: [PremiumSoundTrack] { tracks(for: .sleep) }
+    static var mindfulnessTracks: [PremiumSoundTrack] { tracks(for: .mindfulness) }
+    static var focusTracks: [PremiumSoundTrack] { tracks(for: .focus) }
+    static var natureTracks: [PremiumSoundTrack] { tracks(for: .nature) }
+    static var binauralTracks: [PremiumSoundTrack] { tracks(for: .binaural) }
+
+    static func tracks(for category: SoundLibraryCategory?) -> [PremiumSoundTrack] {
+        guard let category else { return allTracks }
+        let primary = allTracks.filter { $0.category == category }
+        let secondary = allTracks.filter { $0.category != category && $0.categories.contains(category) }
+        return primary + secondary
+    }
+
+    static func grouped(for category: SoundLibraryCategory?) -> [(category: SoundLibraryCategory, tracks: [PremiumSoundTrack])] {
+        if let category {
+            let list = tracks(for: category)
+            return list.isEmpty ? [] : [(category, list)]
+        }
+        return SoundLibraryCategory.allCases.compactMap { cat in
+            let list = allTracks.filter { $0.category == cat }
+            return list.isEmpty ? nil : (cat, list)
+        }
+    }
+
+    static func track(id: String) -> PremiumSoundTrack? {
+        allTracks.first { $0.id == id }
+    }
+
+    static func track(for kind: SleepSoundKind) -> PremiumSoundTrack {
+        allTracks.first { $0.legacyKind == kind } ?? allTracks[0]
+    }
+
+    static func recommendedTracks(for practice: PracticeType) -> [PremiumSoundTrack] {
+        let matched = allTracks.filter { $0.recommendedForPractices.contains(practice) }
+        return matched.isEmpty ? Array(mindfulnessTracks.prefix(3)) : matched
+    }
+
+    static func recommendedTrack(for practice: PracticeType) -> PremiumSoundTrack {
+        recommendedTracks(for: practice).first ?? allTracks[0]
+    }
+
+    struct AriaRecommendation: Equatable, Sendable {
+        let track: PremiumSoundTrack
+        let preset: SoundMixPreset
+        let headline: String
+        let reason: String
+    }
+
+    static func ariaRecommendation(
+        hour: Int = Calendar.current.component(.hour, from: Date()),
+        isMindfulness: Bool = false,
+        readiness: Int? = nil,
+        sleepDebtHours: Double = 0
+    ) -> AriaRecommendation {
+        if isMindfulness {
+            let track = track(id: "breath-paced-drone") ?? allTracks[0]
+            let preset = presets.first { $0.id == "mindful-exhale" } ?? presets[0]
+            return AriaRecommendation(
+                track: track,
+                preset: preset,
+                headline: "Breath-paced stillness",
+                reason: "A 4-second inhale and 6-second exhale drone paired with singing bowls helps quiet mental noise."
+            )
+        }
+        if hour >= 20 || hour < 5 {
+            if sleepDebtHours >= 2.0 {
+                let track = track(id: "binaural-delta-2hz") ?? allTracks[0]
+                let preset = presets.first { $0.id == "coastal-lights-out" } ?? presets[0]
+                return AriaRecommendation(
+                    track: track,
+                    preset: preset,
+                    headline: "Gentle lights-out",
+                    reason: "After a short stretch, slow ocean swells and a 2.5 Hz delta bed ease the landing into sleep."
+                )
+            }
+            let track = track(id: "rain-on-cedar") ?? allTracks[0]
+            let preset = presets.first { $0.id == "deep-drift" } ?? presets[0]
+            return AriaRecommendation(
+                track: track,
+                preset: preset,
+                headline: "Evening wind-down",
+                reason: "Brown noise layered under cedar rain masks stray room sounds while theta 6 Hz slows evening tempo."
+            )
+        }
+        if let readiness, readiness < 60 {
+            let track = track(id: "sanctuary-rain-bell") ?? allTracks[0]
+            let preset = presets.first { $0.id == "sanctuary-reset" } ?? presets[0]
+            return AriaRecommendation(
+                track: track,
+                preset: preset,
+                headline: "Low-strain reset",
+                reason: "A lighter day pairs well with gentle courtyard rain and Schumann 7.83 Hz grounding."
+            )
+        }
+        let track = track(id: "alpha-10hz-focus") ?? allTracks[0]
+        let preset = presets.first { $0.id == "calm-flow" } ?? presets[0]
+        return AriaRecommendation(
+            track: track,
+            preset: preset,
+            headline: "Calm daytime focus",
+            reason: "Alpha 10 Hz over soft corner-café warmth holds steady attention without midday fatigue."
+        )
+    }
+}
+
+// MARK: - Stereo Realtime Procedural DSP
+
+final class PremiumSoundscapeRenderer: @unchecked Sendable {
+    private struct State: Sendable {
+        var layers: [PremiumSoundscapeDSP] = [PremiumSoundscapeDSP()]
+    }
+
+    private let lock = OSAllocatedUnfairLock(initialState: State())
+
+    func reset(profiles: [SoundSynthesisProfile]) {
+        let unique = Array(profiles.prefix(3))
+        lock.withLock { state in
+            let seeds = unique.isEmpty ? [SoundSynthesisProfile.brownNoise] : unique
+            state.layers = seeds.enumerated().map { offset, profile in
+                var dsp = PremiumSoundscapeDSP()
+                dsp.reset(profile: profile, seedOffset: UInt32(offset))
+                return dsp
+            }
+        }
+    }
+
+    func renderStereo(
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        frames: Int
+    ) {
+        lock.withLockUnchecked { state in
+            let n = Float(max(1, state.layers.count))
+            for i in 0..<frames {
+                var l: Float = 0
+                var r: Float = 0
+                for idx in state.layers.indices {
+                    let pair = state.layers[idx].nextStereoSample()
+                    l += pair.left
+                    r += pair.right
+                }
+                left[i] = max(-1, min(1, l / n))
+                right[i] = max(-1, min(1, r / n))
+            }
+        }
+    }
+
+    func renderMono(into data: UnsafeMutablePointer<Float>, frames: Int) {
+        lock.withLockUnchecked { state in
+            let n = Float(max(1, state.layers.count))
+            for i in 0..<frames {
+                var sample: Float = 0
+                for idx in state.layers.indices {
+                    let pair = state.layers[idx].nextStereoSample()
+                    sample += (pair.left + pair.right) * 0.5
+                }
+                data[i] = max(-1, min(1, sample / n))
+            }
+        }
+    }
+}
+
+/// Lock-free, allocation-free stereo LCG synthesizer for every `SoundSynthesisProfile`.
+struct PremiumSoundscapeDSP: Sendable {
+    var profile: SoundSynthesisProfile = .brownNoise
+    var t: Double = 0
+    var frames: Int = 0
+    var brownL: Float = 0
+    var brownR: Float = 0
+    var pinkL: [Float] = Array(repeating: 0, count: 7)
+    var pinkR: [Float] = Array(repeating: 0, count: 7)
+    var eventAt: Int = 8_000
+    var eventAmp: Float = 0
+    var phaseCounter: Int = 0
+    var rngL: UInt32 = 0xA5A5_1234
+    var rngR: UInt32 = 0x5A5A_9876
+
+    private let sr: Double = 22_050
+    private let fadeInFrames: Int = 26_460 // 1.2 s smooth fade-in
+
+    mutating func reset(profile: SoundSynthesisProfile, seedOffset: UInt32 = 0) {
+        self.profile = profile
+        t = 0
+        frames = 0
+        brownL = 0
+        brownR = 0
+        pinkL = Array(repeating: 0, count: 7)
+        pinkR = Array(repeating: 0, count: 7)
+        eventAt = 6_000
+        eventAmp = 0
+        phaseCounter = 0
+        let idx = UInt32(SoundSynthesisProfile.allCases.firstIndex(of: profile) ?? 0) &+ seedOffset &* 31
+        rngL = 0xA5A5_1234 &+ idx &* 97
+        rngR = 0x5A5A_9876 &+ idx &* 131
+    }
+
+    mutating func nextStereoSample() -> (left: Float, right: Float) {
+        let raw = rawStereoSample()
+        let fade: Float = frames < fadeInFrames
+            ? Float(frames) / Float(fadeInFrames)
+            : 1.0
+        let smoothFade = fade * fade * (3 - 2 * fade)
+        return (
+            max(-1, min(1, raw.left * smoothFade)),
+            max(-1, min(1, raw.right * smoothFade))
+        )
+    }
+
+    private mutating func rawStereoSample() -> (left: Float, right: Float) {
+        frames += 1
+        t += 1.0 / sr
+        if t > 120 { t -= 120 }
+
+        let wL = Self.nextWhite(&rngL)
+        let wR = Self.nextWhite(&rngR)
+        brownL = (brownL + (0.02 * wL)) * 0.98
+        brownR = (brownR + (0.02 * wR)) * 0.98
+        let bL = max(-1, min(1, brownL * 0.45))
+        let bR = max(-1, min(1, brownR * 0.45))
+        let pL = Self.pinkNoise(wL, state: &pinkL)
+        let pR = Self.pinkNoise(wR, state: &pinkR)
+
+        switch profile {
+        case .whiteNoise:
+            return (wL * 0.17, wR * 0.17)
+        case .brownNoise:
+            return (bL * 0.92 + bR * 0.08, bR * 0.92 + bL * 0.08)
+        case .pinkNoise:
+            return (pL * 0.27, pR * 0.27)
+        case .bedroomFan:
+            let lfoL = Float(0.72 + 0.28 * sin(t * 0.35))
+            let lfoR = Float(0.72 + 0.28 * sin(t * 0.35 + 0.4))
+            return (bL * lfoL * 0.9, bR * lfoR * 0.9)
+        case .nightCabin:
+            let hum = Float(sin(2 * Double.pi * 118 * t) * 0.045 + sin(2 * Double.pi * 236 * t) * 0.018)
+            return (bL * 0.75 + pL * 0.10 + hum, bR * 0.75 + pR * 0.10 + hum)
+        case .velvetSubDrone:
+            let sway = Float(0.68 + 0.32 * sin(t * 0.18))
+            let sub = Float(sin(2 * Double.pi * 65.41 * t) * 0.18 + sin(2 * Double.pi * 98.0 * t) * 0.10)
+            let fifthL = Float(sin(2 * Double.pi * 130.81 * t) * 0.05)
+            let fifthR = Float(sin(2 * Double.pi * 131.1 * t) * 0.05)
+            return ((sub + fifthL) * sway + bL * 0.24, (sub + fifthR) * sway + bR * 0.24)
+        case .hearthFire:
+            let crackL: Float = wL * wL > 0.97 ? abs(wL) * 0.38 : 0
+            let crackR: Float = wR * wR > 0.975 ? abs(wR) * 0.35 : 0
+            return (bL * 0.54 + crackL, bR * 0.54 + crackR)
+        case .restingHeartbeat:
+            phaseCounter += 1
+            let period = 22_810 // ~58 BPM
+            let pos = phaseCounter % period
+            var beat: Float = 0
+            if pos < 2_000 {
+                beat += Float(sin(2 * Double.pi * 50 * t)) * (1 - Float(pos) / 2_000) * 0.48
+            }
+            let dub = pos - 6_500
+            if dub >= 0, dub < 1_600 {
+                beat += Float(sin(2 * Double.pi * 62 * t)) * (1 - Float(dub) / 1_600) * 0.32
+            }
+            return (beat + bL * 0.06, beat + bR * 0.06)
+
+        // MARK: Mindfulness
+        case .tibetanBowls:
+            if frames >= eventAt {
+                eventAmp = 0.26
+                eventAt = frames + boundedInt(42_000...88_000)
+            }
+            eventAmp *= 0.99993
+            let shimmerL = Float(0.62 + 0.38 * sin(t * 0.23))
+            let shimmerR = Float(0.62 + 0.38 * sin(t * 0.23 + 0.6))
+            let fundamental = Float(sin(2 * Double.pi * 216 * t) * 0.16)
+            let overtone1 = Float(sin(2 * Double.pi * 432.5 * t) * 0.07)
+            let overtone2 = Float(sin(2 * Double.pi * 649 * t) * 0.035)
+            let strike = Float(sin(2 * Double.pi * 324 * t)) * eventAmp
+            return (
+                (fundamental + overtone1) * shimmerL + overtone2 + strike + bL * 0.04,
+                (fundamental + overtone1) * shimmerR + overtone2 * 0.9 + strike + bR * 0.04
+            )
+        case .breathPacedDrone:
+            // 10-second parasympathetic breath cycle: 4s smooth inhale, 6s gentle exhale.
+            let cyclePos = t.truncatingRemainder(dividingBy: 10.0)
+            let breathEnv: Double
+            if cyclePos < 4.0 {
+                let x = cyclePos / 4.0
+                breathEnv = 0.25 + 0.75 * (0.5 - 0.5 * cos(Double.pi * x))
+            } else {
+                let x = (cyclePos - 4.0) / 6.0
+                breathEnv = 0.25 + 0.75 * (0.5 + 0.5 * cos(Double.pi * x))
+            }
+            let env = Float(breathEnv)
+            let root = Float(sin(2 * Double.pi * 136.1 * t) * 0.17)
+            let fifth = Float(sin(2 * Double.pi * 204.15 * t) * 0.09)
+            let airL = pL * 0.09 * env
+            let airR = pR * 0.09 * env
+            return ((root + fifth) * env + airL, (root + fifth * 0.95) * env + airR)
+        case .sanctuaryRainBell:
+            let dropL = wL * wL > 0.93 ? wL * 0.28 : wL * 0.05
+            let dropR = wR * wR > 0.93 ? wR * 0.28 : wR * 0.05
+            if frames >= eventAt {
+                eventAmp = 0.22
+                eventAt = frames + boundedInt(55_000...110_000)
+            }
+            eventAmp *= 0.99991
+            let bell = Float(sin(2 * Double.pi * 288 * t) * 0.7 + sin(2 * Double.pi * 576 * t) * 0.3) * eventAmp
+            return (pL * 0.18 + dropL * 0.12 + bell, pR * 0.18 + dropR * 0.12 + bell * 0.92)
+        case .bodyScanPad:
+            let swell = Float(0.55 + 0.45 * sin(t * 0.14))
+            let c3 = Float(sin(2 * Double.pi * 130.81 * t) * 0.13)
+            let g3 = Float(sin(2 * Double.pi * 196.0 * t) * 0.09)
+            let d4L = Float(sin(2 * Double.pi * 293.66 * t) * 0.05)
+            let d4R = Float(sin(2 * Double.pi * 294.1 * t) * 0.05)
+            return ((c3 + g3 + d4L) * swell + bL * 0.08, (c3 + g3 + d4R) * swell + bR * 0.08)
+        case .zenChimes:
+            if frames >= eventAt {
+                eventAmp = 0.22
+                eventAt = frames + boundedInt(14_000...36_000)
+            }
+            eventAmp *= 0.9994
+            let freqs: [Double] = [523.25, 587.33, 659.25, 783.99, 880.0]
+            let f = freqs[(frames / 18_000) % freqs.count]
+            let note = Float(sin(2 * Double.pi * f * t)) * eventAmp
+            return (note + pL * 0.04, note * 0.88 + pR * 0.04)
+        case .stillness432:
+            let tone = Float(sin(2 * Double.pi * 432 * t)) * 0.11
+            return (tone + bL * 0.10, tone + bR * 0.10)
+
+        // MARK: Nature
+        case .rainOnCedar:
+            let dropL = wL * wL > 0.92 ? wL * 0.34 : wL * 0.07
+            let dropR = wR * wR > 0.92 ? wR * 0.34 : wR * 0.07
+            return (pL * 0.22 + dropL * 0.14 + bL * 0.06, pR * 0.22 + dropR * 0.14 + bR * 0.06)
+        case .nightOcean:
+            let swellL = Float(0.42 + 0.58 * sin(t * 0.21))
+            let swellR = Float(0.42 + 0.58 * sin(t * 0.21 + 0.35))
+            return (
+                bL * swellL * 0.85 + pL * 0.09 * swellL,
+                bR * swellR * 0.85 + pR * 0.09 * swellR
+            )
+        case .mountainWind:
+            let slow = 0.5 + 0.5 * sin(t * 0.13)
+            let gustL = Float(0.35 + 0.65 * slow * (0.6 + 0.4 * sin(t * 0.37)))
+            let gustR = Float(0.35 + 0.65 * slow * (0.6 + 0.4 * sin(t * 0.37 + 0.5)))
+            return ((bL * 0.68 + pL * 0.13) * gustL, (bR * 0.68 + pR * 0.13) * gustR)
+        case .forestDawn:
+            if frames >= eventAt {
+                eventAmp = 0.16
+                eventAt = frames + boundedInt(14_000...42_000)
+            }
+            eventAmp *= 0.992
+            let chirp = Float(sin(2 * Double.pi * 2400 * t)) * eventAmp
+            return (pL * 0.15 + bL * 0.12 + chirp, pR * 0.15 + bR * 0.12 + chirp * 0.7)
+        case .distantThunder:
+            if frames >= eventAt {
+                eventAmp = 0.55
+                eventAt = frames + boundedInt(34_000...95_000)
+            }
+            eventAmp *= 0.9992
+            return (
+                pL * 0.14 + bL * (0.20 + eventAmp),
+                pR * 0.14 + bR * (0.20 + eventAmp * 0.9)
+            )
+        case .mossCreek:
+            let rippleL = Float(0.6 + 0.4 * sin(t * 1.7) * sin(t * 0.43))
+            let rippleR = Float(0.6 + 0.4 * sin(t * 1.7 + 0.6) * sin(t * 0.43))
+            let bubbleL: Float = wL * wL > 0.985 ? wL * 0.09 : 0
+            let bubbleR: Float = wR * wR > 0.985 ? wR * 0.09 : 0
+            return (pL * 0.23 * rippleL + bubbleL + bL * 0.06, pR * 0.23 * rippleR + bubbleR + bR * 0.06)
+        case .nightCrickets:
+            if frames >= eventAt {
+                eventAmp = 0.10
+                phaseCounter = 0
+                eventAt = frames + boundedInt(9_000...20_000)
+            }
+            phaseCounter += 1
+            let gate: Float = phaseCounter < 6_600 && (phaseCounter / 1_100) % 2 == 0 ? 1 : 0
+            eventAmp *= 0.99985
+            let chirp = Float(sin(2 * Double.pi * 4_400 * t)) * eventAmp * gate
+            return (bL * 0.10 + pL * 0.05 + chirp, bR * 0.10 + pR * 0.05 + chirp * 0.85)
+
+        // MARK: Binaural (true stereo split + gentle warm floor)
+        case .binauralTheta6Hz:
+            let lTone = Float(sin(2 * Double.pi * 200.0 * t)) * 0.16
+            let rTone = Float(sin(2 * Double.pi * 206.0 * t)) * 0.16
+            return (lTone + bL * 0.08, rTone + bR * 0.08)
+        case .binauralDelta2Hz:
+            let lTone = Float(sin(2 * Double.pi * 160.0 * t)) * 0.16
+            let rTone = Float(sin(2 * Double.pi * 162.5 * t)) * 0.16
+            return (lTone + bL * 0.10, rTone + bR * 0.10)
+        case .alpha10HzFocus:
+            let lTone = Float(sin(2 * Double.pi * 220.0 * t)) * 0.14
+            let rTone = Float(sin(2 * Double.pi * 230.0 * t)) * 0.14
+            return (lTone + pL * 0.12, rTone + pR * 0.12)
+        case .schumann783Hz:
+            let lTone = Float(sin(2 * Double.pi * 192.0 * t)) * 0.14
+            let rTone = Float(sin(2 * Double.pi * 199.83 * t)) * 0.14
+            let pad = Float(sin(2 * Double.pi * 96.0 * t)) * 0.06
+            return (lTone + pad + bL * 0.06, rTone + pad + bR * 0.06)
+
+        // MARK: Focus
+        case .quietCafe:
+            let murmur = Float(sin(2 * Double.pi * 180 * t) * 0.035 + sin(2 * Double.pi * 240 * t) * 0.025)
+            if frames >= eventAt {
+                eventAmp = boundedFloat(0.10...0.24)
+                eventAt = frames + boundedInt(9_000...24_000)
+            }
+            eventAmp *= 0.96
+            let cup = Float(sin(2 * Double.pi * 1800 * t)) * eventAmp
+            return (pL * 0.21 + bL * 0.11 + murmur + cup, pR * 0.21 + bR * 0.11 + murmur + cup * 0.75)
+        case .lofiStudy:
+            phaseCounter += 1
+            let beat = 18_900
+            let pos = phaseCounter % beat
+            let kick = pos < 900 ? Float(sin(2 * Double.pi * 55 * t)) * (1 - Float(pos) / 900) * 0.42 : 0
+            let snarePos = (phaseCounter + beat / 2) % beat
+            let snare = snarePos < 500 ? wL * (1 - Float(snarePos) / 500) * 0.16 : 0
+            let pad = Float(sin(2 * Double.pi * 196 * t) * 0.07 + sin(2 * Double.pi * 246.94 * t) * 0.05)
+            let vinylL: Float = wL * wL > 0.995 ? wL * 0.07 : wL * 0.01
+            let vinylR: Float = wR * wR > 0.995 ? wR * 0.07 : wR * 0.01
+            return (kick + snare + pad + vinylL, kick + snare * 0.9 + pad + vinylR)
+        case .deepFocusPulse:
+            let pulse = Float(0.55 + 0.45 * sin(t * 0.4))
+            let drone = Float(sin(2 * Double.pi * 110 * t)) * 0.12
+            return ((drone + bL * 0.10) * pulse, (drone + bR * 0.10) * pulse)
+        case .clarityPinkAlpha:
+            let shimmer = Float(0.75 + 0.25 * sin(t * 0.25))
+            let lAlpha = Float(sin(2 * Double.pi * 240.0 * t)) * 0.06 * shimmer
+            let rAlpha = Float(sin(2 * Double.pi * 252.0 * t)) * 0.06 * shimmer
+            return (pL * 0.20 + lAlpha, pR * 0.20 + rAlpha)
+        }
+    }
+
+    private static func pinkNoise(_ white: Float, state: inout [Float]) -> Float {
+        state[0] = 0.99886 * state[0] + white * 0.0555179
+        state[1] = 0.99332 * state[1] + white * 0.0750759
+        state[2] = 0.96900 * state[2] + white * 0.1538520
+        state[3] = 0.86650 * state[3] + white * 0.3104856
+        state[4] = 0.55000 * state[4] + white * 0.5329522
+        state[5] = -0.7616 * state[5] - white * 0.0168980
+        let v = state[0] + state[1] + state[2] + state[3] + state[4] + state[5] + state[6] + white * 0.5362
+        state[6] = white * 0.115926
+        return v * 0.11
+    }
+
+    private static func nextWhite(_ rng: inout UInt32) -> Float {
+        rng = rng &* 1_664_525 &+ 1_013_904_223
+        let bits = (rng >> 8) & 0x00FF_FFFF
+        return Float(bits) / 16_777_216.0 * 2 - 1
+    }
+
+    private mutating func nextUnit() -> Float {
+        rngL = rngL &* 1_664_525 &+ 1_013_904_223
+        let bits = (rngL >> 8) & 0x00FF_FFFF
+        return Float(bits) / 16_777_216.0
+    }
+
+    private mutating func boundedInt(_ range: ClosedRange<Int>) -> Int {
+        let span = range.upperBound - range.lowerBound + 1
+        guard span > 0 else { return range.lowerBound }
+        let offset = min(span - 1, Int(Double(nextUnit()) * Double(span)))
+        return range.lowerBound + offset
+    }
+
+    private mutating func boundedFloat(_ range: ClosedRange<Float>) -> Float {
+        range.lowerBound + nextUnit() * (range.upperBound - range.lowerBound)
+    }
+}
+

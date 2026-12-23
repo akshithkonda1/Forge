@@ -66,7 +66,7 @@ struct ProgressPageView: View {
                 .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.94))
         .accessibilityLabel("Ask ARIA about progress")
     }
 
@@ -109,13 +109,20 @@ struct ProgressPageView: View {
     @ViewBuilder
     private var loadedContent: some View {
         MonthlySummaryView()
+            .forgeScrollDepth()
         TimeRangePicker(selection: $selectedTimeRange)
         QuickStatsOverviewView(timeRange: selectedTimeRange)
+            .forgeScrollDepth()
         CalendarHeatmapView()
+            .forgeScrollDepth()
         PersonalRecordsBoardView()
+            .forgeScrollDepth()
         WorkoutHistoryListView()
+            .forgeScrollDepth()
         StreaksAndMilestonesView()
+            .forgeScrollDepth()
         BehavioralInsightView()
+            .forgeScrollDepth()
     }
 }
 
@@ -188,7 +195,7 @@ struct MonthlySummaryView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.96))
         .accessibilityHint(selected ? "Shows the month as a whole" : "Explains this number")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

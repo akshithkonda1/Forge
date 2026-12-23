@@ -113,4 +113,17 @@ final class OnboardingGraphLockTests: XCTestCase {
         XCTAssertFalse(AriaOnboardingGuide.welcomeSpokenLine.contains("I'm Aria"))
         XCTAssertFalse(AriaOnboardingGuide.welcomeSpokenLine.isEmpty)
     }
+
+    @MainActor
+    func testJumpToNameFromReadyReturnsToNameBeat() {
+        let coordinator = OnboardingCoordinator()
+        coordinator.step = .ready
+        coordinator.jumpToName()
+        XCTAssertEqual(coordinator.step, .name)
+
+        coordinator.isCompleting = true
+        coordinator.step = .ready
+        coordinator.jumpToName()
+        XCTAssertEqual(coordinator.step, .ready)
+    }
 }

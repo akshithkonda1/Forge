@@ -6,14 +6,24 @@ import ForgeCore
 // different apps that happen to share a bundle.
 
 enum WidgetChrome {
-    /// Flat Forge field. `accent` is kept for call-site compatibility; the
-    /// widget's color lives in its number, not a wash.
+    /// Forge field with a calm radial depth wash tinted by the widget's primary signal.
     static func background(accent: Color) -> some View {
-        ForgePalette.background
+        ZStack {
+            ForgePalette.background
+            RadialGradient(
+                colors: [accent.opacity(0.16), Color.clear],
+                center: .topTrailing,
+                startRadius: 4,
+                endRadius: 150
+            )
+        }
     }
 
-    static func eyebrow(_ text: String, color: Color) -> some View {
-        HStack(spacing: 5) {
+    static func eyebrow(_ text: String, color: Color, showNest: Bool = true) -> some View {
+        HStack(spacing: 6) {
+            if showNest {
+                ForgeNestBadgeView(size: 13)
+            }
             Text(text.uppercased())
                 .font(ForgeType.Compact.caption)
                 .tracking(ForgeType.eyebrowTracking)

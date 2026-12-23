@@ -43,12 +43,13 @@ struct WorkoutHistoryListView: View {
     }
 
     private func shareText(for workout: WorkoutHistory) -> String {
+        let system = store.profile.userProfile.measurementSystem
         var parts = ["\(workout.name) — \(ForgeDates.displayWeekdayDate(workout.date))",
                      "\(workout.duration) min \(workout.type.label.lowercased())"]
         if workout.volume > 0 {
-            parts.append(String(format: "%.1fk lbs total volume", Double(workout.volume) / 1000))
+            parts.append("\(TrainingWeight.volume(workout.volume, system)) \(TrainingWeight.unit(system)) total volume")
         }
-        parts.append("Logged with Forge 🔥")
+        parts.append("Logged with Forge")
         return parts.joined(separator: "\n")
     }
 
@@ -109,6 +110,7 @@ struct WorkoutHistoryListView: View {
                 accessibilityLabel: showFilters ? "Hide workout filters" : "Show workout filters",
                 tinted: showFilters || isFiltering
             ) {
+                ForgeHaptics.play(.selection)
                 withAnimation(motion) { showFilters.toggle() }
             }
         }
@@ -141,7 +143,10 @@ struct WorkoutHistoryListView: View {
                 .foregroundStyle(Color.textPrimary)
                 .submitLabel(.search)
             if !searchText.isEmpty {
-                Button(action: { searchText = "" }) {
+                Button(action: {
+                    ForgeHaptics.play(.selection)
+                    searchText = ""
+                }) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: FDS.Icon.md))
                         .foregroundStyle(Color.textTertiary)
@@ -172,6 +177,7 @@ struct WorkoutHistoryListView: View {
                     systemImage: "magnifyingglass"
                 )
                 ForgeTextLink(title: "Clear filters", accent: .ember) {
+                    ForgeHaptics.play(.selection)
                     searchText = ""
                     selectedFilterType = nil
                 }
@@ -223,13 +229,25 @@ struct WorkoutHistoryListView: View {
         return (key, "Week of \(label)")
     }
 
+    private func weekMeta(for workouts: [WorkoutHistory]) -> String {
+        let mins = workouts.reduce(0) { $0 + $1.duration }
+        let countLabel = workouts.count == 1 ? "1 session" : "\(workouts.count) sessions"
+        return mins > 0 ? "\(countLabel) · \(mins)m" : countLabel
+    }
+
     private var weekList: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForEach(weekGroups) { group in
                 VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
-                    ForgeSectionHeader(title: group.title)
-                    ForEach(group.workouts) { workout in
+                    ForgeCardHeader(group.title, meta: weekMeta(for: group.workouts))
+                    ForEach(Array(group.workouts.enumerated()), id: \.element.id) { idx, workout in
                         workoutRow(workout)
+                        if idx < group.workouts.count - 1 {
+                            Rectangle()
+                                .fill(Color.forgeSeparator)
+                                .frame(height: 0.5)
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
             }
@@ -242,15 +260,16 @@ struct WorkoutHistoryListView: View {
         let isOpen = selectedWorkout?.id == workout.id
         // Only the header row toggles expansion. The expanded section holds
         // its own ShareLink, and nesting buttons would fire both on tap.
-        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+        return VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
             Button(action: {
+                ForgeHaptics.play(.selection)
                 withAnimation(motion) {
                     selectedWorkout = isOpen ? nil : workout
                 }
             }) {
                 rowHeader(workout, isOpen: isOpen)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.985))
             .accessibilityLabel(rowAccessibilityLabel(workout))
             .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
             .accessibilityHint(isOpen ? "Hides workout details" : "Shows workout details")
@@ -269,17 +288,21 @@ struct WorkoutHistoryListView: View {
                 Text(workout.name)
                     .font(HomeType.status)
                     .foregroundStyle(Color.textPrimary)
+                    .multilineTextAlignment(.leading)
                     .lineLimit(2)
                 Text(rowSubtitle(workout))
                     .font(HomeType.body)
                     .foregroundStyle(Color.textTertiary)
+                    .monospacedDigit()
                     .lineLimit(2)
             }
             .layoutPriority(1)
             Spacer(minLength: FDS.Spacing.xs)
-            Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+            Image(systemName: "chevron.down")
                 .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                 .foregroundStyle(Color.textMuted)
+                .rotationEffect(.degrees(isOpen ? 180 : 0))
+                .animation(motion, value: isOpen)
                 .accessibilityHidden(true)
         }
         .padding(.vertical, ForgeLayout.rowVerticalPadding)
@@ -288,9 +311,10 @@ struct WorkoutHistoryListView: View {
     }
 
     private func rowSubtitle(_ workout: WorkoutHistory) -> String {
+        let system = store.profile.userProfile.measurementSystem
         var parts = [ForgeDates.displayWeekdayDate(workout.date), "\(workout.duration) min"]
         if workout.volume > 0 {
-            parts.append(String(format: "%.1fk lbs", Double(workout.volume) / 1000))
+            parts.append("\(TrainingWeight.volume(workout.volume, system)) \(TrainingWeight.unit(system))")
         }
         return parts.joined(separator: " · ")
     }
@@ -300,30 +324,40 @@ struct WorkoutHistoryListView: View {
     }
 
     private func expandedDetails(_ workout: WorkoutHistory) -> some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
             ForgeStatGrid(columns: 3) {
-                StatBadge(label: "Duration", value: "\(workout.duration)", unit: "min")
-                StatBadge(
+                ForgeStatTile(label: "Duration", value: "\(workout.duration)", unit: "min", energy: .ember, icon: "clock.fill")
+                ForgeStatTile(
                     label: "Volume",
                     value: workout.volume > 0 ? TrainingWeight.volume(workout.volume, store.profile.userProfile.measurementSystem) : "—",
-                    unit: workout.volume > 0 ? TrainingWeight.unit(store.profile.userProfile.measurementSystem) : ""
+                    unit: workout.volume > 0 ? TrainingWeight.unit(store.profile.userProfile.measurementSystem) : nil,
+                    energy: .steel,
+                    icon: "scalemass.fill"
                 )
-                StatBadge(label: "Intensity", value: workout.intensity.label, unit: "")
+                ForgeStatTile(
+                    label: "Intensity",
+                    value: workout.intensity.label,
+                    energy: TrainIntensityChrome.tone(workout.intensity),
+                    icon: "bolt.fill"
+                )
             }
 
             ShareLink(item: shareText(for: workout)) {
                 shareLabel
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.985))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .forgeWell()
     }
 
     private var shareLabel: some View {
         HStack(spacing: FDS.Spacing.sm) {
             Image(systemName: "square.and.arrow.up")
                 .font(.system(size: ForgeUX.icon, weight: .semibold))
+                .accessibilityHidden(true)
             Text("Share Workout")
-                .font(HomeType.label)
+                .font(HomeType.status)
                 .lineLimit(1)
                 .minimumScaleFactor(ForgeLayout.labelMinScale)
         }

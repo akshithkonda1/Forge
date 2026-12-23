@@ -27,6 +27,7 @@ struct PeriodEndFeedbackView: View {
     @State private var wantLess: Set<PeriodCoachingTopic> = []
     @State private var notes = ""
     @State private var submittedSummary: String?
+    @State private var showFutureTopics = false
 
     /// One accent for every selection on this form.
     private let accent = Color.aurora
@@ -34,7 +35,7 @@ struct PeriodEndFeedbackView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+                ForgeScreenStack(top: FDS.Spacing.lg) {
                     header
                     privacyBanner
                     periodCard
@@ -46,8 +47,6 @@ struct PeriodEndFeedbackView: View {
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .forgeScreenInsets(top: FDS.Spacing.lg)
             }
             .scrollDismissesKeyboard(.interactively)
             .forgeScreenBackground(accent: accent)
@@ -72,13 +71,17 @@ struct PeriodEndFeedbackView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-            Text("How was your period?")
-                .font(HomeType.sessionTitle)
-                .foregroundStyle(Color.textPrimary)
-                .forgeWrapping()
-                .accessibilityAddTraits(.isHeader)
-            Text("\(episode.dayCount) day\(episode.dayCount == 1 ? "" : "s") · ended \(shortDate(episode.endDayKey)). A few optional questions help ARIA learn what actually works for you.")
+            HStack(spacing: ForgeLayout.rowGap) {
+                ARIAIdentityMark(state: .idle, mood: .calm, size: 28, amplitude: 0.22)
+                Text("How was your period?")
+                    .font(HomeType.sessionTitle)
+                    .foregroundStyle(Color.textPrimary)
+                    .forgeWrapping()
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Text("\(ForgePlural.count(episode.dayCount, "day")) · ended \(shortDate(episode.endDayKey)). A few optional questions help ARIA learn what actually works for you.")
                 .font(HomeType.body)
+                .monospacedDigit()
                 .foregroundStyle(Color.textSecondary)
                 .forgeWrapping()
         }
@@ -87,7 +90,7 @@ struct PeriodEndFeedbackView: View {
     private var privacyBanner: some View {
         HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
             Image(systemName: "lock.shield.fill")
-                .font(ForgeFont.sans(14, weight: .semibold, relativeTo: .subheadline))
+                .font(ForgeFont.sans(FDS.Icon.sm, weight: .semibold, relativeTo: .subheadline))
                 .foregroundStyle(Color.vitality)
                 .accessibilityHidden(true)
             Text(CyclePrivacy.shortPromise)
@@ -113,6 +116,7 @@ struct PeriodEndFeedbackView: View {
             flowQuestion
         }
         .forgeContentCard(tint: accent)
+        .privacySensitive()
     }
 
     private var severityQuestion: some View {
@@ -152,14 +156,26 @@ struct PeriodEndFeedbackView: View {
             title: "PEAK PAIN",
             subtitle: "0 = none · 10 = worst — optional, just helps readiness coaching"
         ) {
-            VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
                 painReadout
                 Slider(value: $peakPain, in: 0...10, step: 1)
                     .tint(painTint)
                     .frame(minHeight: ForgeUX.minTap)
                     .accessibilityLabel("Peak pain")
                     .accessibilityValue("\(painValue) of 10, \(painBand)")
+                HStack {
+                    Text("0")
+                    Spacer(minLength: FDS.Spacing.sm)
+                    Text("5")
+                    Spacer(minLength: FDS.Spacing.sm)
+                    Text("10")
+                }
+                .font(HomeType.micro)
+                .monospacedDigit()
+                .foregroundStyle(Color.textTertiary)
+                .accessibilityHidden(true)
             }
+            .forgeWell()
         }
     }
 
@@ -168,12 +184,14 @@ struct PeriodEndFeedbackView: View {
             HStack(alignment: .firstTextBaseline, spacing: ForgeLayout.pairGap) {
                 Text("\(painValue)")
                     .font(HomeType.metric)
+                    .monospacedDigit()
                     .foregroundStyle(painTint)
                     .forgeSingleLine()
                     .contentTransition(.numericText())
                     .animation(reduceMotion ? nil : ForgeMotion.snappy, value: painValue)
                 Text("/ 10")
                     .font(HomeType.micro)
+                    .monospacedDigit()
                     .foregroundStyle(Color.textTertiary)
             }
             Spacer(minLength: 0)
@@ -231,6 +249,7 @@ struct PeriodEndFeedbackView: View {
             stressQuestion
         }
         .forgeContentCard(tint: accent)
+        .privacySensitive()
     }
 
     private var sleepQuestion: some View {
@@ -284,7 +303,8 @@ struct PeriodEndFeedbackView: View {
     // MARK: - Card 3: Coaching
 
     private var coachingCard: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+        let extraCount = wantMore.count + wantLess.count
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader("Coaching", tint: accent)
             helpfulnessQuestion
             topicQuestion(
@@ -299,18 +319,39 @@ struct PeriodEndFeedbackView: View {
                 selection: $whatDidntHelp,
                 tint: ForgeProgressChrome.miss
             )
-            topicQuestion(
-                title: "Want more of",
-                subtitle: "Coaching to lean into next cycle",
-                selection: $wantMore,
-                tint: accent
-            )
-            topicQuestion(
-                title: "Want less of",
-                subtitle: "Optional — things to skip",
-                selection: $wantLess,
-                tint: Color.steel
-            )
+
+            Rectangle()
+                .fill(Color.forgeSeparator)
+                .frame(height: 0.5)
+                .accessibilityHidden(true)
+
+            ForgeTextLink(
+                title: extraCount > 0 ? "Next cycle topics (\(extraCount) picked)" : "Tailor next cycle’s topics",
+                accent: accent,
+                expanded: showFutureTopics
+            ) {
+                withAnimation(reduceMotion ? nil : ForgeMotion.smooth) {
+                    showFutureTopics.toggle()
+                }
+            }
+
+            if showFutureTopics {
+                VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                    topicQuestion(
+                        title: "Want more of",
+                        subtitle: "Coaching to lean into next cycle",
+                        selection: $wantMore,
+                        tint: accent
+                    )
+                    topicQuestion(
+                        title: "Want less of",
+                        subtitle: "Optional — things to skip",
+                        selection: $wantLess,
+                        tint: Color.steel
+                    )
+                }
+                .forgeTransition(.opacity)
+            }
         }
         .forgeContentCard(tint: accent)
     }
@@ -376,6 +417,7 @@ struct PeriodEndFeedbackView: View {
                 .accessibilityLabel("Notes for next time")
         }
         .forgeContentCard(tint: accent)
+        .privacySensitive()
     }
 
     // MARK: - Shared form pieces
@@ -413,6 +455,7 @@ struct PeriodEndFeedbackView: View {
             if let submittedSummary {
                 ForgeToast(title: submittedSummary, energy: .vitality)
                     .lineLimit(3)
+                    .forgeTransition(.move(edge: .bottom).combined(with: .opacity))
             }
             ForgePrimaryButton(
                 title: "Save & teach ARIA",
@@ -422,6 +465,7 @@ struct PeriodEndFeedbackView: View {
             )
             .disabled(submittedSummary != nil)
         }
+        .animation(reduceMotion ? nil : ForgeMotion.smooth, value: submittedSummary)
         .padding(.horizontal, ForgeLayout.screenInset)
         .padding(.top, FDS.Spacing.sm)
         .padding(.bottom, FDS.Spacing.sm)

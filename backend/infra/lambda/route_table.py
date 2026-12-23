@@ -244,6 +244,14 @@ ROUTES: tuple[Route, ...] = (
         lambda m, r: m.handle_post_cycle_report_upload(r.user_id, r.body),
         group=GROUP_WRITE,
     ),
+    # Stateless Cycle Health predictive model: pure stdlib computation, no
+    # DynamoDB writes (not even a rate-limit counter row) so cycle predictions
+    # leave no server-side trace.
+    _route(
+        "POST", "/cycle/predict", "routes.cycle",
+        lambda m, r: m.handle_post_cycle_predict(r.user_id, r.body),
+        group=GROUP_READ,
+    ),
     _route(
         "POST", "/chat/threads/current/messages", "routes.chat",
         lambda m, r: m.handle_post_chat_message(r.user_id, r.body),

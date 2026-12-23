@@ -78,6 +78,11 @@ final class ForgeAlarmStore: ObservableObject {
         persistAndSchedule()
     }
 
+    func remove(id: UUID) {
+        alarms.removeAll { $0.id == id }
+        persistAndSchedule()
+    }
+
     func setSunriseEnabled(_ on: Bool) {
         sunriseEnabled = on
         defaults.set(on, forKey: sunriseKey)
@@ -599,6 +604,10 @@ struct AlarmTab: View {
         showEditor = true
     }
 
+    private func isExisting(_ alarm: ForgeAlarm) -> Bool {
+        store.alarms.contains { $0.id == alarm.id }
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
@@ -628,9 +637,15 @@ struct AlarmTab: View {
         }
         .sheet(isPresented: $showEditor) {
             if let alarm = editingAlarm {
-                AlarmEditorSheet(alarm: alarm) { updated in
-                    store.upsert(updated)
-                }
+                AlarmEditorSheet(
+                    alarm: alarm,
+                    onSave: { updated in
+                        store.upsert(updated)
+                    },
+                    onDelete: isExisting(alarm) ? {
+                        store.remove(id: alarm.id)
+                    } : nil
+                )
             }
         }
     }
@@ -638,7 +653,7 @@ struct AlarmTab: View {
     @ViewBuilder
     private var nextBlock: some View {
         if let next = store.next {
-            NextAlarmHero(alarm: next)
+            NextAlarmHero(alarm: next, onEdit: { startEditing(next) })
         } else {
             ForgeEmptyStateCard(
                 icon: "alarm.fill",
@@ -669,24 +684,32 @@ struct AlarmTab: View {
                         .forgeWrapping()
                 }
                 .layoutPriority(1)
-                Spacer(minLength: 0)
+                Spacer(minLength: ForgeLayout.pairGap)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .foregroundStyle(Color.textTertiary)
+                    .accessibilityHidden(true)
             }
             .frame(minHeight: ForgeUX.minTap)
             .forgeContentCard(tint: .steel)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle())
         .accessibilityLabel("Test the wake-up screen now")
         .accessibilityHint("Rings the full wake screen with sound right away")
     }
 
     private var alarmsCard: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader(title: "Alarms") {
-                ForgeTextLink(title: "New", accent: .steel) {
-                    startNewAlarm()
+        let activeCount = store.alarms.filter(\.isEnabled).count
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader(title: "Alarms", tint: .steel) {
+                HStack(spacing: FDS.Spacing.sm) {
+                    ForgeCardMeta(text: "\(activeCount)/\(store.alarms.count) on", color: .textTertiary)
+                    ForgeTextLink(title: "New", accent: .steel) {
+                        startNewAlarm()
+                    }
+                    .accessibilityHint("Adds an alarm")
                 }
-                .accessibilityHint("Adds an alarm")
             }
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                 ForEach(store.alarms) { alarm in
@@ -704,8 +727,10 @@ struct AlarmTab: View {
 
 struct NextAlarmHero: View {
     let alarm: ForgeAlarm
+    var onEdit: (() -> Void)? = nil
     @ObservedObject private var hk = HealthKitSleepService.shared
     @ObservedObject private var store = ForgeAlarmStore.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     private var timeString: String {
         alarm.time.formatted(date: .omitted, time: .shortened)
@@ -715,37 +740,59 @@ struct NextAlarmHero: View {
         AlarmDayText.visible(alarm.days)
     }
 
-    private var untilString: String {
-        guard let fire = SleepWakeEngine.nextHardFire(alarm: alarm) else { return alarm.label }
-        return "\(alarm.label) · \(SleepWakeEngine.countdownLabel(until: fire))"
+    private var soundTitle: String {
+        alarm.customTone?.title ?? alarm.sound.rawValue
+    }
+
+    private func untilString(at now: Date) -> String {
+        guard let fire = SleepWakeEngine.nextHardFire(alarm: alarm, now: now) else { return alarm.label }
+        return "\(alarm.label) · \(SleepWakeEngine.countdownLabel(until: fire, now: now))"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Next", tint: .steel)
-            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                Text(timeString)
-                    .font(HomeType.metric)
-                    .foregroundStyle(Color.textPrimary)
-                    .monospacedDigit()
-                    .forgeSingleLine()
-                    .contentTransition(.numericText())
-                Text("\(untilString) · \(daysString)")
-                    .font(HomeType.body)
-                    .foregroundStyle(Color.textSecondary)
-                    .forgeWrapping()
+        TimelineView(.animation(minimumInterval: 30, paused: scenePhase != .active)) { context in
+            let until = untilString(at: context.date)
+            VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+                ForgeCardHeader(title: "Next", tint: .steel) {
+                    if let onEdit {
+                        ForgeTextLink(title: "Edit", accent: .steel, action: onEdit)
+                            .accessibilityHint("Edits this alarm")
+                    }
+                }
+                VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                    Text(timeString)
+                        .font(HomeType.metric)
+                        .foregroundStyle(Color.textPrimary)
+                        .monospacedDigit()
+                        .forgeSingleLine()
+                        .contentTransition(.numericText())
+                    Text("\(until) · \(daysString)")
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .monospacedDigit()
+                        .forgeWrapping()
+                    HStack(spacing: FDS.Spacing.xs) {
+                        Image(systemName: alarm.customTone?.icon ?? alarm.sound.icon)
+                            .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                            .foregroundStyle(Color.steel)
+                            .accessibilityHidden(true)
+                        Text(soundTitle)
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                            .lineLimit(1)
+                    }
+                }
+                if alarm.isSmartWake {
+                    let lead = hk.adaptiveSmartWakeMinutes(base: alarm.smartWakeWindow, depth: store.sleeperDepth)
+                    Text("Smart wake opens \(lead) min earlier tonight. Hard alarm still fires.")
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textTertiary)
+                        .forgeWrapping()
+                }
             }
-            if alarm.isSmartWake {
-                let lead = hk.adaptiveSmartWakeMinutes(base: alarm.smartWakeWindow, depth: store.sleeperDepth)
-                Text("Smart wake opens \(lead) min earlier tonight. Hard alarm still fires.")
-                    .font(HomeType.body)
-                    .foregroundStyle(Color.textTertiary)
-                    .forgeWrapping()
-            }
+            .forgeContentCard(tint: .steel)
+            .accessibilityElement(children: .contain)
         }
-        .forgeContentCard(tint: .steel)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Next alarm \(alarm.label), \(timeString), \(daysString). \(untilString)")
     }
 }
 
@@ -766,6 +813,10 @@ struct AlarmRow: View {
 
     private var daysSpoken: String {
         AlarmDayText.spoken(alarm.days)
+    }
+
+    private var soundTitle: String {
+        alarm.customTone?.title ?? alarm.sound.rawValue
     }
 
     private var timeColor: Color {
@@ -800,7 +851,7 @@ struct AlarmRow: View {
                             ForgeVibeChip(label: "Smart", energy: .steel)
                         }
                     }
-                    Text("\(alarm.label) · \(daysStr)")
+                    Text("\(alarm.label) · \(daysStr) · \(soundTitle)")
                         .font(HomeType.body)
                         .foregroundStyle(detailColor)
                         .forgeWrapping()
@@ -808,8 +859,8 @@ struct AlarmRow: View {
                 .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Edit \(alarm.label) alarm, \(timeStr), \(daysSpoken). \(alarm.isSmartWake ? "Smart wake on." : "") \(alarm.isEnabled ? "Enabled." : "Off.")")
+            .buttonStyle(ForgePressStyle(scale: 0.985))
+            .accessibilityLabel("Edit \(alarm.label) alarm, \(timeStr), \(daysSpoken), sound \(soundTitle). \(alarm.isSmartWake ? "Smart wake on." : "") \(alarm.isEnabled ? "Enabled." : "Off.")")
             .accessibilityHint("Opens the alarm editor")
             Toggle("", isOn: enabledBinding)
                 .tint(.steel)
@@ -817,7 +868,7 @@ struct AlarmRow: View {
                 .accessibilityLabel("\(alarm.label) alarm, \(timeStr), \(daysSpoken). \(alarm.isEnabled ? "On" : "Off")")
         }
         .opacity(alarm.isEnabled ? 1 : 0.6)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: alarm.isEnabled)
+        .animation(reduceMotion ? nil : ForgeMotion.snappy, value: alarm.isEnabled)
     }
 }
 
@@ -827,6 +878,7 @@ struct AlarmEditorSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .caption) private var dayCircleSize: CGFloat = 36
     let onSave: (ForgeAlarm) -> Void
+    var onDelete: (() -> Void)? = nil
     @State private var selectedSoundCategory = "All"
     @State private var showSongPicker = false
     @State private var showFileImporter = false
@@ -841,9 +893,10 @@ struct AlarmEditorSheet: View {
         Binding(get: { alarm.effectiveMaxVolume }, set: { alarm.maxVolume = $0 })
     }
 
-    init(alarm: ForgeAlarm, onSave: @escaping (ForgeAlarm) -> Void) {
+    init(alarm: ForgeAlarm, onSave: @escaping (ForgeAlarm) -> Void, onDelete: (() -> Void)? = nil) {
         _alarm = State(initialValue: alarm)
         self.onSave = onSave
+        self.onDelete = onDelete
     }
 
     var filteredSounds: [AlarmSoundOption] {
@@ -878,13 +931,22 @@ struct AlarmEditorSheet: View {
                         snoozeCard
                         volumeCard
                         smartWakeCard
+                        if let onDelete {
+                            ForgeSecondaryButton(title: "Delete alarm", icon: "trash", accent: .danger) {
+                                ForgeHaptics.play(.warning)
+                                preview.stop()
+                                onDelete()
+                                dismiss()
+                            }
+                            .accessibilityHint("Removes this alarm")
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .forgeScreenInsets(top: FDS.Spacing.lg)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
-            .navigationTitle("Edit Alarm")
+            .navigationTitle(onDelete == nil ? "New Alarm" : "Edit Alarm")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1100,8 +1162,23 @@ struct AlarmEditorSheet: View {
 
     /// Seven cells need the sheet inset, not a card inset, to stay 44 pt wide.
     private var repeatSection: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
-            ForgeCardHeader("REPEAT")
+        let daySet = Set(alarm.days)
+        let isWeekdays = daySet == Set([2, 3, 4, 5, 6])
+        let isWeekends = daySet == Set([1, 7])
+        let isEveryDay = daySet.isEmpty || daySet.count >= 7
+        return VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+            ForgeCardHeader("REPEAT", meta: AlarmDayText.visible(alarm.days), metaColor: .steel)
+            ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.interactiveChipLineGap) {
+                ForgeChipButton(label: "Weekdays", energy: .steel, selected: isWeekdays) {
+                    alarm.days = [2, 3, 4, 5, 6]
+                }
+                ForgeChipButton(label: "Weekends", energy: .steel, selected: isWeekends) {
+                    alarm.days = [1, 7]
+                }
+                ForgeChipButton(label: "Every day", energy: .steel, selected: isEveryDay) {
+                    alarm.days = [1, 2, 3, 4, 5, 6, 7]
+                }
+            }
             if dynamicTypeSize.isAccessibilitySize {
                 dayChips
             } else {
@@ -1144,7 +1221,7 @@ struct AlarmEditorSheet: View {
         let active = alarm.days.contains(day.rawValue)
         let diameter = min(ForgeLayout.scaledCap(dayCircleSize, base: 36, maxGrowth: 1.15), 40)
         let fill: Color = active ? Color.steel : Color.surfaceElevated
-        let edge: Color = active ? Color.steel.opacity(0.4) : Color.white.opacity(0.12)
+        let edge: Color = active ? Color.steel.opacity(0.48) : Color.wellBorder
         let ink: Color = active ? Color.white : Color.textSecondary
         return Button {
             ForgeHaptics.play(.selection)
@@ -1160,7 +1237,8 @@ struct AlarmEditorSheet: View {
                 .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.94))
+        .forgeAnimation(ForgeMotion.snappy, value: active)
         .accessibilityLabel(day.full)
         .accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -1172,6 +1250,7 @@ struct AlarmEditorSheet: View {
                 .font(HomeType.body)
                 .foregroundStyle(Color.textPrimary)
                 .tint(.steel)
+                .submitLabel(.done)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .forgeWell()
         }
@@ -1180,7 +1259,7 @@ struct AlarmEditorSheet: View {
 
     private var soundCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("WAKE SOUND")
+            ForgeCardHeader("WAKE SOUND", meta: alarm.customTone?.title ?? alarm.sound.rawValue, metaColor: .steel)
             yourSoundSection
             if alarm.customTone != nil {
                 Text("Backup tone: it rings if your sound can't, and takes over if you sleep through.")
@@ -1214,7 +1293,7 @@ struct AlarmEditorSheet: View {
                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.92))
         .accessibilityLabel(playing ? "Stop preview" : "Preview \(name)")
     }
 
@@ -1235,16 +1314,23 @@ struct AlarmEditorSheet: View {
                         .lineLimit(2)
                     Spacer(minLength: ForgeLayout.pairGap)
                     if selected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: FDS.Icon.xs, weight: .bold))
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: FDS.Icon.md, weight: .semibold))
                             .foregroundStyle(Color.steel)
                             .accessibilityHidden(true)
                     }
                 }
+                .padding(.horizontal, selected ? FDS.Spacing.sm : 0)
+                .padding(.vertical, selected ? FDS.Spacing.xs : 0)
                 .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
+                        .fill(selected ? Color.steel.opacity(0.10) : Color.clear)
+                )
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.985))
+            .forgeAnimation(ForgeMotion.snappy, value: selected)
             .accessibilityLabel(sound.rawValue)
             .accessibilityAddTraits(selected ? .isSelected : [])
             previewButton(playing: preview.playingID == sound.rawValue, name: sound.rawValue) {
@@ -1313,6 +1399,7 @@ struct AlarmEditorSheet: View {
             }
         }
         .forgeContentCard()
+        .forgeAnimation(ForgeMotion.snappy, value: alarm.gradualVolume)
     }
 
     private var rampBlock: some View {
@@ -1361,6 +1448,7 @@ struct AlarmEditorSheet: View {
             }
         }
         .forgeContentCard()
+        .forgeAnimation(ForgeMotion.snappy, value: alarm.isSmartWake)
     }
 
     private var smartWindowBlock: some View {

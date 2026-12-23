@@ -63,7 +63,7 @@ enum TargetMuscle: String, CaseIterable, Identifiable, Hashable {
     var accent: Color {
         switch region {
         case .push: return .ember
-        case .pull: return Color(hex: "38BDF8")
+        case .pull: return Color.steelLight
         case .legs: return Color.aurora
         case .core: return .success
         case .conditioning: return .warning
@@ -689,7 +689,7 @@ enum ExerciseLibrary {
         var accent: Color {
             switch self {
             case .calisthenics: return .ember
-            case .sports: return Color(hex: "38BDF8")
+            case .sports: return Color.steelLight
             case .weights: return .steel
             case .conditioning: return .warning
             case .mobility: return .success
@@ -1040,7 +1040,7 @@ extension TargetMuscle.Region {
     var accent: Color {
         switch self {
         case .push: return .ember
-        case .pull: return Color(hex: "38BDF8")
+        case .pull: return Color.steelLight
         case .legs: return Color.aurora
         case .core: return .success
         case .conditioning: return .warning

@@ -1,7 +1,116 @@
 import Foundation
+import Observation
 import ActivityKit
 import WatchConnectivity
 import ForgeCore
+
+// MARK: - PhoneStreamMonitor (iOS app target)
+
+@MainActor
+@Observable
+final class PhoneStreamMonitor {
+    struct StreamEvent: Identifiable, Equatable {
+        let id = UUID()
+        let timestamp: Date
+        let inbound: Bool
+        let label: String
+        let transport: String
+        let succeeded: Bool
+    }
+
+    var activationState: WCSessionActivationState = .notActivated
+    var isPaired: Bool = false
+    var isWatchAppInstalled: Bool = false
+    var isReachable: Bool = false
+    var isLiveActivityActive: Bool = false
+    var packetsReceived: Int = 0
+    var configPushesSent: Int = 0
+    var pongsSent: Int = 0
+    var lastInboundKind: String?
+    var lastTransport: String?
+    var lastInboundAt: Date?
+    var lastConfigPushAt: Date?
+    var lastConfigTransport: String?
+    var lastRoundTripMs: Int?
+    var lastError: String?
+    var isPinging: Bool = false
+    var recentEvents: [StreamEvent] = []
+
+    var statusLabel: String {
+        if let _ = lastError { return "Attention" }
+        if !isPaired { return "No Watch paired" }
+        if !isWatchAppInstalled { return "Watch app missing" }
+        if isReachable { return "Live · Direct" }
+        if activationState == .activated { return "Connected · Background" }
+        return "Standby"
+    }
+
+    nonisolated init() {}
+
+    func syncSession(
+        activation: WCSessionActivationState,
+        paired: Bool,
+        watchInstalled: Bool,
+        reachable: Bool,
+        error: String? = nil
+    ) {
+        activationState = activation
+        isPaired = paired
+        isWatchAppInstalled = watchInstalled
+        isReachable = reachable
+        if let error {
+            lastError = error
+        }
+    }
+
+    func recordInbound(kind: String, transport: String, isPing: Bool = false) {
+        let now = Date()
+        packetsReceived += 1
+        if isPing { pongsSent += 1 }
+        lastInboundKind = kind
+        lastTransport = transport
+        lastInboundAt = now
+        lastError = nil
+        appendEvent(inbound: true, label: kind, transport: transport, succeeded: true)
+    }
+
+    func recordConfigPush(transport: String, error: String? = nil) {
+        if let error {
+            lastError = error
+            appendEvent(inbound: false, label: "ARIA config", transport: "Error", succeeded: false)
+            return
+        }
+        configPushesSent += 1
+        lastConfigPushAt = Date()
+        lastConfigTransport = transport
+        lastError = nil
+        appendEvent(inbound: false, label: "ARIA config", transport: transport, succeeded: true)
+    }
+
+    func recordPingResult(rttMs: Int?, error: String? = nil) {
+        isPinging = false
+        if let error {
+            lastError = error
+            appendEvent(inbound: false, label: "Ping Watch", transport: "Error", succeeded: false)
+            return
+        }
+        if let rttMs {
+            lastRoundTripMs = rttMs
+            lastError = nil
+            appendEvent(inbound: false, label: "Heartbeat", transport: "Direct", succeeded: true)
+        }
+    }
+
+    private func appendEvent(inbound: Bool, label: String, transport: String, succeeded: Bool) {
+        recentEvents.insert(
+            StreamEvent(timestamp: Date(), inbound: inbound, label: label, transport: transport, succeeded: succeeded),
+            at: 0
+        )
+        if recentEvents.count > 8 {
+            recentEvents.removeLast(recentEvents.count - 8)
+        }
+    }
+}
 
 // MARK: - WorkoutActivityCoordinator (iOS app target)
 //
@@ -16,7 +125,9 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
 
     static let shared = WorkoutActivityCoordinator()
 
+    let monitor = PhoneStreamMonitor()
     private var activity: Activity<ForgeWorkoutActivityAttributes>?
+    private var pingSeq: Int = 0
 
     private override init() {
         super.init()
@@ -35,13 +146,66 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
         let session = WCSession.default
         session.delegate = self
         session.activate()
-        // Already-active re-launch: one push. activationDidCompleteWith
-        // is coalesced if it fires again immediately after.
+        syncMonitor(from: session)
         if session.activationState == .activated {
             Task { @MainActor in
                 WatchAriaConfigBridge.sync()
             }
         }
+    }
+
+    @MainActor
+    func refreshMonitorSnapshot() {
+        guard WCSession.isSupported() else { return }
+        #if targetEnvironment(simulator)
+        let companion = ProcessInfo.processInfo.environment["FORGE_LAUNCH_WATCH_COMPANION"] == "1"
+        guard companion else { return }
+        #endif
+        syncMonitor(from: WCSession.default)
+    }
+
+    @MainActor
+    func sendPingToWatch() {
+        guard WCSession.isSupported() else {
+            monitor.recordPingResult(rttMs: nil, error: "WatchConnectivity unavailable")
+            return
+        }
+        let session = WCSession.default
+        syncMonitor(from: session)
+        guard PhoneDependency.phoneMayTalkToWatch(
+            isActivated: session.activationState == .activated,
+            isPaired: session.isPaired,
+            isWatchAppInstalled: session.isWatchAppInstalled
+        ) else {
+            monitor.recordPingResult(rttMs: nil, error: "Watch is not paired or installed")
+            return
+        }
+        guard session.isReachable else {
+            monitor.recordPingResult(rttMs: nil, error: "Open Forge Watch for live ping")
+            return
+        }
+        monitor.isPinging = true
+        pingSeq += 1
+        let startedAt = Date()
+        let payload: [String: Any] = [
+            WorkoutLinkKeys.ping: startedAt.timeIntervalSince1970,
+            WorkoutLinkKeys.pingSeq: pingSeq,
+        ]
+        session.sendMessage(payload, replyHandler: { [weak self] _ in
+            let elapsedMs = max(1, Int(Date().timeIntervalSince(startedAt) * 1000))
+            Task { @MainActor [weak self] in
+                self?.monitor.recordPingResult(rttMs: elapsedMs)
+            }
+        }, errorHandler: { [weak self] error in
+            Task { @MainActor [weak self] in
+                self?.monitor.recordPingResult(rttMs: nil, error: error.localizedDescription)
+            }
+        })
+    }
+
+    @MainActor
+    func recordConfigPush(transport: String, error: String? = nil) {
+        monitor.recordConfigPush(transport: transport, error: error)
     }
 
     @MainActor
@@ -56,7 +220,23 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
 
     // MARK: Payload handling
 
-    private func handle(_ payload: [String: Any]) {
+    private func handle(_ payload: [String: Any], transport: String = "Context") {
+        let kind: String = {
+            if payload[WorkoutLinkKeys.ping] != nil { return "Watch heartbeat" }
+            if payload[WorkoutLinkKeys.mindfulnessCompleted] != nil { return "Mindfulness reset" }
+            if payload[WorkoutLinkKeys.ended] != nil { return "Workout end" }
+            if payload[WorkoutLinkKeys.state] != nil { return "Workout tick" }
+            if payload[WorkoutLinkKeys.vitals] != nil { return "Vitals snapshot" }
+            if payload[WorkoutLinkKeys.sleepSample] != nil { return "Sleep sample" }
+            return "Payload"
+        }()
+        let isPing = payload[WorkoutLinkKeys.ping] != nil
+        Task { @MainActor [weak self] in
+            self?.monitor.recordInbound(kind: kind, transport: transport, isPing: isPing)
+        }
+
+        if isPing { return }
+
         if payload[WorkoutLinkKeys.mindfulnessCompleted] != nil {
             let practice = payload[WorkoutLinkKeys.mindfulnessPractice] as? String ?? "mindfulness"
             let minutes = payload[WorkoutLinkKeys.mindfulnessMinutes] as? Double ?? 0
@@ -111,24 +291,47 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
         )
         if let activity {
             await activity.update(content)
+            monitor.isLiveActivityActive = true
         } else {
             guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
             activity = try? Activity.request(
                 attributes: ForgeWorkoutActivityAttributes(startedAt: state.startedAt),
                 content: content
             )
+            monitor.isLiveActivityActive = (activity != nil)
         }
     }
 
     @MainActor
     private func endActivity() async {
-        guard let activity else { return }
+        guard let activity else {
+            monitor.isLiveActivityActive = false
+            return
+        }
         let finalContent = ActivityContent(
             state: activity.content.state,
             staleDate: Date()
         )
         await activity.end(finalContent, dismissalPolicy: .after(Date().addingTimeInterval(10 * 60)))
         self.activity = nil
+        monitor.isLiveActivityActive = false
+    }
+
+    private func syncMonitor(from session: WCSession, error: Error? = nil) {
+        let activation = session.activationState
+        let paired = session.isPaired
+        let installed = session.isWatchAppInstalled
+        let reachable = session.isReachable
+        let errText = error?.localizedDescription
+        Task { @MainActor [weak self] in
+            self?.monitor.syncSession(
+                activation: activation,
+                paired: paired,
+                watchInstalled: installed,
+                reachable: reachable,
+                error: errText
+            )
+        }
     }
 
     // MARK: WCSessionDelegate
@@ -138,13 +341,11 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
-        // Catch up on any state that arrived while we weren't running.
+        syncMonitor(from: session, error: error)
         let context = session.receivedApplicationContext
         if !context.isEmpty {
-            handle(context)
+            handle(context, transport: "Context")
         }
-        // Push ARIA base URL / user id so the watch can talk to the same backend
-        // even when App Groups do not share across the simulator pair.
         if activationState == .activated {
             Task { @MainActor in
                 WatchAriaConfigBridge.sync()
@@ -153,14 +354,31 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-        handle(message)
+        syncMonitor(from: session)
+        handle(message, transport: "Direct")
+    }
+
+    func session(
+        _ session: WCSession,
+        didReceiveMessage message: [String: Any],
+        replyHandler: @escaping ([String: Any]) -> Void
+    ) {
+        syncMonitor(from: session)
+        handle(message, transport: "Direct")
+        var reply: [String: Any] = [WorkoutLinkKeys.pong: Date().timeIntervalSince1970]
+        if let seq = message[WorkoutLinkKeys.pingSeq] {
+            reply[WorkoutLinkKeys.pingSeq] = seq
+        }
+        replyHandler(reply)
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-        handle(applicationContext)
+        syncMonitor(from: session)
+        handle(applicationContext, transport: "Context")
     }
 
     func sessionReachabilityDidChange(_ session: WCSession) {
+        syncMonitor(from: session)
         guard session.isReachable else { return }
         Task { @MainActor in
             WatchAriaConfigBridge.sync()
@@ -168,7 +386,7 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
     }
 
     func sessionWatchStateDidChange(_ session: WCSession) {
-        // Watch app installed / paired state flipped — re-push config.
+        syncMonitor(from: session)
         Task { @MainActor in
             WatchAriaConfigBridge.sync()
         }
@@ -177,8 +395,6 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
     func sessionDidBecomeInactive(_ session: WCSession) {}
 
     func sessionDidDeactivate(_ session: WCSession) {
-        // Watch switch. Do not reactivate an unpaired Simulator session —
-        // that re-logs `pairingIDs no longer match` / `WCSession is not paired`.
         guard session.isPaired else { return }
         session.activate()
     }

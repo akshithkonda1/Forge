@@ -1,7 +1,142 @@
 import Foundation
+import Observation
 import UserNotifications
 import WatchConnectivity
 import ForgeCore
+
+// MARK: - WatchStreamTelemetry
+
+@MainActor
+@Observable
+final class WatchStreamTelemetry {
+    enum StreamPhase: String, Equatable {
+        case standby
+        case live
+        case queued
+        case offline
+        case issue
+
+        var label: String {
+            switch self {
+            case .standby: return "Standby"
+            case .live:    return "Live"
+            case .queued:  return "Context"
+            case .offline: return "Watch only"
+            case .issue:   return "Issue"
+            }
+        }
+    }
+
+    struct StreamEvent: Identifiable, Equatable {
+        let id = UUID()
+        let timestamp: Date
+        let outbound: Bool
+        let label: String
+        let transport: String
+        let succeeded: Bool
+    }
+
+    var phase: StreamPhase = .standby
+    var activationState: WCSessionActivationState = .notActivated
+    var isReachable: Bool = false
+    var isCompanionInstalled: Bool = false
+    var packetsSent: Int = 0
+    var packetsReceived: Int = 0
+    var contextUpdatesSent: Int = 0
+    var userInfoFallbacks: Int = 0
+    var lastPayloadLabel: String?
+    var lastTransportLabel: String?
+    var lastSentAt: Date?
+    var lastAckAt: Date?
+    var lastInboundAt: Date?
+    var lastRoundTripMs: Int?
+    var lastError: String?
+    var isPinging: Bool = false
+    var recentEvents: [StreamEvent] = []
+
+    nonisolated init() {}
+
+    func syncSessionState(
+        activation: WCSessionActivationState,
+        reachable: Bool,
+        companionInstalled: Bool,
+        error: String? = nil
+    ) {
+        activationState = activation
+        isReachable = reachable
+        isCompanionInstalled = companionInstalled
+        if let error {
+            lastError = error
+            phase = .issue
+            return
+        }
+        if !companionInstalled {
+            phase = .offline
+        } else if reachable {
+            phase = .live
+        } else if activation == .activated {
+            phase = lastSentAt != nil || lastInboundAt != nil ? .queued : .standby
+        } else {
+            phase = .standby
+        }
+    }
+
+    func recordOutbound(label: String, transport: String, acked: Bool = false, rttMs: Int? = nil, isFallback: Bool = false) {
+        let now = Date()
+        packetsSent += 1
+        lastPayloadLabel = label
+        lastTransportLabel = transport
+        lastSentAt = now
+        if isFallback {
+            userInfoFallbacks += 1
+        }
+        if transport == "Context" {
+            contextUpdatesSent += 1
+        }
+        if acked {
+            lastAckAt = now
+            lastError = nil
+            phase = .live
+        } else if isReachable {
+            phase = .live
+        } else {
+            phase = .queued
+        }
+        if let rttMs {
+            lastRoundTripMs = rttMs
+        }
+        appendEvent(outbound: true, label: label, transport: transport, succeeded: true)
+    }
+
+    func recordInbound(label: String, transport: String) {
+        let now = Date()
+        packetsReceived += 1
+        lastInboundAt = now
+        lastTransportLabel = transport
+        if isReachable {
+            phase = .live
+        } else if phase == .standby {
+            phase = .queued
+        }
+        appendEvent(outbound: false, label: label, transport: transport, succeeded: true)
+    }
+
+    func recordFailure(label: String, error: String) {
+        lastError = error
+        phase = isCompanionInstalled ? .issue : .offline
+        appendEvent(outbound: true, label: label, transport: "Error", succeeded: false)
+    }
+
+    private func appendEvent(outbound: Bool, label: String, transport: String, succeeded: Bool) {
+        recentEvents.insert(
+            StreamEvent(timestamp: Date(), outbound: outbound, label: label, transport: transport, succeeded: succeeded),
+            at: 0
+        )
+        if recentEvents.count > 8 {
+            recentEvents.removeLast(recentEvents.count - 8)
+        }
+    }
+}
 
 // MARK: - PhoneLinkService
 //
@@ -9,14 +144,8 @@ import ForgeCore
 //  1) Streams WorkoutLiveState → iPhone (Live Activity / Dynamic Island)
 //  2) Receives companion config (base URL, user id, first name) from iPhone
 //     so Xcode simulator pairs work even when App Groups do not share.
-//
-// Forge Watch runs independently for glanceables and local sessions. Reachability
-// changes are published so `CompanionGate` can require the iPhone only for
-// phone-bound actions (deeper ARIA, chat handoff, sync CTAs).
-//
-// Transport policy for workouts:
-//  - `sendMessage` when the phone is reachable (low latency, in-session)
-//  - `updateApplicationContext` as the always-works fallback (latest wins)
+//  3) Publishes observable device-to-device stream telemetry (packets, fallbacks,
+//     transport mode, and interactive ping/pong RTT) via `telemetry`.
 
 final class PhoneLinkService: NSObject, WCSessionDelegate {
 
@@ -31,19 +160,11 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
     /// Posted on the main queue when WCSession reachability flips.
     static let companionReachabilityDidChange = Notification.Name("forge.watch.companionReachabilityDidChange")
 
+    let telemetry = WatchStreamTelemetry()
+    private var pingSeq: Int = 0
     private let secureStore: SecureStore = KeychainStore()
 
     /// Clears secrets earlier builds wrote to UserDefaults in the clear.
-    ///
-    /// Deliberately not `SecureStoreMigration.sensitiveKeys`. That list is the
-    /// iOS app's and includes `forge.watch.context.profile`, which ContextEngine
-    /// reads straight back out of the shared suite — migrating it would move the
-    /// user's lifestyle profile into the Keychain, reset them to `.general` on
-    /// the next launch, and have the didSet write it to the suite again for the
-    /// following launch to move once more. Only keys whose readers on this
-    /// platform have been pointed at the Keychain belong here.
-    ///
-    /// Idempotent, so calling it on every launch is fine.
     static func migrateStoredSecrets(store: SecureStore = KeychainStore()) {
         let keys = Array(CompanionConfig.secretKeys)
         SecureStoreMigration.run(keys: keys, from: .standard, to: store)
@@ -61,57 +182,35 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
         let session = WCSession.default
         session.delegate = self
         session.activate()
+        syncTelemetry(from: session)
     }
 
     func send(_ state: WorkoutLiveState) {
         guard canTalkToPhone,
               let data = try? JSONEncoder().encode(state) else { return }
+        let label = "Workout · \(state.workoutType.displayName)"
         let payload: [String: Any] = [Self.workoutStateKey: data]
-        if WCSession.default.isReachable {
-            WCSession.default.sendMessage(payload, replyHandler: nil) { _ in
-                self.pushMergedApplicationContext(payload)
-            }
-        } else {
-            pushMergedApplicationContext(payload)
-        }
+        sendStreamPayload(payload, label: label)
     }
 
     func sendWorkoutEnded() {
         guard canTalkToPhone else { return }
         let payload: [String: Any] = [Self.workoutEndedKey: true]
-        if WCSession.default.isReachable {
-            WCSession.default.sendMessage(payload, replyHandler: nil) { _ in
-                self.pushMergedApplicationContext(payload)
-            }
-        } else {
-            pushMergedApplicationContext(payload)
-        }
+        sendStreamPayload(payload, label: "Workout end")
     }
 
     func sendVitals(_ payload: WatchVitalsPayload) {
         guard canTalkToPhone,
               let data = try? JSONEncoder().encode(payload) else { return }
         let envelope: [String: Any] = [WorkoutLinkKeys.vitals: data]
-        if WCSession.default.isReachable {
-            WCSession.default.sendMessage(envelope, replyHandler: nil) { _ in
-                self.pushMergedApplicationContext(envelope)
-            }
-        } else {
-            pushMergedApplicationContext(envelope)
-        }
+        sendStreamPayload(envelope, label: "Vitals sync")
     }
 
     func sendSleepSample(_ payload: WatchSleepSamplePayload) {
         guard canTalkToPhone,
               let data = try? JSONEncoder().encode(payload) else { return }
         let envelope: [String: Any] = [WorkoutLinkKeys.sleepSample: data]
-        if WCSession.default.isReachable {
-            WCSession.default.sendMessage(envelope, replyHandler: nil) { _ in
-                self.pushMergedApplicationContext(envelope)
-            }
-        } else {
-            pushMergedApplicationContext(envelope)
-        }
+        sendStreamPayload(envelope, label: "Sleep sync")
     }
 
     func sendMindfulnessCompleted(practice: String, minutes: Double) {
@@ -121,10 +220,67 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
             WorkoutLinkKeys.mindfulnessPractice: practice,
             WorkoutLinkKeys.mindfulnessMinutes: minutes,
         ]
-        if WCSession.default.isReachable {
-            WCSession.default.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+        sendStreamPayload(payload, label: "Reset · \(practice)")
+    }
+
+    /// Sends a live round-trip heartbeat ping to iPhone and measures latency in ms.
+    @MainActor
+    func sendHeartbeatPing() {
+        guard WCSession.isSupported() else {
+            telemetry.recordFailure(label: "Ping", error: "WatchConnectivity unavailable")
+            return
+        }
+        let session = WCSession.default
+        syncTelemetry(from: session)
+        guard canTalkToPhone else {
+            telemetry.recordFailure(label: "Ping", error: "Companion not paired or activated")
+            return
+        }
+        guard session.isReachable else {
+            telemetry.recordFailure(label: "Ping", error: "Open Forge on iPhone for live ping")
+            return
+        }
+        telemetry.isPinging = true
+        pingSeq += 1
+        let seq = pingSeq
+        let startedAt = Date()
+        let payload: [String: Any] = [
+            WorkoutLinkKeys.ping: startedAt.timeIntervalSince1970,
+            WorkoutLinkKeys.pingSeq: seq,
+        ]
+        session.sendMessage(payload, replyHandler: { [weak self] _ in
+            let elapsedMs = max(1, Int(Date().timeIntervalSince(startedAt) * 1000))
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.telemetry.isPinging = false
+                self.telemetry.recordOutbound(label: "Heartbeat #\(seq)", transport: "Direct", acked: true, rttMs: elapsedMs)
+            }
+        }, errorHandler: { [weak self] error in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.telemetry.isPinging = false
+                self.telemetry.recordFailure(label: "Heartbeat #\(seq)", error: error.localizedDescription)
+            }
+        })
+    }
+
+    private func sendStreamPayload(_ payload: [String: Any], label: String) {
+        let session = WCSession.default
+        if session.isReachable {
+            let startedAt = Date()
+            session.sendMessage(payload, replyHandler: { [weak self] _ in
+                let elapsedMs = max(1, Int(Date().timeIntervalSince(startedAt) * 1000))
+                Task { @MainActor [weak self] in
+                    self?.telemetry.recordOutbound(label: label, transport: "Direct", acked: true, rttMs: elapsedMs)
+                }
+            }, errorHandler: { [weak self] error in
+                Task { @MainActor [weak self] in
+                    self?.telemetry.lastError = error.localizedDescription
+                }
+                self?.pushMergedApplicationContext(payload, label: label, isFallback: true)
+            })
         } else {
-            pushMergedApplicationContext(payload)
+            pushMergedApplicationContext(payload, label: label, isFallback: false)
         }
     }
 
@@ -147,25 +303,61 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
 
     /// Preserve companion config keys when streaming workout state so
     /// ARIA base URL / name survive a long session.
-    private func pushMergedApplicationContext(_ payload: [String: Any]) {
+    private func pushMergedApplicationContext(_ payload: [String: Any], label: String = "Context", isFallback: Bool = false) {
         guard canTalkToPhone else { return }
         var merged = WCSession.default.applicationContext
         for (k, v) in payload { merged[k] = v }
-        // Ending clears live state so the phone doesn't re-open a stale activity.
         if payload[Self.workoutEndedKey] != nil {
             merged.removeValue(forKey: Self.workoutStateKey)
         } else if payload[Self.workoutStateKey] != nil {
             merged.removeValue(forKey: Self.workoutEndedKey)
         }
-        try? WCSession.default.updateApplicationContext(merged)
+        do {
+            try WCSession.default.updateApplicationContext(merged)
+            Task { @MainActor [weak self] in
+                self?.telemetry.recordOutbound(label: label, transport: "Context", acked: false, isFallback: isFallback)
+            }
+        } catch {
+            Task { @MainActor [weak self] in
+                self?.telemetry.recordFailure(label: label, error: error.localizedDescription)
+            }
+        }
+    }
+
+    private func syncTelemetry(from session: WCSession, error: Error? = nil) {
+        let activation = session.activationState
+        let reachable = session.isReachable
+        #if os(watchOS)
+        let installed = session.isCompanionAppInstalled
+        #else
+        let installed = session.isPaired && session.isWatchAppInstalled
+        #endif
+        let errText = error?.localizedDescription
+        Task { @MainActor [weak self] in
+            self?.telemetry.syncSessionState(
+                activation: activation,
+                reachable: reachable,
+                companionInstalled: installed,
+                error: errText
+            )
+        }
     }
 
     // MARK: Inbound companion config (from iPhone)
 
-    private func ingest(_ message: [String: Any]) {
-        // Quiet-week / phone-wind-down flags ride the same applicationContext
-        // as companion config. Apply them even when parse rejects a mixed
-        // workout payload, so the Watch stays the fallback nudge.
+    private func ingest(_ message: [String: Any], transport: String = "Context") {
+        let label: String
+        if message[WorkoutLinkKeys.ping] != nil {
+            label = "Phone ping"
+        } else if CompanionConfig.parse(message) != nil {
+            label = "ARIA config"
+        } else {
+            label = "Sleep policy"
+        }
+        Task { @MainActor [weak self] in
+            self?.telemetry.recordInbound(label: label, transport: transport)
+        }
+
         let flags = SleepNudgePolicy.nudgeFlags(from: message)
         WatchSnapshotStore.applySleepNudgeFlags(
             quietWeek: flags.quietWeek,
@@ -187,20 +379,10 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
                 )
         }
 
-        // Which half of this payload is a secret is a security decision, so it
-        // is made in ForgeCore where it is tested, not inline here. Workout
-        // payloads are the watch's own, travelling the other way; parse returns
-        // nil for them rather than reading our own echo as configuration.
         guard let config = CompanionConfig.parse(message) else { return }
         let suite = UserDefaults(suiteName: WatchSnapshotStore.appGroupID)
 
         for (key, value) in config.secrets {
-            // WatchConnectivity delivered this over an encrypted link; writing
-            // it into UserDefaults on arrival would undo that. UserDefaults is
-            // an unencrypted plist in the container and it rides along in
-            // backups, so a stolen backup is a stolen session. Removing the old
-            // copies matters as much as the write: a token refreshed into the
-            // Keychain while a stale one stays in the plist has moved nothing.
             try? secureStore.set(value, forKey: key)
             suite?.removeObject(forKey: key)
             UserDefaults.standard.removeObject(forKey: key)
@@ -223,9 +405,9 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
-        // Apply any context that was queued while the session was offline.
+        syncTelemetry(from: session, error: error)
         if activationState == .activated, !session.receivedApplicationContext.isEmpty {
-            ingest(session.receivedApplicationContext)
+            ingest(session.receivedApplicationContext, transport: "Context")
         }
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: Self.companionReachabilityDidChange, object: nil)
@@ -233,21 +415,39 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
     }
 
     func sessionReachabilityDidChange(_ session: WCSession) {
+        syncTelemetry(from: session)
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: Self.companionReachabilityDidChange, object: nil)
         }
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-        ingest(applicationContext)
+        syncTelemetry(from: session)
+        ingest(applicationContext, transport: "Context")
     }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-        ingest(message)
+        syncTelemetry(from: session)
+        ingest(message, transport: "Direct")
+    }
+
+    func session(
+        _ session: WCSession,
+        didReceiveMessage message: [String: Any],
+        replyHandler: @escaping ([String: Any]) -> Void
+    ) {
+        syncTelemetry(from: session)
+        ingest(message, transport: "Direct")
+        var reply: [String: Any] = [WorkoutLinkKeys.pong: Date().timeIntervalSince1970]
+        if let seq = message[WorkoutLinkKeys.pingSeq] {
+            reply[WorkoutLinkKeys.pingSeq] = seq
+        }
+        replyHandler(reply)
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        ingest(userInfo)
+        syncTelemetry(from: session)
+        ingest(userInfo, transport: "Queued")
     }
 
     #if os(watchOS)

@@ -306,7 +306,7 @@ struct WeeklyAriaReviewSheet: View {
                     if let habit = lastHabit {
                         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
                             HStack(spacing: FDS.Spacing.sm) {
-                                Image(systemName: habit.category.icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.ember)
+                                Image(systemName: habit.category.icon).font(.system(size: FDS.Icon.xxs, weight: .semibold)).foregroundStyle(Color.ember)
                                 Text("Last habit: \(habit.title)").font(FDS.TypeScale.Dynamic.caption).foregroundStyle(Color.ember)
                             }
                             Text(habit.breaker).font(ForgeFont.sans(13, relativeTo: .footnote)).foregroundStyle(Color.textPrimary)

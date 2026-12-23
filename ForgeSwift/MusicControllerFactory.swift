@@ -1,6 +1,8 @@
 import SwiftUI
 import MediaPlayer
+#if canImport(MusicKit)
 import MusicKit
+#endif
 import Combine
 import ForgeCore
 
@@ -109,22 +111,55 @@ final class AppleMusicController: ObservableObject, MusicControlling {
         refresh()
     }
 
+    private var isMusicKitAuthorized: Bool {
+        #if canImport(MusicKit)
+        MusicAuthorization.currentStatus == .authorized
+        #else
+        false
+        #endif
+    }
+
     func refresh() {
-        // MediaPlayer is enough to control playback; MusicKit is best-effort for artwork.
+        // MediaPlayer or MusicKit authorization enables playback + library browsing.
         let mpOK = MPMediaLibrary.authorizationStatus() == .authorized
-        isAuthorized = mpOK
-        if mpOK { Task { await updateNowPlaying() } }
+        isAuthorized = mpOK || isMusicKitAuthorized
+        AppleMusicLibraryStore.shared.refreshAuthorization()
+        if isAuthorized { Task { await updateNowPlaying() } }
     }
 
     func requestAccess() async {
         let mp = await MPMediaLibrary.requestAuthorization()
-        // Request MusicKit too when available so artwork can resolve — failure is non-fatal.
-        _ = await MusicAuthorization.request()
-        isAuthorized = mp == .authorized
-        if mp == .authorized { await updateNowPlaying() }
+        #if canImport(MusicKit)
+        let mk = await MusicAuthorization.request()
+        let mkOK = mk == .authorized
+        #else
+        let mkOK = false
+        #endif
+        isAuthorized = (mp == .authorized) || mkOK
+        AppleMusicLibraryStore.shared.refreshAuthorization()
+        if isAuthorized {
+            await updateNowPlaying()
+            if mkOK {
+                await AppleMusicLibraryStore.shared.loadLibrary()
+            }
+        }
     }
 
     func togglePlayPause() {
+        let session = SleepMusicSession.shared
+        if session.isPlaying {
+            session.pause()
+            Task { await updateNowPlaying() }
+            ForgeHaptics.play(.press)
+            return
+        } else if session.isPaused {
+            Task {
+                await session.togglePlayPause(minutes: 0)
+                await updateNowPlaying()
+            }
+            ForgeHaptics.play(.press)
+            return
+        }
         player.playbackState == .playing ? player.pause() : player.play()
         Task { await updateNowPlaying() }
         ForgeHaptics.play(.press)
@@ -134,28 +169,44 @@ final class AppleMusicController: ObservableObject, MusicControlling {
     func skipBack()    { player.skipToPreviousItem(); Task { await updateNowPlaying() } }
 
     private func updateNowPlaying() async {
-        guard let item = player.nowPlayingItem else { nowPlaying = nil; return }
+        if let item = player.nowPlayingItem {
+            var artworkURL: URL? = nil
+            #if canImport(MusicKit)
+            let storeID = item.playbackStoreID
+            if !storeID.isEmpty, MusicAuthorization.currentStatus == .authorized {
+                do {
+                    let request = MusicCatalogResourceRequest<Song>(
+                        matching: \.id,
+                        equalTo: MusicItemID(storeID)
+                    )
+                    let response = try await request.response()
+                    artworkURL = response.items.first?.artwork?.url(width: 88, height: 88)
+                } catch { }
+            }
+            #endif
 
-        var artworkURL: URL? = nil
-        let storeID = item.playbackStoreID
-        if !storeID.isEmpty, MusicAuthorization.currentStatus == .authorized {
-            do {
-                let request = MusicCatalogResourceRequest<Song>(
-                    matching: \.id,
-                    equalTo: MusicItemID(storeID)
-                )
-                let response = try await request.response()
-                artworkURL = response.items.first?.artwork?.url(width: 88, height: 88)
-            } catch { }
+            nowPlaying = NowPlayingTrack(
+                title:      item.title  ?? "Unknown",
+                artist:     item.artist ?? "Unknown Artist",
+                bpm:        item.beatsPerMinute > 0 ? item.beatsPerMinute : nil,
+                isPlaying:  player.playbackState == .playing,
+                artworkURL: artworkURL
+            )
+            return
         }
 
-        nowPlaying = NowPlayingTrack(
-            title:      item.title  ?? "Unknown",
-            artist:     item.artist ?? "Unknown Artist",
-            bpm:        item.beatsPerMinute > 0 ? item.beatsPerMinute : nil,
-            isPlaying:  player.playbackState == .playing,
-            artworkURL: artworkURL
-        )
+        let session = SleepMusicSession.shared
+        if let pick = session.pick, session.isPlaying || session.isPaused {
+            nowPlaying = NowPlayingTrack(
+                title:      pick.title,
+                artist:     pick.subtitle ?? pick.kindLabel,
+                bpm:        nil,
+                isPlaying:  session.isPlaying,
+                artworkURL: pick.artworkURL
+            )
+        } else {
+            nowPlaying = nil
+        }
     }
 }
 

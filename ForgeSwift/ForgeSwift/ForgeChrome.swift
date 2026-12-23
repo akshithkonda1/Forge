@@ -94,8 +94,9 @@ struct ForgeSecondaryButton: View {
                     .stroke(accent.opacity(0.28), lineWidth: ForgeUX.hairline)
             )
             .opacity(isEnabled ? 1 : ForgeDS.disabledOpacity)
+            .forgeAnimation(ForgeMotion.snappy, value: isLoading)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985, pressHaptic: false, dimsWhenDisabled: false))
         .allowsHitTesting(!isLoading)
         .accessibilityRespondsToUserInteraction(!isLoading)
         .accessibilityLabel(title)
@@ -118,7 +119,7 @@ struct ForgeChip: View {
         HStack(spacing: FDS.Spacing.xs) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .accessibilityHidden(true)
             }
             Text(label)
@@ -130,11 +131,11 @@ struct ForgeChip: View {
         .padding(.horizontal, FDS.Spacing.sm)
         .padding(.vertical, FDS.Spacing.sm)
         .frame(maxWidth: fillsWidth ? CGFloat.infinity : nil, minHeight: 30)
-        .background(selected ? energy.opacity(0.14) : Color.white.opacity(0.08))
+        .background(selected ? energy.opacity(0.14) : Color.chipFill)
         .clipShape(Capsule())
         .overlay(
             Capsule().stroke(
-                selected ? energy.opacity(0.32) : Color.white.opacity(0.12),
+                selected ? energy.opacity(0.32) : Color.chipBorder,
                 lineWidth: ForgeUX.hairline
             )
         )
@@ -237,7 +238,7 @@ struct ForgeListRow: View {
             }
             if showChevron {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }
@@ -343,7 +344,7 @@ struct ForgePermissionPrompt: View {
         VStack(alignment: .leading, spacing: FDS.Spacing.md) {
             HStack(spacing: FDS.Spacing.md) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xl, weight: .semibold))
                     .foregroundStyle(accent)
                     .frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
@@ -372,7 +373,7 @@ struct ForgeErrorState: View {
     var body: some View {
         VStack(spacing: FDS.Spacing.md) {
             Image(systemName: "exclamationmark.circle")
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: FDS.Icon.xl, weight: .semibold))
                 .foregroundStyle(ForgeProgressChrome.emberSteel)
             Text(title)
                 .font(ForgeType.title)
@@ -593,7 +594,7 @@ private struct ForgeBarChrome: ViewModifier {
             .overlay(alignment: edge == .top ? Alignment.bottom : Alignment.top) {
                 if visible {
                     Rectangle()
-                        .fill(Color.white.opacity(0.08))
+                        .fill(Color.barHairline)
                         .frame(height: 0.5)
                         .accessibilityHidden(true)
                 }
@@ -608,11 +609,11 @@ private struct ForgeWell: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(padding)
-            .background(Color.white.opacity(0.045))
+            .background(Color.wellFill)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(Color.white.opacity(0.08), lineWidth: ForgeUX.stroke)
+                    .stroke(Color.wellBorder, lineWidth: ForgeUX.stroke)
             )
     }
 }
@@ -792,7 +793,7 @@ struct ForgeTextLink: View {
                     .font(HomeType.label)
                     .lineLimit(1)
                 Image(systemName: expanded == nil ? "chevron.right" : "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
                     .rotationEffect(.degrees(expanded == true ? 180 : 0))
                     .animation(reduceMotion ? nil : ForgeMotion.smooth, value: expanded)
                     .accessibilityHidden(true)
@@ -800,7 +801,7 @@ struct ForgeTextLink: View {
             .foregroundStyle(accent)
             .forgeTapOutset(vertical: 14, horizontal: 8)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.97))
         .accessibilityLabel(title)
         .accessibilityValue(stateDescription)
     }
@@ -1272,7 +1273,7 @@ struct ForgeChipButton: View {
             ForgeChip(label: label, icon: icon, energy: energy, selected: selected, fillsWidth: fillsWidth)
                 .forgeTapOutset(vertical: ForgeLayout.chipTapOutset)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.96))
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -1305,15 +1306,16 @@ struct ForgeScaleCell: View {
                 .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap)
                 .background(
                     RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                        .fill(selected ? tint.opacity(0.16) : Color.white.opacity(0.045))
+                        .fill(selected ? tint.opacity(0.16) : Color.wellFill)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                        .stroke(selected ? tint.opacity(0.32) : Color.white.opacity(0.08), lineWidth: ForgeUX.hairline)
+                        .stroke(selected ? tint.opacity(0.32) : Color.wellBorder, lineWidth: ForgeUX.hairline)
                 )
                 .contentShape(Rectangle())
+                .forgeAnimation(ForgeMotion.snappy, value: selected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.95))
         .accessibilityLabel(accessibilityLabel ?? title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -1382,8 +1384,8 @@ struct ForgeSegmentedControl<Value: Hashable>: View {
             }
         }
         .padding(.horizontal, FDS.Spacing.xs)
-        .background(Capsule().fill(Color.white.opacity(0.04)))
-        .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: ForgeUX.stroke))
+        .background(Capsule().fill(Color.wellFill))
+        .overlay(Capsule().stroke(Color.wellBorder, lineWidth: ForgeUX.stroke))
     }
 
     private var rail: some View {
@@ -1426,7 +1428,7 @@ struct ForgeSegmentedControl<Value: Hashable>: View {
             HStack(spacing: FDS.Spacing.xs) {
                 if let icon = option.icon {
                     Image(systemName: icon)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
                         .foregroundStyle(isOn ? accent : Color.textTertiary)
                         .accessibilityHidden(true)
                 }
@@ -1445,8 +1447,8 @@ struct ForgeSegmentedControl<Value: Hashable>: View {
                         .matchedGeometryEffect(id: inTrack ? "track" : "rail", in: thumb)
                 } else if !inTrack {
                     Capsule()
-                        .fill(Color.white.opacity(0.04))
-                        .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: ForgeUX.stroke))
+                        .fill(Color.wellFill)
+                        .overlay(Capsule().stroke(Color.wellBorder, lineWidth: ForgeUX.stroke))
                 }
             }
             .padding(.vertical, FDS.Spacing.xs)
@@ -1492,14 +1494,14 @@ struct ForgeSheetHeader: View {
                 onClose()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: FDS.Icon.sm, weight: .bold))
                     .foregroundStyle(Color.textSecondary)
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
+                    .background(Circle().fill(Color.chipFill))
                     .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.92))
             .accessibilityLabel(closeLabel)
         }
     }
@@ -1554,7 +1556,7 @@ struct ForgeSkeletonWell: View {
             .frame(maxWidth: .infinity, minHeight: minHeight)
             .background(
                 RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
-                    .fill(Color.white.opacity(0.03))
+                    .fill(Color.wellFill)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
@@ -1602,7 +1604,7 @@ struct ForgeProgressBar: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.08))
+                    .fill(Color.trackFill)
                 Capsule()
                     .fill(tint)
                     .frame(width: geo.size.width * CGFloat(clamped))

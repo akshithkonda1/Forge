@@ -3,6 +3,8 @@ import ForgeCore
 
 struct WorkoutSummaryView: View {
     let data: WorkoutSummaryData
+    var measurementSystem: MeasurementSystem = .imperial
+    var onSendToAria: (() -> Void)? = nil
     let onDismiss: () -> Void
     @State private var showDashboard = false
     @State private var celebrate = false
@@ -27,12 +29,22 @@ struct WorkoutSummaryView: View {
             VStack(spacing: ForgeLayout.sectionGap) {
                 heroPlate
                 statsBlock
-                if !data.personalRecords.isEmpty { personalRecordsCard }
+                if !data.personalRecords.isEmpty {
+                    personalRecordsCard
+                        .forgeScrollDepth()
+                }
+                if !muscleShares.isEmpty {
+                    muscleBalanceCard
+                        .forgeScrollDepth()
+                }
                 if !data.hrHistory.isEmpty {
                     HRSparklineCard(hrHistory: data.hrHistory, peakHR: data.peakHR, avgHR: data.avgHR)
+                        .forgeScrollDepth()
                 }
                 ZoneBreakdownCard(hrHistory: data.hrHistory)
+                    .forgeScrollDepth()
                 dashboardRow
+                    .forgeScrollDepth()
                 actionButtons
             }
             .forgeScreenInsets(top: FDS.Spacing.xl)
@@ -55,8 +67,18 @@ struct WorkoutSummaryView: View {
                     .multilineTextAlignment(.center)
             }
             heroTitleBlock
-            if !data.personalRecords.isEmpty {
-                ForgeVibeChip(label: prCountLabel, energy: .amber)
+            if !data.personalRecords.isEmpty || data.readiness > 0 || !data.autoRegLog.isEmpty {
+                ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap, alignment: .center) {
+                    if !data.personalRecords.isEmpty {
+                        ForgeVibeChip(label: prCountLabel, energy: .amber)
+                    }
+                    if data.readiness > 0 {
+                        ForgeVibeChip(label: "Readiness \(data.readiness)", energy: HomeReadiness.color(data.readiness))
+                    }
+                    if !data.autoRegLog.isEmpty {
+                        ForgeChip(label: "\(data.autoRegLog.count) ARIA call\(data.autoRegLog.count == 1 ? "" : "s")", icon: "sparkles")
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -113,7 +135,10 @@ struct WorkoutSummaryView: View {
         VStack(spacing: ForgeLayout.sectionGap) {
             ForgeStatGrid(columns: 3) {
                 ForgeStatTile(label: "Duration", value: formatDuration(data.duration), energy: .ember, icon: "clock.fill")
-                ForgeStatTile(label: "Volume", value: data.totalVolume.formattedVolume, energy: .steel, icon: "scalemass.fill")
+                let volumeDisplay = data.totalVolume > 0
+                    ? "\(TrainingWeight.volume(data.totalVolume, measurementSystem)) \(TrainingWeight.unit(measurementSystem))"
+                    : "—"
+                ForgeStatTile(label: "Volume", value: volumeDisplay, energy: .steel, icon: "scalemass.fill")
                 ForgeStatTile(label: "Sets", value: "\(data.totalSets)", energy: .vitality, icon: "repeat")
             }
             VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
@@ -123,9 +148,11 @@ struct WorkoutSummaryView: View {
                     ForgeStatTile(label: "Peak HR", value: measured(data.peakHR), unit: data.peakHR > 0 ? "bpm" : nil, energy: .ember, icon: "heart.fill")
                     ForgeStatTile(label: "Kcal", value: "\(data.caloriesBurned)", energy: .ember, icon: "flame.fill")
                     ForgeStatTile(label: "Reps", value: "\(data.totalReps)", energy: .amber, icon: "hand.raised.fill")
-                    ForgeStatTile(label: "Min O₂", value: measured(data.minO2, suffix: "%"), energy: o2Color, icon: "lungs.fill")
                     ForgeStatTile(label: "Avg RPE", value: data.avgRPE > 0 ? String(format: "%.1f", data.avgRPE) : "—", energy: rpeColor(data.avgRPE), icon: "bolt.fill")
                     ForgeStatTile(label: "Exercises", value: "\(data.exercisesCompleted)", energy: .ember, icon: "dumbbell.fill")
+                    if data.minO2 > 0 {
+                        ForgeStatTile(label: "Min O₂", value: measured(data.minO2, suffix: "%"), energy: o2Color, icon: "lungs.fill")
+                    }
                 }
             }
             .forgeContentCard()
@@ -140,6 +167,49 @@ struct WorkoutSummaryView: View {
     /// A zero from the session means "not measured", so it reads as a dash.
     private func measured(_ value: Int, suffix: String = "") -> String {
         value > 0 ? "\(value)\(suffix)" : "—"
+    }
+
+    // MARK: - Muscle balance
+
+    private var muscleShares: [(muscle: TargetMuscle, fraction: Double)] {
+        let pairs: [(TargetMuscle, Double)] = data.muscleVolume.compactMap { key, value in
+            guard value > 0, let muscle = TargetMuscle(rawValue: key) else { return nil }
+            return (muscle, value)
+        }
+        let total = pairs.reduce(0) { $0 + $1.1 }
+        guard total > 0 else { return [] }
+        return pairs
+            .sorted { $0.1 > $1.1 }
+            .prefix(5)
+            .map { ($0.0, $0.1 / total) }
+    }
+
+    private var muscleBalanceCard: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader("Muscles trained", meta: "Share of load")
+            VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
+                ForEach(muscleShares, id: \.muscle) { item in
+                    let pct = Int((item.fraction * 100).rounded())
+                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                        HStack(spacing: FDS.Spacing.sm) {
+                            Text(item.muscle.label)
+                                .font(HomeType.label)
+                                .foregroundStyle(Color.textPrimary)
+                            Spacer(minLength: FDS.Spacing.sm)
+                            Text("\(pct)%")
+                                .font(HomeType.micro)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.textSecondary)
+                        }
+                        ForgeProgressBar(fraction: item.fraction, tint: item.muscle.accent, height: 6)
+                            .accessibilityHidden(true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(item.muscle.label), \(pct) percent of session load")
+                }
+            }
+        }
+        .forgeContentCard(tint: .steel)
     }
 
     // MARK: - Personal records
@@ -180,6 +250,7 @@ struct WorkoutSummaryView: View {
 
     private var dashboardRow: some View {
         Button {
+            ForgeHaptics.play(.selection)
             showDashboard = true
         } label: {
             ForgeListRow(
@@ -191,7 +262,7 @@ struct WorkoutSummaryView: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985))
         .forgeContentCard(tint: .ember)
         .accessibilityLabel("Open ARIA Dashboard")
         .accessibilityHint("Shows muscle balance, the auto-regulation log and how to improve")
@@ -203,7 +274,11 @@ struct WorkoutSummaryView: View {
         VStack(spacing: ForgeLayout.tileGap) {
             ForgePrimaryButton(title: "Done", icon: "checkmark", accent: .ember, action: onDismiss)
             ForgeSecondaryButton(title: "Send to ARIA", icon: "paperplane.fill", accent: .ember) {
-                showDashboard = true
+                if let onSendToAria {
+                    onSendToAria()
+                } else {
+                    showDashboard = true
+                }
             }
         }
     }
@@ -221,22 +296,24 @@ struct WorkoutSummaryView: View {
 
 private struct SummaryHRZone {
     let name: String
+    let subtitle: String
     let color: Color
     let range: ClosedRange<Int>
 }
 
 private enum SummaryHRZones {
     static let all: [SummaryHRZone] = [
-        SummaryHRZone(name: "Z1", color: ForgeProgressChrome.plate, range: 100...114),
-        SummaryHRZone(name: "Z2", color: Color.vitality, range: 115...133),
-        SummaryHRZone(name: "Z3", color: Color.amber, range: 134...152),
-        SummaryHRZone(name: "Z4", color: Color.ember, range: 153...171),
-        SummaryHRZone(name: "Z5", color: Color.emberDark, range: 172...220),
+        SummaryHRZone(name: "Z1", subtitle: "Recovery", color: ForgeProgressChrome.plate, range: 100...114),
+        SummaryHRZone(name: "Z2", subtitle: "Aerobic", color: Color.vitality, range: 115...133),
+        SummaryHRZone(name: "Z3", subtitle: "Tempo", color: Color.amber, range: 134...152),
+        SummaryHRZone(name: "Z4", subtitle: "Threshold", color: Color.ember, range: 153...171),
+        SummaryHRZone(name: "Z5", subtitle: "Peak", color: Color.emberDark, range: 172...220),
     ]
 }
 
 private struct SummaryZoneBar {
     let zone: String
+    let subtitle: String
     let color: Color
     var count: Int = 0
 }
@@ -259,7 +336,7 @@ private struct ZoneStackedBar: View {
             }
             .clipShape(Capsule())
         }
-        .frame(height: 8)
+        .frame(height: 10)
         .accessibilityHidden(true)
     }
 }
@@ -268,7 +345,7 @@ private struct ZoneBreakdownCard: View {
     let hrHistory: [Int]
 
     private var zoneBars: [SummaryZoneBar] {
-        var bars = SummaryHRZones.all.map { SummaryZoneBar(zone: $0.name, color: $0.color) }
+        var bars = SummaryHRZones.all.map { SummaryZoneBar(zone: $0.name, subtitle: $0.subtitle, color: $0.color) }
         for hr in hrHistory {
             for i in SummaryHRZones.all.indices where SummaryHRZones.all[i].range.contains(hr) {
                 bars[i].count += 1
@@ -291,7 +368,7 @@ private struct ZoneBreakdownCard: View {
                 )
             } else {
                 ZoneStackedBar(bars: bars, total: total)
-                VStack(spacing: ForgeLayout.labelValueGap) {
+                VStack(spacing: ForgeLayout.rowGap) {
                     ForEach(bars, id: \.zone) { bar in
                         zoneRow(bar, total: total)
                     }
@@ -312,15 +389,21 @@ private struct ZoneBreakdownCard: View {
 
     private func zoneRow(_ bar: SummaryZoneBar, total: Int) -> some View {
         let time = zoneTime(bar.count)
-        let percent = total > 0 ? Int((Double(bar.count) / Double(total) * 100).rounded()) : 0
-        return ForgeMetricRow(
-            label: bar.zone,
-            value: time.value,
-            unit: time.unit,
-            tint: bar.color,
-            detail: "\(percent)%"
-        )
+        let fraction = total > 0 ? Double(bar.count) / Double(total) : 0
+        let percent = Int((fraction * 100).rounded())
+        return VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+            ForgeMetricRow(
+                label: "\(bar.zone) · \(bar.subtitle)",
+                value: time.value,
+                unit: time.unit,
+                tint: bar.color,
+                detail: "\(percent)%"
+            )
+            ForgeProgressBar(fraction: fraction, tint: bar.color, height: 4)
+                .accessibilityHidden(true)
+        }
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(bar.zone) \(bar.subtitle), \(time.value) \(time.unit), \(percent) percent")
     }
 
     /// Samples arrive every 2 seconds.
@@ -343,19 +426,21 @@ private struct HRSparklineCard: View {
         return stride(from: 0, to: hrHistory.count, by: step).map { hrHistory[$0] }
     }
 
+    private var minHR: Int { hrHistory.min() ?? 0 }
+
     private var chartSummary: String {
         "Heart rate over the session. Peak \(peakHR) beats per minute, average \(avgHR)."
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Heart Rate")
+            ForgeCardHeader("Heart Rate", meta: minHR > 0 && peakHR > 0 ? "\(minHR)–\(peakHR) bpm" : "")
             VStack(spacing: ForgeLayout.labelValueGap) {
                 ForgeMetricRow(label: "Peak", value: peakHR > 0 ? "\(peakHR)" : "—", unit: peakHR > 0 ? "bpm" : nil, tint: .ember)
                 ForgeMetricRow(label: "Avg", value: avgHR > 0 ? "\(avgHR)" : "—", unit: avgHR > 0 ? "bpm" : nil, tint: .steel)
             }
             chart
-                .frame(height: 88)
+                .frame(height: 96)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(chartSummary)
         }
@@ -367,20 +452,33 @@ private struct HRSparklineCard: View {
             let pts = smoothed
             guard pts.count > 1 else { return }
             let minV = Double(pts.min() ?? 60); let maxV = Double(pts.max() ?? 200); let rng = max(maxV - minV, 1)
+            let insetY: CGFloat = 6
+            let plotH = max(1, size.height - insetY * 2)
             let xStep = size.width / Double(pts.count - 1)
-            func y(_ v: Int) -> Double { size.height - (Double(v) - minV) / rng * size.height }
+            func y(_ v: Int) -> Double { insetY + plotH - (Double(v) - minV) / rng * plotH }
             func pt(_ i: Int) -> CGPoint { CGPoint(x: Double(i) * xStep, y: y(pts[i])) }
             for z in SummaryHRZones.all {
-                let yT = max(0.0, size.height - (Double(z.range.upperBound) - minV) / rng * size.height)
-                let yB = min(size.height, size.height - (Double(z.range.lowerBound) - minV) / rng * size.height)
+                let yT = max(0.0, y(z.range.upperBound))
+                let yB = min(size.height, y(z.range.lowerBound))
                 if yB > yT { ctx.fill(Path(CGRect(x: 0, y: yT, width: size.width, height: yB - yT)), with: .color(z.color.opacity(0.09))) }
             }
-            var area = Path(); area.move(to: CGPoint(x: 0, y: size.height))
-            for i in pts.indices { i == 0 ? area.move(to: pt(0)) : area.addLine(to: pt(i)) }
-            area.addLine(to: CGPoint(x: size.width, y: size.height)); area.closeSubpath()
-            ctx.fill(area, with: .color(Color.ember.opacity(0.10)))
-            var line = Path(); for i in pts.indices { i == 0 ? line.move(to: pt(0)) : line.addLine(to: pt(i)) }
-            ctx.stroke(line, with: .color(Color.ember.opacity(0.85)), lineWidth: 2)
+            var area = Path()
+            area.move(to: CGPoint(x: 0, y: size.height))
+            for i in pts.indices { area.addLine(to: pt(i)) }
+            area.addLine(to: CGPoint(x: size.width, y: size.height))
+            area.closeSubpath()
+            ctx.fill(area, with: .color(Color.ember.opacity(0.11)))
+
+            var line = Path()
+            for i in pts.indices { i == 0 ? line.move(to: pt(0)) : line.addLine(to: pt(i)) }
+            ctx.stroke(line, with: .color(Color.ember.opacity(0.9)), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+
+            if let maxIndex = pts.indices.max(by: { pts[$0] < pts[$1] }) {
+                let peakPt = pt(maxIndex)
+                let dot = Path(ellipseIn: CGRect(x: peakPt.x - 4, y: peakPt.y - 4, width: 8, height: 8))
+                ctx.fill(dot, with: .color(Color.ember))
+                ctx.stroke(dot, with: .color(Color.surface), lineWidth: 1.5)
+            }
         }
     }
 }

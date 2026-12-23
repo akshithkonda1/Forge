@@ -21,11 +21,30 @@ struct WorkoutView: View {
     var body: some View {
         ZStack {
             if showSummary, let summary = summaryData {
-                WorkoutSummaryView(data: summary, onDismiss: {
-                    withAnimation(swapAnimation) {
-                        showSummary = false; summaryData = nil
+                WorkoutSummaryView(
+                    data: summary,
+                    measurementSystem: store.profile.userProfile.measurementSystem,
+                    onSendToAria: {
+                        let system = store.profile.userProfile.measurementSystem
+                        let volumeLabel = summary.totalVolume > 0
+                            ? "\(TrainingWeight.volume(summary.totalVolume, system)) \(TrainingWeight.unit(system))"
+                            : "bodyweight"
+                        let prPart = summary.personalRecords.isEmpty
+                            ? ""
+                            : ", PRs: \(summary.personalRecords.joined(separator: ", "))"
+                        let prompt = "Debrief my \(summary.workoutName) workout: \(summary.totalSets) sets, \(volumeLabel) volume, avg RPE \(String(format: "%.1f", summary.avgRPE))\(prPart). What stood out and what should I adjust next?"
+                        withAnimation(swapAnimation) {
+                            showSummary = false
+                            summaryData = nil
+                        }
+                        store.openChat(with: prompt)
+                    },
+                    onDismiss: {
+                        withAnimation(swapAnimation) {
+                            showSummary = false; summaryData = nil
+                        }
                     }
-                })
+                )
                 .transition(swapTransition(insertion: 0.94, removal: 1.04))
                 .zIndex(10)
             } else if store.workout.isWorkoutActive {
@@ -59,7 +78,13 @@ struct WorkoutIdleView: View {
     @State private var showWeekPicker = false
     @State private var agingStamp = 0
 
-    private var scaling: PlanScaling { AdaptiveEngine.scaling(readiness: store.health.readiness, experience: store.profile.userProfile.experienceLevel) }
+    private var scaling: PlanScaling {
+        AdaptiveEngine.scaling(
+            readiness: store.health.readiness,
+            experience: store.profile.userProfile.experienceLevel,
+            cycle: MenstrualHealthStore.shared.trainingSnapshot
+        )
+    }
 
     private var todaySlot: WeeklySplitSlot {
         WeeklySplit.slot(for: WeeklySplit.sun0(from: Date()), in: store.profile.userProfile.weeklySplit)
@@ -146,7 +171,13 @@ struct WorkoutIdleView: View {
                 idleHero(workout: workout)
 
                 if scaling.isModified {
-                    AdaptiveScalingCard(scaling: scaling, applied: workout.autoScaled)
+                    AdaptiveScalingCard(
+                        scaling: scaling,
+                        applied: workout.autoScaled,
+                        cyclePhaseLabel: MenstrualHealthStore.shared.settings.enabled && MenstrualHealthStore.shared.snapshot.phase != .unknown
+                            ? MenstrualHealthStore.shared.snapshot.phase.shortLabel
+                            : nil
+                    )
                 }
 
                 exerciseList(workout: workout)
@@ -197,6 +228,7 @@ struct WorkoutIdleView: View {
 
     private func toolbarCell(icon: String, title: String, label: String, action: @escaping () -> Void) -> some View {
         Button {
+            ForgeHaptics.play(.selection)
             action()
         } label: {
             VStack(spacing: ForgeLayout.pairGap) {
@@ -317,14 +349,16 @@ struct WorkoutIdleView: View {
     // MARK: - Exercise list
 
     private func toggleExercise(_ idx: Int) {
+        ForgeHaptics.play(.selection)
         withAnimation(reduceMotion ? nil : ForgeMotion.smooth) {
             selectedExerciseIndex = selectedExerciseIndex == idx ? nil : idx
         }
     }
 
     private func exerciseList(workout: WorkoutPlan) -> some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Exercises")
+        let totalSets = workout.exercises.reduce(0) { $0 + $1.sets }
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader("Exercises", meta: "\(totalSets) sets")
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                 ForEach(Array(workout.exercises.enumerated()), id: \.element.id) { idx, ex in
                     WorkoutExerciseRow(
@@ -333,6 +367,12 @@ struct WorkoutIdleView: View {
                         isExpanded: selectedExerciseIndex == idx,
                         onTap: { toggleExercise(idx) }
                     )
+                    if idx < workout.exercises.count - 1 {
+                        Rectangle()
+                            .fill(Color.forgeSeparator)
+                            .frame(height: 0.5)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
         }
@@ -367,8 +407,11 @@ struct WorkoutIdleView: View {
 private struct AdaptiveScalingCard: View {
     let scaling: PlanScaling
     let applied: Bool
+    var cyclePhaseLabel: String? = nil
 
-    private var volumeLabel: String { "Volume \(Int(scaling.volumeMultiplier * 100))%" }
+    private var volumeLabel: String { "Volume \(Int((scaling.volumeMultiplier * 100).rounded()))%" }
+    private var hasIntensityShift: Bool { abs(scaling.intensityMultiplier - 1) > 0.01 }
+    private var intensityLabel: String { "Load \(Int((scaling.intensityMultiplier * 100).rounded()))%" }
 
     private var appliedLine: String {
         applied
@@ -378,9 +421,28 @@ private struct AdaptiveScalingCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader(title: "ARIA auto-scale", tint: .textTertiary) {
-                ForgeChip(label: volumeLabel, energy: .steel, selected: true)
+            ForgeAdaptiveStack(spacing: FDS.Spacing.sm, alignment: .center) {
+                HStack(spacing: FDS.Spacing.sm) {
+                    ARIAIdentityMark(state: .idle, mood: .energized, size: 20, amplitude: 0.22)
+                        .accessibilityHidden(true)
+                    Text("ARIA auto-scale")
+                        .forgeSectionLabel(tint: .textTertiary)
+                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap) {
+                    ForgeChip(label: volumeLabel, energy: scaling.tone, selected: true)
+                    if hasIntensityShift {
+                        ForgeChip(label: intensityLabel, energy: .steel, selected: true)
+                    }
+                    if let cyclePhaseLabel {
+                        ForgeChip(label: "Cycle · \(cyclePhaseLabel)", energy: .indigo, selected: true)
+                    }
+                }
             }
+
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 Text(scaling.headline)
                     .font(HomeType.status)
@@ -391,6 +453,7 @@ private struct AdaptiveScalingCard: View {
                     .foregroundStyle(Color.textSecondary)
                     .forgeWrapping()
             }
+
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: FDS.Icon.sm, weight: .semibold))
@@ -401,6 +464,8 @@ private struct AdaptiveScalingCard: View {
                     .foregroundStyle(Color.textSecondary)
                     .forgeWrapping()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .forgeWell(padding: ForgeLayout.tilePadding)
         }
         .forgeContentCard(tint: .steel)
     }
@@ -474,7 +539,7 @@ struct AgeCompareChip: View {
     private var sentenceBlock: some View {
         HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
             Image(systemName: "clock.arrow.2.circlepath")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: FDS.Icon.sm, weight: .semibold))
                 .foregroundStyle(tone)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
@@ -559,7 +624,7 @@ struct WorkoutExerciseRow: View {
             Button(action: onTap) {
                 header
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ForgePressStyle(scale: 0.985))
             .accessibilityLabel("\(index + 1), \(exercise.name), \(metaLine)")
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .accessibilityHint(isExpanded ? "Hides details" : "Shows form cues and equipment")
@@ -607,6 +672,7 @@ struct WorkoutExerciseRow: View {
         let size = ForgeLayout.scaledCap(wellSize, base: 36)
         return ZStack {
             Circle().fill(accent.opacity(0.16))
+            Circle().strokeBorder(accent.opacity(0.28), lineWidth: ForgeUX.hairline)
             Text("\(index + 1)")
                 .font(HomeType.label)
                 .foregroundStyle(accent)
@@ -624,8 +690,8 @@ struct WorkoutExerciseRow: View {
         return HStack(spacing: 3) {
             ForEach(0..<shown, id: \.self) { _ in
                 Capsule()
-                    .fill(accent.opacity(0.5))
-                    .frame(width: 12, height: 4)
+                    .fill(accent.opacity(0.55))
+                    .frame(width: 14, height: 4)
             }
             if extra > 0 {
                 Text("+\(extra)")
@@ -649,9 +715,12 @@ struct WorkoutExerciseRow: View {
             }
             restLine
             ForgeSecondaryButton(title: "Show me how", icon: "play.circle", accent: .ember) {
+                ForgeHaptics.play(.selection)
                 store.showHowToPerform(exercise.name)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .forgeWell()
     }
 
     @ViewBuilder
@@ -660,6 +729,8 @@ struct WorkoutExerciseRow: View {
             ForgeChip(label: def.pattern.label, icon: "arrow.triangle.branch")
             ForgeChip(label: def.equipment.label, icon: def.equipment.icon)
             ForgeChip(label: def.isCompound ? "Compound" : "Isolation", icon: "square.stack.3d.up.fill")
+            ForgeChip(label: "Tempo \(def.tempo)", icon: "metronome.fill")
+            ForgeChip(label: "RPE \(def.rpeTarget)", icon: "bolt.fill")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         if let cue = def.cues.first {
@@ -679,13 +750,14 @@ struct WorkoutExerciseRow: View {
             Text("\(exercise.restSeconds)s rest between sets")
                 .font(HomeType.micro)
                 .foregroundStyle(Color.textTertiary)
+                .monospacedDigit()
         }
     }
 
     private func cueRow(icon: String, color: Color, text: String) -> some View {
         HStack(alignment: .top, spacing: FDS.Spacing.sm) {
             Image(systemName: icon)
-                .font(.system(size: 13))
+                .font(.system(size: FDS.Icon.sm))
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
             Text(text)
@@ -706,14 +778,20 @@ struct WeekSessionPicker: View {
             List {
                 ForEach(WeeklySplit.normalized(store.profile.userProfile.weeklySplit)) { slot in
                     weekRow(slot)
-                        .listRowBackground(Color.white.opacity(0.045))
+                        .listRowBackground(Color.wellFill)
                 }
             }
             .scrollContentBackground(.hidden)
             .forgeScreenBackground(accent: .ember)
             .navigationTitle("This week")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Close") { dismiss() }
+                        .foregroundStyle(Color.ember)
+                        .fontWeight(.semibold)
+                }
             }
         }
         .preferredColorScheme(.dark)
@@ -817,6 +895,8 @@ struct WorkoutEmptyState: View {
 /// Rank unused catalog moves that fit gym and gear. Inspectable score.
 struct TrainDiscoveryCard: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var memory = ForgeExerciseDiscovery.Memory()
     @State private var ranked: [ForgeExerciseDiscovery.Candidate] = []
 
@@ -827,34 +907,64 @@ struct TrainDiscoveryCard: View {
             if let top = ranked.first {
                 VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
                     ForgeCardHeader("New exercise", meta: savedMeta)
-                    VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
-                        Text(ForgeExerciseDiscovery.suggestLine)
-                            .font(HomeType.body)
-                            .foregroundStyle(Color.textSecondary)
-                            .forgeWrapping()
-                        Text(top.name)
-                            .font(ForgeType.title)
-                            .foregroundStyle(Color.textPrimary)
-                            .forgeWrapping()
-                        Text(top.reasons.joined(separator: " · "))
-                            .font(HomeType.micro)
-                            .foregroundStyle(Color.textTertiary)
-                            .forgeWrapping()
-                            .accessibilityValue(top.scoreLabel)
+                    Text(ForgeExerciseDiscovery.suggestLine)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        store.showHowToPerform(top.name)
+                    } label: {
+                        HStack(spacing: ForgeLayout.rowGap) {
+                            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                                Text(top.name)
+                                    .font(ForgeType.title)
+                                    .foregroundStyle(Color.textPrimary)
+                                    .multilineTextAlignment(.leading)
+                                    .forgeWrapping()
+                                Text(top.reasons.joined(separator: " · "))
+                                    .font(HomeType.micro)
+                                    .foregroundStyle(Color.textTertiary)
+                                    .multilineTextAlignment(.leading)
+                                    .forgeWrapping()
+                                    .accessibilityValue(top.scoreLabel)
+                            }
+                            Spacer(minLength: FDS.Spacing.xs)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                                .foregroundStyle(Color.textMuted)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .forgeWell()
                     }
-                    ForgeAdaptiveStack(spacing: ForgeLayout.tileGap) {
-                        ForgeSecondaryButton(title: "Tried it", accent: .ember) {
-                            apply(.tried, id: top.id)
+                    .buttonStyle(ForgePressStyle(scale: 0.985))
+                    .accessibilityLabel("\(top.name), \(top.reasons.joined(separator: ", "))")
+                    .accessibilityHint("Shows form cues and movement details")
+
+                    VStack(spacing: ForgeLayout.tileGap) {
+                        ForgeEqualColumnsLayout(
+                            columns: typeSize.isAccessibilitySize ? 1 : 2,
+                            spacing: ForgeLayout.tileGap
+                        ) {
+                            ForgeSecondaryButton(title: "Tried it", icon: "checkmark", accent: .ember) {
+                                ForgeHaptics.play(.selection)
+                                apply(.tried, id: top.id)
+                            }
+                            ForgeSecondaryButton(title: "Save for later", icon: "bookmark", accent: .steel) {
+                                ForgeHaptics.play(.selection)
+                                apply(.saved, id: top.id)
+                            }
                         }
-                        ForgeSecondaryButton(title: "Not interested", accent: .steel) {
+                        ForgeSecondaryButton(title: "Not interested", accent: .textSecondary) {
+                            ForgeHaptics.play(.selection)
                             apply(.notInterested, id: top.id)
-                        }
-                        ForgeSecondaryButton(title: "Save for later", accent: .steel) {
-                            apply(.saved, id: top.id)
                         }
                     }
                 }
                 .forgeContentCard()
+                .animation(reduceMotion ? nil : ForgeMotion.smooth, value: top.id)
                 .accessibilityElement(children: .contain)
             }
         }

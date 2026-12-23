@@ -172,12 +172,11 @@ struct DataPermissionsView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
             ForgePrimaryButton(
                 title: isSyncing ? "Syncing body model…" : "Sync body model",
-                icon: isSyncing ? nil : "arrow.triangle.2.circlepath"
+                icon: isSyncing ? nil : "arrow.triangle.2.circlepath",
+                isLoading: isSyncing
             ) {
                 Task { await sync() }
             }
-            .disabled(isSyncing)
-            .opacity(isSyncing ? 0.7 : 1)
 
             if let syncError {
                 syncNotice(syncError)

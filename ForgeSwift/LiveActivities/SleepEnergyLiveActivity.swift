@@ -27,17 +27,21 @@ struct SleepEnergyLiveActivity: Widget {
                         Text(stretch)
                             .font(ForgeFont.sans(13, weight: .bold))
                             .foregroundStyle(.white)
+                            .contentTransition(.numericText())
                     } else if let need = HomeWidgetSleepDisplay.needText(state.sleepNeedHours) {
                         Text(need)
                             .font(ForgeFont.sans(13, weight: .bold))
                             .foregroundStyle(.white)
+                            .contentTransition(.numericText())
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
+                        ForgeNestBadgeView(size: 13)
                         if let need = HomeWidgetSleepDisplay.needText(state.sleepNeedHours) {
                             Text(need)
-                                .font(ForgeFont.sans(12))
+                                .font(ForgeFont.sans(12, weight: .medium))
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
                         if let energy = state.energyWindowTitle, !energy.isEmpty {
@@ -55,7 +59,9 @@ struct SleepEnergyLiveActivity: Widget {
             } compactTrailing: {
                 Text(compactTrailing(state))
                     .font(ForgeFont.sans(12, weight: .semibold))
+                    .monospacedDigit()
                     .minimumScaleFactor(0.7)
+                    .contentTransition(.numericText())
             } minimal: {
                 Image(systemName: "moon.stars.fill")
                     .foregroundStyle(ForgePalette.aurora)
@@ -78,18 +84,27 @@ private struct LockScreenSleepEnergyView: View {
     let state: SleepLiveActivityAttributes.ContentState
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "moon.stars.fill")
-                .font(.system(size: ForgeDS.Icon.xl, weight: .semibold))
-                .foregroundStyle(ForgePalette.aurora)
+        HStack(spacing: ForgeDS.Spacing.md) {
+            ZStack {
+                Circle()
+                    .fill(ForgePalette.aurora.opacity(0.18))
+                    .frame(width: 38, height: 38)
+                Image(systemName: "moon.stars.fill")
+                    .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
+                    .foregroundStyle(ForgePalette.aurora)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(ForgeFont.sans(14, weight: .semibold))
-                    .foregroundStyle(.white)
+                HStack(spacing: 5) {
+                    ForgeNestBadgeView(size: 13)
+                    Text(title)
+                        .font(ForgeFont.sans(14, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                }
                 Text(subtitle)
                     .font(ForgeFont.sans(12))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(.white.opacity(0.74))
                     .lineLimit(2)
             }
 

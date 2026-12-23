@@ -2,45 +2,8 @@
  "ForgeSwift/ForgeMessagesExtension/InviteBubble.swift": {
   "rgb": 6
  },
- "ForgeSwift/ForgeMessagesExtension/InviteScreens.swift": {
-  "font": 2,
-  "rgb": 3
- },
- "ForgeSwift/ForgeSwift/ActiveWorkoutView.swift": {
-  "font": 1
- },
  "ForgeSwift/ForgeSwift/AuroraOrbComponents.swift": {
   "hex": 4
- },
- "ForgeSwift/ForgeSwift/AuthSignUpFlowView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeSwift/AuthWelcomeView.swift": {
-  "rgb": 1
- },
- "ForgeSwift/ForgeSwift/ChatMessageViews.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeSwift/ChatModels.swift": {
-  "hex": 2
- },
- "ForgeSwift/ForgeSwift/ContentView.swift": {
-  "font": 2
- },
- "ForgeSwift/ForgeSwift/ExerciseCatalog.swift": {
-  "hex": 3
- },
- "ForgeSwift/ForgeSwift/ExerciseDemonstrationView.swift": {
-  "font": 4
- },
- "ForgeSwift/ForgeSwift/ExerciseLibraryView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeSwift/ForgeAboutView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeSwift/ForgeChrome.swift": {
-  "font": 7
  },
  "ForgeSwift/ForgeSwift/ForgeFire.swift": {
   "hex": 37
@@ -48,126 +11,14 @@
  "ForgeSwift/ForgeSwift/ForgeNavigation.swift": {
   "hex": 1
  },
- "ForgeSwift/ForgeSwift/HabitLoopCard.swift": {
-  "font": 2
- },
- "ForgeSwift/ForgeSwift/HomeARIABriefingCard.swift": {
-  "font": 3
- },
- "ForgeSwift/ForgeSwift/HomeCards.swift": {
-  "font": 7
- },
- "ForgeSwift/ForgeSwift/HomeCycleModule.swift": {
-  "font": 5
- },
- "ForgeSwift/ForgeSwift/HomeReadinessViews.swift": {
-  "font": 3
- },
- "ForgeSwift/ForgeSwift/HomeView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeSwift/LifestyleAnalysisCards.swift": {
-  "font": 2
- },
  "ForgeSwift/ForgeSwift/LifestyleHealthCards.swift": {
   "hex": 1
- },
- "ForgeSwift/ForgeSwift/LifestyleOptimizationView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeSwift/LoadTimelineView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeSwift/Models/AriaCoachAgent.swift": {
-  "hex": 3
- },
- "ForgeSwift/ForgeSwift/MusicControlBar.swift": {
-  "font": 3
- },
- "ForgeSwift/ForgeSwift/OnboardingComponents.swift": {
-  "hex": 1
- },
- "ForgeSwift/ForgeSwift/OnboardingComposers.swift": {
-  "font": 2,
-  "hex": 2
- },
- "ForgeSwift/ForgeSwift/PremiumAtmosphere.swift": {
-  "hex": 2
- },
- "ForgeSwift/ForgeSwift/ProgressStatsView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeSwift/ReadinessForecastCard.swift": {
-  "font": 2
- },
- "ForgeSwift/ForgeSwift/Services/WeeklyAriaReview.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeSwift/SleepWakeUpTab.swift": {
-  "rgb": 5
- },
- "ForgeSwift/ForgeSwift/TodaysStoryCard.swift": {
-  "font": 1
  },
  "ForgeSwift/ForgeSwift/Views/Home/HomeWidgetBoard.swift": {
   "hex": 1
  },
- "ForgeSwift/ForgeSwift/Views/Lifestyle/LifestylePlacesView.swift": {
-  "font": 1
- },
  "ForgeSwift/ForgeSwift/Views/Menstrual/CycleFertilityCards.swift": {
   "hex": 1
- },
- "ForgeSwift/ForgeSwift/Views/Sleep/EnergyScheduleView.swift": {
-  "font": 2
- },
- "ForgeSwift/ForgeSwift/VoiceCoachViews.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeSwift/WorkoutSessionModels.swift": {
-  "hex": 1
- },
- "ForgeSwift/ForgeSwift/WorkoutView.swift": {
-  "font": 2
- },
- "ForgeSwift/ForgeWatch/Complications/ActiveWorkoutComplication.swift": {
-  "font": 2
- },
- "ForgeSwift/ForgeWatch/Complications/HydrationComplication.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeWatch/Complications/MindfulnessResetComplication.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeWatch/Complications/SleepQualityComplication.swift": {
-  "font": 2
- },
- "ForgeSwift/ForgeWatch/Views/HomeView.swift": {
-  "font": 2
- },
- "ForgeSwift/ForgeWatch/Views/HydrationCard.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeWatch/Views/LifestyleContextView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeWatch/Views/MindfulnessView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeWatch/Views/OnboardingView.swift": {
-  "font": 2
- },
- "ForgeSwift/ForgeWatch/Views/WeekView.swift": {
-  "font": 1
- },
- "ForgeSwift/ForgeWatch/Views/WorkoutCoordinatorView.swift": {
-  "font": 3
- },
- "ForgeSwift/ForgeWidgetExtension/HydrationWidget.swift": {
-  "hex": 2
- },
- "ForgeSwift/ForgeWidgetExtension/TodayWidget.swift": {
-  "hex": 3
  },
  "ForgeSwift/MusicControllerFactory.swift": {
   "hex": 1

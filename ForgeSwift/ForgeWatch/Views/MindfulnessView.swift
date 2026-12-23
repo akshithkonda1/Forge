@@ -22,6 +22,8 @@ struct MindfulnessView: View {
     @State private var selectedPractice: PracticeType = .focusReset
     @State private var selectedDuration: TimeInterval = 180
     @State private var showSkipSheet = false
+    @State private var showAriaSheet = false
+    @State private var ariaPulsing = false
     @State private var didPrefill = false
     @State private var durationCrownIndex: Double = 1
     @FocusState private var durationCrownFocused: Bool
@@ -39,6 +41,11 @@ struct MindfulnessView: View {
         }
         .navigationTitle("Reset")
         .onAppear(perform: prefillFromRecommendation)
+        .sheet(isPresented: $showAriaSheet) {
+            NavigationStack {
+                WatchAriaSheet()
+            }
+        }
     }
 
     // MARK: Pre-session
@@ -54,12 +61,49 @@ struct MindfulnessView: View {
                         .accessibilityLabel(ack)
                 }
 
-                // Why this, why now — the ARIA reasoning up front.
+                // Why this, why now — the ARIA reasoning up front, interactive.
                 if let reason = currentReason {
-                    Text(reason)
-                        .font(ForgeFont.sans(12.5))
-                        .foregroundStyle(ForgePalette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HapticButton(haptic: .click) {
+                        withForgeMotion(ForgeMotion.snappy) { ariaPulsing = true }
+                        showAriaSheet = true
+                        Task {
+                            try? await Task.sleep(nanoseconds: 650_000_000)
+                            withForgeMotion(ForgeMotion.smooth) { ariaPulsing = false }
+                        }
+                    } label: {
+                        HStack(alignment: .top, spacing: ForgeDS.Spacing.sm) {
+                            AriaNestBadgeWatch(size: 16, isPulsing: ariaPulsing)
+                                .padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("ARIA")
+                                    .font(ForgeType.Compact.micro)
+                                    .tracking(1.0)
+                                    .foregroundStyle(ForgePalette.ember)
+                                Text(reason)
+                                    .font(ForgeFont.sans(12))
+                                    .foregroundStyle(ForgePalette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                                .foregroundStyle(ForgePalette.textTertiary)
+                                .padding(.top, 2)
+                        }
+                        .padding(ForgeDS.Spacing.sm)
+                        .background(
+                            RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                                .fill(ForgePalette.surface)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                                        .stroke(ForgePalette.ember.opacity(ariaPulsing ? 0.55 : 0.22), lineWidth: 0.75)
+                                )
+                        )
+                    }
+                    .buttonStyle(WatchCardPressStyle(scale: 0.97))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("ARIA: \(reason)")
+                    .accessibilityHint("Opens interactive ARIA coaching and iPhone stream monitor.")
                 }
 
                 practicePicker
@@ -74,13 +118,13 @@ struct MindfulnessView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(selectedPractice.accentColor.opacity(0.85))
-                .foregroundStyle(.black)
+                .foregroundStyle(ForgePalette.ink)
                 .primaryDoubleTapShortcut() // Double Tap starts the practice
                 .accessibilityLabel("Begin \(selectedPractice.displayName), \(durationLabel(selectedDuration))")
                 .accessibilityHint("Starts the guided breathing session with wrist-tap pacing.")
 
                 Button("Not right now") { showSkipSheet = true }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WatchCardPressStyle(scale: 0.96))
                     .font(ForgeFont.sans(12))
                     .foregroundStyle(ForgePalette.textTertiary)
                     .frame(maxWidth: .infinity)
@@ -124,7 +168,7 @@ struct MindfulnessView: View {
                                 )
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WatchCardPressStyle(scale: 0.95))
                     .accessibilityLabel(practice.displayName)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -164,7 +208,7 @@ struct MindfulnessView: View {
                                     .stroke(selected ? ForgePalette.steel : Color.clear, lineWidth: 1)
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WatchCardPressStyle(scale: 0.95))
                     .accessibilityLabel(durationLabel(duration))
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -197,11 +241,11 @@ struct MindfulnessView: View {
 
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "digitalcrown.horizontal.press.fill")
-                    .font(.system(size: 8))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.6))
+                    .font(.system(size: ForgeDS.Icon.xxs))
+                    .foregroundStyle(ForgePalette.textTertiary)
                 Text("Crown to adjust · tap to pick")
-                    .font(ForgeFont.sans(9))
-                    .foregroundStyle(ForgePalette.textTertiary.opacity(0.7))
+                    .font(ForgeType.Compact.micro)
+                    .foregroundStyle(ForgePalette.textTertiary)
                 Spacer(minLength: 0)
             }
         }
@@ -316,6 +360,7 @@ private struct ActiveSessionView: View {
                         .font(ForgeType.metric(16))
                         .foregroundStyle(ForgePalette.textSecondary)
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                         .accessibilityLabel("Time remaining \(timeString(session.remaining(at: timeline.date)))")
                     Spacer()
                     if let bpm = health.liveHeartRate {
@@ -327,7 +372,7 @@ private struct ActiveSessionView: View {
                 }
             }
 
-            HStack(spacing: ForgeDS.Spacing.sm) {
+            HStack(spacing: ForgeDS.Spacing.lg) {
                 HapticButton(haptic: .click) {
                     if session.state == .paused {
                         session.resume(health: health)
@@ -335,20 +380,33 @@ private struct ActiveSessionView: View {
                         session.pause()
                     }
                 } label: {
-                    Image(systemName: session.state == .paused ? "play.fill" : "pause.fill")
-                        .frame(maxWidth: .infinity)
+                    ZStack {
+                        Circle()
+                            .fill(ForgePalette.amber.opacity(0.18))
+                            .frame(width: 44, height: 44)
+                            .overlay(Circle().stroke(ForgePalette.amber.opacity(0.55), lineWidth: 0.9))
+                        Image(systemName: session.state == .paused ? "play.fill" : "pause.fill")
+                            .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
+                            .foregroundStyle(ForgePalette.amber)
+                    }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(WatchCardPressStyle(scale: 0.94))
                 .accessibilityLabel(session.state == .paused ? "Resume session" : "Pause session")
 
                 HapticButton(haptic: .stop) {
                     session.endEarly(health: health)
                 } label: {
-                    Image(systemName: "checkmark")
-                        .frame(maxWidth: .infinity)
+                    ZStack {
+                        Circle()
+                            .fill(ForgePalette.success.opacity(0.2))
+                            .frame(width: 44, height: 44)
+                            .overlay(Circle().stroke(ForgePalette.success.opacity(0.6), lineWidth: 0.9))
+                        Image(systemName: "checkmark")
+                            .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
+                            .foregroundStyle(ForgePalette.success)
+                    }
                 }
-                .buttonStyle(.bordered)
-                .tint(ForgePalette.success)
+                .buttonStyle(WatchCardPressStyle(scale: 0.94))
                 .accessibilityLabel("End session now")
                 .accessibilityHint("Anything over thirty seconds still counts as a reset.")
             }
@@ -378,6 +436,14 @@ private struct DebriefView: View {
         ScrollView {
             if let debrief = session.debrief {
                 VStack(alignment: .leading, spacing: ForgeDS.Spacing.md) {
+                    HStack(spacing: ForgeDS.Spacing.xs) {
+                        AriaNestBadgeWatch(size: 16)
+                        Text("SESSION DEBRIEF")
+                            .font(ForgeType.Compact.micro)
+                            .tracking(0.8)
+                            .foregroundStyle(ForgePalette.ember)
+                    }
+
                     ContextCard(
                         systemImage: debrief.practice.symbolName,
                         title: debrief.minutesLogged > 0
@@ -388,10 +454,22 @@ private struct DebriefView: View {
                     )
 
                     if let line = debrief.biofeedbackLine {
-                        Label(line, systemImage: "waveform.path.ecg")
-                            .font(ForgeFont.sans(11.5))
-                            .foregroundStyle(ForgePalette.success)
-                            .accessibilityLabel(line)
+                        HStack(spacing: ForgeDS.Spacing.xs) {
+                            Image(systemName: "waveform.path.ecg")
+                                .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                                .foregroundStyle(ForgePalette.success)
+                            Text(line)
+                                .font(ForgeFont.sans(11.5, weight: .medium))
+                                .foregroundStyle(ForgePalette.success)
+                        }
+                        .padding(.horizontal, ForgeDS.Spacing.sm)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
+                                .fill(ForgePalette.success.opacity(0.12))
+                        )
+                        .accessibilityLabel(line)
                     }
 
                     if !debrief.healthKitSaved && debrief.minutesLogged > 0 {

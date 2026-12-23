@@ -2,6 +2,129 @@ import Foundation
 import SwiftUI
 import ForgeCore
 
+/// Personal Cycle Health viewing mode for women / cycle owners.
+/// - `.aiPowered`: Simplified AI-Powered View — ARIA-first plain-language guidance,
+///   hormonal/readiness translation, expected symptoms, and next steps.
+/// - `.clinical`: Full Clinical View — comprehensive physiological telemetry,
+///   prediction windows with confidence intervals, BBT/HRV/symptom correlations,
+///   rhythm report, and ARIA clinical rationale.
+enum CyclePersonalViewMode: String, Codable, CaseIterable, Identifiable {
+    case aiPowered
+    case clinical
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .aiPowered: return "AI View"
+        case .clinical:  return "Clinical"
+        }
+    }
+
+    var fullTitle: String {
+        switch self {
+        case .aiPowered: return "Simplified AI-Powered View"
+        case .clinical:  return "Full Clinical View"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .aiPowered: return "Plain-language ARIA guidance, energy & next steps"
+        case .clinical:  return "Full telemetry, prediction intervals & clinical rationale"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .aiPowered: return "sparkles"
+        case .clinical:  return "waveform.path.ecg.rectangle"
+        }
+    }
+}
+
+/// Customizable sections on the personal Cycle Health page so each user
+/// can tailor what stays visible and hide cards they don't need.
+enum CyclePersonalSection: String, Codable, CaseIterable, Identifiable, Hashable {
+    case ariaForecast
+    case dailyCheckIn
+    case cycleTimeline
+    case symptomInsights
+    case biometrics
+    case fertilityWindow
+    case trainingGuidance
+    case partnerSharing
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .ariaForecast:     return "ARIA Forecast"
+        case .dailyCheckIn:     return "Daily Check-in"
+        case .cycleTimeline:    return "Cycle Timeline"
+        case .symptomInsights:  return "Symptom Patterns"
+        case .biometrics:       return "BBT & Biometrics"
+        case .fertilityWindow:  return "Fertile Window"
+        case .trainingGuidance: return "Training Readiness"
+        case .partnerSharing:   return "Partner Sharing"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .ariaForecast:     return "Predictive rhythm, confidence bands & ARIA notes"
+        case .dailyCheckIn:     return "Quick flow, symptoms & daily log"
+        case .cycleTimeline:    return "Cycle day calendar & upcoming period window"
+        case .symptomInsights:  return "Recurring symptom trends & expected signals"
+        case .biometrics:       return "Temperature, HRV & resting heart rate shifts"
+        case .fertilityWindow:  return "Estimated fertile window & ovulation signals"
+        case .trainingGuidance: return "Phase-aware workout volume & rest cues"
+        case .partnerSharing:   return "What you choose to share with a supporter"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .ariaForecast:     return "sparkles"
+        case .dailyCheckIn:     return "checkmark.circle.fill"
+        case .cycleTimeline:    return "calendar"
+        case .symptomInsights:  return "chart.bar.xaxis"
+        case .biometrics:       return "thermometer.medium"
+        case .fertilityWindow:  return "waveform.path.ecg"
+        case .trainingGuidance: return "figure.run"
+        case .partnerSharing:   return "heart.circle.fill"
+        }
+    }
+}
+
+/// Personal focus priority that shapes ARIA's greeting, highlight emphasis, and tone.
+enum CyclePersonalFocus: String, Codable, CaseIterable, Identifiable {
+    case balanced
+    case energyAndTraining
+    case symptomRelief
+    case fertilityAwareness
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .balanced:           return "Balanced"
+        case .energyAndTraining:  return "Energy & Training"
+        case .symptomRelief:      return "Symptom Relief"
+        case .fertilityAwareness: return "Fertility Awareness"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .balanced:           return "circle.hexagongrid"
+        case .energyAndTraining:  return "bolt.fill"
+        case .symptomRelief:      return "heart.text.square"
+        case .fertilityAwareness: return "waveform.path.ecg"
+        }
+    }
+}
+
 struct MenstrualTrackingSettings: Codable, Equatable {
     var enabled: Bool
     /// When true, ARIA uses cycle for training language + intensity bias (never medical claims).
@@ -55,6 +178,14 @@ struct MenstrualTrackingSettings: Codable, Equatable {
     /// Owner-composed holistic support line for supporters — single line, 280 chars max.
     /// Vaulted. `symptoms`/`flow`/`notes` never travel; this line is explicit intent.
     var supportCardLine: String?
+    /// Dual-view selection for women / cycle owners (`.aiPowered` vs `.clinical`).
+    var personalViewMode: CyclePersonalViewMode
+    /// Sections the owner explicitly chose to hide on their personal Cycle page.
+    var hiddenSections: Set<CyclePersonalSection>
+    /// Personal focus priority used to tailor greetings and emphasis on the Cycle page.
+    var personalFocus: CyclePersonalFocus
+    /// Optional owner-chosen display name for personal Cycle page greetings.
+    var personalGreetingName: String?
 
     enum CodingKeys: String, CodingKey {
         case enabled, shareWithAria, averageCycleOverride, averagePeriodOverride
@@ -65,6 +196,7 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         case cycleGoal, lifestyleGoal, periodTrainingStyle, discretionMode, cycleLockEnabled, needExtraCareDayKey
         case discretionChosen, supportIntroSeen
         case condition, lifeStage, confirmedPeriodEndDayKey, partnerShareTier, supportCardLine
+        case personalViewMode, hiddenSections, personalFocus, personalGreetingName
     }
 
     static let `default` = MenstrualTrackingSettings(
@@ -114,7 +246,11 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         lifeStage: CycleLifeStage = .cycling,
         confirmedPeriodEndDayKey: String? = nil,
         partnerShareTier: PartnerShareTier = .supportCoach,
-        supportCardLine: String? = nil
+        supportCardLine: String? = nil,
+        personalViewMode: CyclePersonalViewMode = .aiPowered,
+        hiddenSections: Set<CyclePersonalSection> = [],
+        personalFocus: CyclePersonalFocus = .balanced,
+        personalGreetingName: String? = nil
     ) {
         self.enabled = enabled
         self.shareWithAria = shareWithAria
@@ -145,6 +281,10 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         self.confirmedPeriodEndDayKey = confirmedPeriodEndDayKey
         self.partnerShareTier = partnerShareTier
         self.supportCardLine = supportCardLine
+        self.personalViewMode = personalViewMode
+        self.hiddenSections = hiddenSections
+        self.personalFocus = personalFocus
+        self.personalGreetingName = personalGreetingName
     }
 
     init(from decoder: Decoder) throws {
@@ -178,6 +318,10 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         confirmedPeriodEndDayKey = try c.decodeIfPresent(String.self, forKey: .confirmedPeriodEndDayKey)
         partnerShareTier = try c.decodeIfPresent(PartnerShareTier.self, forKey: .partnerShareTier) ?? .supportCoach
         supportCardLine = try c.decodeIfPresent(String.self, forKey: .supportCardLine)
+        personalViewMode = try c.decodeIfPresent(CyclePersonalViewMode.self, forKey: .personalViewMode) ?? .aiPowered
+        hiddenSections = try c.decodeIfPresent(Set<CyclePersonalSection>.self, forKey: .hiddenSections) ?? []
+        personalFocus = try c.decodeIfPresent(CyclePersonalFocus.self, forKey: .personalFocus) ?? .balanced
+        personalGreetingName = try c.decodeIfPresent(String.self, forKey: .personalGreetingName)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -211,6 +355,20 @@ struct MenstrualTrackingSettings: Codable, Equatable {
         try c.encodeIfPresent(confirmedPeriodEndDayKey, forKey: .confirmedPeriodEndDayKey)
         try c.encode(partnerShareTier, forKey: .partnerShareTier)
         try c.encodeIfPresent(supportCardLine, forKey: .supportCardLine)
+        try c.encode(personalViewMode, forKey: .personalViewMode)
+        try c.encode(hiddenSections, forKey: .hiddenSections)
+        try c.encode(personalFocus, forKey: .personalFocus)
+        try c.encodeIfPresent(personalGreetingName, forKey: .personalGreetingName)
+    }
+
+    /// True when the owner has not hidden `section`.
+    func isSectionVisible(_ section: CyclePersonalSection) -> Bool {
+        !hiddenSections.contains(section)
+    }
+
+    /// Ordered sections currently enabled for the personal Cycle Health view.
+    var visibleSections: [CyclePersonalSection] {
+        CyclePersonalSection.allCases.filter { !hiddenSections.contains($0) }
     }
 
     /// Effective luteal for calendar fallback.

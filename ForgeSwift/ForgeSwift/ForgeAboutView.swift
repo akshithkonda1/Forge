@@ -66,10 +66,31 @@ struct ForgeAboutView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             aboutRow("lock.shield.fill", "Local-first", "Your profile, cycle logs, and photos live on this device. Cycle data is coaching-only and is never sold.")
             aboutRow("heart.text.square.fill", "Apple Health", "Read and write is scoped to what you approve in the Health app, and can be revoked there at any time.")
-            aboutRow("text.bubble", "ARIA", "Adaptive lifestyle coach. Compound interest: enough small changes and life is slightly different. Over time you see it and appreciate it. Not a new personality. Not clinical care.")
+            aboutAriaRow(
+                "ARIA",
+                "Adaptive lifestyle coach. Compound interest: enough small changes and life is slightly different. Over time you see it and appreciate it. Not a new personality. Not clinical care."
+            )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .forgeContentCard()
+    }
+
+    private func aboutAriaRow(_ title: String, _ body: String) -> some View {
+        HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
+            ARIAIdentityMark(state: .idle, mood: .energized, size: 28, amplitude: 0.25)
+                .frame(width: ForgeUX.iconSize, height: ForgeUX.iconSize)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                Text(title)
+                    .font(HomeType.status)
+                    .foregroundStyle(Color.textPrimary)
+                    .forgeWrapping()
+                Text(body)
+                    .font(HomeType.body)
+                    .foregroundStyle(Color.textSecondary)
+                    .forgeWrapping()
+            }
+        }
     }
 
     private var supportCard: some View {
@@ -142,7 +163,7 @@ struct ForgeTermsAndConditionsView: View {
     private func legalPoint(_ text: String) -> some View {
         HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
             Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 15))
+                .font(.system(size: FDS.Icon.md))
                 .foregroundStyle(Color.success)
                 .padding(.top, 2)
                 .accessibilityHidden(true)

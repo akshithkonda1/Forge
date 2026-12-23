@@ -6,6 +6,7 @@ struct SleepPersonalizationSheet: View {
     @EnvironmentObject var hkService: HealthKitSleepService
     @EnvironmentObject var store: AppStore
     @State private var draft = UserSleepProfile()
+    @State private var activeScheduleGoal: ScheduleGoal? = ScheduleGoalStore.load()
 
     var body: some View {
         NavigationStack {
@@ -16,6 +17,10 @@ struct SleepPersonalizationSheet: View {
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
 
+                    if let goal = activeScheduleGoal {
+                        scheduleGoalCard(goal)
+                    }
+
                     chronotypeCard
                     profileFieldsCard
                 }
@@ -25,13 +30,18 @@ struct SleepPersonalizationSheet: View {
             .forgeScreenBackground(accent: .steel)
             .navigationTitle("Sleep Profile")
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear { draft = hkService.userProfile }
+            .onAppear {
+                draft = hkService.userProfile
+                activeScheduleGoal = ScheduleGoalStore.load()
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.foregroundColor(.textSecondary)
+                    Button("Cancel") { dismiss() }
+                        .foregroundStyle(Color.textSecondary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
+                        ForgeHaptics.play(.success)
                         hkService.updateProfile(draft)
                         SleepNeedBaselineStore.save(draft.sleepNeedBaselineHours)
                         if !store.health.sleepData.isEmpty {
@@ -42,7 +52,7 @@ struct SleepPersonalizationSheet: View {
                         }
                         dismiss()
                     }
-                    .foregroundColor(.steel)
+                    .foregroundStyle(Color.steel)
                     .fontWeight(.semibold)
                 }
             }
@@ -50,9 +60,28 @@ struct SleepPersonalizationSheet: View {
         .presentationDragIndicator(.visible)
     }
 
+    private func scheduleGoalCard(_ goal: ScheduleGoal) -> some View {
+        let target = ScheduleCorrector.clockLabel(goal.targetWakeHour)
+        let shift = Int(goal.maxShiftMinutesPerNight.rounded())
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader("WAKE TARGET", meta: target, metaColor: .ember, tint: .ember)
+            Text("ARIA is ratcheting tonight's bedtime by up to \(shift) min per night toward waking at \(target).")
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .forgeWrapping()
+            ForgeTextLink(title: "Clear wake target", accent: .steel) {
+                ForgeHaptics.play(.selection)
+                ScheduleGoalStore.clear()
+                activeScheduleGoal = nil
+            }
+            .accessibilityHint("Removes your active wake schedule target")
+        }
+        .forgeContentCard(tint: .ember)
+    }
+
     private var chronotypeCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-            ForgeCardHeader("Chronotype", tint: .steel)
+            ForgeCardHeader("Chronotype", meta: draft.chronotype.displayName, metaColor: .steel, tint: .steel)
             VStack(spacing: ForgeLayout.tileGap) {
                 ForEach(Chronotype.allCases) { type in
                     chronotypeRow(type)
@@ -64,12 +93,13 @@ struct SleepPersonalizationSheet: View {
 
     private func chronotypeRow(_ type: Chronotype) -> some View {
         let isSelected = draft.chronotype == type
+        let targetSummary = "\(EnergySchedule.durationLabel(type.targetSleepHours)) target · wake \(EnergySchedule.clockLabel(type.idealWakeHour))"
         return Button {
             ForgeHaptics.play(.selection)
             draft.chronotype = type
         } label: {
             HStack(spacing: ForgeLayout.rowGap) {
-                ForgeIconWell(systemImage: type.icon, tint: .steel)
+                ForgeIconWell(systemImage: type.icon, tint: isSelected ? .steel : .textTertiary)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                     Text(type.displayName)
                         .font(HomeType.status)
@@ -77,13 +107,19 @@ struct SleepPersonalizationSheet: View {
                         .lineLimit(2)
                     Text(type.tagline)
                         .font(HomeType.body)
-                        .foregroundStyle(Color.textTertiary)
+                        .foregroundStyle(Color.textSecondary)
+                        .forgeWrapping()
+                    Text(targetSummary)
+                        .font(HomeType.micro)
+                        .monospacedDigit()
+                        .foregroundStyle(isSelected ? Color.steel : Color.textTertiary)
                         .forgeWrapping()
                 }
                 .layoutPriority(1)
                 Spacer(minLength: FDS.Spacing.xs)
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: FDS.Icon.lg))
                         .foregroundStyle(Color.steel)
                         .accessibilityHidden(true)
                 }
@@ -93,25 +129,34 @@ struct SleepPersonalizationSheet: View {
             .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
-                    .fill(isSelected ? Color.steel.opacity(0.12) : Color.clear)
+                    .fill(isSelected ? Color.steel.opacity(0.12) : Color.wellFill)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: ForgeLayout.innerRadius, style: .continuous)
                     .stroke(
-                        isSelected ? Color.steel.opacity(0.28) : Color.white.opacity(0.08),
+                        isSelected ? Color.steel.opacity(0.45) : Color.wellBorder,
                         lineWidth: ForgeUX.hairline
                     )
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ForgePressStyle(scale: 0.985))
+        .forgeAnimation(ForgeMotion.snappy, value: draft.chronotype)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityHint("Sets your chronotype")
     }
 
     private var profileFieldsCard: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+        let baselineHours = draft.sleepNeedBaselineHours ?? SleepNeedParts.defaultBaseline
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader(
+                "SLEEP NEED & COACHING",
+                meta: draft.sleepNeedBaselineHours == nil ? "Estimated" : "Custom",
+                metaColor: .steel,
+                tint: .steel
+            )
+
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                 Text("Your sleep need baseline")
                     .font(HomeType.label)
@@ -123,23 +168,31 @@ struct SleepPersonalizationSheet: View {
                     .forgeWrapping()
                 Stepper(
                     value: Binding(
-                        get: { draft.sleepNeedBaselineHours ?? 8.0 },
+                        get: { baselineHours },
                         set: { draft.sleepNeedBaselineHours = $0 }
                     ),
                     in: SleepNeedParts.clampMin...SleepNeedParts.clampMax,
                     step: 0.25
                 ) {
-                    Text(String(format: "%.2f hours", draft.sleepNeedBaselineHours ?? 8.0))
+                    Text(EnergySchedule.durationLabel(baselineHours))
                         .font(HomeType.status)
+                        .monospacedDigit()
                         .foregroundStyle(Color.textPrimary)
+                        .contentTransition(.numericText())
                 }
+                .tint(.steel)
                 .frame(minHeight: ForgeUX.minTap)
-                Button("Use estimated baseline") {
-                    draft.sleepNeedBaselineHours = nil
+                .forgeWell()
+                .accessibilityLabel("Sleep need baseline")
+                .accessibilityValue(EnergySchedule.durationLabel(baselineHours))
+
+                if draft.sleepNeedBaselineHours != nil {
+                    ForgeTextLink(title: "Reset to estimated baseline", accent: .steel) {
+                        ForgeHaptics.play(.selection)
+                        draft.sleepNeedBaselineHours = nil
+                    }
+                    .accessibilityHint("Uses your estimated sleep need instead of a custom baseline")
                 }
-                .font(HomeType.body)
-                .foregroundStyle(Color.steel)
-                .frame(minHeight: ForgeUX.minTap, alignment: .leading)
             }
 
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
@@ -150,6 +203,9 @@ struct SleepPersonalizationSheet: View {
                 TextField("e.g. direct, encouraging, data-focused", text: $draft.personality)
                     .accessibilityLabel("Coaching personality")
                     .font(HomeType.body)
+                    .foregroundStyle(Color.textPrimary)
+                    .tint(.steel)
+                    .submitLabel(.done)
                     .frame(minHeight: ForgeUX.minTap - 2 * ForgeLayout.tilePadding)
                     .forgeWell()
             }
@@ -162,12 +218,14 @@ struct SleepPersonalizationSheet: View {
                 TextEditor(text: $draft.notes)
                     .accessibilityLabel("Lifestyle notes")
                     .font(HomeType.body)
+                    .foregroundStyle(Color.textPrimary)
+                    .tint(.steel)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 90)
                     .forgeWell()
             }
         }
-        .forgeContentCard()
+        .forgeContentCard(tint: .steel)
     }
 }
 

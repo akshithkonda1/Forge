@@ -50,7 +50,7 @@ private struct MindfulnessResetComplicationView: View {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
                 Image(systemName: practice?.symbolName ?? "leaf.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
                     .foregroundStyle(tint)
                     .widgetAccentable()
                 if !durationLabel.isEmpty {

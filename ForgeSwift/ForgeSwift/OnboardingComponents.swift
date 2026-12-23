@@ -11,7 +11,7 @@ struct ForgeAmbientBackground: View {
     var body: some View {
         PremiumAtmosphere(
             accent: routeColor,
-            secondary: Color(hex: "A9D8FF"),
+            secondary: ForgeProgressChrome.plate,
             intensity: 0.8
         )
     }
