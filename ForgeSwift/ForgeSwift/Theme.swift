@@ -163,6 +163,8 @@ enum ForgeAura: String, CaseIterable, Identifiable, Codable {
     case cyberPulse
     case bioAurora
     case prismBloom
+    case neonPulse
+    case crimsonNova
 
     var id: String { rawValue }
 
@@ -172,6 +174,8 @@ enum ForgeAura: String, CaseIterable, Identifiable, Codable {
         case .cyberPulse: return "Cyber Pulse"
         case .bioAurora: return "Bio Aurora"
         case .prismBloom: return "Prism Bloom"
+        case .neonPulse: return "Neon Pulse"
+        case .crimsonNova: return "Crimson Nova"
         }
     }
 
@@ -181,6 +185,8 @@ enum ForgeAura: String, CaseIterable, Identifiable, Codable {
         case .cyberPulse: return "Precision telemetry"
         case .bioAurora: return "Bioluminescent recovery"
         case .prismBloom: return "Iridescent contrast"
+        case .neonPulse: return "High-voltage focus"
+        case .crimsonNova: return "Apex intensity"
         }
     }
 
@@ -190,6 +196,8 @@ enum ForgeAura: String, CaseIterable, Identifiable, Codable {
         case .cyberPulse: return .steel
         case .bioAurora: return .vitality
         case .prismBloom: return .indigo
+        case .neonPulse: return .vitality
+        case .crimsonNova: return .alert
         }
     }
 
@@ -199,6 +207,8 @@ enum ForgeAura: String, CaseIterable, Identifiable, Codable {
         case .cyberPulse: return .indigo
         case .bioAurora: return .steel
         case .prismBloom: return .ember
+        case .neonPulse: return .amber
+        case .crimsonNova: return .ember
         }
     }
 
@@ -208,6 +218,56 @@ enum ForgeAura: String, CaseIterable, Identifiable, Codable {
         case .cyberPulse: return "waveform.path.ecg"
         case .bioAurora: return "sparkles"
         case .prismBloom: return "prism.fill"
+        case .neonPulse: return "bolt.fill"
+        case .crimsonNova: return "sun.max.fill"
+        }
+    }
+}
+
+enum ForgeRingStyle: String, CaseIterable, Identifiable, Codable {
+    case orbital
+    case solarHalo
+    case minimal
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .orbital: return "Orbital"
+        case .solarHalo: return "Solar Halo"
+        case .minimal: return "Minimal"
+        }
+    }
+}
+
+enum ForgeGlowIntensity: String, CaseIterable, Identifiable, Codable {
+    case subtle
+    case vivid
+    case electric
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .subtle: return "Subtle"
+        case .vivid: return "Vivid"
+        case .electric: return "Electric"
+        }
+    }
+
+    var washOpacity: Double {
+        switch self {
+        case .subtle: return 0.7
+        case .vivid: return 1.0
+        case .electric: return 1.45
+        }
+    }
+
+    var shadowBoost: CGFloat {
+        switch self {
+        case .subtle: return 0.7
+        case .vivid: return 1.0
+        case .electric: return 1.45
         }
     }
 }
@@ -219,6 +279,8 @@ final class ForgeAuraStore {
 
     private enum Keys {
         static let aura = "forge.studio.aura.v1"
+        static let ringStyle = "forge.studio.ringStyle.v1"
+        static let glowIntensity = "forge.studio.glowIntensity.v1"
         static let orbitalMotion = "forge.studio.orbitalMotion.v1"
         static let showMorning = "forge.studio.showMorning.v1"
         static let showCycle = "forge.studio.showCycle.v1"
@@ -227,6 +289,14 @@ final class ForgeAuraStore {
 
     var aura: ForgeAura {
         didSet { UserDefaults.standard.set(aura.rawValue, forKey: Keys.aura) }
+    }
+
+    var ringStyle: ForgeRingStyle {
+        didSet { UserDefaults.standard.set(ringStyle.rawValue, forKey: Keys.ringStyle) }
+    }
+
+    var glowIntensity: ForgeGlowIntensity {
+        didSet { UserDefaults.standard.set(glowIntensity.rawValue, forKey: Keys.glowIntensity) }
     }
 
     var orbitalMotionEnabled: Bool {
@@ -248,14 +318,24 @@ final class ForgeAuraStore {
     private init() {
         let d = UserDefaults.standard
         self.aura = d.string(forKey: Keys.aura).flatMap(ForgeAura.init(rawValue:)) ?? .solarEmber
+        self.ringStyle = d.string(forKey: Keys.ringStyle).flatMap(ForgeRingStyle.init(rawValue:)) ?? .orbital
+        self.glowIntensity = d.string(forKey: Keys.glowIntensity).flatMap(ForgeGlowIntensity.init(rawValue:)) ?? .vivid
         self.orbitalMotionEnabled = d.object(forKey: Keys.orbitalMotion) as? Bool ?? true
         self.showMorningCard = d.object(forKey: Keys.showMorning) as? Bool ?? true
         self.showCycleCard = d.object(forKey: Keys.showCycle) as? Bool ?? true
         self.expandTelemetryByDefault = d.object(forKey: Keys.expandTelemetry) as? Bool ?? false
     }
 
+    func cycleNextAura() {
+        let all = ForgeAura.allCases
+        guard let idx = all.firstIndex(of: aura) else { return }
+        aura = all[(idx + 1) % all.count]
+    }
+
     func resetDefaults() {
         aura = .solarEmber
+        ringStyle = .orbital
+        glowIntensity = .vivid
         orbitalMotionEnabled = true
         showMorningCard = true
         showCycleCard = true
@@ -263,22 +343,63 @@ final class ForgeAuraStore {
     }
 }
 
+private struct ForgeLuminousBorderModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let auraStore = ForgeAuraStore.shared
+
+    func body(content: Content) -> some View {
+        let aura = auraStore.aura
+        let boost = auraStore.glowIntensity.washOpacity
+        let paused = reduceMotion || !auraStore.orbitalMotionEnabled
+
+        content.overlay {
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: paused)) { context in
+                let angle = paused ? 35.0 : (context.date.timeIntervalSinceReferenceDate * 18.0).truncatingRemainder(dividingBy: 360.0)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(
+                        AngularGradient(
+                            gradient: Gradient(colors: [
+                                aura.primary.opacity(0.36 * boost),
+                                aura.secondary.opacity(0.18 * boost),
+                                Color.white.opacity(0.06),
+                                aura.primary.opacity(0.08),
+                                aura.secondary.opacity(0.28 * boost),
+                                aura.primary.opacity(0.36 * boost)
+                            ]),
+                            center: .center,
+                            angle: .degrees(angle)
+                        ),
+                        lineWidth: 1.25
+                    )
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
 extension View {
+    /// Futuristic specular border that drifts smoothly around hero cards.
+    func forgeLuminousBorder(cornerRadius: CGFloat = 22) -> some View {
+        modifier(ForgeLuminousBorderModifier(cornerRadius: cornerRadius))
+    }
+
     /// Screen chrome: deep obsidian field with a subtle top-edge bioluminescent wash
-    /// tuned to the user's active Forge Aura.
+    /// tuned to the user's active Forge Aura and Glow Intensity.
     func forgeScreenBackground(accent: Color = .ember) -> some View {
-        background {
+        let boost = ForgeAuraStore.shared.glowIntensity.washOpacity
+        return background {
             ZStack(alignment: .top) {
                 Color.background.ignoresSafeArea()
                 RadialGradient(
                     colors: [
-                        ForgeAuraStore.shared.aura.primary.opacity(0.11),
-                        ForgeAuraStore.shared.aura.secondary.opacity(0.05),
+                        ForgeAuraStore.shared.aura.primary.opacity(0.12 * boost),
+                        ForgeAuraStore.shared.aura.secondary.opacity(0.055 * boost),
                         Color.clear
                     ],
                     center: .top,
                     startRadius: 12,
-                    endRadius: 420
+                    endRadius: 440
                 )
                 .ignoresSafeArea()
                 .allowsHitTesting(false)

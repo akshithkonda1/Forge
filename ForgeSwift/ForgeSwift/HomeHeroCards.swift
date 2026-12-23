@@ -105,7 +105,16 @@ struct HomeTodayHero: View {
                     Text(TodayProgress.headerTitle)
                         .forgeSectionLabel()
                         .foregroundStyle(ForgeProgressChrome.plate)
-                    ForgeVibeChip(label: snap.vibeLabel, energy: energy)
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        withForgeMotion(ForgeMotion.smooth) {
+                            ForgeAuraStore.shared.cycleNextAura()
+                        }
+                    } label: {
+                        ForgeVibeChip(label: snap.vibeLabel, energy: energy)
+                    }
+                    .buttonStyle(ForgePressStyle(scale: 0.94))
+                    .accessibilityHint("Cycles your Forge Aura theme")
                 }
             } else {
                 HStack {
@@ -113,7 +122,16 @@ struct HomeTodayHero: View {
                         .forgeSectionLabel()
                         .foregroundStyle(ForgeProgressChrome.plate)
                     Spacer()
-                    ForgeVibeChip(label: snap.vibeLabel, energy: energy)
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        withForgeMotion(ForgeMotion.smooth) {
+                            ForgeAuraStore.shared.cycleNextAura()
+                        }
+                    } label: {
+                        ForgeVibeChip(label: snap.vibeLabel, energy: energy)
+                    }
+                    .buttonStyle(ForgePressStyle(scale: 0.94))
+                    .accessibilityHint("Cycles your Forge Aura theme")
                 }
             }
 
@@ -263,6 +281,7 @@ struct HomeTodayHero: View {
             HomePrimaryCTA(action: action)
         }
         .forgeContentCard()
+        .forgeLuminousBorder(cornerRadius: HomeMetrics.cardRadius)
         .homeEntrance(delay: 0.06)
         .accessibilityElement(children: .contain)
         // Closing the day is the goal; a single track ticking over is not.

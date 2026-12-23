@@ -413,9 +413,17 @@ private struct HomeDataStatusPill: View {
                 if reconnecting {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Circle()
-                        .fill(isLive ? Color.vitality : Color.warning)
-                        .frame(width: 6, height: 6)
+                    ZStack {
+                        if isLive && ForgeAuraStore.shared.orbitalMotionEnabled {
+                            Circle()
+                                .stroke(Color.vitality.opacity(0.45), lineWidth: 1)
+                                .frame(width: 11, height: 11)
+                        }
+                        Circle()
+                            .fill(isLive ? Color.vitality : Color.warning)
+                            .frame(width: 6, height: 6)
+                            .shadow(color: (isLive ? Color.vitality : Color.warning).opacity(0.6), radius: 3)
+                    }
                 }
                 Text(statusText(now: now))
                     .font(HomeType.micro)
@@ -533,6 +541,7 @@ private struct HomeStudioSheet: View {
                 VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                     livePreviewCard
                     auraPaletteGrid
+                    instrumentStyleCard
                     cockpitTogglesCard
                     resetButton
                 }
@@ -644,6 +653,40 @@ private struct HomeStudioSheet: View {
             }
         }
         .forgeContentCard(tint: auraStore.aura.primary)
+    }
+
+    private var instrumentStyleCard: some View {
+        @Bindable var store = auraStore
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader("INSTRUMENT & GLOW", meta: "Dial your look", tint: auraStore.aura.secondary)
+
+            VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                Text("RING GEOMETRY")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                    .tracking(0.8)
+                Picker("Ring geometry", selection: $store.ringStyle) {
+                    ForEach(ForgeRingStyle.allCases) { style in
+                        Text(style.title).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                Text("AURA INTENSITY")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                    .tracking(0.8)
+                Picker("Aura intensity", selection: $store.glowIntensity) {
+                    ForEach(ForgeGlowIntensity.allCases) { level in
+                        Text(level.title).tag(level)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+        .forgeContentCard(tint: auraStore.aura.secondary)
     }
 
     private var cockpitTogglesCard: some View {
