@@ -345,6 +345,8 @@ private struct TodayTrackRow: View {
 
 private struct HomeReadinessDetailStrip: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
 
     private let columns = [
         GridItem(.flexible(), spacing: FDS.Spacing.sm),
@@ -380,24 +382,28 @@ private struct HomeReadinessDetailStrip: View {
                 readinessFact(
                     "Sleep",
                     lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil,
-                    accent: .steel
+                    accent: .steel,
+                    index: 0
                 )
                 readinessFact(
                     "Readiness",
                     store.health.readiness.hasScore ? store.health.readiness.recoveryScore : nil,
-                    accent: HomeReadiness.color(store.health.readiness.recoveryScore)
+                    accent: HomeReadiness.color(store.health.readiness.recoveryScore),
+                    index: 1
                 )
                 readinessFact(
                     "HRV",
                     hrvValue,
                     unit: " ms",
-                    accent: .vitality
+                    accent: .vitality,
+                    index: 2
                 )
                 readinessFact(
                     "Resting HR",
                     restingHRValue,
                     unit: " bpm",
-                    accent: .ember
+                    accent: .ember,
+                    index: 3
                 )
             }
 
@@ -407,15 +413,21 @@ private struct HomeReadinessDetailStrip: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .forgeWell()
+        .onAppear {
+            guard !appeared else { return }
+            appeared = true
+        }
     }
 
     /// A nil value (nothing measured) shows "—" rather than a fallback number.
-    private func readinessFact(_ label: String, _ value: Int?, unit: String = "", accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {
+    private func readinessFact(_ label: String, _ value: Int?, unit: String = "", accent: Color, index: Int) -> some View {
+        let shown = appeared || reduceMotion
+        return VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {
             HStack(spacing: FDS.Spacing.xxs) {
                 Circle()
                     .fill(value == nil ? Color.textMuted : accent)
                     .frame(width: 6, height: 6)
+                    .shadow(color: value == nil ? .clear : accent.opacity(0.6), radius: 3)
                 Text(label.uppercased())
                     .font(HomeType.micro)
                     .foregroundColor(.textTertiary)
@@ -433,12 +445,24 @@ private struct HomeReadinessDetailStrip: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                .fill(Color.surface.opacity(0.65))
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            value == nil ? Color.surface.opacity(0.55) : accent.opacity(0.11),
+                            Color.surface.opacity(0.72)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
         )
         .overlay(
             RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                .stroke(Color.borderHairline, lineWidth: 1)
+                .stroke(value == nil ? Color.borderHairline : accent.opacity(0.24), lineWidth: 1)
         )
+        .scaleEffect(shown ? 1 : 0.94)
+        .opacity(shown ? 1 : 0)
+        .animation(reduceMotion ? nil : ForgeMotion.gentle.delay(0.05 * Double(index)), value: appeared)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(value.map { unit.isEmpty ? "\(label) \($0)" : "\(label) \($0)\(unit)" } ?? "\(label) not recorded")
     }

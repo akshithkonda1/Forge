@@ -467,7 +467,21 @@ private struct AdaptiveScalingCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .forgeWell(padding: ForgeLayout.tilePadding)
         }
-        .forgeContentCard(tint: .steel)
+        .forgeContentCard(tint: cyclePhaseLabel == nil ? .steel : .indigo)
+        .overlay {
+            if cyclePhaseLabel != nil {
+                RoundedRectangle(cornerRadius: FDS.Radius.xl, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [Color.indigo.opacity(0.45), Color.steel.opacity(0.22)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 

@@ -455,6 +455,7 @@ struct QuickStatsOverviewView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let timeRange: ProgressPageView.TimeRange
     @State private var focus: SurfaceTalk.RangeFocus = .workouts
+    @State private var chartRevealed = false
 
     private var windowDays: Int {
         switch timeRange {
@@ -629,13 +630,24 @@ struct QuickStatsOverviewView: View {
             }
 
             if chartBuckets.contains(where: { metricValue(for: $0) > 0 }) {
+                let peakValue = chartBuckets.map { metricValue(for: $0) }.max() ?? 0
+                let peakBucket = chartBuckets.first { metricValue(for: $0) == peakValue }
                 VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
-                    HStack {
+                    HStack(spacing: FDS.Spacing.sm) {
                         Text(focusChartTitle.uppercased())
                             .font(HomeType.micro)
                             .foregroundStyle(Color.textTertiary)
                             .tracking(0.8)
                         Spacer()
+                        if peakValue > 0 {
+                            Text("Peak \(peakValue)")
+                                .font(HomeType.micro)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.amber)
+                                .padding(.horizontal, FDS.Spacing.xs)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.amber.opacity(0.14)))
+                        }
                         if averageBucketValue > 0 {
                             Text(String(format: "Avg %.1f", averageBucketValue))
                                 .font(HomeType.micro)
@@ -646,18 +658,30 @@ struct QuickStatsOverviewView: View {
 
                     Chart {
                         ForEach(chartBuckets) { bucket in
+                            let val = chartRevealed || reduceMotion ? metricValue(for: bucket) : 0
+                            let isPeak = bucket.id == peakBucket?.id && peakValue > 0
                             BarMark(
                                 x: .value("Period", bucket.id),
-                                y: .value("Value", metricValue(for: bucket))
+                                y: .value("Value", val)
                             )
                             .foregroundStyle(
                                 LinearGradient(
-                                    colors: [Color.ember, Color.ember.opacity(0.45)],
+                                    colors: isPeak
+                                        ? [Color.amber, Color.ember, Color.ember.opacity(0.55)]
+                                        : [Color.ember, Color.ember.opacity(0.35)],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
                             )
-                            .cornerRadius(4)
+                            .cornerRadius(5)
+                        }
+                        if let peakBucket, peakValue > 0, (chartRevealed || reduceMotion) {
+                            PointMark(
+                                x: .value("Period", peakBucket.id),
+                                y: .value("Value", peakValue)
+                            )
+                            .foregroundStyle(Color.amber)
+                            .symbolSize(34)
                         }
                         if averageBucketValue > 0 {
                             RuleMark(y: .value("Average", averageBucketValue))
@@ -671,13 +695,18 @@ struct QuickStatsOverviewView: View {
                                 if let idx = value.as(Int.self), idx >= 0, idx < chartBuckets.count {
                                     Text(chartBuckets[idx].label)
                                         .font(HomeType.micro)
-                                        .foregroundStyle(Color.textTertiary)
+                                        .foregroundStyle(idx == peakBucket?.id ? Color.amber : Color.textTertiary)
                                 }
                             }
                         }
                     }
                     .chartYAxis(.hidden)
-                    .frame(height: 92)
+                    .frame(height: 98)
+                    .animation(reduceMotion ? nil : ForgeMotion.sweep, value: chartRevealed)
+                    .onAppear {
+                        guard !chartRevealed else { return }
+                        chartRevealed = true
+                    }
                     .accessibilityHidden(true)
                 }
                 .forgeWell()

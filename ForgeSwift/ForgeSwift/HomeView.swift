@@ -232,12 +232,18 @@ struct HomeHeaderView: View {
                         .foregroundStyle(Color.vitality)
                         .padding(.horizontal, FDS.Spacing.sm)
                         .padding(.vertical, FDS.Spacing.xs)
-                        .background(Color.vitality.opacity(0.10))
+                        .background(
+                            LinearGradient(
+                                colors: [Color.vitality.opacity(0.16), Color.steel.opacity(0.10)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                         .clipShape(Capsule())
-                        .overlay(Capsule().stroke(Color.vitality.opacity(0.24), lineWidth: 1))
+                        .overlay(Capsule().stroke(Color.vitality.opacity(0.32), lineWidth: 1))
                         .forgeTapOutset(vertical: 14, horizontal: 6)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ForgePressStyle(scale: 0.94))
                     .accessibilityLabel("On-device privacy")
                     .accessibilityHint("Shows what ARIA sees and confirms health data stays on your iPhone")
                 }

@@ -82,14 +82,36 @@ struct ForgeProgressRing<Center: View>: View {
             Circle()
                 .trim(from: 0, to: sweep)
                 .stroke(
-                    energy,
+                    AngularGradient(
+                        gradient: Gradient(colors: [
+                            energy.opacity(0.65),
+                            energy,
+                            energy.opacity(0.95)
+                        ]),
+                        center: .center,
+                        startAngle: .degrees(-90),
+                        endAngle: .degrees(-90 + Double(sweep) * 360)
+                    ),
                     style: StrokeStyle(lineWidth: stroke, lineCap: .round)
                 )
                 .frame(width: ring, height: ring)
                 .rotationEffect(.degrees(-90))
+                .shadow(color: energy.opacity(eventGlow ? 0.45 : 0.20), radius: eventGlow ? 10 : 5)
+
+            if sweep > 0.03 {
+                Circle()
+                    .fill(Color.paper.opacity(0.92))
+                    .frame(width: stroke * 0.42, height: stroke * 0.42)
+                    .shadow(color: energy.opacity(0.8), radius: 4)
+                    .offset(y: -ring / 2)
+                    .rotationEffect(.degrees(Double(sweep) * 360))
+            }
+
             center()
         }
         .frame(width: size, height: size)
+        .scaleEffect(eventGlow && !reduceMotion ? 1.025 : 1.0)
+        .animation(reduceMotion ? nil : ForgeMotion.snappy, value: eventGlow)
         .onAppear { applySweep(animated: !reduceMotion && animate) }
         .onChange(of: progress) { _, _ in
             applySweep(animated: !reduceMotion && animate)
