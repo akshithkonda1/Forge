@@ -791,6 +791,7 @@ struct WorkoutExerciseRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var wellSize: CGFloat = 36
+    @State private var showFormCheck = false
 
     private var def: ExerciseDefinition? { ExerciseLibrary.definition(for: exercise) }
     private var accent: Color { def?.accent ?? Color.ember }
@@ -910,7 +911,11 @@ struct WorkoutExerciseRow: View {
                     ForgeHaptics.play(.selection)
                     store.showHowToPerform(exercise.name)
                 }
-                ForgeSecondaryButton(title: "Swap exercise", icon: "arrow.triangle.2.circlepath", accent: .steel) {
+                ForgeSecondaryButton(title: "Check Form", icon: "camera.viewfinder", accent: .vitality) {
+                    ForgeHaptics.play(.selection)
+                    showFormCheck = true
+                }
+                ForgeSecondaryButton(title: "Swap", icon: "arrow.triangle.2.circlepath", accent: .steel) {
                     ForgeHaptics.play(.selection)
                     let target = def?.primary.first?.label ?? "similar"
                     store.openChat(
@@ -922,6 +927,9 @@ struct WorkoutExerciseRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .forgeWell()
+        .sheet(isPresented: $showFormCheck) {
+            FormCheckCameraView(exercise: exercise, definition: def, liveContext: nil)
+        }
     }
 
     private var setStepperPills: some View {

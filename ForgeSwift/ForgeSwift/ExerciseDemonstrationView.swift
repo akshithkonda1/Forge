@@ -42,6 +42,7 @@ struct ExerciseDemonstrationView: View {
 struct ExerciseTechniqueView: View {
     let exercise: Exercise
     var definition: ExerciseDefinition?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
@@ -51,7 +52,54 @@ struct ExerciseTechniqueView: View {
             } else {
                 fallbackCopy
             }
+            externalFormGuides
         }
+    }
+
+    private var externalFormGuides: some View {
+        HStack(spacing: FDS.Spacing.sm) {
+            if let ytURL = searchURL(base: "https://www.youtube.com/results?search_query=", suffix: " proper form") {
+                Button {
+                    ForgeHaptics.play(.selection)
+                    openURL(ytURL)
+                } label: {
+                    Label("YouTube Demo", systemImage: "play.rectangle.fill")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.ember)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(Color.ember.opacity(0.10))
+                        .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
+                                .stroke(Color.ember.opacity(0.24), lineWidth: 1)
+                        )
+                }
+                .buttonStyle(ForgePressStyle(scale: 0.96))
+            }
+            if let googleURL = searchURL(base: "https://www.google.com/search?q=", suffix: " proper form cues") {
+                Button {
+                    ForgeHaptics.play(.selection)
+                    openURL(googleURL)
+                } label: {
+                    Label("Google Guide", systemImage: "safari.fill")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.steel)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(Color.steel.opacity(0.10))
+                        .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
+                                .stroke(Color.steel.opacity(0.24), lineWidth: 1)
+                        )
+                }
+                .buttonStyle(ForgePressStyle(scale: 0.96))
+            }
+        }
+    }
+
+    private func searchURL(base: String, suffix: String) -> URL? {
+        let query = (exercise.name + suffix).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? exercise.name
+        return URL(string: base + query)
     }
 
     /// Compact movement overview header; cues live below so they wrap cleanly

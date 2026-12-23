@@ -351,9 +351,11 @@ struct ExerciseDetailSheet: View {
     let def: ExerciseDefinition
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var added = false
     @State private var inspectSwap: ExerciseDefinition? = nil
+    @State private var showFormCheck = false
 
     var body: some View {
         NavigationStack {
@@ -374,6 +376,21 @@ struct ExerciseDetailSheet: View {
             .forgeHaptic(.success, trigger: added)
             .sheet(item: $inspectSwap) { swapDef in
                 ExerciseDetailSheet(def: swapDef)
+            }
+            .sheet(isPresented: $showFormCheck) {
+                FormCheckCameraView(
+                    exercise: Exercise(
+                        id: def.id,
+                        name: def.name,
+                        sets: def.defaultSets,
+                        reps: def.repRangeLabel,
+                        weight: nil,
+                        restSeconds: def.restSeconds,
+                        notes: def.cues.first
+                    ),
+                    definition: def,
+                    liveContext: nil
+                )
             }
         }
         .presentationDragIndicator(.visible)
@@ -515,10 +532,57 @@ struct ExerciseDetailSheet: View {
 
     private var actionsBlock: some View {
         VStack(spacing: ForgeLayout.rowGap) {
-            ForgeSecondaryButton(title: "ARIA, show me how", icon: "speaker.wave.2.fill", accent: .ember) {
-                ForgeHaptics.play(.selection)
-                AriaTrainVoice.speakHowTo(def)
+            ForgeAdaptiveStack(spacing: FDS.Spacing.sm, threshold: .accessibility3) {
+                ForgeSecondaryButton(title: "ARIA, show me how", icon: "speaker.wave.2.fill", accent: .ember) {
+                    ForgeHaptics.play(.selection)
+                    AriaTrainVoice.speakHowTo(def)
+                }
+                ForgeSecondaryButton(title: "Live Form Check", icon: "camera.viewfinder", accent: .steel) {
+                    ForgeHaptics.play(.selection)
+                    showFormCheck = true
+                }
             }
+
+            HStack(spacing: FDS.Spacing.sm) {
+                if let ytURL = formSearchURL(base: "https://www.youtube.com/results?search_query=", suffix: " proper form") {
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        openURL(ytURL)
+                    } label: {
+                        Label("YouTube Demo", systemImage: "play.rectangle.fill")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.ember)
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                            .background(Color.ember.opacity(0.10))
+                            .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
+                                    .stroke(Color.ember.opacity(0.24), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(ForgePressStyle(scale: 0.96))
+                }
+
+                if let googleURL = formSearchURL(base: "https://www.google.com/search?q=", suffix: " proper form cues") {
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        openURL(googleURL)
+                    } label: {
+                        Label("Google Guide", systemImage: "safari.fill")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.steel)
+                            .frame(maxWidth: .infinity, minHeight: 38)
+                            .background(Color.steel.opacity(0.10))
+                            .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
+                                    .stroke(Color.steel.opacity(0.24), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(ForgePressStyle(scale: 0.96))
+                }
+            }
+
             ForgeTextLink(title: "Ask ARIA in chat", accent: .ember) {
                 ForgeHaptics.play(.selection)
                 dismiss()
@@ -526,6 +590,11 @@ struct ExerciseDetailSheet: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func formSearchURL(base: String, suffix: String) -> URL? {
+        let query = (def.name + suffix).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? def.name
+        return URL(string: base + query)
     }
 
     private var addTitle: String {
