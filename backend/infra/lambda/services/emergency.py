@@ -557,5 +557,10 @@ def emergency_response_block(
         "Forge cannot place a 911 call. Tap Call 911; iPhone asks you to confirm."
     )
     if intent is not None:
-        block["escalation"] = intent.to_dict()
+        escalation = intent.to_dict()
+        escalation.pop("user_id", None)
+        provenance = dict(escalation.get("provenance") or {})
+        provenance.pop("values", None)
+        escalation["provenance"] = provenance
+        block["escalation"] = escalation
     return block

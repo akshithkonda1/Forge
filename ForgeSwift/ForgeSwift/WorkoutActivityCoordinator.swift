@@ -174,10 +174,14 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
         let payload: [String: Any] = [key: data]
         if session.isReachable {
             session.sendMessage(payload, replyHandler: { _ in }, errorHandler: { _ in
-                try? session.updateApplicationContext(payload)
+                try? session.updateApplicationContext(
+                    WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
+                )
             })
         } else {
-            try? session.updateApplicationContext(payload)
+            try? session.updateApplicationContext(
+                WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
+            )
         }
     }
 
@@ -190,10 +194,14 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
         let payload: [String: Any] = [WorkoutLinkKeys.cardiacEmergency: data]
         if session.isReachable {
             session.sendMessage(payload, replyHandler: { _ in }, errorHandler: { _ in
-                try? session.updateApplicationContext(payload)
+                try? session.updateApplicationContext(
+                    WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
+                )
             })
         } else {
-            try? session.updateApplicationContext(payload)
+            try? session.updateApplicationContext(
+                WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
+            )
         }
     }
 
@@ -253,6 +261,53 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
 
     // MARK: Payload handling
 
+    private func handleCardiacLinkPayload(_ payload: [String: Any]) -> Bool {
+        let cancel = (payload[WorkoutLinkKeys.cardiacCountdownCancel] as? Data)
+            .flatMap { try? JSONDecoder().decode(AriaCardiacCountdownLinkEvent.self, from: $0) }
+        let expiry = (payload[WorkoutLinkKeys.cardiacCountdownExpired] as? Data)
+            .flatMap { try? JSONDecoder().decode(AriaCardiacCountdownLinkEvent.self, from: $0) }
+        let emergency = (payload[WorkoutLinkKeys.cardiacEmergency] as? Data)
+            .flatMap { try? JSONDecoder().decode(AriaCardiacEmergency.self, from: $0) }
+        guard cancel != nil || expiry != nil || emergency != nil else { return false }
+        Task { @MainActor in
+            guard let host = AppStore.cardiacEmergencyHost else { return }
+            if let emergency {
+                if cancel?.emergencyID == emergency.id {
+                    AriaCardiacEmergencyCountdownRunner.shared.handleRemoteCancel(
+                        store: host,
+                        emergencyID: emergency.id
+                    )
+                    return
+                }
+                if expiry?.emergencyID == emergency.id {
+                    AriaCardiacEmergencyCountdownRunner.shared.handleRemoteExpiry(
+                        store: host,
+                        emergency: emergency,
+                        emergencyID: emergency.id
+                    )
+                    return
+                }
+                AriaCardiacEmergencyCoordinator.activate(emergency, store: host)
+                return
+            }
+            if let cancel {
+                AriaCardiacEmergencyCountdownRunner.shared.handleRemoteCancel(
+                    store: host,
+                    emergencyID: cancel.emergencyID
+                )
+                return
+            }
+            if let expiry {
+                AriaCardiacEmergencyCountdownRunner.shared.handleRemoteExpiry(
+                    store: host,
+                    emergency: host.health.activeCardiacEmergency,
+                    emergencyID: expiry.emergencyID
+                )
+            }
+        }
+        return true
+    }
+
     private func handle(_ payload: [String: Any], transport: String = "Context") {
         let kind: String = {
             if payload[WorkoutLinkKeys.ping] != nil { return "Watch heartbeat" }
@@ -288,32 +343,7 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
             }
             return
         }
-        if let data = payload[WorkoutLinkKeys.cardiacCountdownCancel] as? Data,
-           (try? JSONDecoder().decode(AriaCardiacCountdownLinkEvent.self, from: data)) != nil {
-            Task { @MainActor in
-                if let host = AppStore.cardiacEmergencyHost {
-                    AriaCardiacEmergencyCountdownRunner.shared.handleRemoteCancel(store: host)
-                }
-            }
-            return
-        }
-        if let data = payload[WorkoutLinkKeys.cardiacCountdownExpired] as? Data,
-           (try? JSONDecoder().decode(AriaCardiacCountdownLinkEvent.self, from: data)) != nil {
-            Task { @MainActor in
-                if let host = AppStore.cardiacEmergencyHost {
-                    let emergency = host.health.activeCardiacEmergency
-                    AriaCardiacEmergencyCountdownRunner.shared.handleRemoteExpiry(store: host, emergency: emergency)
-                }
-            }
-            return
-        }
-        if let data = payload[WorkoutLinkKeys.cardiacEmergency] as? Data,
-           let emergency = try? JSONDecoder().decode(AriaCardiacEmergency.self, from: data) {
-            Task { @MainActor in
-                if let host = AppStore.cardiacEmergencyHost {
-                    AriaCardiacEmergencyCoordinator.activate(emergency, store: host)
-                }
-            }
+        if handleCardiacLinkPayload(payload) {
             return
         }
         if let data = payload[WorkoutLinkKeys.vitals] as? Data,

@@ -93,6 +93,41 @@ final class AriaCardiacEmergencyHandlingTests: XCTestCase {
         XCTAssertEqual(AriaCardiacEmergencyCountdownRunner.shared.state.phase, .cancelled)
     }
 
+    func testRemoteCancelIgnoresMismatchedEmergencyID() {
+        let store = AppStore()
+        let event = AriaCardiacEvent(
+            uuid: "keep-1",
+            kind: .highHeartRateEvent,
+            sampledAt: Date(),
+            source: "apple-watch"
+        )
+        store.activateCardiacEmergency(AriaCardiacEmergencyEvaluator.evaluate(event)!, presentSheet: true)
+        AriaCardiacEmergencyCountdownRunner.shared.handleRemoteCancel(store: store, emergencyID: "other-id")
+        XCTAssertNotNil(store.health.activeCardiacEmergency)
+    }
+
+    func testRemoteExpiryAfterCancelDoesNotDial() {
+        let store = AppStore()
+        var dialed = false
+        AriaCardiacEmergencyCountdownRunner.shared.openTel911 = { dialed = true }
+        let event = AriaCardiacEvent(
+            uuid: "cd-late-expire",
+            kind: .highHeartRateEvent,
+            sampledAt: Date(),
+            source: "apple-watch"
+        )
+        let emergency = AriaCardiacEmergencyEvaluator.evaluate(event)!
+        store.activateCardiacEmergency(emergency, presentSheet: true)
+        store.acknowledgeCardiacEmergency(notifyWatch: false)
+        AriaCardiacEmergencyCountdownRunner.shared.handleRemoteExpiry(
+            store: store,
+            emergency: emergency,
+            emergencyID: emergency.id
+        )
+        XCTAssertFalse(dialed)
+        XCTAssertNil(store.health.activeCardiacEmergency)
+    }
+
     func testCountdownExpiryOpensTel911AndLogsUnacknowledgedEscalation() {
         let store = AppStore()
         var dialed = false
@@ -105,7 +140,11 @@ final class AriaCardiacEmergencyHandlingTests: XCTestCase {
         )
         let emergency = AriaCardiacEmergencyEvaluator.evaluate(event)!
         store.activateCardiacEmergency(emergency, presentSheet: true, startCountdown: false)
-        AriaCardiacEmergencyCountdownRunner.shared.handleRemoteExpiry(store: store, emergency: emergency)
+        AriaCardiacEmergencyCountdownRunner.shared.handleRemoteExpiry(
+            store: store,
+            emergency: emergency,
+            emergencyID: emergency.id
+        )
         XCTAssertTrue(dialed)
         XCTAssertTrue(store.health.unacknowledgedCardiacEscalation)
         XCTAssertTrue(store.health.cardiacEmergencySheetPresented)

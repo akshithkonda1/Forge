@@ -60,12 +60,17 @@ final class AriaCardiacEmergencyCountdownRunner {
         }
     }
 
-    func handleRemoteCancel(store: AppStore) {
+    func handleRemoteCancel(store: AppStore, emergencyID: String) {
+        guard store.health.activeCardiacEmergency?.id == emergencyID
+            || state.emergencyID == emergencyID else { return }
         cancel(store: store, notifyWatch: false)
         store.acknowledgeCardiacEmergency(notifyWatch: false)
     }
 
-    func handleRemoteExpiry(store: AppStore, emergency: AriaCardiacEmergency?) {
+    func handleRemoteExpiry(store: AppStore, emergency: AriaCardiacEmergency?, emergencyID: String? = nil) {
+        let id = emergencyID ?? emergency?.id
+        guard let id, store.health.activeCardiacEmergency?.id == id || emergency?.id == id else { return }
+        if state.phase == .cancelled || state.phase == .expired, state.emergencyID == id { return }
         if let emergency {
             store.activateCardiacEmergency(emergency, presentSheet: true, startCountdown: false)
         } else {

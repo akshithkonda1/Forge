@@ -90,4 +90,22 @@ public enum WorkoutLinkKeys {
     public static let cardiacEmergency = "forge.cardiac.emergency"
     public static let cardiacCountdownCancel = "forge.cardiac.countdown.cancel"
     public static let cardiacCountdownExpired = "forge.cardiac.countdown.expired"
+
+    /// Application context is sticky. A new emergency must drop an earlier
+    /// cancel/expiry, and a cancel must drop the emergency it closed.
+    public static func mergingCardiacContext(
+        _ payload: [String: Any],
+        into existing: [String: Any]
+    ) -> [String: Any] {
+        var merged = existing
+        for (key, value) in payload { merged[key] = value }
+        if payload[cardiacEmergency] != nil {
+            merged.removeValue(forKey: cardiacCountdownCancel)
+            merged.removeValue(forKey: cardiacCountdownExpired)
+        }
+        if payload[cardiacCountdownCancel] != nil || payload[cardiacCountdownExpired] != nil {
+            merged.removeValue(forKey: cardiacEmergency)
+        }
+        return merged
+    }
 }

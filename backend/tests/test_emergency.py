@@ -228,6 +228,10 @@ class ObserveRouteWiringTests(unittest.TestCase):
         self.assertNotIn("values", rows[0].get("provenance") or {})
         self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "METRIC#"), [])
         self.assertTrue(out["notice"].startswith("Health data always stays on device"))
+        escalation = out["emergency"].get("escalation") or {}
+        self.assertNotIn("user_id", escalation)
+        self.assertNotIn("values", escalation.get("provenance") or {})
+        self.assertNotIn("values", out["emergency"].get("provenance") or {})
 
     def test_observe_does_not_escalate_on_glitch(self):
         uid = "vitals-user-2"

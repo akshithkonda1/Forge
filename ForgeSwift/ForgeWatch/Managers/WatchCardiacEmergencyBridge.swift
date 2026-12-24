@@ -80,19 +80,26 @@ enum WatchCardiacEmergencyBridge {
     private static var recentSpO2: [(value: Double, at: Date, uuid: String)] = []
 
     private static func considerRecentOxygen(store: HKHealthStore) async {
-        let samples = await recentSamples(type: HKQuantityType(.oxygenSaturation), store: store)
+        let samples = await recentSamples(
+            type: HKQuantityType(.oxygenSaturation),
+            store: store,
+            maxAge: AriaCardiacFreshness.liveMaxAge
+        )
+        recentSpO2 = []
         for sample in samples.reversed() {
             guard let quantity = sample as? HKQuantitySample else { continue }
+            guard AriaCardiacFreshness.isFresh(quantity.endDate, maxAge: AriaCardiacFreshness.liveMaxAge) else {
+                continue
+            }
             let raw = quantity.quantity.doubleValue(for: .percent())
             let fraction = raw > 1.5 ? raw / 100.0 : raw
-            if recentSpO2.contains(where: { $0.uuid == quantity.uuid.uuidString }) { continue }
-            recentSpO2.append((fraction, quantity.endDate, quantity.uuid.uuidString))
-        }
-        if recentSpO2.count > 8 {
-            recentSpO2.removeFirst(recentSpO2.count - 8)
+            let uuid = quantity.uuid.uuidString
+            if recentSpO2.contains(where: { $0.uuid == uuid }) { continue }
+            recentSpO2.append((fraction, quantity.endDate, uuid))
         }
         let window = Array(recentSpO2.suffix(AriaCardiacEmergencyEvaluator.rawSustainedCount))
         guard window.count >= AriaCardiacEmergencyEvaluator.rawSustainedCount, let latest = window.last else { return }
+        guard AriaCardiacDeduper.shouldAccept(uuid: latest.uuid, seen: Set(seen)) else { return }
         if let emergency = AriaCardiacEmergencyEvaluator.evaluateRawWindow(
             kind: .sustainedLowSpO2,
             values: window.map(\.value),
@@ -101,6 +108,10 @@ enum WatchCardiacEmergencyBridge {
             unit: "fraction",
             uuid: latest.uuid
         ) {
+            for sample in window {
+                AriaCardiacDeduper.remember(sample.uuid, seen: &seen)
+            }
+            UserDefaults.standard.set(seen, forKey: AriaCardiacDeduper.seenKey)
             present(emergency)
         }
     }
@@ -164,16 +175,24 @@ enum WatchCardiacEmergencyBridge {
         }
     }
 
-    static func handleRemoteCancel() {
+    static func handleRemoteCancel(emergencyID: String) {
+        guard WatchCardiacEmergencyStore.shared.active?.id == emergencyID
+            || WatchCardiacEmergencyStore.shared.countdown.emergencyID == emergencyID else {
+            return
+        }
         cancelCountdown(notifyPhone: false)
     }
 
-    static func handleRemoteExpiry() {
+    static func handleRemoteExpiry(emergencyID: String) {
+        guard WatchCardiacEmergencyStore.shared.active?.id == emergencyID else { return }
+        let phase = WatchCardiacEmergencyStore.shared.countdown.phase
+        if phase == .cancelled || phase == .expired { return }
         countdownTask?.cancel()
         countdownTask = nil
         var state = WatchCardiacEmergencyStore.shared.countdown
         state.phase = .expired
         state.remainingSeconds = 0
+        state.emergencyID = emergencyID
         WatchCardiacEmergencyStore.shared.countdown = state
         WatchCardiacEmergencyStore.shared.unacknowledgedEscalation = true
         dial911()
@@ -230,12 +249,16 @@ enum WatchCardiacEmergencyBridge {
         )
     }
 
-    private static func recentSamples(type: HKSampleType, store: HKHealthStore) async -> [HKSample] {
+    private static func recentSamples(
+        type: HKSampleType,
+        store: HKHealthStore,
+        maxAge: TimeInterval = AriaCardiacFreshness.watchEventMaxAge
+    ) async -> [HKSample] {
         await withCheckedContinuation { continuation in
             let query = HKSampleQuery(
                 sampleType: type,
                 predicate: HKQuery.predicateForSamples(
-                    withStart: Date().addingTimeInterval(-AriaCardiacFreshness.watchEventMaxAge),
+                    withStart: Date().addingTimeInterval(-maxAge),
                     end: nil
                 ),
                 limit: 8,

@@ -46,7 +46,6 @@ enum AriaCardiacEmergencyCoordinator {
 
     static func activate(_ emergency: AriaCardiacEmergency, store: AppStore, presentSheet: Bool = true) {
         let alreadyActive = store.health.activeCardiacEmergency?.id == emergency.id
-            || store.health.activeCardiacEmergency?.kind == emergency.kind
         store.activateCardiacEmergency(emergency, presentSheet: presentSheet)
         if !alreadyActive {
             Task { await notify(emergency) }
@@ -128,17 +127,19 @@ enum AriaCardiacEmergencyCoordinator {
 
     private static func considerRecentOxygen(store: HKHealthStore, appStore: AppStore) async {
         let samples = await recentOxygenSamples(store: store)
+        recentSpO2 = []
         for sample in samples {
             let fraction = sample.quantity.doubleValue(for: .percent())
             let normalized = fraction > 1.5 ? fraction / 100.0 : fraction
-            recentSpO2.append((normalized, sample.endDate, sample.uuid.uuidString))
-        }
-        if recentSpO2.count > 8 {
-            recentSpO2.removeFirst(recentSpO2.count - 8)
+            let uuid = sample.uuid.uuidString
+            if recentSpO2.contains(where: { $0.uuid == uuid }) { continue }
+            recentSpO2.append((normalized, sample.endDate, uuid))
         }
         let window = Array(recentSpO2.suffix(AriaCardiacEmergencyEvaluator.rawSustainedCount))
         guard window.count >= AriaCardiacEmergencyEvaluator.rawSustainedCount else { return }
         guard let latest = window.last else { return }
+        var seen = loadSeen()
+        guard AriaCardiacDeduper.shouldAccept(uuid: latest.uuid, seen: Set(seen)) else { return }
         let emergency = AriaCardiacEmergencyEvaluator.evaluateRawWindow(
             kind: .sustainedLowSpO2,
             values: window.map(\.value),
@@ -148,6 +149,10 @@ enum AriaCardiacEmergencyCoordinator {
             uuid: latest.uuid
         )
         if let emergency {
+            for sample in window {
+                AriaCardiacDeduper.remember(sample.uuid, seen: &seen)
+            }
+            saveSeen(seen)
             activate(emergency, store: appStore)
         }
     }

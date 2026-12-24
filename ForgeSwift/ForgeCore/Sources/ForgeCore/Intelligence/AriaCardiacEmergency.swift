@@ -310,7 +310,7 @@ public enum AriaWorkoutCardiacSafety {
             confirmationRule: rule
         )
         return AriaCardiacEmergency(
-            id: "workout-\(kind.rawValue)-\(Int(sampledAt.timeIntervalSince1970))",
+            id: "workout-\(kind.rawValue)-\(source)",
             kind: kind,
             title: title,
             body: body + " " + provenance.summaryLine,
