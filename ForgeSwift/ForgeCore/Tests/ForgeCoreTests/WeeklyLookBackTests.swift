@@ -19,7 +19,7 @@ final class WeeklyLookBackTests: XCTestCase {
 
     func testOnlyTheLastSevenDaysCountAndTheWeekBeforeIsKeptForComparison() {
         let week = WeeklyLookBack.make(
-            nights: nights([7, 7, 7, 7]) + nights([6, 6, 6], from: 7),
+            nights: nights([7, 7, 7, 7]) + nights([6, 6, 6], from: 8),
             sessions: sessions([0, 2]) + sessions([8, 9, 10])
         )
         XCTAssertEqual(week.nightsLogged, 4)
@@ -39,6 +39,43 @@ final class WeeklyLookBackTests: XCTestCase {
     func testZeroHourNightsAreNotNights() {
         let week = WeeklyLookBack.make(nights: nights([0, 0, 8]), sessions: [])
         XCTAssertEqual(week.nightsLogged, 1)
+    }
+
+    func testNapsAndFragmentsAreNotNights() {
+        let week = WeeklyLookBack.make(nights: nights([7, 7, 7, 1.5, 2.9]), sessions: [])
+        XCTAssertEqual(week.nightsLogged, 3)
+        XCTAssertEqual(week.averageSleepHours ?? 0, 7, accuracy: 0.001)
+    }
+
+    func testANonFiniteNightNeverReachesTheScreenOrCrashes() {
+        let week = WeeklyLookBack.make(
+            nights: nights([.infinity, .nan, 7, 7, 7]),
+            sessions: []
+        )
+        XCTAssertEqual(week.nightsLogged, 3)
+        XCTAssertEqual(week.averageSleepHours ?? 0, 7, accuracy: 0.001)
+        XCTAssertEqual(WeeklyLookBack.hoursText(.infinity), "–")
+        XCTAssertEqual(WeeklyLookBack.hoursText(.nan), "–")
+    }
+
+    func testNightsKeyedByBedtimeStillCountAFullWeek() {
+        // Last night sits one day back when it is keyed by bedtime: 1...7.
+        let week = WeeklyLookBack.make(nights: nights([7, 7, 7, 7, 7, 7, 7], from: 1), sessions: [])
+        XCTAssertEqual(week.nightsLogged, 7)
+        // Keyed by wake day it sits at 0...6. Same week, same count.
+        let byWake = WeeklyLookBack.make(nights: nights([7, 7, 7, 7, 7, 7, 7]), sessions: [])
+        XCTAssertEqual(byWake.nightsLogged, 7)
+    }
+
+    func testTwoRowsForTheSameDayCountOnce() {
+        let doubled = nights([6]) + nights([8]) + nights([7, 7])
+        let week = WeeklyLookBack.make(nights: doubled, sessions: [])
+        XCTAssertEqual(week.nightsLogged, 2)
+    }
+
+    func testAWeekIsNeverMoreThanSevenNights() {
+        let week = WeeklyLookBack.make(nights: nights([7, 7, 7, 7, 7, 7, 7, 7]), sessions: [])
+        XCTAssertEqual(week.nightsLogged, 7)
     }
 
     func testThreeSessionsIsCalledARhythm() {

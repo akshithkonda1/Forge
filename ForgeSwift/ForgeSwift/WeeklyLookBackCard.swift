@@ -67,24 +67,46 @@ struct WeeklyLookBackCard: View {
     }
 
     /// Turns the app's dated rows into whole days back from today.
+    ///
+    /// - Nights are placed by the day they ended when Health gave a wake time,
+    ///   because the row's own date can be the bedtime day or, from the local
+    ///   fallback, today. Rows with no wake time use their date.
+    /// - Sessions stored as a bare day key come from Health in UTC, so they are
+    ///   counted against today's UTC day. A full timestamp uses the local day.
     static func lookBack(
         sleep: [SleepData],
         workouts: [WorkoutHistory],
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> WeeklyLookBack {
-        let today = calendar.startOfDay(for: now)
-        func daysAgo(_ raw: String) -> Int? {
-            guard let date = WorkoutHistoryDate.parse(raw, calendar: calendar) else { return nil }
-            let day = calendar.startOfDay(for: date)
-            return calendar.dateComponents([.day], from: day, to: today).day
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        func days(from date: Date, in calendar: Calendar, now: Date) -> Int? {
+            calendar.dateComponents(
+                [.day],
+                from: calendar.startOfDay(for: date),
+                to: calendar.startOfDay(for: now)
+            ).day
         }
+
         let nights: [WeeklyLookBack.Night] = sleep.compactMap { night in
-            guard let ago = daysAgo(night.date), ago >= 0 else { return nil }
+            let ago: Int?
+            if let wake = night.wake {
+                ago = days(from: wake, in: calendar, now: now)
+            } else if let date = WorkoutHistoryDate.parse(night.date, calendar: calendar) {
+                ago = days(from: date, in: calendar, now: now)
+            } else {
+                ago = nil
+            }
+            guard let ago, ago >= 0 else { return nil }
             return WeeklyLookBack.Night(daysAgo: ago, hours: night.totalHours)
         }
         let sessions: [WeeklyLookBack.Session] = workouts.compactMap { workout in
-            guard let ago = daysAgo(workout.date), ago >= 0 else { return nil }
+            let isDayKey = workout.date.count == 10 && !workout.date.contains("T")
+            let zone = isDayKey ? utc : calendar
+            guard let date = WorkoutHistoryDate.parse(workout.date, calendar: zone),
+                  let ago = days(from: date, in: zone, now: now), ago >= 0 else { return nil }
             return WeeklyLookBack.Session(daysAgo: ago, minutes: workout.duration)
         }
         return WeeklyLookBack.make(nights: nights, sessions: sessions)

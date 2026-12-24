@@ -45,6 +45,10 @@ struct ProgressPageView: View {
 
                 StatsMosaicCard()
 
+                // Outside `pageContent` so a week of sleep alone still shows it.
+                WeeklyLookBackCard()
+                    .forgeScrollDepth()
+
                 pageContent
             }
         }
@@ -108,8 +112,6 @@ struct ProgressPageView: View {
 
     @ViewBuilder
     private var loadedContent: some View {
-        WeeklyLookBackCard()
-            .forgeScrollDepth()
         MonthlySummaryView()
             .forgeScrollDepth()
         TimeRangePicker(selection: $selectedTimeRange)

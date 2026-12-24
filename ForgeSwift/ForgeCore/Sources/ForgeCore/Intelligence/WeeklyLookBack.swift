@@ -43,9 +43,16 @@ public struct WeeklyLookBack: Equatable, Sendable {
     /// False until there is at least one night or one session to talk about.
     public var hasAnything: Bool { nightsLogged > 0 || sessions > 0 }
 
+    /// Shorter than this is a nap or a fragment, not a night.
+    public static let minimumNightHours = 3.0
+    /// Nights are keyed by bedtime or by wake day depending on where they came
+    /// from, so last night may sit at 0 or 1 day back. Looking one day further
+    /// and keeping the seven most recent nights counts a full week either way.
+    public static let nightLookBackDays = 8
+
     public static func make(nights: [Night], sessions: [Session]) -> WeeklyLookBack {
-        let thisNights = nights.filter { (0..<windowDays).contains($0.daysAgo) && $0.hours > 0 }
-        let lastNights = nights.filter { (windowDays..<(windowDays * 2)).contains($0.daysAgo) && $0.hours > 0 }
+        let thisNights = nightsIn(nights, from: 0, to: nightLookBackDays - 1)
+        let lastNights = nightsIn(nights, from: nightLookBackDays, to: nightLookBackDays + windowDays - 1)
         let thisSessions = sessions.filter { (0..<windowDays).contains($0.daysAgo) }
         let lastSessions = sessions.filter { (windowDays..<(windowDays * 2)).contains($0.daysAgo) }
 
@@ -70,7 +77,19 @@ public struct WeeklyLookBack: Equatable, Sendable {
         return result
     }
 
+    /// One night per day back (the longest), real nights only, newest seven.
+    private static func nightsIn(_ nights: [Night], from first: Int, to last: Int) -> [Night] {
+        var longest: [Int: Night] = [:]
+        for night in nights
+        where night.hours.isFinite && night.hours >= minimumNightHours && (first...last).contains(night.daysAgo) {
+            if let kept = longest[night.daysAgo], kept.hours >= night.hours { continue }
+            longest[night.daysAgo] = night
+        }
+        return Array(longest.values.sorted { $0.daysAgo < $1.daysAgo }.prefix(windowDays))
+    }
+
     public static func hoursText(_ hours: Double) -> String {
+        guard hours.isFinite else { return "–" }
         let rounded = (hours * 10).rounded() / 10
         return rounded == rounded.rounded() ? "\(Int(rounded)) h" : String(format: "%.1f h", rounded)
     }
