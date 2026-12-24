@@ -97,7 +97,7 @@ struct ReadinessForecastCard: View {
                             .monospacedDigit()
                             .foregroundColor(.textTertiary)
                     }
-                    Text(orchestrated.prioritizedAction)
+                    Text(orchestrated.homePriorityAction)
                         .font(HomeType.body)
                         .foregroundColor(.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

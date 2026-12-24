@@ -11,7 +11,8 @@ final class PredictiveOrchestratorShadowTests: XCTestCase {
         )
         XCTAssertTrue(response.agreesWithPredictiveCoach(predictedScore: 72, posture: "steady"))
         XCTAssertEqual(response.shadowComparison?.promotionDecision, "promote_candidate")
-        XCTAssertEqual(response.orchestratorVersion, "1.2.0")
+        XCTAssertEqual(response.orchestratorVersion, "1.3.0")
+        XCTAssertEqual(response.homePriorityAction, "Keep the plan as written.")
     }
 
     func testRejectsWhenPostureDivergesFromPredictiveCoach() throws {
@@ -42,6 +43,43 @@ final class PredictiveOrchestratorShadowTests: XCTestCase {
         XCTAssertFalse(response.agreesWithPredictiveCoach(predictedScore: 61, posture: "protect"))
     }
 
+    func testDecodesSurfaceDirectivesAndProactiveTasks() throws {
+        let json = """
+        {
+          "schemaVersion": "1.3",
+          "orchestratorVersion": "1.3.0",
+          "modelsActive": ["logical_inference"],
+          "overallConfidence": 0.61,
+          "unifiedHeadline": "Tomorrow 74 · Steady",
+          "prioritizedAction": "Keep the plan as written.",
+          "learnerState": {
+            "tdAlpha": 0.22,
+            "calibration": 0.55,
+            "temperature": 1.2,
+            "verdict": "unjudged"
+          },
+          "agenticHarness": {
+            "directives": {
+              "home": { "priorityAction": "Keep tomorrow steady." }
+            },
+            "proactiveTasks": [
+              {
+                "id": "home.priority",
+                "kind": "priority_action",
+                "surface": "home",
+                "agent": "readiness",
+                "priority": 3,
+                "action": "Keep tomorrow steady."
+              }
+            ]
+          }
+        }
+        """.data(using: .utf8)!
+        let response = try JSONDecoder().decode(PredictiveOrchestrationResponse.self, from: json)
+        XCTAssertEqual(response.homePriorityAction, "Keep tomorrow steady.")
+        XCTAssertEqual(response.agenticHarness?.proactiveTasks?.first?.surface, "home")
+    }
+
     func testLegacyPayloadWithoutForecastStillDecodes() throws {
         let json = """
         {
@@ -70,8 +108,8 @@ final class PredictiveOrchestratorShadowTests: XCTestCase {
     ) throws -> PredictiveOrchestrationResponse {
         let json = """
         {
-          "schemaVersion": "1.2",
-          "orchestratorVersion": "1.2.0",
+          "schemaVersion": "1.3",
+          "orchestratorVersion": "1.3.0",
           "neuralWeightVersion": "mlp-8-6-3.v1",
           "executionMode": "hybrid_neural_logical",
           "modelsActive": ["logical_inference", "biometric_neural_net"],

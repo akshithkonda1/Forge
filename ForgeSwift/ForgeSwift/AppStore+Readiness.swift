@@ -274,10 +274,26 @@ extension AppStore {
                   base > 0 else { return nil }
             return Int(base)
         }()
+        let cycleInput: PredictiveOrchestrationRequest.CycleInput? = {
+            guard cycle.settings.enabled, cycle.settings.shareWithAria else { return nil }
+            let lengths = Array(cycle.snapshot.recentCycleLengths.suffix(12))
+            guard !lengths.isEmpty || cycle.snapshot.dayInCycle != nil else { return nil }
+            return PredictiveOrchestrationRequest.CycleInput(
+                cycleLengths: lengths,
+                bleedDurations: [],
+                dayInCycle: cycle.snapshot.dayInCycle,
+                lastPeriodStart: cycle.snapshot.lastPeriodStartDayKey,
+                asOfDate: cycle.snapshot.asOfDayKey,
+                isBleeding: cycle.snapshot.isCurrentlyBleeding,
+                hormonalContraception: cycle.settings.usesHormonalContraception
+            )
+        }()
+        let pictureForPersona = predictiveCoachPicture()
         let req = PredictiveOrchestrationRequest(
             sources: health.metricSources,
             neuralEnabled: !profile.quietMode,
             shadowMode: true,
+            privacyLocalOnly: profile.quietMode,
             currentReadiness: health.readiness.hasScore ? health.readiness.overall : 0,
             sleepMinutes: sleepMinutes,
             sleepNeedMinutes: 480,
@@ -290,7 +306,21 @@ extension AppStore {
             acwr: loadPicture.acwr,
             stressLevel: nil,
             isLutealPhase: isLuteal,
-            sleepNights: sleepNights
+            sleepNights: sleepNights,
+            cycle: cycleInput,
+            learner: health.orchestratedPredictions.map {
+                PredictiveOrchestrationRequest.LearnerInput(
+                    tdAlpha: $0.learnerState.tdAlpha,
+                    calibration: $0.learnerState.calibration
+                )
+            },
+            characterProfile: PredictiveOrchestrationRequest.CharacterProfileInput(
+                stance: pictureForPersona.working.stance.rawValue,
+                experience: profile.userProfile.experienceLevel.rawValue,
+                peopleEnergy: pictureForPersona.hobby.peopleEnergy.rawValue,
+                preferredSurfaces: ["home", "train", "sleep", "chat"],
+                quietMode: profile.quietMode
+            )
         )
         let res = await AriaService.shared.orchestratePredictions(req)
         guard generation == orchestratedPredictionsGeneration else { return }
