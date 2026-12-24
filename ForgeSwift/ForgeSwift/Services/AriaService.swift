@@ -1086,9 +1086,14 @@ struct PredictiveOrchestrationResponse: Codable, Sendable, Equatable {
     let agenticHarness: AgenticHarnessPayload?
 
     var homePriorityAction: String {
-        agenticHarness?.directives?.home?.priorityAction
-            ?? agenticHarness?.proactiveTasks?.first?.action
-            ?? prioritizedAction
+        if let home = agenticHarness?.directives?.home?.priorityAction, !home.isEmpty {
+            return home
+        }
+        if let homeTask = agenticHarness?.proactiveTasks?.first(where: { $0.surface == "home" })?.action,
+           !homeTask.isEmpty {
+            return homeTask
+        }
+        return prioritizedAction
     }
 
     /// Client-side promotion safety: keep PredictiveCoach authoritative unless

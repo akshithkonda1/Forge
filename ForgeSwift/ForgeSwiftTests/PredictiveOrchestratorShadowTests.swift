@@ -91,6 +91,46 @@ final class PredictiveOrchestratorShadowTests: XCTestCase {
         XCTAssertEqual(response.agenticHarness?.proactiveTasks?.first?.surface, "home")
     }
 
+    func testHomeFallbackIgnoresTrainCapTask() throws {
+        let json = """
+        {
+          "schemaVersion": "1.3",
+          "modelsActive": ["logical_inference"],
+          "overallConfidence": 0.61,
+          "unifiedHeadline": "Tomorrow 40 · Rest",
+          "prioritizedAction": "Keep tomorrow light.",
+          "learnerState": {
+            "tdAlpha": 0.22,
+            "calibration": 0.55,
+            "temperature": 1.2,
+            "verdict": "unjudged"
+          },
+          "agenticHarness": {
+            "proactiveTasks": [
+              {
+                "id": "train.cap.rest",
+                "kind": "guardrail_cap",
+                "surface": "train",
+                "agent": "guardrail",
+                "priority": 1,
+                "action": "Don't stack a hard session."
+              },
+              {
+                "id": "home.banner.rest",
+                "kind": "readiness_banner",
+                "surface": "home",
+                "agent": "readiness",
+                "priority": 2,
+                "action": "Keep tomorrow light."
+              }
+            ]
+          }
+        }
+        """.data(using: .utf8)!
+        let response = try JSONDecoder().decode(PredictiveOrchestrationResponse.self, from: json)
+        XCTAssertEqual(response.homePriorityAction, "Keep tomorrow light.")
+    }
+
     func testLegacyPayloadWithoutForecastStillDecodes() throws {
         let json = """
         {

@@ -799,6 +799,9 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         dispatcher.dispatch_many([AgentRequest("readiness", {"forecastInput": forecast_input})]),
         concurrent=False,
     )["readiness"]
+    if forecast_obj is None:
+        execution_trace.append("fallback:readiness")
+        forecast_obj = rf.forecast(forecast_input)
 
     execution_trace.append("evaluate_neural_gate")
     neural_active, gate_reason = _evaluate_neural_gate(raw, gathered, stress_level, readiness)
@@ -824,6 +827,11 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
             ]),
             concurrent=False,
         )["neural"]
+        if not isinstance(neural_out, dict):
+            execution_trace.append("fallback:neural_failed")
+            neural_out = None
+            neural_active = False
+            gate_reason = "neural_agent_failed"
 
     # Stage C: dependent coaching agents, concurrent after readiness.
     watch_ctx = WatchContext(
@@ -854,6 +862,18 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
     budgets_obj = stage_c_out["budgets"]
     workout_obj = stage_c_out["training"]
     learner_out = stage_c_out["learner"]
+    if budgets_obj is None:
+        execution_trace.append("fallback:budgets")
+        budgets_obj = tb.snapshot(forecast_obj.posture, stance, people_energy)
+    if workout_obj is None:
+        execution_trace.append("fallback:training")
+        workout_obj = ws.suggest(watch_ctx)
+    if not isinstance(learner_out, dict):
+        execution_trace.append("fallback:learner")
+        learner_out = _run_self_trainer_step(
+            raw_learner,
+            has_body_signal=(readiness > 0 or sleep_minutes > 0 or hrv_ms > 0),
+        )
 
     # Stage D: guardrails after models.
     execution_trace.append("run_logical_inference")
@@ -869,15 +889,24 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         ]),
         concurrent=False,
     )["guardrail"]
+    if not isinstance(logical_out, dict):
+        execution_trace.append("fallback:guardrail")
+        logical_out = _logical_inference_engine(
+            forecast_obj=forecast_obj,
+            budgets_obj=budgets_obj,
+            circadian_out=circadian_out if isinstance(circadian_out, dict) else None,
+            cycle_out=cycle_out if isinstance(cycle_out, dict) else None,
+            neural_out=neural_out,
+        )
 
     execution_trace.append("calibrate_self_trainer")
     execution_trace.append("synthesize_action")
     models_active = ["logical_inference", "readiness_forecast", "tomorrow_budgets", "workout_suggestion", "self_trainer"]
-    if circadian_out is not None:
+    if isinstance(circadian_out, dict):
         models_active.append("circadian_rhythm")
         if circadian_out.get("windDown") is not None:
             models_active.append("wind_down_predictor")
-    if cycle_out is not None:
+    if isinstance(cycle_out, dict):
         models_active.append("cycle_predictive")
     if neural_out is not None:
         models_active.append("biometric_neural_net")
@@ -910,7 +939,7 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         prioritized_action = budgets_obj.coaching_line or forecast_obj.recommendation
     elif sleep_urgency_applied:
         prioritized_action = "Neural + circadian signals flag high sleep urgency — prioritize an early wind-down tonight."
-    elif circadian_out is not None and sleep_debt_hours >= 2.0:
+    elif isinstance(circadian_out, dict) and sleep_debt_hours >= 2.0:
         prioritized_action = f"Protect tonight's wind-down to trim {sleep_debt_hours:.1f}h of sleep debt before tomorrow's session."
     else:
         prioritized_action = workout_obj.reason
@@ -961,7 +990,7 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
     llm_outputs = {result.capability: result.output for result in llm_results}
 
     cycle_phase = None
-    if cycle_out is not None:
+    if isinstance(cycle_out, dict):
         cycle_phase = cycle_out.get("currentPhase") or cycle_out.get("phase") or "unknown"
 
     inference_log = {

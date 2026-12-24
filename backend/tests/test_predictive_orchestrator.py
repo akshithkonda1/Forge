@@ -183,6 +183,44 @@ class PredictiveOrchestratorTests(unittest.TestCase):
         self.assertEqual(out["inferenceLog"]["ingestingSources"], ["garmin"])
         self.assertEqual(out["inferenceLog"]["heldOutSources"], ["garmin", "oura"])
 
+    def test_failed_agents_degrade_instead_of_crashing(self) -> None:
+        original = predictive_orchestrator._build_registry
+
+        def _broken_registry():
+            registry = original()
+            registry.register("readiness", lambda req: (_ for _ in ()).throw(RuntimeError("readiness down")))
+            registry.register(
+                "neural",
+                lambda req: (_ for _ in ()).throw(RuntimeError("neural down")),
+                transport="neural",
+                required_inputs=("readiness",),
+            )
+            registry.register("budgets", lambda req: (_ for _ in ()).throw(RuntimeError("budgets down")))
+            registry.register("training", lambda req: (_ for _ in ()).throw(RuntimeError("training down")))
+            registry.register("learner", lambda req: (_ for _ in ()).throw(RuntimeError("learner down")))
+            registry.register("guardrail", lambda req: (_ for _ in ()).throw(RuntimeError("guardrail down")))
+            return registry
+
+        predictive_orchestrator._build_registry = _broken_registry
+        try:
+            out = predictive_orchestrator.orchestrate(self._full_payload())
+        finally:
+            predictive_orchestrator._build_registry = original
+        self.assertIn(out["readinessForecast"]["posture"], ("push", "steady", "protect", "rest"))
+        self.assertIsNone(out["neuralPrediction"])
+        self.assertEqual(out["executionMode"], "logical_only")
+        self.assertEqual(out["neuralGate"]["reason"], "neural_agent_failed")
+        self.assertIn("calibration", out["learnerState"])
+        self.assertIn("constraint", out["tomorrowBudgets"])
+        self.assertIn("reason", out["trainingGuidance"])
+        self.assertTrue(out["logicalInference"]["rulesFired"])
+        self.assertIn("fallback:readiness", out["agenticHarness"]["executionTrace"])
+        self.assertIn("fallback:neural_failed", out["agenticHarness"]["executionTrace"])
+        self.assertIn("fallback:budgets", out["agenticHarness"]["executionTrace"])
+        self.assertIn("fallback:training", out["agenticHarness"]["executionTrace"])
+        self.assertIn("fallback:learner", out["agenticHarness"]["executionTrace"])
+        self.assertIn("fallback:guardrail", out["agenticHarness"]["executionTrace"])
+
     def test_omitted_source_status_treats_granted_sources_as_ready(self) -> None:
         out = predictive_orchestrator.orchestrate(self._ready_body(
             sources=["apple_health", "oura"],
