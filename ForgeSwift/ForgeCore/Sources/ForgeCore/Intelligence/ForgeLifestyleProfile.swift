@@ -398,30 +398,21 @@ public enum ForgeLifestyleProfile: Sendable {
     }
 
     public static func tutorialPrompt(beat: ForgeTutorial.Beat, profile: Snapshot) -> String {
-        let track = tutorialHighlight(profile)
         switch beat {
         case .welcome:
             if profile.deEmphasizesWorkouts {
-                return "You downloaded Forge. I'll weight sleep, food, and stress for how you actually live — not a training cult. Tap Got it."
+                return "This is Forge. Sleep, food, and stress come first. A short tour of each part of the app. Skip anytime."
             }
             if profile.isSociallyActive {
-                return "You downloaded Forge. I'll fit the life you already have — nights out included. Tap Got it."
+                return "This is Forge. The tour covers the life you already have, nights out included. Skip anytime."
             }
             return beat.prompt
-        case .home, .sleep, .train, .hobbyFit, .lifestyle, .trainingModel, .settings, .watchWidgets:
-            return beat.prompt
-        case .seeHistory:
-            return "Open Progress. That's the unused picture — weighted toward \(track.title.lowercased()) for you."
-        case .personalIndex:
-            return "Read the \(track.title) tile. That's your index, from your own days."
-        case .askAria:
+        case .aria:
             if profile.hasSeizureConstraint {
-                return "Ask ARIA how you're doing. I'll keep activity safer and never make a condition who they are."
+                return "ARIA is the coach. Ask a question when you want one. Activity stays careful. She never diagnoses."
             }
             return beat.prompt
-        case .mosaicWin:
-            return "First win is the \(track.title) tile. Tap it."
-        case .done:
+        case .home, .sleep, .train, .progress, .lifestyle, .hydration, .cycle, .you, .watchWidgets, .done:
             return beat.prompt
         }
     }

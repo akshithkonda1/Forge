@@ -143,7 +143,7 @@ free days count too. Tutorial, Home, and Progress read the same mosaic.
 ## Interaction patterns
 
 - One primary CTA. Skip always visible on teaching.
-- One gesture per tutorial beat, in the real UI, never a blocking modal.
+- The first-run tour is one idea per screen. Next advances. It does not ask the person to hunt through tabs.
 - Conversational ARIA, not a form wall. Optional fields stay skippable.
 - 44 pt taps. VoiceOver names the tessera (title, number, fill).
 - Coach copy, never diagnosis. Crisis hands off to real resources.

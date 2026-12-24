@@ -57,7 +57,7 @@ public enum ForgeDesignLanguage: Sendable {
         "Be creative, don't cross the line. Distinctive composition, tessera visualization, personal touches, still celebratory moments, and unlit empty mosaics. Never change typography or the ARIA mark. No HUD, no AI slop, no always-on animation, no recovery wording, no diagnosis."
 
     public static let interactionLaw =
-        "One primary CTA. Skip always visible on teaching. One gesture per beat, in the real UI."
+        "One primary CTA. Skip always visible on teaching. The tour is one idea per screen."
 
     public static var characteristics: [String] {
         [

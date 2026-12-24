@@ -1,10 +1,11 @@
 import Foundation
 
-/// First-launch walk-through of every Forge surface. Learn-by-doing, Skip
-/// always available. ARIA orients — never pitches.
+/// One-time tour of Forge. Not a scavenger hunt, and not a conversation.
+/// ARIA reads a fixed line for each chapter. Skip stays available. Replay
+/// lives in Settings.
 public enum ForgeTutorial: Sendable {
 
-    public static let storageKey = "forge.tutorial.potential.v3"
+    public static let storageKey = "forge.tutorial.tour.v4"
     public static let nailSeconds: Double = 1.8
     public static let hesitateSeconds: Double = 6.0
 
@@ -42,14 +43,7 @@ public enum ForgeTutorial: Sendable {
         }
 
         public var welcome: String {
-            switch self {
-            case .beginner:
-                return "You downloaded Forge. I'll show you what I can actually do for you — no jargon. Home is the picture of your day. Tap Got it."
-            case .competitor:
-                return "You downloaded Forge. I'll walk the surfaces that keep load, sleep and the next session honest — not a sales pitch. Tap Got it."
-            case .everyday:
-                return "You downloaded Forge. Here's what I can really do for you, screen by screen. Tap Got it."
-            }
+            "This is Forge. A short tour of each part of the app. Skip anytime."
         }
     }
 
@@ -57,127 +51,118 @@ public enum ForgeTutorial: Sendable {
         case welcome
         case home
         case sleep
-        case seeHistory
-        case personalIndex
         case train
-        case askAria
-        case hobbyFit
+        case progress
         case lifestyle
-        case trainingModel
-        case settings
+        case hydration
+        case cycle
+        case aria
+        case you
         case watchWidgets
-        case mosaicWin
         case done
 
-        public var isOptional: Bool {
-            self == .personalIndex || self == .watchWidgets
-        }
+        public var isOptional: Bool { false }
 
         public var index: Int {
             Self.teachingOrder.firstIndex(of: self) ?? Self.teachingOrder.count
         }
 
         public static let teachingOrder: [Beat] = [
-            .welcome, .home, .sleep, .seeHistory, .personalIndex, .train,
-            .askAria, .hobbyFit, .lifestyle, .trainingModel, .settings,
-            .watchWidgets, .mosaicWin, .done,
+            .welcome, .home, .sleep, .train, .progress, .lifestyle,
+            .hydration, .cycle, .aria, .you, .watchWidgets, .done,
         ]
+
+        /// Chapters a person actually reads. `done` is the close, not a page.
+        public static let tourChapters: [Beat] = teachingOrder.filter { $0 != .done }
+
+        public var chapterNumber: Int {
+            (Self.tourChapters.firstIndex(of: self) ?? 0) + 1
+        }
+
+        public var chapterCount: Int { Self.tourChapters.count }
+
+        public var eyebrow: String {
+            switch self {
+            case .welcome: return "TOUR"
+            case .home: return "HOME"
+            case .sleep: return "SLEEP"
+            case .train: return "TRAIN"
+            case .progress: return "PROGRESS"
+            case .lifestyle: return "LIFESTYLE"
+            case .hydration: return "HYDRATION"
+            case .cycle: return "CYCLE"
+            case .aria: return "ARIA"
+            case .you: return "YOU"
+            case .watchWidgets: return "WATCH"
+            case .done: return "READY"
+            }
+        }
+
+        public var title: String {
+            switch self {
+            case .welcome: return "How Forge works"
+            case .home: return "Today, in one picture"
+            case .sleep: return "Last night, and tonight"
+            case .train: return "The session for today"
+            case .progress: return "The week, and the longer view"
+            case .lifestyle: return "Food, habits, and the rest of life"
+            case .hydration: return "Water, logged simply"
+            case .cycle: return "Private cycle context"
+            case .aria: return "Ask when you want a coach"
+            case .you: return "Your profile and memory"
+            case .watchWidgets: return "The same day, smaller"
+            case .done: return "The tour is done"
+            }
+        }
 
         public func prompt(opening: Opening = .everyday) -> String {
             switch self {
             case .welcome:
                 return opening.welcome
             case .home:
-                switch opening {
-                case .beginner:
-                    return "Home is the picture of your day. Readiness, one next move. Glance — that's enough."
-                case .competitor:
-                    return "Home is the day's load picture: readiness, mosaic, the next honest session."
-                case .everyday:
-                    return "Home is the day at a glance — readiness, the mosaic, one next move. That's how you start without hunting."
-                }
+                return "Home is today's picture. The ring is the day. One sentence says why. One button is the next move."
             case .sleep:
-                switch opening {
-                case .beginner:
-                    return "Sleep is last night, in plain words. I use it to size today — not to grade you."
-                case .competitor:
-                    return "Sleep sizes the next session. Last night and the night ahead, no lecture."
-                case .everyday:
-                    return "Sleep is last night and the night ahead. I use it to size the day — not to grade you."
-                }
-            case .seeHistory:
-                return "Open Progress. That's nights, movement, work, stress, habits — sitting there. Untapped, not a verdict."
-            case .personalIndex:
-                return "Read a tile. That's your index, from your own days — not a BMI headline, not a one-size score."
+                return "Sleep is last night and the night ahead. Forge uses it to size the day, not to grade you."
             case .train:
-                switch opening {
-                case .beginner:
-                    return "Train is where a session lives. Moves that fit the gear you have. I never coach form."
-                case .competitor:
-                    return "Train is the session hub — load, gear, the next piece of work. I never coach form."
-                case .everyday:
-                    return "Train is the session hub. Exercises that fit the gym and gear you actually have. I never coach form."
-                }
-            case .askAria:
-                switch opening {
-                case .beginner:
-                    return "Ask ARIA how you're doing. One question is enough. Light, adult, no quiz."
-                case .competitor:
-                    return "Ask ARIA how you're doing. I'll keep it short and honest — how you live is the curriculum."
-                case .everyday:
-                    return "Ask ARIA how you're doing. I talk with you — light, warm, adult. How you live is the curriculum."
-                }
-            case .hobbyFit:
-                return "Hobby Fit is the free-day picture. A quiet stretch or a night out still counts as the life we're coaching."
+                return "Train is today's session, written for the gear you have."
+            case .progress:
+                return "Progress holds the mosaic, trends, and what changed. Missing days stay blank."
             case .lifestyle:
-                return "Lifestyle is sleep, food, stress and people weighted for you. Movement is one tile, not the product."
-            case .trainingModel:
-                return "Your adaptive training model is your words. I coach against that — mindset and method, never form, never past comfort."
-            case .settings:
-                return "Settings is personalization and Aria's memory. You can see, edit or delete anything I remember."
+                return "Lifestyle is food, habits, and how you actually live. Movement is one part, not the whole product."
+            case .hydration:
+                return "Hydration is water for today. Log a glass when you drink."
+            case .cycle:
+                return "Cycle Health stays private. Track yourself, or support someone who chose to share."
+            case .aria:
+                return "ARIA is the coach. Ask a question when you want one. She never diagnoses."
+            case .you:
+                return "You is profile, settings, and ARIA's memory. You can see or delete what she remembers."
             case .watchWidgets:
-                return "Watch and widgets, if you use them, show the same picture — glanceable, not a second app."
-            case .mosaicWin:
-                return "First win is a tile that fits this week. Tap it. Sleep, work, stress, movement, habits are one picture."
+                return "Watch and widgets show the same day, if you use them."
             case .done:
-                return "That's the tour. Skip was always here. Ask me anything when you want."
+                return "That's the tour. Home is ready when you are."
             }
         }
 
         public var prompt: String { prompt(opening: .everyday) }
 
+        public var spokenLine: String {
+            "\(title). \(prompt)"
+        }
+
         public var voiceOverHint: String {
             switch self {
-            case .welcome: return "Double tap Got it to begin. Skip is available."
-            case .home: return "You are on Home. Double tap Got it, or Skip."
-            case .sleep: return "Double tap the Sleep tab."
-            case .seeHistory: return "Double tap the Progress tab at the bottom of the screen."
-            case .personalIndex: return "Swipe to a mosaic tile and hear its name, number, and fill."
-            case .train: return "Double tap the Train tab."
-            case .askAria: return "Double tap Ask ARIA about this picture."
-            case .hobbyFit: return "Double tap Lifestyle, then Hobby Fit."
-            case .lifestyle: return "Double tap the Lifestyle tab."
-            case .trainingModel: return "Open Settings, then Adaptive training model."
-            case .settings: return "Double tap You, then Settings."
-            case .watchWidgets: return "Optional. Skip if you don't use Watch or widgets."
-            case .mosaicWin: return "Double tap a mosaic tile to take the first win."
-            case .done: return "Tutorial complete."
+            case .done:
+                return "Tutorial complete."
+            case .watchWidgets:
+                return "Last chapter. Double tap Done, or Skip."
+            default:
+                return "Chapter \(chapterNumber) of \(chapterCount). Double tap Next, or Skip."
             }
         }
 
         public var target: Target {
-            switch self {
-            case .welcome, .home: return .acknowledge
-            case .sleep: return .tabSleep
-            case .seeHistory: return .tabProgress
-            case .personalIndex, .mosaicWin: return .mosaicTile
-            case .train: return .tabTrain
-            case .askAria: return .askAria
-            case .hobbyFit, .lifestyle: return .tabLifestyle
-            case .trainingModel, .settings: return .tabYou
-            case .watchWidgets: return .acknowledge
-            case .done: return .none
-            }
+            self == .done ? .none : .acknowledge
         }
     }
 
@@ -298,47 +283,19 @@ public enum ForgeTutorial: Sendable {
 
         if gesture == .skip {
             next.beat = .done
-            next.rehint = false
             return Outcome(state: next, rewarded: false, skippedAhead: false, rehint: false)
         }
 
-        if gesture == .hesitated {
-            next.rehint = true
-            next.hesitateStreak += 1
-            next.nailStreak = 0
-            return Outcome(state: next, rewarded: false, skippedAhead: false, rehint: true)
-        }
-
-        let matched: Beat
-        if gesture == .acknowledge {
-            if next.beat.target == .acknowledge {
-                matched = next.beat
-            } else {
-                return Outcome(state: next, rewarded: false, skippedAhead: false, rehint: false)
-            }
-        } else if let hit = matchedBeat(for: gesture) {
-            matched = hit
-        } else {
+        // The tour advances only when the person taps Next. Tab visits,
+        // tile taps, and hesitation do not move the chapter.
+        guard gesture == .acknowledge else {
             return Outcome(state: next, rewarded: false, skippedAhead: false, rehint: false)
         }
 
-        if matched.index < next.beat.index {
-            return Outcome(state: next, rewarded: false, skippedAhead: false, rehint: false)
-        }
-
-        let nailed = latency <= nailSeconds
-        let skippedAhead = matched.index > next.beat.index
-        if nailed {
-            next.nailStreak += 1
-            next.hesitateStreak = 0
-        } else {
-            next.nailStreak = 0
-        }
-
-        let skipOptional = nailed || skippedAhead || next.nailStreak >= 1
-        next.beat = successor(after: matched, skipOptional: skipOptional)
+        next.beat = successor(after: next.beat, skipOptional: false)
         next.winPulse += 1
-        return Outcome(state: next, rewarded: true, skippedAhead: skippedAhead, rehint: false)
+        _ = latency
+        return Outcome(state: next, rewarded: true, skippedAhead: false, rehint: false)
     }
 
     public static func successor(after beat: Beat, skipOptional: Bool) -> Beat {
@@ -359,19 +316,11 @@ public enum ForgeTutorial: Sendable {
 
     public static func matchedBeat(for gesture: Gesture) -> Beat? {
         switch gesture {
-        case .openedHome: return .home
-        case .openedSleep: return .sleep
-        case .openedProgress: return .seeHistory
-        case .focusedTile: return .personalIndex
-        case .openedTrain: return .train
-        case .askedAria: return .askAria
-        case .openedHobbyFit: return .hobbyFit
-        case .openedLifestyle: return .lifestyle
-        case .openedTrainingModel: return .trainingModel
-        case .openedSettings: return .settings
-        case .openedWatch: return .watchWidgets
-        case .expandedTile: return .mosaicWin
-        case .acknowledge, .skip, .hesitated: return nil
+        case .acknowledge, .skip, .hesitated,
+             .openedHome, .openedSleep, .openedProgress, .focusedTile,
+             .openedTrain, .askedAria, .openedHobbyFit, .openedLifestyle,
+             .openedTrainingModel, .openedSettings, .openedWatch, .expandedTile:
+            return nil
         }
     }
 
@@ -383,5 +332,5 @@ public enum ForgeTutorial: Sendable {
     }
 
     public static let pausedLine =
-        "ARIA is taking a break. You can keep walking the app, or Skip."
+        "ARIA is taking a break. You can keep reading the tour, or Skip."
 }

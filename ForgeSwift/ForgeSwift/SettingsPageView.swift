@@ -1193,8 +1193,8 @@ struct SettingsPageView: View {
                 settingsLink(
                     icon: "square.grid.2x2",
                     iconColor: .vitality,
-                    label: "Replay Health tutorial",
-                    hint: "Unused Health → personal indexes → ARIA → mosaic win"
+                    label: "Replay the tour",
+                    hint: "Walks each part of Forge once. Skip anytime."
                 ) { store.replayMosaicTutorial() }
                 if showsBackendURL {
                     SettingsHairline()
