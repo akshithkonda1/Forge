@@ -146,6 +146,10 @@ def _path_summary(out: dict[str, Any]) -> dict[str, Any]:
         "neuralPrediction": neural,
         "inferenceLog": log,
         "executionTrace": (out.get("agenticHarness") or {}).get("executionTrace"),
+        "selectedAgents": (out.get("agenticHarness") or {}).get("selectedAgents"),
+        "directiveSurfaces": sorted(((out.get("agenticHarness") or {}).get("directives") or {})),
+        "proactiveTaskIds": [task.get("id") for task in ((out.get("agenticHarness") or {}).get("proactiveTasks") or [])],
+        "neuralContribution": log.get("neuralContribution"),
         "cyclePhase": None if not out.get("cycle") else (out["cycle"].get("currentPhase") or out["cycle"].get("phase")),
         "sleepDebtHours": None if not out.get("circadian") else out["circadian"].get("sleepDebtHours"),
     }
@@ -179,6 +183,7 @@ def run() -> dict[str, Any]:
                 "agreement": comparison.get("agreement"),
                 "divergenceReasons": comparison.get("divergenceReasons"),
                 "metrics": comparison.get("metrics"),
+                "neuralContribution": comparison.get("neuralContribution"),
                 "servedMode": shadow.get("executionMode"),
             },
         })
