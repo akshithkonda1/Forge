@@ -124,12 +124,16 @@ def _source_status_map(raw: dict[str, Any]) -> dict[str, str]:
     return mapped
 
 
+def _source_key(name: str) -> str:
+    return name.lower().replace(" ", "_").replace("-", "_")
+
+
 def _status_for_source(source: str, status_map: dict[str, str]) -> str:
     if source in status_map:
         return status_map[source]
-    lowered = source.lower().replace(" ", "_").replace("-", "_")
+    lowered = _source_key(source)
     for key, status in status_map.items():
-        if key.lower().replace(" ", "_").replace("-", "_") == lowered:
+        if _source_key(key) == lowered:
             return status
     # Backward compatible: omitted status means the granted source is ready.
     return "ready"
@@ -138,12 +142,19 @@ def _status_for_source(source: str, status_map: dict[str, str]) -> str:
 def _gather_multi_source_context(raw: dict[str, Any]) -> dict[str, Any]:
     """Identify granted providers and ingested domains that actually have signal."""
     granted = [str(s).strip() for s in (raw.get("sources") or []) if str(s).strip()]
-    granted = list(dict.fromkeys(granted))
     status_map = _source_status_map(raw)
+    granted_keys = {_source_key(source) for source in granted}
+    for name in status_map:
+        if _source_key(name) not in granted_keys:
+            granted.append(name)
+            granted_keys.add(_source_key(name))
+    granted = list(dict.fromkeys(granted))
     source_statuses = {source: _status_for_source(source, status_map) for source in granted}
     ready_sources = [source for source, status in source_statuses.items() if status == "ready"]
     ingesting_sources = [source for source, status in source_statuses.items() if status == "ingesting"]
-    held_out_sources = [source for source, status in source_statuses.items() if status != "ready"]
+    held_out_sources = [
+        source for source, status in source_statuses.items() if status in _INGESTING_STATUSES
+    ]
 
     readiness = _opt_int(raw.get("currentReadiness") if raw.get("currentReadiness") is not None else raw.get("readiness")) or 0
     sleep_minutes = _opt_int(raw.get("sleepMinutes")) or 0

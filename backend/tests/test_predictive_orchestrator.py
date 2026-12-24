@@ -146,6 +146,18 @@ class PredictiveOrchestratorTests(unittest.TestCase):
         self.assertEqual(out["inferenceLog"]["readySources"], ["apple_health"])
         self.assertEqual(out["inferenceLog"]["heldOutSources"], [])
 
+    def test_source_status_keys_are_granted_even_when_omitted_from_sources(self) -> None:
+        out = predictive_orchestrator.orchestrate(self._ready_body(
+            sources=["apple_health"],
+            sourceStatus={"apple_health": "ready", "strava": "ingesting"},
+        ))
+        self.assertTrue(out["neuralGate"]["active"])
+        self.assertEqual(out["neuralGate"]["reason"], "single_source_active")
+        self.assertEqual(out["inferenceLog"]["readySources"], ["apple_health"])
+        self.assertEqual(out["inferenceLog"]["ingestingSources"], ["strava"])
+        self.assertEqual(out["inferenceLog"]["heldOutSources"], ["strava"])
+        self.assertEqual(out["inferenceLog"]["grantedSources"], ["apple_health", "strava"])
+
     def test_ready_apple_health_holds_out_ingesting_strava(self) -> None:
         out = predictive_orchestrator.orchestrate(self._ready_body(
             sources=["apple_health", "strava"],

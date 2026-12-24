@@ -47,11 +47,31 @@ final class PredictiveOrchestratorShadowTests: XCTestCase {
     func testSourceStatusEncodesReadyAndIngestingProviders() throws {
         let status = AppStore.orchestrationSourceStatus(
             metricSources: ["apple-health"],
+            landedMetricSources: ["apple-health"],
             connectedDevices: ["strava"],
             healthKitLive: true
         )
         XCTAssertEqual(status["apple-health"], "ready")
         XCTAssertEqual(status["strava"], "ingesting")
+        XCTAssertEqual(AppStore.orchestrationGrantedSources(status).first, "apple-health")
+        XCTAssertTrue(AppStore.orchestrationGrantedSources(status).contains("strava"))
+    }
+
+    @MainActor
+    func testDashboardConnectionsStayIngestingUntilMetricsLand() throws {
+        let status = AppStore.orchestrationSourceStatus(
+            metricSources: ["apple-health", "strava"],
+            landedMetricSources: ["apple-health"],
+            connectedDevices: [],
+            connectionStatuses: ["strava": "connected"],
+            healthKitLive: true
+        )
+        XCTAssertEqual(status["apple-health"], "ready")
+        XCTAssertEqual(status["strava"], "ingesting")
+        XCTAssertEqual(
+            AppStore.orchestrationGrantedSources(status),
+            ["apple-health", "strava"]
+        )
     }
 
     func testDecodesSurfaceDirectivesAndProactiveTasks() throws {

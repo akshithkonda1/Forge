@@ -289,13 +289,20 @@ extension AppStore {
             )
         }()
         let pictureForPersona = predictiveCoachPicture()
+        let hasBodySignal = health.readiness.hasScore
+            || health.dailyMetrics.hrv > 0
+            || health.dailyMetrics.restingHR > 0
+            || health.dailyMetrics.totalSleep > 0
         let sourceStatus = Self.orchestrationSourceStatus(
             metricSources: health.metricSources,
+            landedMetricSources: health.landedMetricSources,
             connectedDevices: profile.userProfile.connectedDevices,
-            healthKitLive: health.healthKitLive
+            connectionStatuses: health.connectionStatuses,
+            healthKitLive: health.healthKitLive,
+            hasBodySignal: hasBodySignal
         )
         let req = PredictiveOrchestrationRequest(
-            sources: health.metricSources,
+            sources: Self.orchestrationGrantedSources(sourceStatus),
             sourceStatus: sourceStatus,
             neuralEnabled: !profile.quietMode,
             shadowMode: true,
@@ -345,32 +352,79 @@ extension AppStore {
         }
     }
 
-    /// Ready sources have already landed in `metricSources`. A connected
-    /// device that has not produced metrics yet stays `ingesting` and is
-    /// held out of neural fusion until it becomes ready.
+    /// Ready sources are the ones whose metrics have landed. A connected
+    /// provider that is only listed, or still syncing, stays held out of
+    /// neural fusion until it becomes ready.
     static func orchestrationSourceStatus(
         metricSources: [String],
+        landedMetricSources: [String] = [],
         connectedDevices: [String],
-        healthKitLive: Bool
+        connectionStatuses: [String: String] = [:],
+        healthKitLive: Bool,
+        hasBodySignal: Bool = false
     ) -> [String: String] {
         var status: [String: String] = [:]
-        for source in metricSources where !source.isEmpty {
-            status[source] = "ready"
+        func mark(_ raw: String, as value: String) {
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return }
+            if let existing = status.keys.first(where: { sourceNamesMatch($0, name) }) {
+                if status[existing] == "ready" { return }
+                if value == "ready" || (status[existing] == "ingesting" && value != "ingesting") {
+                    status[existing] = value
+                }
+                return
+            }
+            status[name] = value
         }
-        if healthKitLive, status["apple-health"] == nil, status["Apple Health"] == nil {
-            status["apple-health"] = "ready"
+
+        for source in landedMetricSources {
+            mark(source, as: "ready")
+        }
+        if healthKitLive {
+            mark("apple-health", as: "ready")
+        }
+        for source in metricSources {
+            mark(source, as: "ingesting")
+        }
+        for (provider, rawStatus) in connectionStatuses {
+            mark(provider, as: orchestrationConnectionStatus(rawStatus))
         }
         for id in HealthDeviceCatalog.migrateStoredIDs(connectedDevices) {
             let name = HealthDeviceCatalog.device(matching: id)?.name ?? id
-            let alreadyReady = status.keys.contains {
-                $0.caseInsensitiveCompare(name) == .orderedSame
-                    || $0.caseInsensitiveCompare(id) == .orderedSame
+            let alreadyListed = status.keys.contains {
+                sourceNamesMatch($0, name) || sourceNamesMatch($0, id)
             }
-            if !alreadyReady {
-                status[id] = "ingesting"
+            if !alreadyListed {
+                mark(id, as: "ingesting")
             }
         }
+        if hasBodySignal, !status.values.contains("ready") {
+            mark("apple-health", as: "ready")
+        }
         return status
+    }
+
+    static func orchestrationGrantedSources(_ status: [String: String]) -> [String] {
+        let ready = status.keys.filter { status[$0] == "ready" }.sorted()
+        let heldOut = status.keys.filter { status[$0] != "ready" }.sorted()
+        return ready + heldOut
+    }
+
+    private static func sourceNamesMatch(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.caseInsensitiveCompare(rhs) == .orderedSame
+    }
+
+    private static func orchestrationConnectionStatus(_ raw: String?) -> String {
+        switch (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "ready":
+            return "ready"
+        case "pending":
+            return "pending"
+        case "failed", "error":
+            return "failed"
+        default:
+            return "ingesting"
+        }
     }
 
     /// Hide a stored orchestration strip once it no longer matches the
@@ -1236,9 +1290,19 @@ extension AppStore {
             health.usingTestReadyHealthPack = false
         }
 
-        var sources = dashboard.dailyMetrics?.sources ?? []
+        var landed = dashboard.dailyMetrics?.sources ?? []
+        if health.healthKitLive { landed.insert("apple-health", at: 0) }
+        var landedSeen = Set<String>()
+        health.landedMetricSources = landed.filter { landedSeen.insert($0).inserted }
+
+        var connectionStatuses: [String: String] = [:]
+        for connection in dashboard.connections where !connection.provider.isEmpty {
+            connectionStatuses[connection.provider] = connection.status ?? "connected"
+        }
+        health.connectionStatuses = connectionStatuses
+
+        var sources = health.landedMetricSources
         sources.append(contentsOf: dashboard.connections.map(\.provider).filter { !$0.isEmpty })
-        if health.healthKitLive { sources.insert("apple-health", at: 0) }
         var seen = Set<String>()
         health.metricSources = sources.filter { seen.insert($0).inserted }
 
