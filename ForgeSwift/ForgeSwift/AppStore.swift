@@ -97,25 +97,10 @@ final class AppStore: ObservableObject {
         let outcome = ForgeTutorial.apply(state: session.mosaicTutorial, gesture: gesture, latency: latency)
         session.mosaicTutorial = outcome.state
         persistMosaicTutorial()
-        if outcome.rewarded, gesture == .askedAria {
-            let picture = healthPotentialPicture()
-            openChat(with: picture.howYoureDoing, voice: false)
-        }
     }
 
     func noteTutorialBeatAppeared() {
         tutorialBeatAppearedAt = Date()
-        if session.mosaicTutorial.beat != .done {
-            Task { @MainActor in
-                let wait = ForgeTutorial.hesitateSeconds(for: session.mosaicTutorial.opening)
-                try? await Task.sleep(for: .seconds(wait))
-                guard session.mosaicTutorial.beat != .done else { return }
-                let waited = Date().timeIntervalSince(tutorialBeatAppearedAt)
-                if waited >= wait - 0.05 {
-                    recordTutorial(.hesitated)
-                }
-            }
-        }
     }
 
     func replayMosaicTutorial() {

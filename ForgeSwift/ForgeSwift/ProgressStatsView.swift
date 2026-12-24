@@ -158,12 +158,8 @@ struct StatsMosaicCard: View {
                 .accessibilityElement(children: .contain)
             }
             ForgeSecondaryButton(title: "Ask ARIA about this picture", accent: .ember) {
-                if store.session.mosaicTutorial.isComplete {
-                    let prompt = selectedPrompt(in: snap) ?? snap.mosaicLine
-                    store.openChat(with: prompt, voice: false)
-                } else {
-                    store.recordTutorial(.askedAria)
-                }
+                let prompt = selectedPrompt(in: snap) ?? snap.mosaicLine
+                store.openChat(with: prompt, voice: false)
             }
             .accessibilityLabel("Ask ARIA about today’s mosaic")
         }
@@ -313,12 +309,6 @@ struct StatsMosaicCard: View {
         ForgeHaptics.play(.selection)
         withForgeMotion(ForgeMotion.smooth) {
             selectedTrack = selectedTrack == tile.track ? nil : tile.track
-        }
-        guard !store.session.mosaicTutorial.isComplete else { return }
-        if store.session.mosaicTutorial.beat == .mosaicWin {
-            store.recordTutorial(.expandedTile)
-        } else {
-            store.recordTutorial(.focusedTile)
         }
     }
 

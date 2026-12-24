@@ -5,21 +5,21 @@ final class ForgeTutorialTests: XCTestCase {
 
     func testBeatListWalksEverySurface() {
         XCTAssertEqual(ForgeTutorial.Beat.teachingOrder.map(\.rawValue), [
-            "welcome", "home", "sleep", "seeHistory", "personalIndex", "train",
-            "askAria", "hobbyFit", "lifestyle", "trainingModel", "settings",
-            "watchWidgets", "mosaicWin", "done",
+            "welcome", "home", "sleep", "train", "progress", "lifestyle",
+            "hydration", "cycle", "aria", "you", "watchWidgets", "done",
         ])
-        XCTAssertTrue(ForgeTutorial.Beat.personalIndex.isOptional)
-        XCTAssertTrue(ForgeTutorial.Beat.watchWidgets.isOptional)
-        XCTAssertFalse(ForgeTutorial.Beat.askAria.isOptional)
+        XCTAssertEqual(ForgeTutorial.Beat.tourChapters.count, 11)
+        XCTAssertFalse(ForgeTutorial.Beat.aria.isOptional)
         for beat in ForgeTutorial.Beat.teachingOrder where beat != .done {
             XCTAssertFalse(beat.prompt.lowercased().contains("national"))
             XCTAssertFalse(beat.prompt.lowercased().contains("buy"))
             XCTAssertFalse(beat.prompt.lowercased().contains("upgrade"))
+            XCTAssertFalse(beat.title.isEmpty)
+            XCTAssertEqual(beat.target, .acknowledge)
         }
     }
 
-    func testOpeningBranchesOnExperience() {
+    func testOpeningStaysATourNotAPersonalityQuiz() {
         XCTAssertEqual(ForgeTutorial.Opening.resolve(experience: "beginner", goals: []), .beginner)
         XCTAssertEqual(
             ForgeTutorial.Opening.resolve(experience: "elite", goals: ["competition"]),
@@ -27,70 +27,42 @@ final class ForgeTutorialTests: XCTestCase {
         )
         XCTAssertEqual(ForgeTutorial.Opening.resolve(experience: "intermediate", goals: []), .everyday)
         XCTAssertEqual(
-            ForgeTutorial.Opening.resolve(experience: "intermediate", goals: ["athletic-performance"]),
-            .competitor
+            ForgeTutorial.Opening.beginner.welcome,
+            ForgeTutorial.Opening.competitor.welcome
         )
-        XCTAssertEqual(
-            ForgeTutorial.Opening.resolve(experience: "intermediate", goals: ["PR"]),
-            .competitor
-        )
-        XCTAssertTrue(ForgeTutorial.Opening.beginner.welcome.lowercased().contains("no jargon"))
-        XCTAssertTrue(ForgeTutorial.Opening.competitor.welcome.lowercased().contains("load"))
+        XCTAssertTrue(ForgeTutorial.Opening.beginner.welcome.lowercased().contains("tour"))
+        XCTAssertFalse(ForgeTutorial.Opening.beginner.welcome.lowercased().contains("learning"))
         XCTAssertFalse(ForgeTutorial.Opening.beginner.welcome.lowercased().contains("recovery"))
-        XCTAssertGreaterThan(
-            ForgeTutorial.Opening.beginner.hesitateSeconds,
-            ForgeTutorial.Opening.competitor.hesitateSeconds
-        )
         let beginnerHome = ForgeTutorial.Beat.home.prompt(opening: .beginner)
         let competitorHome = ForgeTutorial.Beat.home.prompt(opening: .competitor)
-        XCTAssertNotEqual(beginnerHome, competitorHome)
-        XCTAssertTrue(beginnerHome.lowercased().contains("glance"))
-        XCTAssertTrue(competitorHome.lowercased().contains("load"))
+        XCTAssertEqual(beginnerHome, competitorHome)
+        XCTAssertTrue(beginnerHome.lowercased().contains("ring"))
         XCTAssertFalse(beginnerHome.lowercased().contains("recovery"))
-        XCTAssertEqual(ForgeTutorial.hesitateSeconds(for: .everyday), 6.0, accuracy: 0.01)
     }
 
-    func testHappyPathAdvancesOneGesturePerBeat() {
+    func testHappyPathAdvancesOnlyOnNext() {
         var state = ForgeTutorial.start(hasRealMosaicData: true, experience: "beginner")
-        XCTAssertEqual(state.opening, .beginner)
         XCTAssertEqual(state.beat, .welcome)
 
-        state = apply(state, .acknowledge, 2.4).state
-        XCTAssertEqual(state.beat, .home)
-        state = apply(state, .acknowledge, 2.0).state
-        XCTAssertEqual(state.beat, .sleep)
-        state = apply(state, .openedSleep, 2.0).state
-        XCTAssertEqual(state.beat, .seeHistory)
-        state = apply(state, .openedProgress, 2.5).state
-        XCTAssertEqual(state.beat, .personalIndex)
-        state = apply(state, .focusedTile, 3.0).state
-        XCTAssertEqual(state.beat, .train)
-        state = apply(state, .openedTrain, 2.0).state
-        XCTAssertEqual(state.beat, .askAria)
-        state = apply(state, .askedAria, 2.2).state
-        XCTAssertEqual(state.beat, .hobbyFit)
-        state = apply(state, .openedHobbyFit, 2.0).state
-        XCTAssertEqual(state.beat, .lifestyle)
-        state = apply(state, .openedLifestyle, 2.0).state
-        XCTAssertEqual(state.beat, .trainingModel)
-        state = apply(state, .openedTrainingModel, 2.0).state
-        XCTAssertEqual(state.beat, .settings)
-        state = apply(state, .openedSettings, 2.0).state
-        XCTAssertEqual(state.beat, .watchWidgets)
-        state = apply(state, .acknowledge, 2.0).state
-        XCTAssertEqual(state.beat, .mosaicWin)
-        let last = apply(state, .expandedTile, 2.0)
-        XCTAssertEqual(last.state.beat, .done)
-        XCTAssertTrue(last.state.isComplete)
+        let ignored = apply(state, .openedSleep, 0.4)
+        XCTAssertEqual(ignored.state.beat, .welcome)
+        XCTAssertFalse(ignored.rewarded)
+
+        for expected in ForgeTutorial.Beat.teachingOrder.dropFirst() {
+            state = apply(state, .acknowledge, 2.0).state
+            XCTAssertEqual(state.beat, expected)
+        }
+        XCTAssertTrue(state.isComplete)
     }
 
-    func testNailingAStepSkipsTheNextOptionalBeat() {
+    func testTabVisitsDoNotSkipChapters() {
         var state = ForgeTutorial.start(hasRealMosaicData: true)
         state = apply(state, .acknowledge, 0.4).state
-        state = apply(state, .acknowledge, 0.4).state
-        state = apply(state, .openedSleep, 0.4).state
-        let outcome = apply(state, .openedProgress, 0.5)
-        XCTAssertEqual(outcome.state.beat, .train)
+        XCTAssertEqual(state.beat, .home)
+        state = apply(state, .openedTrain, 0.4).state
+        XCTAssertEqual(state.beat, .home)
+        state = apply(state, .askedAria, 0.4).state
+        XCTAssertEqual(state.beat, .home)
     }
 
     func testSkipNeverBlocksAndCompletesFromAnyBeat() {
@@ -117,11 +89,20 @@ final class ForgeTutorialTests: XCTestCase {
             for beat in ForgeTutorial.Beat.allCases {
                 let line = beat.prompt(opening: opening)
                 XCTAssertFalse(line.lowercased().contains("recovery"), "\(opening.rawValue).\(beat.rawValue)")
-                XCTAssertFalse(line.lowercased().contains("diagnos"), "\(opening.rawValue).\(beat.rawValue)")
                 XCTAssertFalse(ForgeHealthPotential.containsBanned(line), "\(opening.rawValue).\(beat.rawValue)")
+                XCTAssertFalse(line.lowercased().contains("learning you"))
+                XCTAssertFalse(beat.title.lowercased().contains("recovery"))
             }
         }
+        XCTAssertTrue(ForgeTutorial.Beat.aria.prompt.lowercased().contains("never diagnoses"))
         XCTAssertTrue(ForgeTutorial.pausedLine.lowercased().contains("taking a break"))
+    }
+
+    func testHesitationDoesNotNagOrAdvance() {
+        let state = ForgeTutorial.State(beat: .home)
+        let outcome = ForgeTutorial.apply(state: state, gesture: .hesitated, latency: 9)
+        XCTAssertEqual(outcome.state.beat, .home)
+        XCTAssertFalse(outcome.rehint)
     }
 
     func testDemoMosaicIsTheFallbackWhenHealthIsEmpty() {

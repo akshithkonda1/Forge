@@ -91,6 +91,8 @@ final class ForgeStabilityTests: XCTestCase {
         let paused = ForgeTutorial.State(beat: .welcome, ariaPaused: true)
         let walked = ForgeTutorial.apply(state: paused, gesture: .acknowledge, latency: 0.4)
         XCTAssertEqual(walked.state.beat, .home)
+        let ignoredTab = ForgeTutorial.apply(state: walked.state, gesture: .openedSleep, latency: 0.4)
+        XCTAssertEqual(ignoredTab.state.beat, .home)
         let skipped = ForgeTutorial.apply(state: walked.state, gesture: .skip, latency: 0)
         XCTAssertTrue(skipped.state.isComplete)
 

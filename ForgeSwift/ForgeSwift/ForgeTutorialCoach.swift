@@ -1,13 +1,12 @@
 import SwiftUI
 import ForgeCore
 
-/// Inline, learn-by-doing coach. Sits on the real shell — never a modal that
-/// blocks. Skip is always on screen. Ghost hand is a still pose (no loop).
+/// One-time tour. Full-screen, one idea per chapter, Skip always visible.
+/// ARIA reads a fixed line. The person is not asked to hunt through the app.
 struct ForgeTutorialCoach: View {
     @EnvironmentObject var store: AppStore
     @ObservedObject private var ariaService = AriaService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var appeared = false
 
     private var state: ForgeTutorial.State { store.session.mosaicTutorial }
@@ -15,118 +14,103 @@ struct ForgeTutorialCoach: View {
 
     var body: some View {
         if !state.isComplete {
-            VStack {
-                HStack(alignment: .top, spacing: FDS.Spacing.sm) {
-                    ghostHand
-                    VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
-                        Text(coachLine)
-                            .font(HomeType.body)
-                            .foregroundStyle(Color.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isStaticText)
-                        if beat.target == .acknowledge {
-                            Button("Got it") {
-                                store.recordTutorial(.acknowledge)
-                            }
-                            .font(HomeType.label)
-                            .foregroundStyle(Color.background)
-                            .padding(.horizontal, FDS.Spacing.md)
-                            .padding(.vertical, FDS.Spacing.sm)
-                            .background(Color.paper)
-                            .clipShape(Capsule())
-                            .accessibilityHint(beat.voiceOverHint)
+            ZStack {
+                Color.background.ignoresSafeArea()
+
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Text("\(beat.chapterNumber) of \(beat.chapterCount)")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                            .monospacedDigit()
+                        Spacer()
+                        Button(ForgeTutorialSkip.label) {
+                            store.recordTutorial(.skip)
                         }
+                        .font(HomeType.label)
+                        .foregroundStyle(Color.textSecondary)
+                        .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
+                        .accessibilityLabel("Skip tutorial")
+                        .accessibilityHint("Leaves the tour. You can replay it in Settings.")
                     }
-                    Spacer(minLength: 0)
-                    Button(ForgeTutorialSkip.label) {
-                        store.recordTutorial(.skip)
-                    }
-                    .font(HomeType.label)
-                    .foregroundStyle(Color.textSecondary)
-                    .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
-                    .accessibilityLabel("Skip tutorial")
-                    .accessibilityHint("Leaves the Health tutorial. You can replay it in Settings.")
+
+                    Spacer(minLength: FDS.Spacing.xl)
+
+                    ARIAIdentityMark(state: .idle, mood: .focused, size: 36, amplitude: 0.18)
+                        .environment(\.forgeMinimalAnimation, true)
+                        .padding(.bottom, FDS.Spacing.lg)
+
+                    Text(beat.eyebrow)
+                        .forgeSectionLabel()
+                        .padding(.bottom, FDS.Spacing.sm)
+
+                    Text(beat.title)
+                        .font(HomeType.greeting)
+                        .foregroundStyle(Color.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.bottom, FDS.Spacing.md)
+
+                    Text(coachLine)
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: FDS.Spacing.xl)
+
+                    chapterMarks
+                        .padding(.bottom, FDS.Spacing.lg)
+
+                    ForgePrimaryButton(
+                        title: beat == .watchWidgets ? "Done" : "Next",
+                        action: { store.recordTutorial(.acknowledge) }
+                    )
+                    .accessibilityHint(beat.voiceOverHint)
                 }
-                .padding(FDS.Spacing.md)
-                .background {
-                    RoundedRectangle(cornerRadius: FDS.Radius.lg, style: .continuous)
-                        .fill(Color.surfaceElevated)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: FDS.Radius.lg, style: .continuous)
-                        .strokeBorder(
-                            state.winPulse > 0 ? Color.paper.opacity(0.45) : Color.borderHairline,
-                            lineWidth: 0.5
-                        )
-                }
+                .padding(.horizontal, HomeMetrics.inset)
+                .padding(.top, FDS.Spacing.md)
+                .padding(.bottom, FDS.Spacing.xl)
                 .opacity(appeared || reduceMotion ? 1 : 0)
-                Spacer()
             }
-            .padding(.horizontal, HomeMetrics.inset)
-            .padding(.top, FDS.Spacing.sm)
-            .allowsHitTesting(true)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Health tutorial. \(beat.prompt(opening: state.opening)). \(beat.voiceOverHint)")
+            .accessibilityLabel("Forge tour. \(beat.title). \(coachLine)")
             .onAppear {
-                if reduceMotion {
-                    appeared = true
-                } else {
-                    withAnimation(ForgeMotion.gentle) { appeared = true }
-                }
-                store.noteTutorialBeatAppeared()
+                appearAndSpeak()
             }
             .onChange(of: beat) { _, _ in
                 appeared = reduceMotion
-                if !reduceMotion {
-                    withAnimation(ForgeMotion.gentle) { appeared = true }
-                }
-                store.noteTutorialBeatAppeared()
-            }
-            .onChange(of: state.winPulse) { _, _ in
-                ForgeHaptics.play(beat == .done ? .success : .selection)
+                appearAndSpeak()
             }
         }
     }
 
-    @ViewBuilder
-    private var ghostHand: some View {
-        if voiceOver {
-            EmptyView()
-        } else {
-            Image(systemName: beat.target == .none ? "checkmark" : "hand.point.up.left.fill")
-                .font(.system(size: FDS.Icon.xl, weight: .semibold))
-                .foregroundStyle(Color.paper.opacity(0.9))
-                .frame(width: 36, height: 36)
-                .accessibilityHidden(true)
+    private var chapterMarks: some View {
+        HStack(spacing: FDS.Spacing.xs) {
+            ForEach(ForgeTutorial.Beat.tourChapters, id: \.self) { chapter in
+                Capsule()
+                    .fill(chapter.index <= beat.index ? Color.paper : Color.trackFill)
+                    .frame(width: chapter == beat ? 16 : 6, height: 6)
+            }
         }
+        .accessibilityHidden(true)
     }
 
     private var coachLine: String {
-        let raw: String
         if state.ariaPaused || ariaService.lastRemoteError == AriaPaused.line {
-            raw = ForgeTutorial.pausedLine
-        } else if state.rehint {
-            raw = rehintLine
-        } else {
-            raw = beat.prompt(opening: state.opening)
+            return ForgeTutorial.pausedLine
         }
-        return AriaSoulStore.shared.speak(raw)
+        return beat.prompt(opening: state.opening)
     }
 
-    private var rehintLine: String {
-        switch beat {
-        case .home: return "Home is this screen. Got it when you've looked."
-        case .sleep: return "Sleep is the moon tab."
-        case .seeHistory: return "Progress is the tab with the chart. One tap."
-        case .personalIndex: return "Any tile works. Title, then the number — that's yours."
-        case .train: return "Train is the dumbbell tab."
-        case .askAria: return "The Ask ARIA button sits under the tiles."
-        case .hobbyFit, .lifestyle: return "Lifestyle is the leaf tab."
-        case .trainingModel, .settings: return "You is the person tab — Settings lives there."
-        case .watchWidgets: return "Skip if you don't use Watch or widgets."
-        case .mosaicWin: return "Tap the tile itself — that's the first win."
-        default: return beat.prompt(opening: state.opening)
+    private func appearAndSpeak() {
+        if reduceMotion {
+            appeared = true
+        } else {
+            withAnimation(ForgeMotion.gentle) { appeared = true }
         }
+        store.noteTutorialBeatAppeared()
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        AriaPresence.shared.speak(beat.spokenLine, interrupt: true)
     }
 }
 
