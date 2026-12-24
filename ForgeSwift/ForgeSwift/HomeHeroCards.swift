@@ -193,7 +193,10 @@ struct HomeTodayHero: View {
             // the hero. Tap opens the contributors in place.
             HomeWhyTodayLine(
                 picture: store.health.baselinePicture,
-                isLoading: store.health.dataLoadState == .loading,
+                isLoading: HomeWhyTodayCopy.isLoading(
+                    picture: store.health.baselinePicture,
+                    loadState: store.health.dataLoadState
+                ),
                 expanded: showWhyDetail
             ) {
                 withForgeMotion(ForgeMotion.smooth) { showWhyDetail.toggle() }
@@ -606,6 +609,15 @@ private struct HomeWhyTodayLine: View {
 
 enum HomeWhyTodayCopy {
     static let loading = "Reading last night's signals"
+
+    /// The placeholder holds the row until the baseline picture actually
+    /// lands. Keying off `dataLoadState == .loading` never worked: the
+    /// launch refresh deliberately publishes idle → loaded (one commit,
+    /// no .loading), and the picture is computed after. A failed load
+    /// shows nothing rather than a placeholder forever.
+    static func isLoading(picture: BaselinePicture?, loadState: DataLoadState) -> Bool {
+        picture == nil && loadState != .failed
+    }
 
     static func line(_ readiness: BaselineReadiness.Result) -> String {
         guard let stance = readiness.stance else { return readiness.headline }
