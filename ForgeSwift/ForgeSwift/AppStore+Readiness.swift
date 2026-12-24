@@ -210,13 +210,13 @@ extension AppStore {
         }
         learnFromFirstHealthConnectIfNeeded()
         health.lastMetricsRefresh = Date()
+        if !workout.isWorkoutActive, let plan = computed.plan {
+            workout.todayWorkout = plan
+        }
         invalidatePredictiveCoachPicture()
         dropStaleOrchestratedPredictions()
         Task { @MainActor in
             await refreshOrchestratedPredictions()
-        }
-        if !workout.isWorkoutActive, let plan = computed.plan {
-            workout.todayWorkout = plan
         }
         health.currentStreak = computed.streak
         DailyRefreshTrace.loadStates.append(.loaded)
@@ -945,7 +945,6 @@ extension AppStore {
     func invalidatePredictiveCoachPicture() {
         cachedPredictiveCoachPicture = nil
         cachedPredictiveCoachPictureKey = nil
-        dropStaleOrchestratedPredictions()
     }
 
     private func buildPredictiveCoachPicture() -> PredictiveCoach.Picture {
@@ -1100,6 +1099,7 @@ extension AppStore {
             experience: profile.userProfile.experienceLevel
         )
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
     }
 
     /// Open a specific weekday (or yesterday) from the walking week.
@@ -1263,6 +1263,7 @@ extension AppStore {
             }
         }
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
     }
 
     func applyCoachWorkoutPlan(_ plan: CloudCoachWorkoutPlan) {
@@ -1343,6 +1344,7 @@ extension AppStore {
         // Recalculate readiness based on new metrics
         recalculateReadiness()
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
         AriaLiveGroundingHub.shared.publish(from: self)
     }
 
@@ -1479,7 +1481,6 @@ extension AppStore {
         }
         health.sleepData = merged.values.sorted { $0.date > $1.date }
         HealthKitSleepService.shared.rememberSleepSignals(from: health.sleepData)
-        invalidatePredictiveCoachPicture()
         if session.isOnboarded, !needsForgePrep {
             Task { await SleepAlarmScheduler.sync(ForgeAlarmStore.shared.alarms, promptIfUndetermined: false) }
         }
@@ -1492,6 +1493,8 @@ extension AppStore {
         } else {
             refreshBaselinePicture()
         }
+        invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
     }
 
     /// Keyed by bedtime (yesterday) or by wake day (today): either is last night.
@@ -1511,6 +1514,7 @@ extension AppStore {
         // Recalculate readiness
         recalculateReadiness()
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
     }
     
     // MARK: - Personal Records
