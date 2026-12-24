@@ -297,10 +297,10 @@ struct ActiveWorkoutView: View {
                     .font(ForgeType.bodyStrong)
                     .foregroundStyle(.white)
                 Text(emergency.provenance.summaryLine)
-                    .font(ForgeType.caption(12))
+                    .font(ForgeType.caption)
                     .foregroundStyle(.white.opacity(0.9))
                 Text("Stop the session. Tap Call 911 if you need help. iPhone asks you to confirm.")
-                    .font(ForgeType.caption(12))
+                    .font(ForgeType.caption)
                     .foregroundStyle(.white.opacity(0.9))
                 Button("Call 911") { AriaSafetyDialer.dial("911") }
                     .font(ForgeType.bodyStrong)
