@@ -105,7 +105,7 @@ def _normalize_source_status(value: Any) -> str:
     status = str(value or "ready").strip().lower()
     if status == "syncing":
         return "ingesting"
-    if status in {"ready", "ingesting", "pending", "failed"}:
+    if status == "ready" or status in _INGESTING_STATUSES:
         return status
     return "ready"
 
