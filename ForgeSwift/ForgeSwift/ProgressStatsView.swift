@@ -307,6 +307,7 @@ struct StatsMosaicCard: View {
 
     private func focus(_ tile: StatsMosaic.Tile) {
         ForgeHaptics.play(.selection)
+        store.recordTutorial(.focusedTile)
         withForgeMotion(ForgeMotion.smooth) {
             selectedTrack = selectedTrack == tile.track ? nil : tile.track
         }

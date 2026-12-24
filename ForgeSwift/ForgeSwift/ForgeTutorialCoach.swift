@@ -1,12 +1,16 @@
 import SwiftUI
 import ForgeCore
 
-/// One-time tour. Full-screen, one idea per chapter, Skip always visible.
-/// ARIA reads a fixed line. The person is not asked to hunt through the app.
+/// One-time tour, given while the person uses the app. A small card docks
+/// above the tab bar on the real screen each chapter is about, so the screen
+/// stays visible and usable. A few chapters offer one thing to try. Skip is
+/// always visible. ARIA reads a fixed line. The person is not asked to hunt
+/// through the app.
 struct ForgeTutorialCoach: View {
     @EnvironmentObject var store: AppStore
     @ObservedObject private var ariaService = AriaService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var appeared = false
 
     private var state: ForgeTutorial.State { store.session.mosaicTutorial }
@@ -14,74 +18,97 @@ struct ForgeTutorialCoach: View {
 
     var body: some View {
         if !state.isComplete {
-            ZStack {
-                Color.background.ignoresSafeArea()
-
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text("\(beat.chapterNumber) of \(beat.chapterCount)")
-                            .font(HomeType.micro)
-                            .foregroundStyle(Color.textTertiary)
-                            .monospacedDigit()
-                        Spacer()
-                        Button(ForgeTutorialSkip.label) {
-                            store.recordTutorial(.skip)
-                        }
-                        .font(HomeType.label)
-                        .foregroundStyle(Color.textSecondary)
-                        .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
-                        .accessibilityLabel("Skip tutorial")
-                        .accessibilityHint("Leaves the tour. You can replay it in Settings.")
-                    }
-
-                    Spacer(minLength: FDS.Spacing.xl)
-
-                    ARIAIdentityMark(state: .idle, mood: .focused, size: 36, amplitude: 0.18)
-                        .environment(\.forgeMinimalAnimation, true)
-                        .padding(.bottom, FDS.Spacing.lg)
-
-                    Text(beat.eyebrow)
-                        .forgeSectionLabel()
-                        .padding(.bottom, FDS.Spacing.sm)
-
-                    Text(beat.title)
-                        .font(HomeType.greeting)
-                        .foregroundStyle(Color.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.bottom, FDS.Spacing.md)
-
-                    Text(coachLine)
-                        .font(HomeType.body)
-                        .foregroundStyle(Color.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Spacer(minLength: FDS.Spacing.xl)
-
+            VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+                HStack {
+                    Text("\(beat.chapterNumber) of \(beat.chapterCount)")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textTertiary)
+                        .monospacedDigit()
                     chapterMarks
-                        .padding(.bottom, FDS.Spacing.lg)
-
-                    ForgePrimaryButton(
-                        title: beat == .watchWidgets ? "Done" : "Next",
-                        action: { store.recordTutorial(.acknowledge) }
-                    )
-                    .accessibilityHint(beat.voiceOverHint)
+                    Spacer()
+                    Button(ForgeTutorialSkip.label) {
+                        store.recordTutorial(.skip)
+                    }
+                    .font(HomeType.label)
+                    .foregroundStyle(Color.textSecondary)
+                    .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
+                    .accessibilityLabel("Skip tutorial")
+                    .accessibilityHint("Leaves the tour. You can replay it in Settings.")
                 }
-                .padding(.horizontal, HomeMetrics.inset)
-                .padding(.top, FDS.Spacing.md)
-                .padding(.bottom, FDS.Spacing.xl)
-                .opacity(appeared || reduceMotion ? 1 : 0)
+
+                if typeSize.isAccessibilitySize {
+                    // Big text scrolls inside the card, so the screen behind stays usable.
+                    ScrollView { textBlock }
+                        .frame(maxHeight: ForgeLayout.tourTextMaxHeight)
+                } else {
+                    textBlock
+                }
+
+                ForgePrimaryButton(
+                    title: beat == .watchWidgets ? "Done" : "Next",
+                    action: { store.recordTutorial(.acknowledge) }
+                )
+                .accessibilityHint(beat.voiceOverHint)
             }
+            .padding(ForgeLayout.cardPadding)
+            .background(
+                RoundedRectangle(cornerRadius: FDS.Radius.xl, style: .continuous)
+                    .fill(Color.background)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: FDS.Radius.xl, style: .continuous)
+                            .strokeBorder(Color.borderHairline, lineWidth: ForgeUX.hairline)
+                    )
+            )
+            .padding(.horizontal, HomeMetrics.inset)
+            .padding(.bottom, FDS.Spacing.sm)
+            .opacity(appeared || reduceMotion ? 1 : 0)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Forge tour. \(beat.title). \(coachLine)")
             .onAppear {
+                openChapterScreen()
                 appearAndSpeak()
             }
             .onChange(of: beat) { _, _ in
                 appeared = reduceMotion
+                openChapterScreen()
                 appearAndSpeak()
             }
         }
+    }
+
+    private var textBlock: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+            Text(beat.title)
+                .font(HomeType.status)
+                .foregroundStyle(Color.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(coachLine)
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let tryIt = beat.tryIt {
+                tryItRow(tryIt)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func tryItRow(_ tryIt: ForgeTutorial.TryIt) -> some View {
+        let done = state.didTryIt(beat)
+        return HStack(alignment: .top, spacing: FDS.Spacing.sm) {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: FDS.Icon.md, weight: .semibold))
+                .foregroundStyle(done ? Color.vitality : Color.textTertiary)
+                .accessibilityHidden(true)
+            Text(done ? tryIt.doneLine : "Try it: \(tryIt.instruction)")
+                .font(HomeType.body)
+                .foregroundStyle(done ? Color.textPrimary : Color.ember)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, FDS.Spacing.xs)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(done ? "Done. \(tryIt.doneLine)" : "Optional: \(tryIt.instruction)")
     }
 
     private var chapterMarks: some View {
@@ -89,7 +116,7 @@ struct ForgeTutorialCoach: View {
             ForEach(ForgeTutorial.Beat.tourChapters, id: \.self) { chapter in
                 Capsule()
                     .fill(chapter.index <= beat.index ? Color.paper : Color.trackFill)
-                    .frame(width: chapter == beat ? 16 : 6, height: 6)
+                    .frame(width: chapter == beat ? 14 : 5, height: 5)
             }
         }
         .accessibilityHidden(true)
@@ -100,6 +127,27 @@ struct ForgeTutorialCoach: View {
             return ForgeTutorial.pausedLine
         }
         return beat.prompt(opening: state.opening)
+    }
+
+    /// Opens the tab this chapter is about, so the card sits on the real screen.
+    private func openChapterScreen() {
+        guard let tab = Self.tab(for: beat.place), store.navigation.activeTab != tab else { return }
+        withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
+            store.navigation.activeTab = tab
+        }
+    }
+
+    static func tab(for place: ForgeTutorial.Place) -> TabItem? {
+        switch place {
+        case .home: return .home
+        case .sleep: return .sleep
+        case .train: return .workout
+        case .progress: return .progress
+        case .lifestyle: return .lifestyle
+        case .aria: return .chat
+        case .you: return .profile
+        case .none: return nil
+        }
     }
 
     private func appearAndSpeak() {
