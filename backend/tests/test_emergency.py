@@ -1,16 +1,16 @@
 """Tests for the vitals safety monitor (services.emergency) + /ai/observe wiring.
 
-Two things must both hold: Forge escalates a plausibly-real, sustained
-life-threatening pattern, AND it does NOT escalate on sensor glitches (0%/20%
-readings, lost contact, motion) or on a single dip. A false 911 call is its own
-harm.
+Forge escalates a plausibly-real, sustained life-threatening pattern, AND it
+does NOT escalate on sensor glitches, a single dip, or stale samples. Watch
+cardiac events escalate immediately because watchOS already confirmed them.
+A false 911 call is its own harm. The backend never auto-dials.
 """
 
 from __future__ import annotations
 
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import _bootstrap  # noqa: F401
 
@@ -46,6 +46,8 @@ class SampleStateTests(unittest.TestCase):
         self.assertEqual(S(heart_rate=0, sensor_contact=True).hr_state(), E._ABSENT)
         self.assertEqual(S(heart_rate=300).hr_state(), E._NO_READING)
         self.assertEqual(S(heart_rate=120).hr_state(), E._OK)
+        self.assertEqual(S(heart_rate=190).hr_state(), E._CRIT)
+        self.assertEqual(S(heart_rate=30).hr_state(), E._CRIT)
 
 
 class AssessmentTests(unittest.TestCase):
@@ -60,6 +62,8 @@ class AssessmentTests(unittest.TestCase):
         self.assertTrue(a.escalate)
         self.assertEqual(a.severity, E.CRITICAL)
         self.assertIn("critically low", " ".join(a.reasons))
+        self.assertEqual(a.provenance["sample_count"], 3)
+        self.assertTrue(a.provenance["confirmed"])
 
     def test_no_pulse_after_baseline_escalates(self):
         window = [S(spo2=0.98, heart_rate=64, sensor_contact=True)] + repeat(
@@ -76,6 +80,35 @@ class AssessmentTests(unittest.TestCase):
         a = E.assess_vitals(window)
         self.assertTrue(a.escalate)
         self.assertIn("collapse", " ".join(a.reasons))
+
+    def test_sustained_critical_high_hr_escalates(self):
+        window = [S(heart_rate=72, sensor_contact=True)] + repeat(3, heart_rate=192, sensor_contact=True)
+        a = E.assess_vitals(window)
+        self.assertTrue(a.escalate)
+        self.assertIn("critically high", " ".join(a.reasons))
+        self.assertEqual(a.provenance["values"], [192.0, 192.0, 192.0])
+
+    def test_sustained_critical_low_hr_escalates(self):
+        window = [S(heart_rate=68, sensor_contact=True)] + repeat(3, heart_rate=30, sensor_contact=True)
+        a = E.assess_vitals(window)
+        self.assertTrue(a.escalate)
+        self.assertIn("critically low", " ".join(a.reasons))
+
+    def test_single_high_hr_spike_does_not_escalate(self):
+        a = E.assess_vitals([S(heart_rate=70), S(heart_rate=198)])
+        self.assertFalse(a.escalate)
+        self.assertEqual(a.severity, E.WARNING)
+
+    def test_stale_window_does_not_escalate(self):
+        stale = T0 - timedelta(hours=2)
+        window = [
+            S(spo2=0.70, heart_rate=120, sensor_contact=True, at=stale),
+            S(spo2=0.70, heart_rate=120, sensor_contact=True, at=stale),
+            S(spo2=0.70, heart_rate=120, sensor_contact=True, at=stale),
+        ]
+        a = E.assess_vitals(window, now=T0)
+        self.assertFalse(a.escalate)
+        self.assertIn("stale", " ".join(a.reasons))
 
     # --- false-positive guards ---
     def test_single_dip_does_not_escalate(self):
@@ -100,6 +133,29 @@ class AssessmentTests(unittest.TestCase):
     def test_empty_window_safe(self):
         self.assertFalse(E.assess_vitals([]).escalate)
 
+    def test_watch_cardiac_event_escalates_immediately(self):
+        a = E.assess_cardiac_events(
+            [{
+                "type": "highHeartRateEvent",
+                "timestamp": T0.isoformat(),
+                "source": "apple-watch",
+                "heart_rate": 168,
+                "uuid": "evt-1",
+            }],
+            now=T0,
+        )
+        self.assertTrue(a.escalate)
+        self.assertTrue(a.provenance["confirmed"])
+        self.assertEqual(a.provenance["source"], "apple-watch")
+        self.assertEqual(a.provenance["values"], [168.0])
+
+    def test_stale_watch_event_does_not_escalate(self):
+        a = E.assess_cardiac_events(
+            [{"type": "irregularHeartRhythmEvent", "timestamp": (T0 - timedelta(days=3)).isoformat()}],
+            now=T0,
+        )
+        self.assertFalse(a.escalate)
+
 
 class DispatcherTests(unittest.TestCase):
     def test_maybe_escalate_fires_injected_dispatcher(self):
@@ -109,7 +165,8 @@ class DispatcherTests(unittest.TestCase):
         self.assertIsNotNone(intent)
         self.assertEqual(len(fired), 1)
         self.assertEqual(fired[0].user_id, "u1")
-        self.assertIn("emergency services", intent.action.lower())
+        self.assertIn("confirm", intent.action.lower())
+        self.assertNotIn("auto-dial", intent.action.lower().replace("never auto-dials", ""))
 
     def test_maybe_escalate_noop_when_not_escalating(self):
         a = E.EmergencyAssessment(E.WARNING, False, [])
@@ -117,10 +174,11 @@ class DispatcherTests(unittest.TestCase):
         self.assertIsNone(E.maybe_escalate(a, user_id="u1", dispatcher=fired.append))
         self.assertEqual(fired, [])
 
-    def test_intent_carries_native_client_directive(self):
+    def test_intent_carries_tap_to_call_directive(self):
         d = E.EscalationIntent(user_id="u", reasons=["r"], severity=E.CRITICAL).to_dict()
         self.assertEqual(d["client_action"], E.CLIENT_ACTION)
-        self.assertEqual(d["channels"], ["ios_emergency_sos"])
+        self.assertEqual(d["channels"], ["ios_tap_to_call_911"])
+        self.assertIn("never auto-dials", d["action"].lower())
 
 
 class ObserveRouteWiringTests(unittest.TestCase):
@@ -142,22 +200,100 @@ class ObserveRouteWiringTests(unittest.TestCase):
             {"spo2": 0.0, "heart_rate": 0, "sensor_contact": True},
         ]
         out = self._observe(uid, {"vitals": window, "session_active": True})
-        # Vitals are health data. Observe no longer audits or escalates them.
-        self.assertNotIn("emergency", out)
-        self.assertNotIn("escalation", out)
-        self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "EMERGENCY#"), [])
+        self.assertTrue(out["emergency"]["escalate"])
+        self.assertEqual(out["client_action"], "trigger_emergency_sos")
+        self.assertTrue(out["wants_escalation"])
+        rows = dynamodb.query_prefix(keys.user_pk(uid), "EMERGENCY#")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["client_action"], "trigger_emergency_sos")
+        self.assertIn("provenance", rows[0])
+        self.assertNotIn("heart_rate", rows[0])
+        self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "METRIC#"), [])
         self.assertTrue(out["notice"].startswith("Health data always stays on device"))
 
     def test_observe_does_not_escalate_on_glitch(self):
         uid = "vitals-user-2"
         window = [{"spo2": 0.0, "heart_rate": 0, "sensor_contact": False} for _ in range(3)]
         out = self._observe(uid, {"vitals": window, "session_active": True})
-        self.assertNotIn("emergency", out)
+        self.assertFalse(out["emergency"]["escalate"])
         self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "EMERGENCY#"), [])
+
+    def test_observe_normal_vitals_do_not_false_alarm(self):
+        uid = "vitals-user-normal"
+        window = [{"spo2": 0.98, "heart_rate": 72, "sensor_contact": True} for _ in range(3)]
+        out = self._observe(uid, {"vitals": window, "session_active": True})
+        self.assertFalse(out["emergency"]["escalate"])
+        self.assertNotIn("trigger_emergency_sos", out)
+        self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "EMERGENCY#"), [])
+
+    def test_observe_watch_afib_event_escalates(self):
+        uid = "vitals-user-afib"
+        out = self._observe(
+            uid,
+            {
+                "cardiac_events": [{
+                    "type": "afib",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "source": "apple-watch",
+                    "uuid": "afib-1",
+                }]
+            },
+        )
+        self.assertTrue(out["emergency"]["escalate"])
+        self.assertEqual(out["emergency"]["provenance"]["source"], "apple-watch")
+        self.assertEqual(len(dynamodb.query_prefix(keys.user_pk(uid), "EMERGENCY#")), 1)
 
     def test_observe_without_vitals_has_no_emergency_block(self):
         out = self._observe("vitals-user-3", {"samples": []})
         self.assertNotIn("emergency", out)
+
+
+class AriaOverrideTests(unittest.TestCase):
+    def test_guidance_cardiac_emergency_overrides_coaching(self):
+        from aria_core import guidance
+        decision = guidance.assess(
+            "what should I eat for dinner",
+            cardiac_emergency=True,
+            cardiac_provenance="3 confirmed bpm readings [190, 192, 191] from apple-watch",
+        )
+        self.assertIsNotNone(decision)
+        self.assertEqual(decision.band, guidance.EMERGENCY)
+        self.assertTrue(decision.wants_escalation)
+        self.assertIn("Call 911", decision.suggested_actions)
+        self.assertIn("confirm", decision.prose.lower())
+        self.assertIn("190", decision.prose)
+
+    def test_orchestrator_halts_training_on_cardiac_flag(self):
+        from aria_core import predictive_orchestrator
+        out = predictive_orchestrator.orchestrate({
+            "currentReadiness": 88,
+            "sleepMinutes": 460,
+            "cardiacEmergency": True,
+            "cardiacEmergencyKind": "highHeartRateEvent",
+        })
+        self.assertEqual(out["logicalInference"]["logicalPosture"], "REST")
+        self.assertTrue(out["logicalInference"]["guardrailActive"])
+        self.assertTrue(out["inferenceLog"]["cardiacEmergency"])
+        self.assertIn("cardiac_emergency_override", out["inferenceLog"]["rulesFired"])
+        self.assertIn("Stop training", out["prioritizedAction"])
+        self.assertIsNone(out["trainingGuidance"]["suggested"])
+
+    def test_chat_route_honors_cardiac_emergency_flag(self):
+        from routes.aria import handle_post_ai_chat
+        result = handle_post_ai_chat(
+            {
+                "user_id": "chat-cardiac",
+                "message": "plan a hard workout",
+                "cardiac_emergency": True,
+                "cardiac_emergency_provenance": "Watch highHeartRateEvent at 2026-06-01T12:00:00Z",
+            },
+            user_id="chat-cardiac",
+        )
+        self.assertEqual(result["statusCode"], 200)
+        payload = json.loads(result["body"])
+        self.assertEqual(payload.get("guidance_band"), "emergency")
+        self.assertTrue(payload.get("emergency_escalation") or payload.get("wants_escalation"))
+        self.assertEqual(payload.get("client_action"), "trigger_emergency_sos")
 
 
 if __name__ == "__main__":

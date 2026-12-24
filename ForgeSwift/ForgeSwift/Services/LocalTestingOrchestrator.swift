@@ -482,6 +482,9 @@ final class LocalTestingOrchestrator {
     // MARK: - Stateful beats
 
     private func riskBeat(for text: String, rng: inout AriaSeededRNG) -> String? {
+        if let emergency = AppStore.cardiacEmergencyHost?.health.activeCardiacEmergency {
+            return emergency.ariaContextLine
+        }
         guard AriaHealthRiskMonitor.shouldSurfaceInChat(text: text) else { return nil }
         guard let payload = WatchVitalsInbox.load() else { return nil }
         let findings = AriaHealthRiskMonitor.evaluate(payload.asReading())

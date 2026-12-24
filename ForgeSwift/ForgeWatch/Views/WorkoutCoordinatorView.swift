@@ -239,6 +239,19 @@ private struct InSessionView: View {
         }
         .tabViewStyle(.verticalPage)
         .navigationBarBackButtonHidden(true)
+        .overlay {
+            if let emergency = WatchCardiacEmergencyStore.shared.active {
+                VStack(spacing: 8) {
+                    Text(emergency.title)
+                        .font(ForgeType.Compact.micro)
+                    Text("Tap Call 911. Watch asks you to confirm.")
+                        .font(ForgeType.Compact.micro)
+                    Button("Call 911") { WatchCardiacEmergencyBridge.dial911() }
+                }
+                .padding(8)
+                .background(Color.red.opacity(0.9))
+            }
+        }
     }
 }
 

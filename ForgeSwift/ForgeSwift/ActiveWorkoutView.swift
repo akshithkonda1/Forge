@@ -291,6 +291,27 @@ struct ActiveWorkoutView: View {
             )
             .transition(overlayTransition(edge: .bottom)).zIndex(15)
         }
+        if let emergency = store.health.activeCardiacEmergency {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(emergency.title)
+                    .font(ForgeType.bodyStrong)
+                    .foregroundStyle(.white)
+                Text(emergency.provenance.summaryLine)
+                    .font(ForgeType.caption(12))
+                    .foregroundStyle(.white.opacity(0.9))
+                Text("Stop the session. Tap Call 911 if you need help. iPhone asks you to confirm.")
+                    .font(ForgeType.caption(12))
+                    .foregroundStyle(.white.opacity(0.9))
+                Button("Call 911") { AriaSafetyDialer.dial("911") }
+                    .font(ForgeType.bodyStrong)
+                    .foregroundStyle(.white)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.red.opacity(0.92), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding()
+            .zIndex(40)
+        }
         if showPainLogger, let exercise = currentExercise {
             PainLoggerPanel(
                 exerciseName: exercise.name,
@@ -1270,6 +1291,14 @@ struct ActiveWorkoutView: View {
         if warn, bpm >= 175, !didWarnHR {
             didWarnHR = true
             voiceCoach.announceHRWarning(hr: bpm)
+        }
+        if warn {
+            AriaCardiacEmergencyCoordinator.considerWorkoutHistory(
+                hrHistory,
+                ageYears: store.profile.userProfile.age,
+                source: "iphone-workout",
+                store: store
+            )
         }
     }
 

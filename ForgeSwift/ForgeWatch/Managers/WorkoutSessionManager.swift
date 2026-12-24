@@ -51,6 +51,7 @@ final class WorkoutSessionManager {
     private(set) var countdownRemaining: Int?
     /// Latest coaching cue — shown quietly under the metrics, never modal.
     private(set) var coachingCue: String?
+    private(set) var cardiacSafetyPrompt: String?
     private(set) var summary: Summary?
 
     static let countdownSeconds = 3
@@ -196,6 +197,15 @@ final class WorkoutSessionManager {
             let previous = currentZone?.zone
             currentZone = zone
             maybeCoach(zone: zone, previousZone: previous)
+            WatchCardiacEmergencyBridge.considerWorkoutHistory(
+                hrSamples.map { Int($0.rounded()) },
+                ageYears: nil,
+                sampledAt: Date()
+            )
+            if let emergency = WatchCardiacEmergencyStore.shared.active {
+                cardiacSafetyPrompt = emergency.title
+                coachingCue = "Stop. \(emergency.honestLimitation)"
+            }
         }
         if let calories = update.activeCalories {
             activeCalories = calories

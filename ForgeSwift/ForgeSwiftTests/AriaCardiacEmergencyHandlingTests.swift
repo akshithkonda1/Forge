@@ -1,0 +1,76 @@
+import XCTest
+import ForgeCore
+@testable import ForgeSwift
+
+@MainActor
+final class AriaCardiacEmergencyHandlingTests: XCTestCase {
+
+    func testTriggerEmergencySOSSurfacesSheetAndSafetySession() {
+        let store = AppStore()
+        var response = AriaResponse(message: "Call 911 now.")
+        response.guidanceBand = AriaSafetyBand.emergency
+        response.wantsEscalation = true
+        response.clientAction = "trigger_emergency_sos"
+        store.handleCardiacEmergencyResponse(response)
+        XCTAssertNotNil(store.health.activeCardiacEmergency)
+        XCTAssertTrue(store.health.cardiacEmergencySheetPresented)
+        XCTAssertEqual(store.chat.ariaSafetySession?.phase, "escalate")
+        XCTAssertEqual(AriaSafetyDialer.number(forAction: "Call 911"), "911")
+    }
+
+    func testWantsEscalationWithoutClientActionStillEscalates() {
+        let store = AppStore()
+        var response = AriaResponse(message: "Call 911 now.")
+        response.wantsEscalation = true
+        store.handleCardiacEmergencyResponse(response)
+        XCTAssertTrue(store.hasActiveCardiacEmergency)
+    }
+
+    func testOrdinaryCoachingDoesNotEscalate() {
+        let store = AppStore()
+        let response = AriaResponse(message: "Keep today easy.")
+        store.handleCardiacEmergencyResponse(response)
+        XCTAssertNil(store.health.activeCardiacEmergency)
+    }
+
+    func testActiveEmergencyForcesSafetyDecisionOnAnyChatTurn() {
+        let store = AppStore()
+        let event = AriaCardiacEvent(
+            uuid: "chat-1",
+            kind: .irregularHeartRhythmEvent,
+            sampledAt: Date(),
+            source: "apple-watch"
+        )
+        let emergency = AriaCardiacEmergencyEvaluator.evaluate(event)!
+        store.activateCardiacEmergency(emergency, presentSheet: false)
+        let decision = AriaService.shared.safetyDecision(for: "what should I eat for dinner", store: store)
+        XCTAssertEqual(decision?.band, AriaSafetyBand.emergency)
+        XCTAssertTrue(decision?.wantsEscalation ?? false)
+        XCTAssertTrue(decision?.suggestedActions.contains("Call 911") ?? false)
+    }
+
+    func testAcknowledgeClearsAuthoritativeState() {
+        let store = AppStore()
+        let event = AriaCardiacEvent(
+            uuid: "ack-1",
+            kind: .highHeartRateEvent,
+            sampledAt: Date(),
+            source: "apple-watch"
+        )
+        store.activateCardiacEmergency(AriaCardiacEmergencyEvaluator.evaluate(event)!)
+        store.acknowledgeCardiacEmergency()
+        XCTAssertNil(store.health.activeCardiacEmergency)
+        XCTAssertFalse(store.health.cardiacEmergencySheetPresented)
+        XCTAssertTrue(store.shouldTrainToday || store.health.readiness.overall < 50)
+    }
+
+    func testDecodeTriggerEmergencySOSFields() throws {
+        let json = """
+        {"message":"Call 911 now.","guidance_band":"emergency","wants_escalation":true,"client_action":"trigger_emergency_sos","emergency_escalation":true}
+        """
+        let reply = try JSONDecoder().decode(AriaResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(reply.clientAction, "trigger_emergency_sos")
+        XCTAssertEqual(reply.wantsEscalation, true)
+        XCTAssertEqual(reply.emergencyEscalation, true)
+    }
+}

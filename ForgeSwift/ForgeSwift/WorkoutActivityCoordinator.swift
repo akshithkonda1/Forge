@@ -252,6 +252,15 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
             }
             return
         }
+        if let data = payload[WorkoutLinkKeys.cardiacEmergency] as? Data,
+           let emergency = try? JSONDecoder().decode(AriaCardiacEmergency.self, from: data) {
+            Task { @MainActor in
+                if let host = AppStore.cardiacEmergencyHost {
+                    AriaCardiacEmergencyCoordinator.activate(emergency, store: host)
+                }
+            }
+            return
+        }
         if let data = payload[WorkoutLinkKeys.vitals] as? Data,
            let vitals = try? JSONDecoder().decode(WatchVitalsPayload.self, from: data) {
             Task { @MainActor in
@@ -259,6 +268,9 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
                     vitals,
                     quietMode: UserDefaults.standard.bool(forKey: "forge.quiet.mode.v1")
                 )
+                if let host = AppStore.cardiacEmergencyHost {
+                    await AriaCardiacEmergencyCoordinator.refreshFromHealthKit(store: host)
+                }
             }
         }
         if let data = payload[WorkoutLinkKeys.sleepSample] as? Data,

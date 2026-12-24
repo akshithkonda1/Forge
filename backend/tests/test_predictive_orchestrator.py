@@ -92,6 +92,15 @@ class PredictiveOrchestratorTests(unittest.TestCase):
         self.assertEqual(out["neuralGate"]["reason"], "safety_recovery_override")
         self.assertIsNone(out["neuralPrediction"])
 
+    def test_cardiac_emergency_overrides_training(self) -> None:
+        payload = self._full_payload()
+        payload["cardiacEmergency"] = True
+        out = predictive_orchestrator.orchestrate(payload)
+        self.assertEqual(out["executionMode"], "logical_only")
+        self.assertTrue(out["inferenceLog"]["cardiacEmergency"])
+        self.assertEqual(out["logicalInference"]["logicalPosture"], "REST")
+        self.assertIn("Stop training", out["prioritizedAction"])
+
     def test_route_handler_returns_200_envelope(self) -> None:
         resp = intelligence_route.handle_post_intelligence_orchestrate(
             {"currentReadiness": 81, "sleepMinutes": 460},

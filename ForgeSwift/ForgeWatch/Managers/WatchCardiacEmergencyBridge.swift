@@ -1,0 +1,168 @@
+import Foundation
+import HealthKit
+import UserNotifications
+import WatchKit
+import ForgeCore
+
+/// Watch-side cardiac observers and workout safety presenter.
+/// Quiet mode does not apply on Watch wellness notices; cardiac alerts are
+/// always urgent. Forge never auto-dials 911.
+@MainActor
+enum WatchCardiacEmergencyBridge {
+    private static var observerQueries: [HKObserverQuery] = []
+    private static var isObserving = false
+    private static var seen: [String] = UserDefaults.standard.stringArray(forKey: AriaCardiacDeduper.seenKey) ?? []
+
+    static var cardiacSampleTypes: [HKSampleType] {
+        [
+            HKCategoryType(.highHeartRateEvent),
+            HKCategoryType(.lowHeartRateEvent),
+            HKCategoryType(.irregularHeartRhythmEvent),
+            HKObjectType.electrocardiogramType(),
+        ]
+    }
+
+    static func startObservers(store: HKHealthStore) {
+        guard !isObserving else { return }
+        isObserving = true
+        for type in cardiacSampleTypes {
+            let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completion, error in
+                Task { @MainActor in
+                    await HealthKitObserverGate.run(
+                        observerError: error,
+                        work: { await refresh(store: store) },
+                        completion: completion
+                    )
+                }
+            }
+            store.execute(query)
+            observerQueries.append(query)
+            store.enableBackgroundDelivery(for: type, frequency: .immediate) { _, _ in }
+        }
+        Task { await refresh(store: store) }
+    }
+
+    static func considerWorkoutHistory(_ history: [Int], ageYears: Int?, sampledAt: Date) {
+        guard let emergency = AriaWorkoutCardiacSafety.evaluate(
+            history: history,
+            ageYears: ageYears,
+            source: "watch-workout",
+            sampledAt: sampledAt
+        ) else { return }
+        present(emergency)
+    }
+
+    static func refresh(store: HKHealthStore) async {
+        for type in cardiacSampleTypes {
+            let samples = await recentSamples(type: type, store: store)
+            for sample in samples {
+                guard let event = event(from: sample) else { continue }
+                let last = UserDefaults.standard.object(
+                    forKey: AriaCardiacDeduper.cooldownKeyPrefix + event.kind.rawValue
+                ) as? Date
+                guard AriaCardiacDeduper.shouldAccept(uuid: event.uuid, seen: Set(seen), lastNotified: last) else {
+                    continue
+                }
+                guard let emergency = AriaCardiacEmergencyEvaluator.evaluate(event) else { continue }
+                AriaCardiacDeduper.remember(event.uuid, seen: &seen)
+                UserDefaults.standard.set(seen, forKey: AriaCardiacDeduper.seenKey)
+                present(emergency)
+            }
+        }
+    }
+
+    static func present(_ emergency: AriaCardiacEmergency) {
+        WatchCardiacEmergencyStore.shared.active = emergency
+        PhoneLinkService.shared.sendCardiacEmergency(emergency)
+        Task { await notify(emergency) }
+        WKInterfaceDevice.current().play(.notification)
+    }
+
+    static func dial911() {
+        guard let url = URL(string: "tel:911") else { return }
+        WKApplication.shared().openSystemURL(url)
+    }
+
+    private static func notify(_ emergency: AriaCardiacEmergency) async {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        if settings.authorizationStatus == .notDetermined {
+            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+        } else if settings.authorizationStatus == .denied {
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = emergency.title
+        content.body = emergency.body
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        let request = UNNotificationRequest(
+            identifier: "forge.watch.cardiac.emergency",
+            content: content,
+            trigger: nil
+        )
+        try? await center.add(request)
+        UserDefaults.standard.set(
+            Date(),
+            forKey: AriaCardiacDeduper.cooldownKeyPrefix + emergency.kind.rawValue
+        )
+    }
+
+    private static func recentSamples(type: HKSampleType, store: HKHealthStore) async -> [HKSample] {
+        await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(
+                sampleType: type,
+                predicate: HKQuery.predicateForSamples(
+                    withStart: Date().addingTimeInterval(-AriaCardiacFreshness.watchEventMaxAge),
+                    end: nil
+                ),
+                limit: 8,
+                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]
+            ) { _, samples, _ in
+                continuation.resume(returning: samples ?? [])
+            }
+            store.execute(query)
+        }
+    }
+
+    private static func event(from sample: HKSample) -> AriaCardiacEvent? {
+        let source = sample.sourceRevision.source.name
+        if let category = sample as? HKCategorySample {
+            let kind: AriaCardiacEventKind?
+            switch category.categoryType.identifier {
+            case HKCategoryTypeIdentifier.highHeartRateEvent.rawValue: kind = .highHeartRateEvent
+            case HKCategoryTypeIdentifier.lowHeartRateEvent.rawValue: kind = .lowHeartRateEvent
+            case HKCategoryTypeIdentifier.irregularHeartRhythmEvent.rawValue: kind = .irregularHeartRhythmEvent
+            default: kind = nil
+            }
+            guard let kind else { return nil }
+            return AriaCardiacEvent(
+                uuid: category.uuid.uuidString,
+                kind: kind,
+                sampledAt: category.endDate,
+                source: source
+            )
+        }
+        if let ecg = sample as? HKElectrocardiogram {
+            let classification = String(describing: ecg.classification)
+            let kind: AriaCardiacEventKind = classification.localizedCaseInsensitiveContains("fibrillation")
+                ? .atrialFibrillation
+                : .ecgClassification
+            return AriaCardiacEvent(
+                uuid: ecg.uuid.uuidString,
+                kind: kind,
+                sampledAt: ecg.endDate,
+                source: source,
+                ecgClassification: classification
+            )
+        }
+        return nil
+    }
+}
+
+@MainActor
+@Observable
+final class WatchCardiacEmergencyStore {
+    static let shared = WatchCardiacEmergencyStore()
+    var active: AriaCardiacEmergency?
+}

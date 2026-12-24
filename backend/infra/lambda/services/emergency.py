@@ -1,22 +1,21 @@
 """Vitals safety monitor — deterministic life-threatening-state detection.
 
-During an active session Forge watches incoming vitals. If it detects a
-plausibly real, life-threatening pattern — sustained severe hypoxemia, no
-detectable heartbeat, or vitals lost while the device is still worn after a
-normal baseline — it raises an ``EscalationIntent`` so the app can trigger the
-phone's native Emergency SOS.
+Forge does not own the sensors. Incoming vitals and Apple Watch cardiac events
+are evaluated here. Raw HR / SpO2 escalate only after several consecutive
+abnormal readings. Watch cardiac events (`highHeartRateEvent`,
+`lowHeartRateEvent`, `irregularHeartRhythmEvent`, AFib / ECG) escalate on the
+event itself because watchOS already confirmed those across multiple readings.
 
 Two hard design constraints, because a false 911 call is its own harm:
 
   * Artifact rejection. Wearable SpO2/HR routinely glitch to 0 or absurd values
     from motion or lost skin contact. A physiologically implausible single
     reading (e.g. SpO2 0%/20%) is treated as *no reading*, never as a real
-    measurement to act on. Escalation requires the danger to be *sustained*
-    across several readings.
-  * The backend never dials 911 itself. It decides and records an intent; the
-    actual call is placed by the client's native Emergency SOS (the iPhone flow
-    that dials and shares location). There is no server-side dialer, which keeps
-    Forge out of the 911-provider liability chain.
+    measurement to act on. Escalation of raw sensors requires the danger to be
+    *sustained* across several readings, each carrying its own timestamp.
+  * The backend never dials 911 itself. It decides and records an intent. The
+    client shows tap-to-call 911; iOS asks the person to confirm. There is no
+    server-side dialer and no silent auto-dial.
 """
 
 from __future__ import annotations
@@ -28,10 +27,9 @@ from typing import Any, Callable
 
 _log = logging.getLogger("forge.emergency")
 
-# What the client should do with an escalation: trigger the phone's native
-# Emergency SOS (the same flow the iPhone uses), which places the actual call and
-# shares location. The backend signals; the platform dials — Forge is never the
-# 911 dialer.
+# What the client should do with an escalation: surface the urgent emergency
+# sheet with tap-to-call 911. iOS asks the person to confirm. The backend
+# signals; Forge is never the 911 dialer and never auto-dials.
 CLIENT_ACTION = "trigger_emergency_sos"
 
 # --- Thresholds (SpO2 as a fraction 0-1). Documented and tunable. -----------
@@ -43,6 +41,20 @@ MIN_PLAUSIBLE_SPO2 = 0.50
 
 MIN_PLAUSIBLE_HR = 20      # bpm
 MAX_PLAUSIBLE_HR = 240     # bpm
+CRITICAL_HIGH_HR = 180     # bpm — sustained, not a single spike
+CRITICAL_LOW_HR = 35       # bpm — sustained bradycardia, not a dropout
+LIVE_MAX_AGE_SECONDS = 15 * 60
+WATCH_EVENT_MAX_AGE_SECONDS = 24 * 3600
+
+WATCH_CARDIAC_EVENTS = frozenset({
+    "highheartrateevent",
+    "lowheartrateevent",
+    "irregularheartrhythmevent",
+    "afib",
+    "atrialfibrillation",
+    "ecgclassification",
+    "ecg",
+})
 
 # How many consecutive dangerous readings make a pattern "sustained".
 SUSTAINED_SAMPLES = 3
@@ -137,10 +149,14 @@ class VitalsSample:
             return _ABSENT  # no pulse detected while worn
         if hr < MIN_PLAUSIBLE_HR or hr > MAX_PLAUSIBLE_HR:
             return _NO_READING
+        if hr >= CRITICAL_HIGH_HR:
+            return _CRIT
+        if hr <= CRITICAL_LOW_HR:
+            return _CRIT
         return _OK
 
     def _plausible(self) -> bool:
-        return self.hr_state() == _OK and self.spo2_state() in (_OK, _WARN, _CRIT)
+        return self.hr_state() in (_OK, _CRIT) and self.spo2_state() in (_OK, _WARN, _CRIT)
 
 
 @dataclass
@@ -151,6 +167,7 @@ class EmergencyAssessment:
     spo2_state: str = _NO_READING
     hr_state: str = _NO_READING
     sustained: int = 0
+    provenance: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -160,6 +177,7 @@ class EmergencyAssessment:
             "spo2_state": self.spo2_state,
             "hr_state": self.hr_state,
             "sustained_samples": self.sustained,
+            "provenance": self.provenance,
         }
 
 
@@ -176,6 +194,7 @@ def assess_vitals(
     window: list[VitalsSample],
     *,
     session_active: bool = True,
+    now: datetime | None = None,
 ) -> EmergencyAssessment:
     """Assess the most-recent vitals window (oldest→newest) for a life threat.
 
@@ -187,6 +206,16 @@ def assess_vitals(
     if not window:
         return EmergencyAssessment(NONE, False, ["no vitals provided"])
 
+    reference = now or window[-1].at
+    fresh = [s for s in window if _is_fresh(s.at, reference, LIVE_MAX_AGE_SECONDS)]
+    if not fresh:
+        return EmergencyAssessment(
+            NONE,
+            False,
+            ["stale vitals rejected — no live emergency from old samples"],
+            provenance=_window_provenance(window, source="observe-vitals", confirmed=False),
+        )
+    window = fresh
     latest = window[-1]
     s_state, h_state = latest.spo2_state(), latest.hr_state()
     tail = _tail(window)
@@ -223,6 +252,27 @@ def assess_vitals(
             escalate = True
             severity = CRITICAL
             reasons.append("vitals lost while device still worn (possible collapse)")
+        # 4) Sustained critical high or low heart rate. A single spike never
+        #    escalates — wearable HR is noisy.
+        if all(s.hr_state() == _CRIT and (s.heart_rate or 0) >= CRITICAL_HIGH_HR for s in tail):
+            escalate = True
+            severity = CRITICAL
+            reasons.append(
+                f"heart rate critically high ({int(latest.heart_rate or 0)} bpm) across "
+                f"{SUSTAINED_SAMPLES} readings"
+            )
+        if all(
+            s.hr_state() == _CRIT
+            and s.heart_rate is not None
+            and MIN_PLAUSIBLE_HR <= float(s.heart_rate) <= CRITICAL_LOW_HR
+            for s in tail
+        ):
+            escalate = True
+            severity = CRITICAL
+            reasons.append(
+                f"heart rate critically low ({int(latest.heart_rate or 0)} bpm) across "
+                f"{SUSTAINED_SAMPLES} readings"
+            )
 
     if not escalate:
         # Non-escalating warnings (surface, don't call).
@@ -235,9 +285,13 @@ def assess_vitals(
         elif h_state == _ABSENT:
             severity = WARNING
             reasons.append("single reading with no heartbeat — watching, not yet sustained")
+        elif h_state == _CRIT:
+            severity = WARNING
+            reasons.append("single critical heart-rate reading — watching, not yet sustained")
         else:
             reasons.append("vitals within safe range" if s_state == _OK else "no actionable vitals")
 
+    provenance = _window_provenance(window, source="observe-vitals")
     return EmergencyAssessment(
         severity=severity,
         escalate=escalate,
@@ -245,27 +299,29 @@ def assess_vitals(
         spo2_state=s_state,
         hr_state=h_state,
         sustained=len(tail) if have_tail else len(window),
+        provenance=provenance,
     )
 
 
 @dataclass
 class EscalationIntent:
-    """An auditable decision to summon emergency help. Not a phone call — the
-    signal the client's native Emergency SOS acts on.
+    """An auditable decision to summon emergency help. Not a phone call.
 
-    Escalation goes through the phone's native Emergency SOS (the iPhone flow:
-    places the 911 call, shares location). The backend decides and records; the
-    platform dials. There is no server-side dialer — that's the design that keeps
-    Forge out of the 911-provider liability chain."""
+    The client shows tap-to-call 911. iOS asks the person to confirm. The
+    backend decides and records; Forge never dials and never auto-dials."""
 
     user_id: str
     reasons: list[str]
     severity: str
     at: datetime = field(default_factory=_utcnow)
-    action: str = "Contact emergency services (911) and share the user's location."
+    action: str = (
+        "Show tap-to-call 911. iOS asks the person to confirm before the call starts. "
+        "Forge never auto-dials."
+    )
     client_action: str = CLIENT_ACTION
-    channels: list[str] = field(default_factory=lambda: ["ios_emergency_sos"])
+    channels: list[str] = field(default_factory=lambda: ["ios_tap_to_call_911"])
     source: str = "forge-vitals-monitor"
+    provenance: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -277,6 +333,7 @@ class EscalationIntent:
             "client_action": self.client_action,
             "channels": self.channels,
             "source": self.source,
+            "provenance": self.provenance,
         }
 
 
@@ -284,8 +341,8 @@ Dispatcher = Callable[[EscalationIntent], None]
 
 
 def default_dispatcher(intent: EscalationIntent) -> None:
-    """Record the intent for audit. The actual call is placed by the client's
-    native Emergency SOS from the returned directive — the backend never dials."""
+    """Record the intent for audit. The client shows tap-to-call 911; the
+    backend never dials."""
     _log.critical("EMERGENCY ESCALATION INTENT: %s", intent.to_dict())
 
 
@@ -299,7 +356,7 @@ def maybe_escalate(
     """Fire an escalation intent through the dispatcher when the assessment says so.
 
     The dispatcher records the decision; the client turns the returned directive
-    into a native Emergency SOS. ``dispatcher`` stays injectable for tests."""
+    into tap-to-call 911. ``dispatcher`` stays injectable for tests."""
     if not assessment.escalate:
         return None
     intent = EscalationIntent(
@@ -307,6 +364,161 @@ def maybe_escalate(
         reasons=list(assessment.reasons),
         severity=assessment.severity,
         at=now or _utcnow(),
+        provenance=dict(assessment.provenance),
     )
     (dispatcher or default_dispatcher)(intent)
     return intent
+
+
+def _is_fresh(sampled_at: datetime, now: datetime, max_age_seconds: float) -> bool:
+    age = (now - sampled_at).total_seconds()
+    # Allow a few seconds of clock skew so a sample stamped just after `now`
+    # is not dropped as "from the future".
+    return -5 <= age <= max_age_seconds
+
+
+def _window_provenance(
+    window: list[VitalsSample],
+    *,
+    source: str,
+    confirmed: bool | None = None,
+) -> dict[str, Any]:
+    latest = window[-1] if window else None
+    values = []
+    for sample in window[-SUSTAINED_SAMPLES:]:
+        if sample.heart_rate is not None:
+            values.append(float(sample.heart_rate))
+        elif sample.spo2 is not None:
+            values.append(float(_norm_spo2(sample.spo2) or 0))
+    count = len(window[-SUSTAINED_SAMPLES:]) if window else 0
+    return {
+        "source": source,
+        "sample_count": count,
+        "sampled_at": latest.at.isoformat() if latest else None,
+        "values": values,
+        "confirmed": bool(confirmed) if confirmed is not None else count >= SUSTAINED_SAMPLES,
+        "confirmation_rule": (
+            f"Raw HR/SpO2 escalate only after {SUSTAINED_SAMPLES} consecutive abnormal readings. "
+            "Apple Watch cardiac events escalate on the event because watchOS already confirmed them."
+        ),
+    }
+
+
+def _norm_event_name(value: Any) -> str:
+    return str(value or "").strip().lower().replace("_", "").replace("-", "")
+
+
+def assess_cardiac_events(
+    events: list[Any],
+    *,
+    now: datetime | None = None,
+) -> EmergencyAssessment:
+    """Watch cardiac events escalate immediately when fresh and named."""
+    instant = now or _utcnow()
+    reasons: list[str] = []
+    provenance: dict[str, Any] = {}
+    for raw in events:
+        if not isinstance(raw, dict):
+            continue
+        name = _norm_event_name(raw.get("type") or raw.get("kind") or raw.get("event"))
+        if name not in WATCH_CARDIAC_EVENTS and "afib" not in name and "ecg" not in name:
+            continue
+        at_raw = raw.get("at") or raw.get("timestamp") or raw.get("endDate") or raw.get("end_date")
+        sample = VitalsSample.from_dict({"at": at_raw} if at_raw else {})
+        if at_raw and not _is_fresh(sample.at, instant, WATCH_EVENT_MAX_AGE_SECONDS):
+            continue
+        if not at_raw:
+            continue
+        reasons.append(f"Apple Watch cardiac event: {raw.get('type') or raw.get('kind') or name}")
+        values = []
+        if raw.get("heart_rate") is not None:
+            try:
+                values.append(float(raw["heart_rate"]))
+            except (TypeError, ValueError):
+                pass
+        provenance = {
+            "source": str(raw.get("source") or "apple-watch"),
+            "sample_count": 1,
+            "sampled_at": sample.at.isoformat(),
+            "values": values,
+            "confirmed": True,
+            "confirmation_rule": (
+                "Apple Watch already confirmed this cardiac event across its own "
+                "multi-reading check. Forge reports the event; it does not re-diagnose it."
+            ),
+            "event": raw.get("type") or raw.get("kind"),
+            "uuid": raw.get("uuid") or raw.get("id"),
+        }
+        break
+    if not reasons:
+        return EmergencyAssessment(NONE, False, ["no fresh watch cardiac events"])
+    return EmergencyAssessment(
+        CRITICAL,
+        True,
+        reasons,
+        sustained=1,
+        provenance=provenance,
+    )
+
+
+def assess_observe_payload(body: dict[str, Any], *, now: datetime | None = None) -> EmergencyAssessment:
+    """Evaluate observe vitals + cardiac events. Does not persist raw samples."""
+    instant = now or _utcnow()
+    events = body.get("cardiac_events") or body.get("cardiacEvents") or []
+    if isinstance(events, dict):
+        events = [events]
+    event_assessment = assess_cardiac_events(list(events) if isinstance(events, list) else [], now=instant)
+    if event_assessment.escalate:
+        return event_assessment
+
+    raw_vitals = body.get("vitals")
+    window: list[VitalsSample] = []
+    if isinstance(raw_vitals, list):
+        window = [VitalsSample.from_dict(item) for item in raw_vitals if isinstance(item, dict)]
+    elif isinstance(raw_vitals, dict):
+        window = [VitalsSample.from_dict(raw_vitals)]
+    session_active = bool(body.get("session_active", True))
+    if window:
+        return assess_vitals(window, session_active=session_active, now=instant)
+    return EmergencyAssessment(NONE, False, ["no vitals or cardiac events provided"])
+
+
+def persist_audit(intent: EscalationIntent) -> None:
+    """Write a decision audit. Never stores the raw vital window or METRIC# rows."""
+    from storage import dynamodb, keys
+
+    at_iso = intent.at.isoformat()
+    item = {
+        **keys.emergency_event_key(intent.user_id, at_iso),
+        "severity": intent.severity,
+        "reasons": list(intent.reasons),
+        "client_action": intent.client_action,
+        "source": intent.source,
+        "provenance": {
+            "source": intent.provenance.get("source"),
+            "sample_count": intent.provenance.get("sample_count"),
+            "sampled_at": intent.provenance.get("sampled_at"),
+            "values": intent.provenance.get("values"),
+            "confirmed": intent.provenance.get("confirmed"),
+            "confirmation_rule": intent.provenance.get("confirmation_rule"),
+            "event": intent.provenance.get("event"),
+            "uuid": intent.provenance.get("uuid"),
+        },
+        "at": at_iso,
+    }
+    dynamodb.put_item(item)
+
+
+def emergency_response_block(
+    assessment: EmergencyAssessment,
+    intent: EscalationIntent | None,
+) -> dict[str, Any]:
+    block = assessment.to_dict()
+    block["client_action"] = CLIENT_ACTION if assessment.escalate else None
+    block["wants_escalation"] = assessment.escalate
+    block["honest_limitation"] = (
+        "Forge cannot place a 911 call. Tap Call 911; iPhone asks you to confirm."
+    )
+    if intent is not None:
+        block["escalation"] = intent.to_dict()
+    return block

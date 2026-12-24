@@ -68,6 +68,7 @@ final class WatchHealthKitManager {
     private(set) var bodyTemperatureF: Double?
     private(set) var wristTemperatureDeviationC: Double?
     private(set) var restingHeartRate: Double?
+    private(set) var restingHeartRateSampledAt: Date?
     private(set) var restingHeartRateBaseline: Double?
 
     private var observerQueries: [HKObserverQuery] = []
@@ -91,6 +92,10 @@ final class WatchHealthKitManager {
             HKQuantityType(.dietaryWater),
             HKQuantityType(.bodyMass),
             HKQuantityType(.bodyTemperature),
+            HKCategoryType(.highHeartRateEvent),
+            HKCategoryType(.lowHeartRateEvent),
+            HKCategoryType(.irregularHeartRhythmEvent),
+            HKObjectType.electrocardiogramType(),
         ]
         types.insert(HKQuantityType(.appleSleepingWristTemperature))
         // RMSSD is optional: ingest only when HealthKit knows the type and
@@ -178,7 +183,9 @@ final class WatchHealthKitManager {
             lastWorkoutType = nil
         }
 
-        restingHeartRate = readinessHealth.restingHR
+        let restingSample = await ForgeHealthQueries.latestRestingHRSample(store: store)
+        restingHeartRate = restingSample?.value ?? readinessHealth.restingHR
+        restingHeartRateSampledAt = restingSample?.date
         restingHeartRateBaseline = readinessHealth.restingHRBaseline?.mean
 
         // Same reader and same formula as the iPhone's Home number.
@@ -189,6 +196,7 @@ final class WatchHealthKitManager {
         lastRefreshed = Date()
         publishSnapshot()
         startBackgroundObservers()
+        WatchCardiacEmergencyBridge.startObservers(store: store)
         pushVitalsAndEvaluateRisk()
         pushSleepSampleIfNeeded()
     }
@@ -236,7 +244,7 @@ final class WatchHealthKitManager {
 
     private func currentVitalsPayload() -> WatchVitalsPayload {
         WatchVitalsPayload(
-            sampledAt: lastRefreshed ?? Date(),
+            sampledAt: restingHeartRateSampledAt ?? lastRefreshed ?? Date(),
             bodyTemperatureF: bodyTemperatureF,
             wristTemperatureDeviationC: wristTemperatureDeviationC,
             restingHeartRate: restingHeartRate,
@@ -244,6 +252,7 @@ final class WatchHealthKitManager {
             hrvMs: hrvRecentMs,
             hrvBaselineMs: hrvBaselineMs,
             hoursSinceLastWorkout: hoursSinceLastWorkout,
+            restingHeartRateSampledAt: restingHeartRateSampledAt,
             source: "watch"
         )
     }
@@ -254,6 +263,7 @@ final class WatchHealthKitManager {
         WatchVitalsInbox.save(payload)
         PhoneLinkService.shared.sendVitals(payload)
         WatchHealthRiskBridge.consider(payload)
+        Task { await WatchCardiacEmergencyBridge.refresh(store: store) }
     }
 
     private func pushSleepSampleIfNeeded() {

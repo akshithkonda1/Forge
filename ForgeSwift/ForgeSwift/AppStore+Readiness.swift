@@ -252,8 +252,14 @@ extension AppStore {
             plannedStrain: 0,
             stressLevel: health.readiness.hasScore ? health.readiness.stressLevel : nil,
             isLutealPhase: isLuteal,
-            sleepNights: sleepNights
+            sleepNights: sleepNights,
+            cardiacEmergency: health.activeCardiacEmergency != nil,
+            cardiacEmergencyKind: health.activeCardiacEmergency?.kind.rawValue
         )
+        if health.activeCardiacEmergency != nil {
+            health.orchestratedPredictions = nil
+            return
+        }
         if let res = await AriaService.shared.orchestratePredictions(req) {
             health.orchestratedPredictions = res
         }

@@ -169,6 +169,7 @@ final class AppStore: ObservableObject {
         }
         AriaForgePrep.markProcessStart()
         AriaForgePrep.bindLeftoverStore(self)
+        AppStore.cardiacEmergencyHost = self
         
         AriaContextStore.shared.configure()
         AriaPersonRegistry.shared.bootstrapFromPartnerSettingsIfNeeded()
@@ -487,11 +488,15 @@ extension AppStore {
     
     /// Check if user should train today based on readiness
     var shouldTrainToday: Bool {
-        health.readiness.overall >= 50
+        if health.activeCardiacEmergency != nil { return false }
+        return health.readiness.overall >= 50
     }
     
     /// Get recommended intensity for today
     var recommendedIntensity: WorkoutIntensity {
+        if health.activeCardiacEmergency != nil {
+            return .low
+        }
         if health.readiness.overall >= AriaPlanEngine.peakFloor {
             return .high
         } else if health.readiness.overall >= AriaPlanEngine.solidFloor {

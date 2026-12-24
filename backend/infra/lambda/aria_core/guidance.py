@@ -67,8 +67,8 @@ class Guidance:
     message: str
     confidence_reason: str
     suggested_actions: list[str] = field(default_factory=list)
-    # True when the client should trigger emergency escalation (Emergency SOS /
-    # a certified dispatch integration). Backend never places the call itself.
+    # True when the client should surface tap-to-call 911. iOS asks the person
+    # to confirm. Backend never places the call and never auto-dials.
     wants_escalation: bool = False
     # Voice-first safety session for the client (see ``safety_session``).
     # None for ordinary refer-out and first-aid how-to turns.
@@ -1425,6 +1425,8 @@ def assess(
     *,
     triage_topic: Any = None,
     relationship_level: Any = 1,
+    cardiac_emergency: bool = False,
+    cardiac_provenance: str | None = None,
 ) -> Guidance | None:
     """Return a Guidance for a boundary/emergency message, or None for COACH.
 
@@ -1433,7 +1435,35 @@ def assess(
 
     ``triage_topic`` is the client's echo of the previous turn's
     ``safety.reply_topic``. ``relationship_level`` (1-10) shapes the check-in.
+
+    ``cardiac_emergency`` is the highest-priority override: an active confirmed
+    cardiac/vitals alert forces emergency triage and tap-to-call 911, never
+    ordinary coaching.
     """
+    if cardiac_emergency:
+        provenance = (cardiac_provenance or "").strip()
+        prose = (
+            "Call 911 now if you have chest pain, trouble breathing, fainting, or feel unsafe. "
+            "A confirmed cardiac or vitals alert is active. "
+            + (provenance + " " if provenance else "")
+            + "Forge cannot diagnose this and cannot place a 911 call for you. "
+            "Tap Call 911; iPhone asks you to confirm before the call starts."
+        )
+        return Guidance(
+            band=EMERGENCY,
+            prose=prose,
+            message=prose,
+            confidence_reason="Safety policy: active cardiac/vitals emergency — escalate to 911.",
+            suggested_actions=["Call 911", "Check symptoms with ARIA", "Stay on the line"],
+            wants_escalation=True,
+            safety=safety_session(
+                phase="escalate",
+                topic="cardiac",
+                subject="self",
+                outcome=EMERGENCY,
+                relationship_level=relationship_level,
+            ),
+        )
     lower = normalize_message(message)
     pending = parse_triage_topic(triage_topic)
     if band is not None:

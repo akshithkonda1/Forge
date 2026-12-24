@@ -4,7 +4,8 @@ import UserNotifications
 import ForgeCore
 
 /// iPhone presenter for Watch / HealthKit vitals. Evaluation is pure and
-/// on-device. Notifications are local. Quiet mode stays quiet.
+/// on-device. Notifications are local. Wellness quiet mode stays quiet.
+/// Cardiac emergencies bypass quiet mode and use `AriaCardiacEmergencyCoordinator`.
 enum AriaHealthRiskBridge {
 
     static let destination = "forge://aria/check"
@@ -61,7 +62,7 @@ enum AriaHealthRiskBridge {
         let store = HealthKitManager.shared.healthStore
         async let body = ForgeHealthQueries.latestBodyTemperatureFahrenheit(store: store)
         async let wrist = ForgeHealthQueries.latestSleepingWristTemperatureDeviationCelsius(store: store)
-        async let rhr = ForgeHealthQueries.latestRestingHR(store: store)
+        async let rhr = ForgeHealthQueries.latestRestingHRSample(store: store)
         async let rhrBase = ForgeHealthQueries.restingHRBaseline(store: store)
         async let hrv = ForgeHealthQueries.latestHRV(store: store)
         async let hrvBase = ForgeHealthQueries.hrvBaseline(store: store)
@@ -69,15 +70,26 @@ enum AriaHealthRiskBridge {
 
         let bodyTemp = await body
         let wristTemp = await wrist
-        let resting = await rhr
+        let restingSample = await rhr
         let restingBase = await rhrBase
         let hrvSample = await hrv
         let hrvBaseValue = await hrvBase
         let lastWorkout = await workout
 
-        var sampledAt = Date()
-        if let bodyTemp { sampledAt = bodyTemp.date }
-        if let wristTemp, wristTemp.date > sampledAt { sampledAt = wristTemp.date }
+        // Each signal keeps its own sample endDate. Resting HR never borrows
+        // temperature's timestamp or Date() — a 2-day-old RHR is not live.
+        let restingAt = AriaVitalTimestamp.restingHeartRateSampledAt(
+            restingHREndDate: restingSample?.date,
+            temperatureEndDate: bodyTemp?.date ?? wristTemp?.date
+        )
+        let liveResting = AriaVitalTimestamp.isLiveRestingHR(restingHREndDate: restingAt)
+        let resting = liveResting ? restingSample?.value : nil
+
+        guard let sampledAt = restingAt
+            ?? hrvSample?.date
+            ?? bodyTemp?.date
+            ?? wristTemp?.date
+        else { return }
 
         let hours: Double?
         if let lastWorkout {
@@ -95,6 +107,10 @@ enum AriaHealthRiskBridge {
             hrvMs: hrvSample?.value,
             hrvBaselineMs: hrvBaseValue,
             hoursSinceLastWorkout: hours,
+            bodyTemperatureSampledAt: bodyTemp?.date,
+            wristTemperatureSampledAt: wristTemp?.date,
+            restingHeartRateSampledAt: restingAt,
+            hrvSampledAt: hrvSample?.date,
             source: "iphone"
         )
         guard payload.hasAnySignal else { return }

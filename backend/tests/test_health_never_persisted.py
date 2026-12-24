@@ -74,7 +74,11 @@ class HealthNeverPersistedTests(unittest.TestCase):
             user=uid,
         )
         self.assertEqual(status, 200)
-        self.assertNotIn("emergency", payload)
+        # Observe evaluates vitals in memory. This window has no baseline, so
+        # it must not escalate or write an audit. Raw samples still never land
+        # in METRIC#.
+        self.assertIn("emergency", payload)
+        self.assertFalse(payload["emergency"]["escalate"])
         self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "EMERGENCY#"), [])
         self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "METRIC#"), [])
 

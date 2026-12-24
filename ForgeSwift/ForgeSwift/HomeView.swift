@@ -32,6 +32,8 @@ struct HomeView: View {
                             celebrationKey = Int(Date().timeIntervalSince1970)
                         }
 
+                        AriaCardiacEmergencyBanner()
+
                         if !cycle.consentedPeople.isEmpty {
                             HomeSupportPulseCard {
                                 store.openCycleHealth(pane: "partner")

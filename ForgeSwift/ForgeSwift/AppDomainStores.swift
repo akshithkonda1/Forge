@@ -212,6 +212,10 @@ final class HealthDataStore {
     var remoteSleepInsight: String? = nil
     var remoteProgressReview: String? = nil
     var orchestratedPredictions: PredictiveOrchestrationResponse? = nil
+    /// Authoritative cardiac/vitals emergency. Home, Readiness, Chat, and
+    /// notifications all read this until the person acknowledges it.
+    var activeCardiacEmergency: AriaCardiacEmergency? = nil
+    var cardiacEmergencySheetPresented: Bool = false
 }
 
 /// Today's plan and the live workout session.
