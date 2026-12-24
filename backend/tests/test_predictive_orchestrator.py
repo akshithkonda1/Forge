@@ -114,6 +114,82 @@ class PredictiveOrchestratorTests(unittest.TestCase):
         self.assertIn("training", multi["inferenceLog"]["ingestedDomains"])
         self.assertGreaterEqual(len(multi["inferenceLog"]["grantedSources"]), 3)
 
+    def _ready_body(self, **overrides: dict) -> dict:
+        payload = {
+            "sources": ["apple_health"],
+            "currentReadiness": 76,
+            "sleepMinutes": 445,
+            "hrvMs": 58,
+            "restingHr": 55,
+            "todayStrain": 6.0,
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_single_source_ingesting_blocks_neural(self) -> None:
+        out = predictive_orchestrator.orchestrate(self._ready_body(
+            sourceStatus={"apple_health": "ingesting"},
+        ))
+        self.assertEqual(out["executionMode"], "logical_only")
+        self.assertFalse(out["neuralGate"]["active"])
+        self.assertEqual(out["neuralGate"]["reason"], "sources_ingesting_blocked")
+        self.assertEqual(out["inferenceLog"]["ingestingSources"], ["apple_health"])
+        self.assertEqual(out["inferenceLog"]["readySources"], [])
+        self.assertIsNone(out["neuralPrediction"])
+
+    def test_apple_health_ready_activates_single_source(self) -> None:
+        out = predictive_orchestrator.orchestrate(self._ready_body(
+            sourceStatus={"apple_health": "ready"},
+        ))
+        self.assertTrue(out["neuralGate"]["active"])
+        self.assertEqual(out["neuralGate"]["reason"], "single_source_active")
+        self.assertEqual(out["inferenceLog"]["readySources"], ["apple_health"])
+        self.assertEqual(out["inferenceLog"]["heldOutSources"], [])
+
+    def test_ready_apple_health_holds_out_ingesting_strava(self) -> None:
+        out = predictive_orchestrator.orchestrate(self._ready_body(
+            sources=["apple_health", "strava"],
+            sourceStatus={"apple_health": "ready", "strava": "ingesting"},
+        ))
+        self.assertTrue(out["neuralGate"]["active"])
+        self.assertEqual(out["neuralGate"]["reason"], "single_source_active")
+        self.assertEqual(out["inferenceLog"]["readySources"], ["apple_health"])
+        self.assertEqual(out["inferenceLog"]["ingestingSources"], ["strava"])
+        self.assertEqual(out["inferenceLog"]["heldOutSources"], ["strava"])
+
+    def test_two_ready_sources_activate_multi_source(self) -> None:
+        out = predictive_orchestrator.orchestrate(self._ready_body(
+            sources=["apple_health", "strava"],
+            sourceStatus={"apple_health": "ready", "strava": "ready"},
+        ))
+        self.assertTrue(out["neuralGate"]["active"])
+        self.assertEqual(out["neuralGate"]["reason"], "multi_source_active")
+        self.assertEqual(out["inferenceLog"]["readySources"], ["apple_health", "strava"])
+        self.assertEqual(out["inferenceLog"]["activationTier"], "multi_source")
+
+    def test_new_ingesting_providers_stay_held_out_until_ready(self) -> None:
+        out = predictive_orchestrator.orchestrate(self._ready_body(
+            sources=["apple_health", "strava", "garmin", "oura"],
+            sourceStatus={
+                "apple_health": "ready",
+                "strava": "ready",
+                "garmin": "syncing",
+                "oura": "pending",
+            },
+        ))
+        self.assertTrue(out["neuralGate"]["active"])
+        self.assertEqual(out["neuralGate"]["reason"], "multi_source_active")
+        self.assertEqual(out["inferenceLog"]["readySources"], ["apple_health", "strava"])
+        self.assertEqual(out["inferenceLog"]["ingestingSources"], ["garmin"])
+        self.assertEqual(out["inferenceLog"]["heldOutSources"], ["garmin", "oura"])
+
+    def test_omitted_source_status_treats_granted_sources_as_ready(self) -> None:
+        out = predictive_orchestrator.orchestrate(self._ready_body(
+            sources=["apple_health", "oura"],
+        ))
+        self.assertEqual(out["neuralGate"]["reason"], "multi_source_active")
+        self.assertEqual(out["inferenceLog"]["readySources"], ["apple_health", "oura"])
+
     def test_neural_gate_turns_off_when_explicitly_disabled_or_privacy_local(self) -> None:
         payload = self._full_payload()
         payload["neuralEnabled"] = False

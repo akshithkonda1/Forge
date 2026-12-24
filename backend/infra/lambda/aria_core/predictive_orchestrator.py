@@ -98,10 +98,52 @@ def _sigmoid(x: float) -> float:
 # Layer 1: Multi-Source Data Gatherer
 # ---------------------------------------------------------------------------
 
+_INGESTING_STATUSES = frozenset({"ingesting", "syncing", "pending", "failed"})
+
+
+def _normalize_source_status(value: Any) -> str:
+    status = str(value or "ready").strip().lower()
+    if status == "syncing":
+        return "ingesting"
+    if status in {"ready", "ingesting", "pending", "failed"}:
+        return status
+    return "ready"
+
+
+def _source_status_map(raw: dict[str, Any]) -> dict[str, str]:
+    raw_status = raw.get("sourceStatus")
+    if raw_status is None:
+        raw_status = raw.get("ingestionStatus")
+    if not isinstance(raw_status, dict):
+        return {}
+    mapped: dict[str, str] = {}
+    for key, value in raw_status.items():
+        name = str(key).strip()
+        if name:
+            mapped[name] = _normalize_source_status(value)
+    return mapped
+
+
+def _status_for_source(source: str, status_map: dict[str, str]) -> str:
+    if source in status_map:
+        return status_map[source]
+    lowered = source.lower().replace(" ", "_").replace("-", "_")
+    for key, status in status_map.items():
+        if key.lower().replace(" ", "_").replace("-", "_") == lowered:
+            return status
+    # Backward compatible: omitted status means the granted source is ready.
+    return "ready"
+
+
 def _gather_multi_source_context(raw: dict[str, Any]) -> dict[str, Any]:
     """Identify granted providers and ingested domains that actually have signal."""
     granted = [str(s).strip() for s in (raw.get("sources") or []) if str(s).strip()]
     granted = list(dict.fromkeys(granted))
+    status_map = _source_status_map(raw)
+    source_statuses = {source: _status_for_source(source, status_map) for source in granted}
+    ready_sources = [source for source, status in source_statuses.items() if status == "ready"]
+    ingesting_sources = [source for source, status in source_statuses.items() if status == "ingesting"]
+    held_out_sources = [source for source, status in source_statuses.items() if status != "ready"]
 
     readiness = _opt_int(raw.get("currentReadiness") if raw.get("currentReadiness") is not None else raw.get("readiness")) or 0
     sleep_minutes = _opt_int(raw.get("sleepMinutes")) or 0
@@ -122,21 +164,29 @@ def _gather_multi_source_context(raw: dict[str, Any]) -> dict[str, Any]:
         domains.append("cycle")
 
     real_signal = readiness > 0 or sleep_minutes > 0 or hrv_ms > 0 or resting_hr > 0
-    ready = real_signal and (len(granted) >= 1 or len(domains) >= 1)
+    active_sources = ready_sources if granted else []
+    ready = real_signal and (
+        len(active_sources) >= 1 or (not granted and len(domains) >= 1)
+    )
     sources_present = list(dict.fromkeys(granted + domains))
+    if granted:
+        tier = "multi_source" if len(active_sources) >= 2 else ("single_source" if ready else "none")
+    else:
+        tier = "multi_source" if len(domains) >= 2 else ("single_source" if ready else "none")
     return {
         "sourcesPresent": sources_present,
         "grantedSources": granted,
+        "readySources": ready_sources,
+        "ingestingSources": ingesting_sources,
+        "heldOutSources": held_out_sources,
+        "sourceStatuses": source_statuses,
         "ingestedDomains": domains,
-        "sourceCount": len(granted) if granted else len(domains),
+        "sourceCount": len(active_sources) if granted else len(domains),
         "grantedSourceCount": len(granted),
+        "readySourceCount": len(ready_sources),
         "ingestedDomainCount": len(domains),
         "dataGatheredReady": ready,
-        "activationTier": (
-            "multi_source" if (len(granted) >= 2 or (not granted and len(domains) >= 2)) else
-            "single_source" if ready else
-            "none"
-        ),
+        "activationTier": tier,
     }
 
 
@@ -177,6 +227,10 @@ def _evaluate_neural_gate(
         return False, "explicitly_disabled"
     if raw.get("privacyLocalOnly") is True:
         return False, "privacy_local_only"
+    granted = list(gathered.get("grantedSources") or [])
+    ready_sources = list(gathered.get("readySources") or [])
+    if granted and not ready_sources:
+        return False, "sources_ingesting_blocked"
     if not gathered["dataGatheredReady"]:
         return False, "insufficient_sources"
     # 0 means "not measured yet", not a recovered score. Do not invent a
@@ -927,6 +981,9 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         "learnerProvided": bool(raw_learner),
         "cycleProvided": isinstance(raw.get("cycle"), dict) and bool(raw.get("cycle")),
         "grantedSources": list(gathered.get("grantedSources") or []),
+        "readySources": list(gathered.get("readySources") or []),
+        "ingestingSources": list(gathered.get("ingestingSources") or []),
+        "heldOutSources": list(gathered.get("heldOutSources") or []),
         "ingestedDomains": list(gathered.get("ingestedDomains") or []),
         "activationTier": gathered.get("activationTier"),
         "missingForecastBaselines": [
@@ -957,6 +1014,9 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
             "sourcesCount": gathered["sourceCount"],
             "activationTier": gathered.get("activationTier"),
             "grantedSources": list(gathered.get("grantedSources") or []),
+            "readySources": list(gathered.get("readySources") or []),
+            "ingestingSources": list(gathered.get("ingestingSources") or []),
+            "heldOutSources": list(gathered.get("heldOutSources") or []),
             "ingestedDomains": list(gathered.get("ingestedDomains") or []),
         },
         "neuralPrediction": neural_out,

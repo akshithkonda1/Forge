@@ -43,6 +43,17 @@ final class PredictiveOrchestratorShadowTests: XCTestCase {
         XCTAssertFalse(response.agreesWithPredictiveCoach(predictedScore: 61, posture: "protect"))
     }
 
+    @MainActor
+    func testSourceStatusEncodesReadyAndIngestingProviders() throws {
+        let status = AppStore.orchestrationSourceStatus(
+            metricSources: ["apple-health"],
+            connectedDevices: ["strava"],
+            healthKitLive: true
+        )
+        XCTAssertEqual(status["apple-health"], "ready")
+        XCTAssertEqual(status["strava"], "ingesting")
+    }
+
     func testDecodesSurfaceDirectivesAndProactiveTasks() throws {
         let json = """
         {

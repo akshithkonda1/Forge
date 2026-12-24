@@ -289,8 +289,14 @@ extension AppStore {
             )
         }()
         let pictureForPersona = predictiveCoachPicture()
+        let sourceStatus = Self.orchestrationSourceStatus(
+            metricSources: health.metricSources,
+            connectedDevices: profile.userProfile.connectedDevices,
+            healthKitLive: health.healthKitLive
+        )
         let req = PredictiveOrchestrationRequest(
             sources: health.metricSources,
+            sourceStatus: sourceStatus,
             neuralEnabled: !profile.quietMode,
             shadowMode: true,
             privacyLocalOnly: profile.quietMode,
@@ -337,6 +343,34 @@ extension AppStore {
         } else {
             dropStaleOrchestratedPredictions()
         }
+    }
+
+    /// Ready sources have already landed in `metricSources`. A connected
+    /// device that has not produced metrics yet stays `ingesting` and is
+    /// held out of neural fusion until it becomes ready.
+    static func orchestrationSourceStatus(
+        metricSources: [String],
+        connectedDevices: [String],
+        healthKitLive: Bool
+    ) -> [String: String] {
+        var status: [String: String] = [:]
+        for source in metricSources where !source.isEmpty {
+            status[source] = "ready"
+        }
+        if healthKitLive, status["apple-health"] == nil, status["Apple Health"] == nil {
+            status["apple-health"] = "ready"
+        }
+        for id in HealthDeviceCatalog.migrateStoredIDs(connectedDevices) {
+            let name = HealthDeviceCatalog.device(matching: id)?.name ?? id
+            let alreadyReady = status.keys.contains {
+                $0.caseInsensitiveCompare(name) == .orderedSame
+                    || $0.caseInsensitiveCompare(id) == .orderedSame
+            }
+            if !alreadyReady {
+                status[id] = "ingesting"
+            }
+        }
+        return status
     }
 
     /// Hide a stored orchestration strip once it no longer matches the
@@ -918,6 +952,7 @@ extension AppStore {
             HealthKitManager.shared.installTestReadyHydration(milliliters: today.hydrationMl)
         }
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
         refreshBaselinePicture()
     }
 

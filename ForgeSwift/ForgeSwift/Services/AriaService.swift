@@ -932,6 +932,7 @@ struct PredictiveOrchestrationRequest: Codable, Sendable {
     }
 
     let sources: [String]
+    let sourceStatus: [String: String]?
     let neuralEnabled: Bool?
     let shadowMode: Bool?
     let privacyLocalOnly: Bool?
