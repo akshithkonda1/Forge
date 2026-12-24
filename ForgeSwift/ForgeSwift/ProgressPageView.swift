@@ -108,6 +108,8 @@ struct ProgressPageView: View {
 
     @ViewBuilder
     private var loadedContent: some View {
+        WeeklyLookBackCard()
+            .forgeScrollDepth()
         MonthlySummaryView()
             .forgeScrollDepth()
         TimeRangePicker(selection: $selectedTimeRange)
