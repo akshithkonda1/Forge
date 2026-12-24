@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from aria_core import hr_zones
+from aria_core import predictive_orchestrator
 from aria_core import shared_intelligence
 from aria_core import workout_coaching
 from http_responses import RouteError, ok
@@ -92,3 +93,14 @@ def handle_post_intelligence_workout_cue(body: dict[str, Any], user_id: str) -> 
         "firedAt": None if decision is None else decision.fired_at.isoformat(),
         "throttled": decision is None and previous != zone.zone,
     })
+
+
+def handle_post_intelligence_orchestrate(body: dict[str, Any], user_id: str) -> dict:
+    """Unified predictive learning orchestrator endpoint (stateless)."""
+    try:
+        enforce_user_rate_limit(user_id, action="intelligence-orchestrate", limit=120, window_hours=1)
+    except PermissionError as exc:
+        raise RouteError(429, str(exc) or "Too many requests.") from exc
+    if body is not None and not isinstance(body, dict):
+        raise RouteError(400, "Request body must be a JSON object.")
+    return ok(predictive_orchestrator.orchestrate(body or {}))

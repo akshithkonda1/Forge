@@ -186,12 +186,19 @@ final class LifestyleViewModel: ObservableObject {
 
     func refresh() async { await load(force: true) }
 
-    /// Trends and mindful minutes — only when Wellbeing is on screen.
-    func loadWellbeingExtrasIfNeeded() async {
+    /// Weekly trends for every segment that renders them (Wellbeing and
+    /// AI Optimization's dashboard/recovery cards). HealthKitManager
+    /// TTL-caches the fetch, so repeat segment visits don't refetch.
+    func loadWeeklyTrendsIfNeeded() async {
         if weeklyTrends.isEmpty {
             await healthManager.fetchWeeklyTrends()
             weeklyTrends = healthManager.weeklyTrends
         }
+    }
+
+    /// Trends and mindful minutes — only when Wellbeing is on screen.
+    func loadWellbeingExtrasIfNeeded() async {
+        await loadWeeklyTrendsIfNeeded()
         if mindfulTrend.isEmpty {
             await healthManager.fetchMindfulTrend()
             mindfulTrend = healthManager.mindfulTrend

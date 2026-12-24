@@ -76,6 +76,7 @@ struct WorkoutIdleView: View {
     @State private var showLibrary = false
     @State private var showDashboard = false
     @State private var showWeekPicker = false
+    @State private var showDevices = false
     @State private var agingStamp = 0
 
     private var scaling: PlanScaling {
@@ -138,6 +139,10 @@ struct WorkoutIdleView: View {
                 ARIADashboardView(snapshot: Self.plannedSnapshot(workout, readiness: store.health.readiness),
                                   isPreWorkout: true)
             }
+        }
+        .sheet(isPresented: $showDevices) {
+            ConnectedDevicesLibraryView()
+                .environmentObject(store)
         }
         .onAppear {
             if let current = store.workout.todayWorkout, !current.autoScaled, scaling.isModified {
@@ -275,9 +280,13 @@ struct WorkoutIdleView: View {
                     .forgeWrapping()
             }
 
+            trainWedgeChips
+
             ariaLine()
 
             factStrip(workout: workout)
+
+            sessionTuningRow(workout: workout)
 
             if aging.showsOnTrain {
                 AgeCompareChip(snapshot: aging)
@@ -285,8 +294,172 @@ struct WorkoutIdleView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .forgeContentCard()
+        .forgeContentCard(tint: dayTone)
+        .forgeLuminousBorder(cornerRadius: FDS.Radius.xl)
         .accessibilityElement(children: .contain)
+    }
+
+    private var trainWedgeChips: some View {
+        let sources = store.health.metricSources.prefix(2).map { CloudSourceLabel.displayName(for: $0) }
+        let sourcesLabel = sources.isEmpty
+            ? (store.health.healthKitLive ? "Apple Health" : "Connect Sources")
+            : sources.joined(separator: " · ")
+        let hrv = store.health.dailyMetrics.hrv
+
+        return ForgeFlowLayout(spacing: ForgeLayout.chipGap, lineSpacing: ForgeLayout.chipGap) {
+            // Connected Platforms & Resources (Apple Health, Oura, Watch, wearables)
+            Button {
+                ForgeHaptics.play(.selection)
+                showDevices = true
+            } label: {
+                HStack(spacing: FDS.Spacing.xxs) {
+                    Image(systemName: store.health.healthKitLive ? "applewatch" : "link.circle.fill")
+                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    Text(sourcesLabel)
+                        .font(HomeType.micro)
+                        .lineLimit(1)
+                }
+                .foregroundStyle(Color.steel)
+                .padding(.horizontal, FDS.Spacing.sm)
+                .padding(.vertical, FDS.Spacing.xs)
+                .background(Color.steel.opacity(0.12))
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Color.steel.opacity(0.28), lineWidth: 1))
+            }
+            .buttonStyle(ForgePressStyle(scale: 0.94))
+            .accessibilityLabel("Connected platforms and resources: \(sourcesLabel)")
+
+            // ARIA Biometric & Gear Context
+            Button {
+                ForgeHaptics.play(.selection)
+                showDashboard = true
+            } label: {
+                HStack(spacing: FDS.Spacing.xxs) {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    Text(hrv > 0 ? "HRV \(hrv) ms · \(store.profile.userProfile.trainingEquipment.label)" : "ARIA · \(store.profile.userProfile.trainingEquipment.label)")
+                        .font(HomeType.micro)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+                .foregroundStyle(Color.ember)
+                .padding(.horizontal, FDS.Spacing.sm)
+                .padding(.vertical, FDS.Spacing.xs)
+                .background(Color.ember.opacity(0.12))
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Color.ember.opacity(0.28), lineWidth: 1))
+            }
+            .buttonStyle(ForgePressStyle(scale: 0.94))
+            .accessibilityLabel("ARIA biometric brief and equipment")
+
+            // On-device AI privacy
+            Button {
+                ForgeHaptics.play(.selection)
+                store.chat.showContextInspector = true
+            } label: {
+                HStack(spacing: FDS.Spacing.xxs) {
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    Text("On-device")
+                        .font(HomeType.micro)
+                }
+                .foregroundStyle(Color.vitality)
+                .padding(.horizontal, FDS.Spacing.sm)
+                .padding(.vertical, FDS.Spacing.xs)
+                .background(Color.vitality.opacity(0.12))
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Color.vitality.opacity(0.28), lineWidth: 1))
+            }
+            .buttonStyle(ForgePressStyle(scale: 0.94))
+            .accessibilityLabel("On-device AI plan")
+        }
+    }
+
+    private func sessionTuningRow(workout: WorkoutPlan) -> some View {
+        ForgeAdaptiveStack(spacing: FDS.Spacing.sm, threshold: .accessibility3) {
+            HStack(spacing: FDS.Spacing.xs) {
+                Button {
+                    adjustSessionSets(delta: -1)
+                } label: {
+                    Label("Lighter", systemImage: "minus.circle.fill")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.steel)
+                        .padding(.horizontal, FDS.Spacing.sm)
+                        .padding(.vertical, FDS.Spacing.xs)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(Color.steel.opacity(0.10))
+                        .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
+                                .stroke(Color.steel.opacity(0.24), lineWidth: 1)
+                        )
+                }
+                .buttonStyle(ForgePressStyle(scale: 0.96))
+                .accessibilityLabel("Make session lighter, subtract one set per exercise")
+
+                Button {
+                    adjustSessionSets(delta: 1)
+                } label: {
+                    Label("Push", systemImage: "plus.circle.fill")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.ember)
+                        .padding(.horizontal, FDS.Spacing.sm)
+                        .padding(.vertical, FDS.Spacing.xs)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(Color.ember.opacity(0.10))
+                        .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
+                                .stroke(Color.ember.opacity(0.24), lineWidth: 1)
+                        )
+                }
+                .buttonStyle(ForgePressStyle(scale: 0.96))
+                .accessibilityLabel("Push session harder, add one set per exercise")
+            }
+
+            Button {
+                ForgeHaptics.play(.selection)
+                store.openChat(
+                    with: "Adapt today's \(workout.name) (\(workout.duration) min, \(workout.exercises.count) exercises) to how I'm feeling right now.",
+                    voice: false
+                )
+            } label: {
+                HStack(spacing: FDS.Spacing.xs) {
+                    ARIAIdentityMark(state: .idle, mood: .energized, size: 14, amplitude: 0.22)
+                        .environment(\.forgeMinimalAnimation, true)
+                    Text("Adapt with ARIA")
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textPrimary)
+                }
+                .padding(.horizontal, FDS.Spacing.md)
+                .padding(.vertical, FDS.Spacing.xs)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(Color.wellFill)
+                .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
+                        .stroke(Color.wellBorder, lineWidth: 1)
+                )
+            }
+            .buttonStyle(ForgePressStyle(scale: 0.96))
+            .accessibilityLabel("Ask ARIA to adapt today's session")
+        }
+    }
+
+    private func adjustSessionSets(delta: Int) {
+        guard var plan = store.workout.todayWorkout, !plan.exercises.isEmpty else { return }
+        ForgeHaptics.play(.selection)
+        withForgeMotion(ForgeMotion.snappy) {
+            plan.exercises = plan.exercises.map { ex in
+                var updated = ex
+                updated.sets = max(1, min(8, ex.sets + delta))
+                return updated
+            }
+            let totalSets = plan.exercises.reduce(0) { $0 + $1.sets }
+            plan.duration = max(12, totalSets * 3)
+            plan.intensity = delta > 0 ? .high : (plan.intensity == .high ? .moderate : plan.intensity)
+            store.workout.todayWorkout = plan
+        }
     }
 
     private var heroEyebrowRow: some View {
@@ -467,7 +640,21 @@ private struct AdaptiveScalingCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .forgeWell(padding: ForgeLayout.tilePadding)
         }
-        .forgeContentCard(tint: .steel)
+        .forgeContentCard(tint: cyclePhaseLabel == nil ? .steel : .indigo)
+        .overlay {
+            if cyclePhaseLabel != nil {
+                RoundedRectangle(cornerRadius: FDS.Radius.xl, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [Color.indigo.opacity(0.45), Color.steel.opacity(0.22)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 
@@ -604,6 +791,7 @@ struct WorkoutExerciseRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var wellSize: CGFloat = 36
+    @State private var showFormCheck = false
 
     private var def: ExerciseDefinition? { ExerciseLibrary.definition(for: exercise) }
     private var accent: Color { def?.accent ?? Color.ember }
@@ -713,14 +901,82 @@ struct WorkoutExerciseRow: View {
             if let notes = exercise.notes {
                 cueRow(icon: "info.circle.fill", color: Color.steel, text: notes)
             }
-            restLine
-            ForgeSecondaryButton(title: "Show me how", icon: "play.circle", accent: .ember) {
-                ForgeHaptics.play(.selection)
-                store.showHowToPerform(exercise.name)
+            HStack(spacing: FDS.Spacing.sm) {
+                restLine
+                Spacer()
+                setStepperPills
+            }
+            ForgeAdaptiveStack(spacing: FDS.Spacing.sm, threshold: .accessibility3) {
+                ForgeSecondaryButton(title: "Show me how", icon: "play.circle", accent: .ember) {
+                    ForgeHaptics.play(.selection)
+                    store.showHowToPerform(exercise.name)
+                }
+                ForgeSecondaryButton(title: "Check Form", icon: "camera.viewfinder", accent: .vitality) {
+                    ForgeHaptics.play(.selection)
+                    showFormCheck = true
+                }
+                ForgeSecondaryButton(title: "Swap", icon: "arrow.triangle.2.circlepath", accent: .steel) {
+                    ForgeHaptics.play(.selection)
+                    let target = def?.primary.first?.label ?? "similar"
+                    store.openChat(
+                        with: "Swap \(exercise.name) for a different \(target) exercise that fits my \(store.profile.userProfile.trainingEquipment.label).",
+                        voice: false
+                    )
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .forgeWell()
+        .sheet(isPresented: $showFormCheck) {
+            FormCheckCameraView(exercise: exercise, definition: def, liveContext: nil)
+        }
+    }
+
+    private var setStepperPills: some View {
+        HStack(spacing: FDS.Spacing.xs) {
+            Button {
+                updateSets(delta: -1)
+            } label: {
+                Image(systemName: "minus")
+                    .font(.system(size: FDS.Icon.xxs, weight: .bold))
+                    .foregroundStyle(Color.textSecondary)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(Color.chipFill))
+                    .overlay(Circle().stroke(Color.chipBorder, lineWidth: 1))
+            }
+            .buttonStyle(ForgePressStyle(scale: 0.92))
+            .accessibilityLabel("Decrease sets for \(exercise.name)")
+
+            Text("\(exercise.sets) sets")
+                .font(HomeType.micro)
+                .monospacedDigit()
+                .foregroundStyle(Color.textPrimary)
+
+            Button {
+                updateSets(delta: 1)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: FDS.Icon.xxs, weight: .bold))
+                    .foregroundStyle(accent)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(accent.opacity(0.14)))
+                    .overlay(Circle().stroke(accent.opacity(0.32), lineWidth: 1))
+            }
+            .buttonStyle(ForgePressStyle(scale: 0.92))
+            .accessibilityLabel("Increase sets for \(exercise.name)")
+        }
+    }
+
+    private func updateSets(delta: Int) {
+        guard var plan = store.workout.todayWorkout,
+              plan.exercises.indices.contains(index) else { return }
+        ForgeHaptics.play(.selection)
+        withForgeMotion(ForgeMotion.snappy) {
+            plan.exercises[index].sets = max(1, min(10, plan.exercises[index].sets + delta))
+            let totalSets = plan.exercises.reduce(0) { $0 + $1.sets }
+            plan.duration = max(12, totalSets * 3)
+            store.workout.todayWorkout = plan
+        }
     }
 
     @ViewBuilder

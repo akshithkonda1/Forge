@@ -15,7 +15,7 @@
 
 **Forge** brings sleep, readiness, training, nutrition, cycle health, and daily habits into a single iPhone and Apple Watch experience — guided by **ARIA**, an AI lifestyle coach who remembers your baseline and adapts with you.
 
-[The Philosophy](#the-philosophy) · [Meet ARIA](#meet-aria) · [The Forge Experience](#the-forge-experience) · [Privacy by Design](#privacy-by-design) · [Engineering & Architecture](#engineering--architecture-for-developers--recruiters)
+[The Philosophy](#the-philosophy) · [Meet ARIA](#meet-aria) · [The Forge Experience](#the-forge-experience) · [Privacy by Design](#privacy-by-design) · [Engineering & Architecture](#engineering--architecture)
 
 </div>
 
@@ -83,11 +83,11 @@ Your health story belongs to you.
 
 ## Product Status
 
-Forge is an **active indie product** built for iPhone (**iOS 26+**) and Apple Watch (**watchOS 26+**). About **80% of the app is self-developed**, while the **backend and cloud infrastructure were architected and built by me with AI assistance** as an engineering force multiplier. It is not yet on the App Store or public TestFlight; early testers run local Xcode builds. ARIA’s coaching works deterministically on-device by default, with optional cloud AI via Amazon Bedrock.
+Forge is an **active indie product** built for iPhone (**iOS 26+**) and Apple Watch (**watchOS 26+**). About **80% of the app is self-developed**, while the **backend and cloud infrastructure were architected and built in-house with AI assistance** as an engineering force multiplier. It is not yet on the App Store or public TestFlight; early testers run local Xcode builds. ARIA’s coaching works deterministically on-device by default, with optional cloud AI via Amazon Bedrock.
 
 ---
 
-## Engineering & Architecture (For Developers & Recruiters)
+## Engineering & Architecture
 
 <details open>
 <summary>Architecture, technical highlights, Xcode setup, backend, SimRunner, and CI</summary>

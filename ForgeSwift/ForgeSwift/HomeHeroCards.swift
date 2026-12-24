@@ -105,7 +105,16 @@ struct HomeTodayHero: View {
                     Text(TodayProgress.headerTitle)
                         .forgeSectionLabel()
                         .foregroundStyle(ForgeProgressChrome.plate)
-                    ForgeVibeChip(label: snap.vibeLabel, energy: energy)
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        withForgeMotion(ForgeMotion.smooth) {
+                            ForgeAuraStore.shared.cycleNextAura()
+                        }
+                    } label: {
+                        ForgeVibeChip(label: snap.vibeLabel, energy: energy)
+                    }
+                    .buttonStyle(ForgePressStyle(scale: 0.94))
+                    .accessibilityHint("Cycles your Forge Aura theme")
                 }
             } else {
                 HStack {
@@ -113,7 +122,16 @@ struct HomeTodayHero: View {
                         .forgeSectionLabel()
                         .foregroundStyle(ForgeProgressChrome.plate)
                     Spacer()
-                    ForgeVibeChip(label: snap.vibeLabel, energy: energy)
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        withForgeMotion(ForgeMotion.smooth) {
+                            ForgeAuraStore.shared.cycleNextAura()
+                        }
+                    } label: {
+                        ForgeVibeChip(label: snap.vibeLabel, energy: energy)
+                    }
+                    .buttonStyle(ForgePressStyle(scale: 0.94))
+                    .accessibilityHint("Cycles your Forge Aura theme")
                 }
             }
 
@@ -175,7 +193,10 @@ struct HomeTodayHero: View {
             // the hero. Tap opens the contributors in place.
             HomeWhyTodayLine(
                 picture: store.health.baselinePicture,
-                isLoading: store.health.dataLoadState == .loading,
+                isLoading: HomeWhyTodayCopy.isLoading(
+                    picture: store.health.baselinePicture,
+                    loadState: store.health.dataLoadState
+                ),
                 expanded: showWhyDetail
             ) {
                 withForgeMotion(ForgeMotion.smooth) { showWhyDetail.toggle() }
@@ -263,6 +284,7 @@ struct HomeTodayHero: View {
             HomePrimaryCTA(action: action)
         }
         .forgeContentCard()
+        .forgeLuminousBorder(cornerRadius: HomeMetrics.cardRadius)
         .homeEntrance(delay: 0.06)
         .accessibilityElement(children: .contain)
         // Closing the day is the goal; a single track ticking over is not.
@@ -284,6 +306,11 @@ struct HomeTodayHero: View {
                 guard !Task.isCancelled else { return }
                 eventGlow = false
                 pulseTrackID = nil
+            }
+        }
+        .onAppear {
+            if ForgeAuraStore.shared.expandTelemetryByDefault {
+                showScore = true
             }
         }
         .onDisappear {
@@ -345,6 +372,8 @@ private struct TodayTrackRow: View {
 
 private struct HomeReadinessDetailStrip: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
 
     private let columns = [
         GridItem(.flexible(), spacing: FDS.Spacing.sm),
@@ -380,24 +409,28 @@ private struct HomeReadinessDetailStrip: View {
                 readinessFact(
                     "Sleep",
                     lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil,
-                    accent: .steel
+                    accent: .steel,
+                    index: 0
                 )
                 readinessFact(
                     "Readiness",
                     store.health.readiness.hasScore ? store.health.readiness.recoveryScore : nil,
-                    accent: HomeReadiness.color(store.health.readiness.recoveryScore)
+                    accent: HomeReadiness.color(store.health.readiness.recoveryScore),
+                    index: 1
                 )
                 readinessFact(
                     "HRV",
                     hrvValue,
                     unit: " ms",
-                    accent: .vitality
+                    accent: .vitality,
+                    index: 2
                 )
                 readinessFact(
                     "Resting HR",
                     restingHRValue,
                     unit: " bpm",
-                    accent: .ember
+                    accent: .ember,
+                    index: 3
                 )
             }
 
@@ -407,15 +440,21 @@ private struct HomeReadinessDetailStrip: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .forgeWell()
+        .onAppear {
+            guard !appeared else { return }
+            appeared = true
+        }
     }
 
     /// A nil value (nothing measured) shows "—" rather than a fallback number.
-    private func readinessFact(_ label: String, _ value: Int?, unit: String = "", accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {
+    private func readinessFact(_ label: String, _ value: Int?, unit: String = "", accent: Color, index: Int) -> some View {
+        let shown = appeared || reduceMotion
+        return VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {
             HStack(spacing: FDS.Spacing.xxs) {
                 Circle()
                     .fill(value == nil ? Color.textMuted : accent)
                     .frame(width: 6, height: 6)
+                    .shadow(color: value == nil ? .clear : accent.opacity(0.6), radius: 3)
                 Text(label.uppercased())
                     .font(HomeType.micro)
                     .foregroundColor(.textTertiary)
@@ -433,12 +472,24 @@ private struct HomeReadinessDetailStrip: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                .fill(Color.surface.opacity(0.65))
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            value == nil ? Color.surface.opacity(0.55) : accent.opacity(0.11),
+                            Color.surface.opacity(0.72)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
         )
         .overlay(
             RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                .stroke(Color.borderHairline, lineWidth: 1)
+                .stroke(value == nil ? Color.borderHairline : accent.opacity(0.24), lineWidth: 1)
         )
+        .scaleEffect(shown ? 1 : 0.94)
+        .opacity(shown ? 1 : 0)
+        .animation(reduceMotion ? nil : ForgeMotion.gentle.delay(0.05 * Double(index)), value: appeared)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(value.map { unit.isEmpty ? "\(label) \($0)" : "\(label) \($0)\(unit)" } ?? "\(label) not recorded")
     }
@@ -558,6 +609,15 @@ private struct HomeWhyTodayLine: View {
 
 enum HomeWhyTodayCopy {
     static let loading = "Reading last night's signals"
+
+    /// The placeholder holds the row until the baseline picture actually
+    /// lands. Keying off `dataLoadState == .loading` never worked: the
+    /// launch refresh deliberately publishes idle → loaded (one commit,
+    /// no .loading), and the picture is computed after. A failed load
+    /// shows nothing rather than a placeholder forever.
+    static func isLoading(picture: BaselinePicture?, loadState: DataLoadState) -> Bool {
+        picture == nil && loadState != .failed
+    }
 
     static func line(_ readiness: BaselineReadiness.Result) -> String {
         guard let stance = readiness.stance else { return readiness.headline }

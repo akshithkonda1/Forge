@@ -120,13 +120,27 @@ struct MacroRingsCard: View {
         let fraction = min(1, Double(macro.current) / Double(max(1, macro.target)))
         let shown = appeared || reduceMotion
         let diameter = macro.radius * 2
+        let activeSweep = shown ? CGFloat(fraction) : 0
         return ZStack {
             Circle()
                 .stroke(Color.white.opacity(0.08), style: StrokeStyle(lineWidth: Self.ringStroke, lineCap: .round))
             Circle()
-                .trim(from: 0, to: shown ? CGFloat(fraction) : 0)
-                .stroke(macro.color, style: StrokeStyle(lineWidth: Self.ringStroke, lineCap: .round))
+                .trim(from: 0, to: activeSweep)
+                .stroke(
+                    AngularGradient(
+                        gradient: Gradient(colors: [
+                            macro.color.opacity(0.68),
+                            macro.color,
+                            macro.color.opacity(0.95)
+                        ]),
+                        center: .center,
+                        startAngle: .degrees(-90),
+                        endAngle: .degrees(-90 + Double(activeSweep) * 360)
+                    ),
+                    style: StrokeStyle(lineWidth: Self.ringStroke, lineCap: .round)
+                )
                 .rotationEffect(.degrees(-90))
+                .shadow(color: macro.color.opacity(fraction >= 0.95 ? 0.36 : 0.16), radius: fraction >= 0.95 ? 7 : 3)
                 .animation(reduceMotion ? nil : ForgeMotion.sweep(staggeredBy: index), value: appeared)
         }
         .frame(width: diameter, height: diameter)
@@ -177,6 +191,7 @@ struct MacroRingsCard: View {
         let cCal = max(0, (stats?.carbs ?? 0) * 4)
         let fCal = max(0, (stats?.fat ?? 0) * 9)
         let sum = pCal + cCal + fCal
+        let shown = appeared || reduceMotion
 
         return Group {
             if sum > 0 {
@@ -185,19 +200,39 @@ struct MacroRingsCard: View {
                 let fPct = max(0, 100 - pPct - cPct)
                 VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
                     GeometryReader { geo in
-                        HStack(spacing: 2) {
+                        let revealFactor: CGFloat = shown ? 1 : 0.05
+                        HStack(spacing: 2.5) {
                             Capsule()
-                                .fill(FoodMacroPalette.protein)
-                                .frame(width: max(4, geo.size.width * CGFloat(pCal / sum)))
+                                .fill(
+                                    LinearGradient(
+                                        colors: [FoodMacroPalette.protein.opacity(0.75), FoodMacroPalette.protein],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(4, geo.size.width * CGFloat(pCal / sum) * revealFactor))
                             Capsule()
-                                .fill(FoodMacroPalette.carbs)
-                                .frame(width: max(4, geo.size.width * CGFloat(cCal / sum)))
+                                .fill(
+                                    LinearGradient(
+                                        colors: [FoodMacroPalette.carbs.opacity(0.75), FoodMacroPalette.carbs],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(4, geo.size.width * CGFloat(cCal / sum) * revealFactor))
                             Capsule()
-                                .fill(FoodMacroPalette.fat)
-                                .frame(width: max(4, geo.size.width * CGFloat(fCal / sum)))
+                                .fill(
+                                    LinearGradient(
+                                        colors: [FoodMacroPalette.fat.opacity(0.75), FoodMacroPalette.fat],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(4, geo.size.width * CGFloat(fCal / sum) * revealFactor))
                         }
+                        .animation(reduceMotion ? nil : ForgeMotion.sweep, value: appeared)
                     }
-                    .frame(height: 6)
+                    .frame(height: 6.5)
 
                     HStack(spacing: FDS.Spacing.md) {
                         Text("P \(pPct)%")

@@ -899,6 +899,108 @@ extension AriaService {
     }
 }
 
+// MARK: - Unified Predictive Learning Orchestrator (/intelligence/orchestrate)
+
+struct PredictiveOrchestrationRequest: Codable, Sendable {
+    struct SleepNightInput: Codable, Sendable {
+        let start: String
+        let end: String
+        let asleepHours: Double
+    }
+
+    let sources: [String]
+    let neuralEnabled: Bool?
+    let currentReadiness: Int
+    let sleepMinutes: Int
+    let sleepNeedMinutes: Int
+    let hrvMs: Int
+    let restingHr: Int
+    let todayStrain: Double
+    let plannedStrain: Double
+    let stressLevel: Int?
+    let isLutealPhase: Bool?
+    let sleepNights: [SleepNightInput]
+}
+
+struct PredictiveOrchestrationResponse: Codable, Sendable, Equatable {
+    struct NeuralGatePayload: Codable, Sendable, Equatable {
+        let active: Bool
+        let reason: String
+        let sourcesCount: Int
+    }
+
+    struct NeuralPredictionPayload: Codable, Sendable, Equatable {
+        let architecture: String
+        let recoveryIndex: Double
+        let strainCapacity: Double
+        let sleepUrgency: Double
+    }
+
+    struct LogicalInferencePayload: Codable, Sendable, Equatable {
+        let rulesFired: [String]
+        let guardrailActive: Bool
+        let logicalPosture: String
+    }
+
+    struct LearnerStatePayload: Codable, Sendable, Equatable {
+        let tdAlpha: Double
+        let calibration: Double
+        let temperature: Double
+        let verdict: String
+    }
+
+    struct CircadianPayload: Codable, Sendable, Equatable {
+        let nightsAnalyzed: Int
+        let sleepNeedHours: Double
+        let sleepDebtHours: Double
+        let currentEnergy: Double
+        let currentWindow: String
+        let melatoninOnsetHour: Double
+    }
+
+    let schemaVersion: String
+    let executionMode: String?
+    let modelsActive: [String]
+    let overallConfidence: Double
+    let unifiedHeadline: String
+    let prioritizedAction: String
+    let neuralGate: NeuralGatePayload?
+    let neuralPrediction: NeuralPredictionPayload?
+    let logicalInference: LogicalInferencePayload?
+    let circadian: CircadianPayload?
+    let learnerState: LearnerStatePayload
+}
+
+extension AriaService {
+    /// Calls `POST /intelligence/orchestrate` to fuse Readiness Forecast,
+    /// Tomorrow Budgets, Circadian Rhythm, Wind-Down, Cycle, Workout Suggestion,
+    /// and ARIA Self-Trainer calibration. Returns `nil` when offline/dummy so
+    /// on-device `PredictiveCoach` stays authoritative.
+    func orchestratePredictions(_ payload: PredictiveOrchestrationRequest) async -> PredictiveOrchestrationResponse? {
+        let config = ForgeAuthClient.shared.config
+        guard config.awsLiveEnabled,
+              !config.apiIsLoopback,
+              AriaConnectivity.shared.isOnline,
+              ForgeAuthClient.shared.session != nil,
+              !Self.shouldUseTestReadyDummy,
+              !AriaOperatingMode.current.isLocalTesting else {
+            return nil
+        }
+
+        var request = URLRequest(url: baseURL.appendingPathComponent("intelligence/orchestrate"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 12
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            request.httpBody = try JSONEncoder().encode(payload)
+            let (data, _) = try await ForgeAPI.send(request)
+            return try JSONDecoder().decode(PredictiveOrchestrationResponse.self, from: data)
+        } catch {
+            return nil
+        }
+    }
+}
+
 // MARK: - Reliability
 
 extension AriaService {
