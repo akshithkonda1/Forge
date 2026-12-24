@@ -78,6 +78,9 @@ struct WorkoutIdleView: View {
     @State private var showWeekPicker = false
     @State private var showDevices = false
     @State private var showWarmUp = false
+    /// The moves the person was shown, fixed when the warm-up opens, so a plan
+    /// refresh mid-warm-up cannot change them under the countdown.
+    @State private var warmUpSnapshot: [WarmUpPlan.Move] = []
     @AppStorage(WarmUpPreference.key) private var skipWarmUps = false
     @State private var agingStamp = 0
 
@@ -127,7 +130,7 @@ struct WorkoutIdleView: View {
         }
         .forgeScreenBackground(accent: .ember)
         .fullScreenCover(isPresented: $showWarmUp) {
-            WarmUpView(moves: warmUpMoves) {
+            WarmUpView(moves: warmUpSnapshot) {
                 showWarmUp = false
                 beginSession()
             }
@@ -269,6 +272,7 @@ struct WorkoutIdleView: View {
             if skipWarmUps {
                 beginSession()
             } else {
+                warmUpSnapshot = warmUpMoves
                 showWarmUp = true
             }
         }

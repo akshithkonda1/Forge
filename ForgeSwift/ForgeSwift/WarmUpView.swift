@@ -14,8 +14,6 @@ struct WarmUpView: View {
     @State private var remaining: Int
     @State private var finished = false
 
-    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
     init(moves: [WarmUpPlan.Move], onStart: @escaping () -> Void) {
         self.moves = moves
         self.onStart = onStart
@@ -73,8 +71,9 @@ struct WarmUpView: View {
                         .foregroundStyle(Color.textPrimary)
                         .monospacedDigit()
                         .accessibilityLabel("\(remaining) seconds left")
+                        // Marked as live so VoiceOver does not re-read the move every second.
+                        .accessibilityAddTraits(.updatesFrequently)
                 }
-                .accessibilityElement(children: .combine)
             }
 
             Spacer(minLength: 0)
@@ -96,13 +95,22 @@ struct WarmUpView: View {
         .padding(.horizontal, HomeMetrics.inset)
         .padding(.vertical, FDS.Spacing.lg)
         .forgeScreenBackground(accent: .ember)
-        .onReceive(tick) { _ in
-            guard !finished else { return }
-            if remaining > 1 {
-                remaining -= 1
-            } else {
-                advance()
+        // One loop for the life of the screen. A timer publisher built in the
+        // initializer would restart whenever the parent rebuilt this view.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, !finished else { continue }
+                tickOnce()
             }
+        }
+    }
+
+    private func tickOnce() {
+        if remaining > 1 {
+            remaining -= 1
+        } else {
+            advance()
         }
     }
 
