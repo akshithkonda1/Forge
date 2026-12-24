@@ -88,7 +88,7 @@ def plist_value(text):
 def make_id(seed, taken):
     """A stable 24-character identifier that is not already in the project."""
     for salt in range(1000):
-        digest = hashlib.sha1(
+        digest = hashlib.sha256(
             f"{seed}:{salt}".encode(), usedforsecurity=False
         ).hexdigest().upper()[:24]
         if digest not in taken:

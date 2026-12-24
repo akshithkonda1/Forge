@@ -22,7 +22,7 @@ def _https_urlopen(request: Request, *, timeout: float):
     scheme = urlparse(request.full_url).scheme.lower()
     if scheme != "https":
         raise URLError(f"refusing non-https URL scheme {scheme!r}")
-    return urlopen(request, timeout=timeout)
+    return urlopen(request, timeout=timeout)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- scheme is restricted to https above
 
 # MedlinePlus VO2 / stress-test page + CDC intensity — same URLs as
 # ``AriaReferenceCatalog`` aging sources on iOS.

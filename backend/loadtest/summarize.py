@@ -44,7 +44,7 @@ def _fetch_guards(base_url: str) -> dict:
     if scheme not in {"http", "https"}:
         return {"status": 0, "payload": {"error": f"refused URL scheme {scheme!r}"}}
     try:
-        with urllib.request.urlopen(url, timeout=5) as response:
+        with urllib.request.urlopen(url, timeout=5) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- scheme restricted to http/https above
             payload = json.loads(response.read().decode("utf-8"))
             return {"status": int(response.status), "payload": payload}
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:

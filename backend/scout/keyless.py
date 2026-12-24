@@ -44,7 +44,7 @@ def _default_transport(url: str, timeout: float) -> bytes:
     if not str(url).lower().startswith("https://"):
         raise OSError("keyless transport only opens https URLs")
     request = Request(url, headers={"User-Agent": "Forge-ARIA-Scout/1.0", "Accept": "application/json, application/xml"})
-    with urlopen(request, timeout=timeout) as response:  # noqa: S310 — fixed public https endpoints
+    with urlopen(request, timeout=timeout) as response:  # noqa: S310 — fixed public https endpoints  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- https-only check above
         if response.status != 200:
             raise OSError(f"status {response.status}")
         return response.read(1024 * 1024)

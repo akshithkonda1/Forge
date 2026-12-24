@@ -127,7 +127,7 @@ class ScoutClient:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+            with urllib.request.urlopen(req, timeout=self._timeout) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- base URL must be http or https
                 if resp.status != 200:
                     return None
                 raw = resp.read()

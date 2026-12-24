@@ -48,7 +48,7 @@ def _safe_urlopen(request: Request, *, timeout: float):
     scheme = urlparse(request.full_url).scheme.lower()
     if scheme not in {"http", "https"}:
         raise URLError(f"refusing URL scheme {scheme!r}")
-    return urlopen(request, timeout=timeout)
+    return urlopen(request, timeout=timeout)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- scheme is restricted to http/https above
 
 # Duplicated from ``dummy_orchestrator.py`` on purpose, same reasoning as
 # that module's own duplicated ``_NEEDLES``: this check is structurally
