@@ -457,6 +457,7 @@ struct PersonalRecordsBoardView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAllPRs = false
+    @State private var showBests = false
     @State private var openRecord: String?
 
     private static let collapsedCount = 3
@@ -501,8 +502,13 @@ struct PersonalRecordsBoardView: View {
                     }
                 }
             }
+
+            ForgeTextLink(title: "See all your bests", accent: .amber) {
+                showBests = true
+            }
         }
         .forgeContentCard(accent: .amber)
+        .sheet(isPresented: $showBests) { PersonalBestsView() }
     }
 
     @ViewBuilder
