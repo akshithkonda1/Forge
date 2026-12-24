@@ -106,6 +106,14 @@ different simulator. Still unstable on a *fresh* simulator → this is
 DeviceHub/BoardServices host-daemon state, which `killall` does not always
 fully clear — restart the Mac.
 
+Still unstable on a different device, or right after a reboot → it is not
+that device. Run the read-only host check first, then see "Stock apps die at
+launch on every device" below:
+
+```bash
+scripts/sim-preflight.sh
+```
+
 ## Apple Calendar (MobileCal) `0x8BADF00D`
 
 `com.apple.mobilecal` is **Apple Calendar** in the simulator, not Forge.
@@ -123,6 +131,41 @@ titles and places stay on-device. Connect Calendar in onboarding is
 the same step without launching Apple Calendar. A physical phone
 classifies EventKit the same way. Real Calendar ingest (Test-Ready
 off) still reads EventKit.
+
+## Stock apps die at launch on every device
+
+Seen together on one host (`macOS 27.3`, build `26C5035r`, Low Power Mode on),
+across two different `SimDevice` IDs and after a reboot:
+
+- Calendar (`MobileCal`): `0x8BADF00D` *process-launch* watchdog, every frame
+  in `dyld_sim` (`GenericTrie::recursiveVisit` / `forEachBindTarget`), 129 s of
+  process CPU (58 s system) against 10 s of app CPU.
+- Health: `0x8BADF00D` *scene-create* watchdog, 0.71 s of **wall clock** with
+  0.57 s of app CPU, main thread in `+[PFCloudKitMetadataModel initialize]`,
+  kernel triage `VM - Waiting on busy page was interrupted`.
+- PosterBoard: `SIGSEGV` (next section).
+
+Every report also ends with `dyld_process_snapshot_get_shared_cache failed`,
+and the loaded-image list shows each system framework as its own file under
+`/Volumes/VOLUME/…` rather than from one cache. The reading that fits all of
+it: the simulator runtime is being read slowly from its mounted volume with
+nothing warm, so the first launch of any Apple app can miss a short watchdog.
+That is a host/runtime condition, not Forge: none of these processes run
+Forge code. The cause of the slowness is **not confirmed**; the usual
+suspects, in the order to rule them out:
+
+1. Low Power Mode on, or the Mac low on free disk or memory
+   (`scripts/sim-preflight.sh` reports all three).
+2. Too many booted simulators: `xcrun simctl shutdown all`.
+3. A runtime that does not match the host macOS build (the preflight prints
+   both builds; on a beta macOS, use the Xcode and runtime released for it).
+4. A missing or stale shared cache. Check `xcrun simctl runtime --help` for a
+   shared-cache update subcommand on your Xcode, or delete and reinstall the
+   runtime in Xcode ▸ Settings ▸ Components.
+
+Erasing one device does not help here, because the device is not the problem.
+If it persists on a matching Xcode and runtime, file a Feedback Assistant
+report with the crash logs attached.
 
 ## PosterBoard `SIGSEGV` (wallpaper / Lock Screen service)
 
