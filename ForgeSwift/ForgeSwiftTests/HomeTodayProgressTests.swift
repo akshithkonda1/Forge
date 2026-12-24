@@ -347,6 +347,49 @@ final class HomeTodayProgressTests: XCTestCase {
         XCTAssertFalse(hero.contains("HomeDayProgressHeader"))
         XCTAssertFalse(hero.contains("AriaLogo"))
         XCTAssertFalse(hero.localizedCaseInsensitiveContains("recovery week"))
+        // Editorial hero: one sentence, quieter details, no settings chevron
+        // on the why-today line, and no stacked vibe line beside it.
+        XCTAssertTrue(hero.contains("Today's details"))
+        XCTAssertTrue(hero.contains("HomeWhyTodayLine("))
+        XCTAssertTrue(hero.contains("picture.readiness.headline"))
+        XCTAssertTrue(hero.contains("HomeType.stance"))
+        XCTAssertFalse(hero.contains("chevron.down"))
+        XCTAssertFalse(hero.contains("Cycles your Forge Aura theme"))
+    }
+
+    func testHomeRestIsEditorialChaptersNotAHiddenDump() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let home = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/HomeView.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(home.contains("HomeChapterHeader"))
+        XCTAssertTrue(home.contains("What this morning asks of you."))
+        XCTAssertTrue(home.contains("The next few hours, in order."))
+        XCTAssertTrue(home.contains("How the week is filling in."))
+        XCTAssertFalse(home.contains("The rest of today"))
+        XCTAssertFalse(home.contains("showMoreToday"))
+    }
+
+    func testDefaultStudioChromeIsRestrained() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let theme = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/Theme.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(theme.contains("?? .minimal"))
+        XCTAssertTrue(theme.contains("?? .subtle"))
+        XCTAssertTrue(theme.contains("?? false"))
+        let ring = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/ForgeProgressChrome.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(ring.contains("restrainedRing"))
+        XCTAssertTrue(ring.contains("style == .minimal"))
     }
 
     func testEventGlowStaysOffUntilAClose() {

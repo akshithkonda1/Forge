@@ -36,6 +36,10 @@ enum HomeType {
     static var heroScore: Font { FDS.TypeScale.Dynamic.heroScore }
     static var sessionTitle: Font { FDS.TypeScale.Dynamic.title }
     static var status: Font { ForgeType.bodyMedium }
+    /// Stance word on the why-today line. Semibold via the named role.
+    static var stance: Font { ForgeType.bodyStrong }
+    /// Chapter lead: stronger than the supporting cards under it.
+    static var chapterLead: Font { FDS.TypeScale.Dynamic.title }
     static var body: Font { FDS.TypeScale.Dynamic.body }
     static var label: Font { FDS.TypeScale.Dynamic.label }
     static var micro: Font { FDS.TypeScale.Dynamic.micro }

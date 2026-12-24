@@ -80,6 +80,7 @@ struct HomeTodayHero: View {
     @State private var pulseTrackID: String?
     @State private var selectedTrackID: String?
     @State private var showWhyDetail = false
+    @State private var showDetails = false
     @State private var glowResetTask: Task<Void, Never>? = nil
 
     private var showInArcMeta: Bool {
@@ -105,16 +106,7 @@ struct HomeTodayHero: View {
                     Text(TodayProgress.headerTitle)
                         .forgeSectionLabel()
                         .foregroundStyle(ForgeProgressChrome.plate)
-                    Button {
-                        ForgeHaptics.play(.selection)
-                        withForgeMotion(ForgeMotion.smooth) {
-                            ForgeAuraStore.shared.cycleNextAura()
-                        }
-                    } label: {
-                        ForgeVibeChip(label: snap.vibeLabel, energy: energy)
-                    }
-                    .buttonStyle(ForgePressStyle(scale: 0.94))
-                    .accessibilityHint("Cycles your Forge Aura theme")
+                    ForgeVibeChip(label: snap.vibeLabel, energy: energy)
                 }
             } else {
                 HStack {
@@ -122,16 +114,7 @@ struct HomeTodayHero: View {
                         .forgeSectionLabel()
                         .foregroundStyle(ForgeProgressChrome.plate)
                     Spacer()
-                    Button {
-                        ForgeHaptics.play(.selection)
-                        withForgeMotion(ForgeMotion.smooth) {
-                            ForgeAuraStore.shared.cycleNextAura()
-                        }
-                    } label: {
-                        ForgeVibeChip(label: snap.vibeLabel, energy: energy)
-                    }
-                    .buttonStyle(ForgePressStyle(scale: 0.94))
-                    .accessibilityHint("Cycles your Forge Aura theme")
+                    ForgeVibeChip(label: snap.vibeLabel, energy: energy)
                 }
             }
 
@@ -189,32 +172,35 @@ struct HomeTodayHero: View {
                     .accessibilityHidden(true)
             }
 
-            // Forge's edge in one glance: ARIA's one-line why, directly under
-            // the hero. Tap opens the contributors in place.
-            HomeWhyTodayLine(
-                picture: store.health.baselinePicture,
-                isLoading: HomeWhyTodayCopy.isLoading(
+            // Home speaks once: ARIA's why-today line, or the day's vibe
+            // only when there is no readiness picture yet.
+            if store.health.baselinePicture != nil
+                || HomeWhyTodayCopy.isLoading(
                     picture: store.health.baselinePicture,
                     loadState: store.health.dataLoadState
-                ),
-                expanded: showWhyDetail
-            ) {
-                withForgeMotion(ForgeMotion.smooth) { showWhyDetail.toggle() }
+                ) {
+                HomeWhyTodayLine(
+                    picture: store.health.baselinePicture,
+                    isLoading: HomeWhyTodayCopy.isLoading(
+                        picture: store.health.baselinePicture,
+                        loadState: store.health.dataLoadState
+                    ),
+                    expanded: showWhyDetail
+                ) {
+                    withForgeMotion(ForgeMotion.smooth) { showWhyDetail.toggle() }
+                }
+            } else {
+                Text(snap.vibeLine)
+                    .font(HomeType.body)
+                    .foregroundColor(.textSecondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if showWhyDetail, let picture = store.health.baselinePicture {
                 WhyTodayCard(picture: picture)
                     .forgeTransition(.opacity.combined(with: .move(edge: .top)))
-            }
-
-            if store.hasMeaningfulLifeSignal || store.health.readiness.overall > 0 {
-                HomeVitalsRow(
-                    sleep: lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil,
-                    recovery: store.health.readiness.recoveryScore,
-                    load: store.health.readiness.stressLevel
-                ) {
-                    withForgeMotion(ForgeMotion.smooth) { showScore.toggle() }
-                }
             }
 
             if let selectedTrackID,
@@ -233,55 +219,66 @@ struct HomeTodayHero: View {
                 .accessibilityElement(children: .contain)
             }
 
-            Text(snap.vibeLine)
-                .font(HomeType.status)
-                .foregroundColor(.textSecondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HomeLifeChipRow(chips: HomeLifeSentence.chips(store: store))
-
-            if let session = store.workout.todayWorkout {
-                VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
-                    Text(displaySessionName(session.name))
-                        .font(HomeType.sessionTitle)
-                        .foregroundColor(.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("\(session.duration) min · \(session.intensity.label)")
-                        .font(HomeType.label)
-                        .foregroundColor(.textTertiary)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(
-                    "\(displaySessionName(session.name)), \(session.duration) minutes, \(session.intensity.label)"
-                )
-            }
-
-            if !aging.oneBreathLine.isEmpty {
-                Button {
-                    store.navigation.activeTab = .lifestyle
-                    store.navigation.pendingLifestyleSegment = "lifetime"
-                } label: {
-                    Text(aging.oneBreathLine)
-                        .font(HomeType.status)
-                        .foregroundColor(.textPrimary)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(ForgePressStyle(scale: 0.985))
-                .accessibilityLabel(aging.oneBreathLine)
-                .accessibilityHint("Opens Lifetime in Life for the age comparison")
-            }
-
-            if showScore {
-                HomeReadinessDetailStrip()
-                    .forgeTransition(.opacity.combined(with: .move(edge: .top)))
-            }
-
             HomePrimaryCTA(action: action)
+
+            ForgeTextLink(title: "Today's details", accent: .steel, expanded: showDetails) {
+                withForgeMotion(ForgeMotion.smooth) { showDetails.toggle() }
+            }
+
+            if showDetails {
+                if store.hasMeaningfulLifeSignal || store.health.readiness.overall > 0 {
+                    HomeVitalsRow(
+                        sleep: lastNightSleepMeasured(store: store) ? store.health.readiness.sleepQuality : nil,
+                        recovery: store.health.readiness.recoveryScore,
+                        load: store.health.readiness.stressLevel
+                    ) {
+                        withForgeMotion(ForgeMotion.smooth) { showScore.toggle() }
+                    }
+                }
+
+                HomeLifeChipRow(chips: HomeLifeSentence.chips(store: store))
+
+                if let session = store.workout.todayWorkout {
+                    VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                        Text(displaySessionName(session.name))
+                            .font(HomeType.sessionTitle)
+                            .foregroundColor(.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("\(session.duration) min · \(session.intensity.label)")
+                            .font(HomeType.label)
+                            .foregroundColor(.textTertiary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(
+                        "\(displaySessionName(session.name)), \(session.duration) minutes, \(session.intensity.label)"
+                    )
+                }
+
+                if !aging.oneBreathLine.isEmpty {
+                    Button {
+                        store.navigation.activeTab = .lifestyle
+                        store.navigation.pendingLifestyleSegment = "lifetime"
+                    } label: {
+                        Text(aging.oneBreathLine)
+                            .font(HomeType.body)
+                            .foregroundColor(.textSecondary)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(ForgePressStyle(scale: 0.985))
+                    .accessibilityLabel(aging.oneBreathLine)
+                    .accessibilityHint("Opens Lifetime in Life for the age comparison")
+                }
+
+                HomeHeroSecondaryActions()
+
+                if showScore {
+                    HomeReadinessDetailStrip()
+                        .forgeTransition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
         }
         .forgeContentCard()
         .forgeLuminousBorder(cornerRadius: HomeMetrics.cardRadius)
@@ -310,6 +307,7 @@ struct HomeTodayHero: View {
         }
         .onAppear {
             if ForgeAuraStore.shared.expandTelemetryByDefault {
+                showDetails = true
                 showScore = true
             }
         }
@@ -454,7 +452,6 @@ private struct HomeReadinessDetailStrip: View {
                 Circle()
                     .fill(value == nil ? Color.textMuted : accent)
                     .frame(width: 6, height: 6)
-                    .shadow(color: value == nil ? .clear : accent.opacity(0.6), radius: 3)
                 Text(label.uppercased())
                     .font(HomeType.micro)
                     .foregroundColor(.textTertiary)
@@ -472,20 +469,11 @@ private struct HomeReadinessDetailStrip: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            value == nil ? Color.surface.opacity(0.55) : accent.opacity(0.11),
-                            Color.surface.opacity(0.72)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .fill(Color.wellFill)
         )
         .overlay(
             RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                .stroke(value == nil ? Color.borderHairline : accent.opacity(0.24), lineWidth: 1)
+                .stroke(Color.wellBorder, lineWidth: 1)
         )
         .scaleEffect(shown ? 1 : 0.94)
         .opacity(shown ? 1 : 0)
@@ -577,19 +565,19 @@ private struct HomeWhyTodayLine: View {
     var body: some View {
         if let picture {
             Button(action: onToggle) {
-                HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
-                    Text(HomeWhyTodayCopy.line(picture.readiness))
-                        .font(HomeType.status)
-                        .foregroundColor(.textPrimary)
+                VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                    if let stance = picture.readiness.stance {
+                        Text(stance.label)
+                            .font(HomeType.stance)
+                            .foregroundColor(
+                                picture.readiness.score.map { HomeReadiness.color($0) } ?? Color.steel
+                            )
+                    }
+                    Text(picture.readiness.headline)
+                        .font(HomeType.body)
+                        .foregroundColor(.textSecondary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: FDS.Spacing.xs)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
-                        .foregroundColor(.textSecondary)
-                        .rotationEffect(.degrees(expanded ? 180 : 0))
-                        .forgeAnimation(ForgeMotion.snappy, value: expanded)
-                        .accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
                 .contentShape(Rectangle())
@@ -677,62 +665,6 @@ private struct HomePrimaryCTA: View {
                 subtitle: action.subtitle(store: store),
                 action: perform
             )
-
-            ForgeAdaptiveStack(spacing: FDS.Spacing.sm, threshold: .accessibility3) {
-                Button {
-                    let sentence = HomeLifeSentence.build(store: store)
-                    store.openChat(
-                        with: "Why this session today? \(sentence.text). \(sentence.detail ?? "") Adjust it if my life doesn't match.",
-                        voice: false
-                    )
-                } label: {
-                    HStack(spacing: FDS.Spacing.xs) {
-                        // One live nest per screen: Today chrome is the readiness
-                        // field, so this 14pt Nest mark stays still.
-                        ARIAIdentityMark(state: .idle, mood: .energized, size: 14, amplitude: 0.22)
-                            .environment(\.forgeMinimalAnimation, true)
-                        Text("Why this session")
-                            .font(HomeType.label)
-                    }
-                    .foregroundColor(.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, FDS.Spacing.sm)
-                    .background(Color.white.opacity(0.07))
-                    .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                    )
-                    .forgeTapOutset(vertical: 8)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Why this session")
-                .accessibilityHint("Asks ARIA why today's session looks like this")
-
-                Button {
-                    store.navigation.activeTab = .lifestyle
-                } label: {
-                    HStack(spacing: FDS.Spacing.xs) {
-                        Image(systemName: "leaf.fill")
-                            .font(.system(size: FDS.Icon.xs, weight: .semibold))
-                        Text("Lifestyle")
-                            .font(HomeType.label)
-                    }
-                    .foregroundColor(Color.vitality)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, FDS.Spacing.sm)
-                    .background(Color.vitality.opacity(0.10))
-                    .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
-                            .stroke(Color.vitality.opacity(0.28), lineWidth: 1)
-                    )
-                    .forgeTapOutset(vertical: 8)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Lifestyle")
-                .accessibilityHint("Opens the Lifestyle tab")
-            }
         }
     }
 
@@ -742,6 +674,67 @@ private struct HomePrimaryCTA: View {
             store.openTrainHome()
         case .continueWorkout:
             store.startExistingWorkout()
+        }
+    }
+}
+
+/// Quieter actions that used to compete with the hero CTA.
+private struct HomeHeroSecondaryActions: View {
+    @EnvironmentObject var store: AppStore
+
+    var body: some View {
+        ForgeAdaptiveStack(spacing: FDS.Spacing.sm, threshold: .accessibility3) {
+            Button {
+                let sentence = HomeLifeSentence.build(store: store)
+                store.openChat(
+                    with: "Why this session today? \(sentence.text). \(sentence.detail ?? "") Adjust it if my life doesn't match.",
+                    voice: false
+                )
+            } label: {
+                HStack(spacing: FDS.Spacing.xs) {
+                    ARIAIdentityMark(state: .idle, mood: .energized, size: 14, amplitude: 0.22)
+                        .environment(\.forgeMinimalAnimation, true)
+                    Text("Why this session")
+                        .font(HomeType.label)
+                }
+                .foregroundColor(.textSecondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, FDS.Spacing.sm)
+                .background(Color.wellFill)
+                .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
+                        .stroke(Color.wellBorder, lineWidth: 1)
+                )
+                .forgeTapOutset(vertical: 8)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Why this session")
+            .accessibilityHint("Asks ARIA why today's session looks like this")
+
+            Button {
+                store.navigation.activeTab = .lifestyle
+            } label: {
+                HStack(spacing: FDS.Spacing.xs) {
+                    Image(systemName: "leaf.fill")
+                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    Text("Lifestyle")
+                        .font(HomeType.label)
+                }
+                .foregroundColor(Color.vitality)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, FDS.Spacing.sm)
+                .background(Color.wellFill)
+                .clipShape(RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: HomeMetrics.innerRadius, style: .continuous)
+                        .stroke(Color.wellBorder, lineWidth: 1)
+                )
+                .forgeTapOutset(vertical: 8)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Lifestyle")
+            .accessibilityHint("Opens the Lifestyle tab")
         }
     }
 }

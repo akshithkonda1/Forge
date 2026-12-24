@@ -8,7 +8,6 @@ struct HomeView: View {
     @ObservedObject private var ariaContext = AriaContextStore.shared
     @State private var showHeaderBlur = false
     @State private var showTrend = false
-    @State private var showMoreToday = false
     @State private var showStudio = false
     @State private var proactiveInsight: String?
     @State private var celebrationKey: Int?
@@ -32,9 +31,6 @@ struct HomeView: View {
                         HomeTodayHero(action: primaryAction) {
                             celebrationKey = Int(Date().timeIntervalSince1970)
                         }
-                        if auraStore.showMorningCard {
-                            HomeMorningCard()
-                        }
 
                         if !cycle.consentedPeople.isEmpty {
                             HomeSupportPulseCard {
@@ -49,56 +45,64 @@ struct HomeView: View {
                             }
                         }
 
-                        ForgeTextLink(title: "The rest of today", accent: .steel, expanded: showMoreToday) {
-                            if reduceMotion {
-                                showMoreToday.toggle()
-                            } else {
-                                withForgeMotion(ForgeMotion.smooth) { showMoreToday.toggle() }
-                            }
-                        }
-                        .padding(.top, FDS.Spacing.xs)
+                        HomeChapterHeader(
+                            eyebrow: "TODAY",
+                            lead: "What this morning asks of you."
+                        )
 
-                        if showMoreToday {
-                            if store.profile.quietMode {
-                                Text("Quiet mode is on, so extra suggestions stay tucked away. The briefing is still here.")
-                                    .font(HomeType.body)
-                                    .foregroundStyle(Color.textSecondary)
-                                    .forgeWrapping()
-                            }
-                            if !store.profile.quietMode {
-                                if let habit = ariaContext.context.deepHabits.first {
-                                    HabitProactiveCard(habit: habit) {
-                                        store.openChat(
-                                            with: "Help me with: \(habit.breaker)",
-                                            voice: false,
-                                            isProactive: true
-                                        )
-                                    }
-                                }
-                                if let insight = proactiveInsight, ariaContext.shouldBeProactive() {
-                                    ProactiveCardView(
-                                        insight: insight,
-                                        relationshipLevel: ariaContext.context.relationshipLevel,
-                                        onTap: {
-                                            HomeInsightFlow.open(insight, store: store)
-                                        }
+                        if auraStore.showMorningCard {
+                            HomeMorningCard()
+                        }
+
+                        if store.profile.quietMode {
+                            Text("Quiet mode is on, so extra suggestions stay tucked away. The briefing is still here.")
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.textSecondary)
+                                .forgeWrapping()
+                        }
+                        if !store.profile.quietMode {
+                            if let habit = ariaContext.context.deepHabits.first {
+                                HabitProactiveCard(habit: habit) {
+                                    store.openChat(
+                                        with: "Help me with: \(habit.breaker)",
+                                        voice: false,
+                                        isProactive: true
                                     )
                                 }
-                                HomeARIABriefingCard()
-                            } else {
-                                HomeARIABriefingCard(compact: true)
                             }
-                            ReadinessForecastCard()
-                            HomeLifestylePreviewCard()
-                            HomeWidgetBoard()
-                            TodaysStoryCard()
-                            HomeAgendaCard()
-                            HomeWinCard()
-                            HomeDayPreviewStrip()
-                            StreakCalendarSection()
-                            HomeTrendSection(isExpanded: $showTrend)
-                            LoadTimelineView()
+                            if let insight = proactiveInsight, ariaContext.shouldBeProactive() {
+                                ProactiveCardView(
+                                    insight: insight,
+                                    relationshipLevel: ariaContext.context.relationshipLevel,
+                                    onTap: {
+                                        HomeInsightFlow.open(insight, store: store)
+                                    }
+                                )
+                            }
+                            HomeARIABriefingCard()
+                        } else {
+                            HomeARIABriefingCard(compact: true)
                         }
+
+                        HomeChapterHeader(
+                            eyebrow: "THE DAY",
+                            lead: "The next few hours, in order."
+                        )
+                        HomeAgendaCard()
+                        ReadinessForecastCard()
+                        HomeLifestylePreviewCard()
+                        HomeWidgetBoard()
+                        HomeDayPreviewStrip()
+
+                        HomeChapterHeader(
+                            eyebrow: "THIS WEEK",
+                            lead: "How the week is filling in."
+                        )
+                        TodaysStoryCard()
+                        HomeWinCard()
+                        StreakCalendarSection()
+                        HomeTrendSection(isExpanded: $showTrend)
+                        LoadTimelineView()
                 }
                 .background {
                     GeometryReader { geo in
@@ -173,8 +177,6 @@ struct HomeView: View {
 struct HomeHeaderView: View {
     var onOpenStudio: () -> Void = {}
     @EnvironmentObject var store: AppStore
-    /// Observed so ARIA's context (habits, life tags) redraws when it changes.
-    @ObservedObject private var ariaContext = AriaContextStore.shared
     @ObservedObject private var calendar = CalendarManager.shared
     @ObservedObject private var health = HealthKitManager.shared
 
@@ -221,45 +223,28 @@ struct HomeHeaderView: View {
                 Text(greeting + (firstName.isEmpty ? "" : ", \(firstName)"))
                     .font(HomeType.greeting)
                     .foregroundColor(.textPrimary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .minimumScaleFactor(ForgeLayout.labelMinScale)
                     .accessibilityAddTraits(.isHeader)
 
-                HStack(spacing: FDS.Spacing.xs) {
+                HStack(spacing: FDS.Spacing.sm) {
                     HomeDataStatusPill(
                         isLive: store.health.healthKitLive,
                         updatedAt: store.health.lastMetricsRefresh
                     )
-
                     Button {
                         ForgeHaptics.play(.selection)
                         store.chat.showContextInspector = true
                     } label: {
-                        HStack(spacing: FDS.Spacing.xxs) {
-                            Image(systemName: "lock.shield.fill")
-                                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
-                            Text("On-device")
-                                .font(HomeType.micro)
-                        }
-                        .foregroundStyle(Color.vitality)
-                        .padding(.horizontal, FDS.Spacing.sm)
-                        .padding(.vertical, FDS.Spacing.xs)
-                        .background(
-                            LinearGradient(
-                                colors: [Color.vitality.opacity(0.16), Color.steel.opacity(0.10)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(Color.vitality.opacity(0.32), lineWidth: 1))
-                        .forgeTapOutset(vertical: 14, horizontal: 6)
+                        Text("On-device")
+                            .font(HomeType.micro)
+                            .foregroundStyle(Color.textTertiary)
+                            .forgeTapOutset(vertical: 14, horizontal: 6)
                     }
-                    .buttonStyle(ForgePressStyle(scale: 0.94))
+                    .buttonStyle(.plain)
                     .accessibilityLabel("On-device privacy")
                     .accessibilityHint("Shows what ARIA sees and confirms health data stays on your iPhone")
                 }
-                .padding(.top, FDS.Spacing.xs)
                 if let ingestError = ingestErrorText, !ingestError.isEmpty {
                     Text(ingestError)
                         .font(HomeType.micro)
@@ -267,26 +252,6 @@ struct HomeHeaderView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
                         .accessibilityLabel(ingestError)
-                }
-                if !store.health.metricSources.isEmpty {
-                    Text(store.health.metricSources.prefix(3).map { CloudSourceLabel.displayName(for: $0) }.joined(separator: " · "))
-                        .font(HomeType.micro)
-                        .foregroundColor(.textTertiary)
-                        .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
-                }
-                if store.health.usingTestReadyHealthPack {
-                    let life = AriaLifeRead.from(tags: ariaContext.context.lifestyleTags)
-                    Text(life.story ?? "ARIA already has this month.")
-                        .font(HomeType.body)
-                        .foregroundColor(.textSecondary)
-                        .lineLimit(2)
-                        .padding(.top, 2)
-                } else if let habit = ariaContext.context.deepHabits.first {
-                    Text("\(habit.category.rawValue.capitalized) · \(habit.evidence)")
-                        .font(HomeType.micro)
-                        .foregroundColor(.textTertiary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -298,20 +263,11 @@ struct HomeHeaderView: View {
             } label: {
                 Image(systemName: "sparkles")
                     .font(.system(size: FDS.Icon.md, weight: .semibold))
-                    .foregroundStyle(ForgeAuraStore.shared.aura.primary)
+                    .foregroundStyle(Color.textSecondary)
                     .frame(width: 40, height: 40)
-                    .background(
-                        LinearGradient(
-                            colors: [
-                                ForgeAuraStore.shared.aura.primary.opacity(0.18),
-                                ForgeAuraStore.shared.aura.secondary.opacity(0.10)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                    .background(Color.chipFill)
                     .clipShape(Circle())
-                    .overlay(Circle().stroke(ForgeAuraStore.shared.aura.primary.opacity(0.35), lineWidth: 1))
+                    .overlay(Circle().stroke(Color.chipBorder, lineWidth: 1))
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -414,26 +370,15 @@ private struct HomeDataStatusPill: View {
                     ProgressView().controlSize(.mini)
                 } else {
                     ZStack {
-                        if isLive && ForgeAuraStore.shared.orbitalMotionEnabled {
-                            Circle()
-                                .stroke(Color.vitality.opacity(0.45), lineWidth: 1)
-                                .frame(width: 11, height: 11)
-                        }
                         Circle()
                             .fill(isLive ? Color.vitality : Color.warning)
                             .frame(width: 6, height: 6)
-                            .shadow(color: (isLive ? Color.vitality : Color.warning).opacity(0.6), radius: 3)
                     }
                 }
                 Text(statusText(now: now))
                     .font(HomeType.micro)
                     .foregroundColor(isLive ? Color.vitality : .warning)
             }
-            .padding(.horizontal, FDS.Spacing.sm)
-            .padding(.vertical, FDS.Spacing.xs)
-            .background(Color.white.opacity(0.05))
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
             .forgeTapOutset(vertical: 14, horizontal: 8)
         }
         .buttonStyle(.plain)
@@ -497,7 +442,7 @@ private struct HomeScrollMiniHeader: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, FDS.Spacing.md)
                     .padding(.vertical, FDS.Spacing.sm)
-                    .background(store.health.readiness.hasScore && store.health.readiness.overall < HomeReadinessTokens.Band.fair.minScore ? AnyShapeStyle(FDS.Gradient.steel) : AnyShapeStyle(FDS.Gradient.ember))
+                    .background(store.health.readiness.hasScore && store.health.readiness.overall < HomeReadinessTokens.Band.fair.minScore ? Color.steel : Color.ember)
                     .clipShape(Capsule())
                     .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
                     .frame(minHeight: 44)
@@ -519,6 +464,26 @@ private struct HomeScrollMiniHeader: View {
                 .fill(Color.white.opacity(0.08))
                 .frame(height: 0.5)
         }
+    }
+}
+
+/// Named chapter on Home. The lead line is stronger than the cards under it.
+private struct HomeChapterHeader: View {
+    let eyebrow: String
+    let lead: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+            Text(eyebrow)
+                .forgeSectionLabel()
+            Text(lead)
+                .font(HomeType.chapterLead)
+                .foregroundStyle(Color.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, FDS.Spacing.sm)
     }
 }
 

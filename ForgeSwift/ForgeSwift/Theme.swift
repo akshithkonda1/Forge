@@ -318,9 +318,11 @@ final class ForgeAuraStore {
     private init() {
         let d = UserDefaults.standard
         self.aura = d.string(forKey: Keys.aura).flatMap(ForgeAura.init(rawValue:)) ?? .solarEmber
-        self.ringStyle = d.string(forKey: Keys.ringStyle).flatMap(ForgeRingStyle.init(rawValue:)) ?? .orbital
-        self.glowIntensity = d.string(forKey: Keys.glowIntensity).flatMap(ForgeGlowIntensity.init(rawValue:)) ?? .vivid
-        self.orbitalMotionEnabled = d.object(forKey: Keys.orbitalMotion) as? Bool ?? true
+        // Default Home is the restrained editorial look. Studio still offers
+        // Orbital / Solar Halo, Vivid / Electric glow, and orbital motion.
+        self.ringStyle = d.string(forKey: Keys.ringStyle).flatMap(ForgeRingStyle.init(rawValue:)) ?? .minimal
+        self.glowIntensity = d.string(forKey: Keys.glowIntensity).flatMap(ForgeGlowIntensity.init(rawValue:)) ?? .subtle
+        self.orbitalMotionEnabled = d.object(forKey: Keys.orbitalMotion) as? Bool ?? false
         self.showMorningCard = d.object(forKey: Keys.showMorning) as? Bool ?? true
         self.showCycleCard = d.object(forKey: Keys.showCycle) as? Bool ?? true
         self.expandTelemetryByDefault = d.object(forKey: Keys.expandTelemetry) as? Bool ?? false
@@ -334,9 +336,9 @@ final class ForgeAuraStore {
 
     func resetDefaults() {
         aura = .solarEmber
-        ringStyle = .orbital
-        glowIntensity = .vivid
-        orbitalMotionEnabled = true
+        ringStyle = .minimal
+        glowIntensity = .subtle
+        orbitalMotionEnabled = false
         showMorningCard = true
         showCycleCard = true
         expandTelemetryByDefault = false
@@ -352,27 +354,30 @@ private struct ForgeLuminousBorderModifier: ViewModifier {
         let aura = auraStore.aura
         let boost = auraStore.glowIntensity.washOpacity
         let paused = reduceMotion || !auraStore.orbitalMotionEnabled
+        let decorative = auraStore.glowIntensity != .subtle
 
         content.overlay {
-            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: paused)) { context in
-                let angle = paused ? 35.0 : (context.date.timeIntervalSinceReferenceDate * 18.0).truncatingRemainder(dividingBy: 360.0)
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        AngularGradient(
-                            gradient: Gradient(colors: [
-                                aura.primary.opacity(0.36 * boost),
-                                aura.secondary.opacity(0.18 * boost),
-                                Color.white.opacity(0.06),
-                                aura.primary.opacity(0.08),
-                                aura.secondary.opacity(0.28 * boost),
-                                aura.primary.opacity(0.36 * boost)
-                            ]),
-                            center: .center,
-                            angle: .degrees(angle)
-                        ),
-                        lineWidth: 1.25
-                    )
-                    .allowsHitTesting(false)
+            if decorative {
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: paused)) { context in
+                    let angle = paused ? 35.0 : (context.date.timeIntervalSinceReferenceDate * 18.0).truncatingRemainder(dividingBy: 360.0)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            AngularGradient(
+                                gradient: Gradient(colors: [
+                                    aura.primary.opacity(0.36 * boost),
+                                    aura.secondary.opacity(0.18 * boost),
+                                    Color.white.opacity(0.06),
+                                    aura.primary.opacity(0.08),
+                                    aura.secondary.opacity(0.28 * boost),
+                                    aura.primary.opacity(0.36 * boost)
+                                ]),
+                                center: .center,
+                                angle: .degrees(angle)
+                            ),
+                            lineWidth: 1.25
+                        )
+                        .allowsHitTesting(false)
+                }
             }
         }
     }
@@ -384,25 +389,28 @@ extension View {
         modifier(ForgeLuminousBorderModifier(cornerRadius: cornerRadius))
     }
 
-    /// Screen chrome: deep obsidian field with a subtle top-edge bioluminescent wash
-    /// tuned to the user's active Forge Aura and Glow Intensity.
+    /// Screen chrome: deep obsidian field. A top-edge wash appears only when
+    /// Studio Glow Intensity is Vivid or Electric.
     func forgeScreenBackground(accent: Color = .ember) -> some View {
-        let boost = ForgeAuraStore.shared.glowIntensity.washOpacity
+        let glow = ForgeAuraStore.shared.glowIntensity
+        let boost = glow.washOpacity
         return background {
             ZStack(alignment: .top) {
                 Color.background.ignoresSafeArea()
-                RadialGradient(
-                    colors: [
-                        ForgeAuraStore.shared.aura.primary.opacity(0.12 * boost),
-                        ForgeAuraStore.shared.aura.secondary.opacity(0.055 * boost),
-                        Color.clear
-                    ],
-                    center: .top,
-                    startRadius: 12,
-                    endRadius: 440
-                )
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
+                if glow != .subtle {
+                    RadialGradient(
+                        colors: [
+                            ForgeAuraStore.shared.aura.primary.opacity(0.12 * boost),
+                            ForgeAuraStore.shared.aura.secondary.opacity(0.055 * boost),
+                            Color.clear
+                        ],
+                        center: .top,
+                        startRadius: 12,
+                        endRadius: 440
+                    )
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                }
             }
         }
     }
