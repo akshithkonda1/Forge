@@ -65,7 +65,7 @@ final class WeeklyLookBackCardTests: XCTestCase {
         XCTAssertEqual(week.sessions, 1)
     }
 
-    func testNightsAreCountedByTheDayTheyEnded() {
+    func testTheSameNightStoredTwiceCountsOnce() {
         func night(_ date: String, hours: Double, wake: String) -> SleepData {
             var data = SleepData(date: date, totalHours: hours, deepMinutes: 0, remMinutes: 0, lightMinutes: 0, awakeMinutes: 0, score: 80)
             data.wake = ISO8601DateFormatter().date(from: wake)
