@@ -17,6 +17,10 @@ Combines four coordinated layers in one deterministic, stateless, stdlib-only pa
 4. **Agentic Harness** — plans the execution graph, records the step-by-step
    trace, and synthesizes the final coaching action and confidence.
 
+Shadow mode (`orchestrate_with_shadow`) runs the hybrid candidate beside the
+``logical_only`` baseline and promotes the candidate only when key outputs
+agree inside a configurable tolerance band. Otherwise the baseline is returned.
+
 Never persists raw health samples or cycle data server-side.
 """
 
@@ -35,6 +39,13 @@ from . import tomorrow_budgets as tb
 from . import wind_down_predictor as wdp
 from . import workout_suggestion as ws
 from .watch_context import WatchContext
+
+SCHEMA_VERSION = "1.2"
+ORCHESTRATOR_VERSION = "1.2.0"
+NEURAL_WEIGHT_VERSION = "mlp-8-6-3.v1"
+SHADOW_SCHEMA_VERSION = "1.0"
+SLEEP_URGENCY_THRESHOLD = 0.72
+NEURAL_CONFIDENCE_BONUS = 0.04
 
 
 def _opt_float(value: Any) -> float | None:
@@ -142,7 +153,11 @@ def _evaluate_neural_gate(
         return False, "privacy_local_only"
     if not gathered["dataGatheredReady"]:
         return False, "insufficient_sources"
-    if (stress_level is not None and stress_level >= 85) or (0 < readiness < 30):
+    # 0 means "not measured yet", not a recovered score. Do not invent a
+    # neural recovery read, and do not treat cold start as a safety override.
+    if readiness <= 0:
+        return False, "cold_start_unmeasured"
+    if (stress_level is not None and stress_level >= 85) or (readiness < 30):
         return False, "safety_recovery_override"
     return True, "multi_source_active"
 
@@ -359,7 +374,8 @@ def _logical_inference_engine(
     if circadian_out is not None and float(circadian_out.get("sleepDebtHours", 0)) >= 2.0:
         rules_fired.append("circadian:sleep_debt_recovery")
     if cycle_out is not None:
-        rules_fired.append(f"cycle:{cycle_out.get('phase', 'unknown')}")
+        cycle_phase = cycle_out.get("currentPhase") or cycle_out.get("phase") or "unknown"
+        rules_fired.append(f"cycle:{cycle_phase}")
 
     if neural_out is not None:
         if guardrail_active and float(neural_out["strainCapacity"]) > 0.65:
@@ -490,12 +506,23 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
     conf_map = {"high": 0.88, "medium": 0.68, "low": 0.42}
     base_conf = conf_map.get(forecast_obj.confidence, 0.5)
     cal_blend = float(learner_out["calibration"])
-    neural_bonus = 0.04 if neural_out is not None else 0.0
+    neural_bonus = NEURAL_CONFIDENCE_BONUS if neural_out is not None else 0.0
     overall_confidence = round(max(0.25, min(0.98, 0.62 * base_conf + 0.34 * cal_blend + neural_bonus)), 3)
 
-    if forecast_obj.posture in (rf.PROTECT, rf.REST):
+    sleep_urgency = float(neural_out["sleepUrgency"]) if neural_out is not None else None
+    sleep_urgency_reached = sleep_urgency is not None and sleep_urgency >= SLEEP_URGENCY_THRESHOLD
+    guardrail_active = forecast_obj.posture in (rf.PROTECT, rf.REST)
+    sleep_urgency_applied = bool(sleep_urgency_reached and not guardrail_active)
+    sleep_urgency_suppressed = bool(sleep_urgency_reached and guardrail_active)
+    strain_capacity_capped = bool(
+        neural_out is not None
+        and guardrail_active
+        and float(neural_out["strainCapacity"]) > 0.65
+    )
+
+    if guardrail_active:
         prioritized_action = budgets_obj.coaching_line or forecast_obj.recommendation
-    elif neural_out is not None and float(neural_out["sleepUrgency"]) >= 0.72:
+    elif sleep_urgency_applied:
         prioritized_action = "Neural + circadian signals flag high sleep urgency — prioritize an early wind-down tonight."
     elif circadian_out is not None and sleep_debt_hours >= 2.0:
         prioritized_action = f"Protect tonight's wind-down to trim {sleep_debt_hours:.1f}h of sleep debt before tomorrow's session."
@@ -508,8 +535,50 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         else "Calibrating your multi-model baseline from incoming signals."
     )
 
+    imputed_features: list[str] = []
+    if neural_out is not None:
+        if hrv_ms <= 0:
+            imputed_features.append("hrvMs")
+        if resting_hr <= 0:
+            imputed_features.append("restingHr")
+        if stress_level is None:
+            imputed_features.append("stressLevel")
+
+    cycle_phase = None
+    if cycle_out is not None:
+        cycle_phase = cycle_out.get("currentPhase") or cycle_out.get("phase") or "unknown"
+
+    inference_log = {
+        "coldStart": readiness <= 0,
+        "forecastConfidence": forecast_obj.confidence,
+        "cyclePhase": cycle_phase,
+        "sleepUrgencyThreshold": SLEEP_URGENCY_THRESHOLD,
+        "sleepUrgencyValue": None if sleep_urgency is None else round(sleep_urgency, 3),
+        "sleepUrgencyThresholdReached": bool(sleep_urgency_reached),
+        "sleepUrgencySuppressedByGuardrail": sleep_urgency_suppressed,
+        "neuralOutputsUsed": {
+            "recoveryIndex": False,
+            "strainCapacity": strain_capacity_capped,
+            "sleepUrgency": sleep_urgency_applied,
+        },
+        "imputedNeuralFeatures": imputed_features,
+        "learnerProvided": bool(raw_learner),
+        "cycleProvided": isinstance(raw.get("cycle"), dict) and bool(raw.get("cycle")),
+        "missingForecastBaselines": [
+            name
+            for name, present in (
+                ("hrvBaselineMs", hrv_baseline is not None and hrv_baseline > 0),
+                ("restingHrBaseline", resting_hr_baseline is not None and resting_hr_baseline > 0),
+            )
+            if not present
+        ],
+    }
+
     return {
-        "schemaVersion": "1.1",
+        "schemaVersion": SCHEMA_VERSION,
+        "orchestratorVersion": ORCHESTRATOR_VERSION,
+        "neuralWeightVersion": NEURAL_WEIGHT_VERSION,
+        "shadowSchemaVersion": SHADOW_SCHEMA_VERSION,
         "generatedAt": instant.isoformat(),
         "executionMode": "hybrid_neural_logical" if neural_active else "logical_only",
         "modelsActive": models_active,
@@ -524,6 +593,7 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         },
         "neuralPrediction": neural_out,
         "logicalInference": logical_out,
+        "inferenceLog": inference_log,
         "agenticHarness": {
             "executionTrace": execution_trace,
             "stepsExecuted": len(execution_trace),
@@ -535,3 +605,169 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         "trainingGuidance": workout_obj.to_dict(),
         "learnerState": learner_out,
     }
+
+
+DEFAULT_SHADOW_TOLERANCE: dict[str, Any] = {
+    "maxConfidenceDelta": 0.08,
+    "maxPredictedScoreDelta": 3,
+    "requirePostureAgreement": True,
+    "requireActionAgreement": True,
+    "requireGuardrailAlignment": True,
+    "requireTrainingGuidanceAgreement": True,
+}
+
+
+def _shadow_tolerance(raw: dict[str, Any]) -> dict[str, Any]:
+    band = dict(DEFAULT_SHADOW_TOLERANCE)
+    override = raw.get("shadowTolerance")
+    if not isinstance(override, dict):
+        return band
+    for key in ("maxConfidenceDelta", "maxPredictedScoreDelta"):
+        value = _opt_float(override.get(key))
+        if value is not None and value >= 0:
+            band[key] = value
+    for key in (
+        "requirePostureAgreement",
+        "requireActionAgreement",
+        "requireGuardrailAlignment",
+        "requireTrainingGuidanceAgreement",
+    ):
+        if isinstance(override.get(key), bool):
+            band[key] = override[key]
+    return band
+
+
+def _snapshot_for_shadow(out: dict[str, Any]) -> dict[str, Any]:
+    forecast = out.get("readinessForecast") if isinstance(out.get("readinessForecast"), dict) else {}
+    logical = out.get("logicalInference") if isinstance(out.get("logicalInference"), dict) else {}
+    gate = out.get("neuralGate") if isinstance(out.get("neuralGate"), dict) else {}
+    guidance = out.get("trainingGuidance") if isinstance(out.get("trainingGuidance"), dict) else {}
+    neural = out.get("neuralPrediction") if isinstance(out.get("neuralPrediction"), dict) else None
+    return {
+        "executionMode": out.get("executionMode"),
+        "overallConfidence": out.get("overallConfidence"),
+        "predictedScore": forecast.get("predictedScore"),
+        "posture": forecast.get("posture"),
+        "prioritizedAction": out.get("prioritizedAction"),
+        "guardrailActive": bool(logical.get("guardrailActive")),
+        "neuralActive": bool(gate.get("active")),
+        "neuralGateReason": gate.get("reason"),
+        "trainingType": guidance.get("type"),
+        "trainingZone": guidance.get("targetZone"),
+        "sleepUrgency": None if neural is None else neural.get("sleepUrgency"),
+        "recoveryIndex": None if neural is None else neural.get("recoveryIndex"),
+        "strainCapacity": None if neural is None else neural.get("strainCapacity"),
+    }
+
+
+def compare_shadow_outputs(
+    candidate: dict[str, Any],
+    baseline: dict[str, Any],
+    tolerance: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compare candidate vs baseline coaching outputs against a tolerance band."""
+    band = dict(DEFAULT_SHADOW_TOLERANCE)
+    if isinstance(tolerance, dict):
+        band.update({k: tolerance[k] for k in DEFAULT_SHADOW_TOLERANCE if k in tolerance})
+
+    cand = _snapshot_for_shadow(candidate)
+    base = _snapshot_for_shadow(baseline)
+    conf_delta = round(float(cand["overallConfidence"] or 0) - float(base["overallConfidence"] or 0), 3)
+    score_delta = int(cand["predictedScore"] or 0) - int(base["predictedScore"] or 0)
+    posture_agreement = cand["posture"] == base["posture"]
+    action_agreement = str(cand["prioritizedAction"] or "").strip() == str(base["prioritizedAction"] or "").strip()
+    guardrail_alignment = cand["guardrailActive"] == base["guardrailActive"]
+    training_agreement = (
+        cand["trainingType"] == base["trainingType"] and cand["trainingZone"] == base["trainingZone"]
+    )
+    keep_light = {rf.PROTECT, rf.REST}
+    safety_regression = (base["posture"] in keep_light) and (cand["posture"] not in keep_light)
+
+    reasons: list[str] = []
+    if abs(conf_delta) > float(band["maxConfidenceDelta"]):
+        reasons.append("confidence_delta_exceeds_band")
+    if abs(score_delta) > float(band["maxPredictedScoreDelta"]):
+        reasons.append("predicted_score_delta_exceeds_band")
+    if band["requirePostureAgreement"] and not posture_agreement:
+        reasons.append("posture_mismatch")
+    if band["requireActionAgreement"] and not action_agreement:
+        reasons.append("action_mismatch")
+    if band["requireGuardrailAlignment"] and not guardrail_alignment:
+        reasons.append("guardrail_mismatch")
+    if band["requireTrainingGuidanceAgreement"] and not training_agreement:
+        reasons.append("training_guidance_mismatch")
+    if safety_regression:
+        reasons.append("safety_posture_regression")
+
+    identical_paths = (
+        cand["executionMode"] == base["executionMode"]
+        and cand["neuralActive"] is False
+        and base["neuralActive"] is False
+        and not reasons
+    )
+    agreement = not reasons
+    if agreement and identical_paths:
+        decision = "identical_paths"
+    elif agreement:
+        decision = "promote_candidate"
+    else:
+        decision = "fallback_baseline"
+
+    return {
+        "mode": "shadow",
+        "schemaVersion": SHADOW_SCHEMA_VERSION,
+        "orchestratorVersion": ORCHESTRATOR_VERSION,
+        "neuralWeightVersion": NEURAL_WEIGHT_VERSION,
+        "agreement": agreement,
+        "promoted": agreement,
+        "promotionDecision": decision,
+        "toleranceBand": band,
+        "metrics": {
+            "confidenceDelta": conf_delta,
+            "predictedScoreDelta": score_delta,
+            "postureAgreement": posture_agreement,
+            "actionAgreement": action_agreement,
+            "guardrailAlignment": guardrail_alignment,
+            "trainingGuidanceAgreement": training_agreement,
+            "safetyPostureRegression": safety_regression,
+        },
+        "divergenceReasons": reasons,
+        "candidate": cand,
+        "baseline": base,
+    }
+
+
+def orchestrate_with_shadow(body: dict[str, Any] | None = None, *, now: datetime | None = None) -> dict[str, Any]:
+    """Run candidate and logical baseline, then promote only inside the tolerance band."""
+    raw = body if isinstance(body, dict) else {}
+    if raw.get("shadowMode") is False:
+        out = orchestrate(raw, now=now)
+        out["shadowComparison"] = {
+            "mode": "off",
+            "schemaVersion": SHADOW_SCHEMA_VERSION,
+            "orchestratorVersion": ORCHESTRATOR_VERSION,
+            "neuralWeightVersion": NEURAL_WEIGHT_VERSION,
+            "agreement": True,
+            "promoted": True,
+            "promotionDecision": "shadow_disabled",
+            "toleranceBand": _shadow_tolerance(raw),
+            "metrics": {},
+            "divergenceReasons": [],
+        }
+        trace = list((out.get("agenticHarness") or {}).get("executionTrace") or [])
+        trace.append("shadow_disabled")
+        out["agenticHarness"] = {"executionTrace": trace, "stepsExecuted": len(trace)}
+        return out
+
+    candidate = orchestrate(raw, now=now)
+    baseline_body = dict(raw)
+    baseline_body["neuralEnabled"] = False
+    baseline = orchestrate(baseline_body, now=now)
+    comparison = compare_shadow_outputs(candidate, baseline, _shadow_tolerance(raw))
+
+    promoted = dict(candidate if comparison["promoted"] else baseline)
+    promoted["shadowComparison"] = comparison
+    trace = list((promoted.get("agenticHarness") or {}).get("executionTrace") or [])
+    trace.extend(["shadow_compare", comparison["promotionDecision"]])
+    promoted["agenticHarness"] = {"executionTrace": trace, "stepsExecuted": len(trace)}
+    return promoted
