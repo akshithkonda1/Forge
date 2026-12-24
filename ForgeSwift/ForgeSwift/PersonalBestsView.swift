@@ -93,7 +93,7 @@ struct PersonalBestsView: View {
     ) -> PersonalBests {
         var longestByWake: [Int: SleepData] = [:]
         var withoutWake: [SleepData] = []
-        for night in sleep {
+        for night in sleep where night.totalHours.isFinite {
             guard let wake = night.wake else {
                 withoutWake.append(night)
                 continue
