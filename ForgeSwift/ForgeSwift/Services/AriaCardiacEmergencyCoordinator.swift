@@ -64,7 +64,15 @@ enum AriaCardiacEmergencyCoordinator {
             source: source,
             sampledAt: Date()
         ) else { return }
+        if store.health.activeCardiacEmergency == nil,
+           AriaCardiacEmergencyCountdownRunner.shared.state.holdsCountdown(for: emergency.id) {
+            return
+        }
         activate(emergency, store: store)
+    }
+
+    static func resetWorkoutEmergencyLatch() {
+        AriaCardiacEmergencyCountdownRunner.shared.resetAfterWorkout()
     }
 
     static func considerBackendEscalation(

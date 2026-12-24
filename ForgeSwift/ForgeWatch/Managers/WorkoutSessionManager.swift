@@ -368,6 +368,7 @@ final class WorkoutSessionManager {
                 saved = false
             }
         }
+        WatchCardiacEmergencyBridge.resetAfterWorkout()
         session = nil
         builder = nil
         builderDelegate = nil

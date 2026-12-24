@@ -1112,6 +1112,7 @@ struct ActiveWorkoutView: View {
     }
 
     private func endWorkout() {
+        AriaCardiacEmergencyCoordinator.resetWorkoutEmergencyLatch()
         refreshClocksFromAnchors(announceRest: false)
         cancelTasks()
         ForgeNotificationScheduler.cancelRestEnd()

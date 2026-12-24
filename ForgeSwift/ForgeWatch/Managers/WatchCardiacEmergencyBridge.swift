@@ -57,6 +57,10 @@ enum WatchCardiacEmergencyBridge {
             source: "watch-workout",
             sampledAt: sampledAt
         ) else { return }
+        if WatchCardiacEmergencyStore.shared.active == nil,
+           WatchCardiacEmergencyStore.shared.countdown.holdsCountdown(for: emergency.id) {
+            return
+        }
         present(emergency)
     }
 
@@ -120,15 +124,24 @@ enum WatchCardiacEmergencyBridge {
         let alreadyActive = WatchCardiacEmergencyStore.shared.active?.id == emergency.id
         WatchCardiacEmergencyStore.shared.active = emergency
         if !alreadyActive {
-            PhoneLinkService.shared.sendCardiacEmergency(emergency)
             Task { await notify(emergency) }
+        }
+        if !alreadyActive || !PhoneLinkService.shared.hasDeliveredCardiacEmergency(emergency.id) {
+            PhoneLinkService.shared.sendCardiacEmergency(emergency)
         }
         startCountdown(for: emergency)
     }
 
+    static func resetAfterWorkout() {
+        let phase = WatchCardiacEmergencyStore.shared.countdown.phase
+        guard phase == .cancelled || phase == .idle else { return }
+        countdownTask?.cancel()
+        countdownTask = nil
+        WatchCardiacEmergencyStore.shared.countdown = AriaCardiacCountdownState()
+    }
+
     static func startCountdown(for emergency: AriaCardiacEmergency) {
-        if WatchCardiacEmergencyStore.shared.countdown.emergencyID == emergency.id,
-           WatchCardiacEmergencyStore.shared.countdown.isCounting {
+        if WatchCardiacEmergencyStore.shared.countdown.holdsCountdown(for: emergency.id) {
             return
         }
         countdownTask?.cancel()

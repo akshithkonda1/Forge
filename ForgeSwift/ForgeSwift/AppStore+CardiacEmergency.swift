@@ -25,7 +25,7 @@ extension AppStore {
         chat.lastSuggestedActions = decision.suggestedActions
         if startCountdown {
             AriaCardiacEmergencyCountdownRunner.shared.start(for: emergency, store: self)
-            if !alreadyActive {
+            if !alreadyActive || !WorkoutActivityCoordinator.shared.hasDeliveredCardiacEmergency(emergency.id) {
                 WorkoutActivityCoordinator.shared.sendCardiacEmergencyToWatch(emergency)
             }
         }

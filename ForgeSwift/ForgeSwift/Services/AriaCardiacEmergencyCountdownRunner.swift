@@ -15,7 +15,7 @@ final class AriaCardiacEmergencyCountdownRunner {
     var openTel911: () -> Void = { AriaSafetyDialer.dial("911") }
 
     func start(for emergency: AriaCardiacEmergency, store: AppStore) {
-        if state.emergencyID == emergency.id, state.isCounting { return }
+        if state.holdsCountdown(for: emergency.id) { return }
         task?.cancel()
         let started = AriaCardiacEmergencyCountdown.start(emergencyID: emergency.id)
         state = started.state
@@ -40,6 +40,13 @@ final class AriaCardiacEmergencyCountdownRunner {
                 }
             }
         }
+    }
+
+    func resetAfterWorkout() {
+        guard state.phase == .cancelled || state.phase == .idle else { return }
+        task?.cancel()
+        task = nil
+        state = AriaCardiacCountdownState()
     }
 
     func cancel(store: AppStore, notifyWatch: Bool = true) {

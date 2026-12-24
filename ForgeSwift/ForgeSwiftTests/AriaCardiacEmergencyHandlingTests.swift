@@ -128,6 +128,26 @@ final class AriaCardiacEmergencyHandlingTests: XCTestCase {
         XCTAssertNil(store.health.activeCardiacEmergency)
     }
 
+    func testExpiredCountdownDoesNotRestartForSameEmergency() {
+        let store = AppStore()
+        let event = AriaCardiacEvent(
+            uuid: "cd-hold-expire",
+            kind: .lowHeartRateEvent,
+            sampledAt: Date(),
+            source: "apple-watch"
+        )
+        let emergency = AriaCardiacEmergencyEvaluator.evaluate(event)!
+        store.activateCardiacEmergency(emergency, presentSheet: true, startCountdown: false)
+        AriaCardiacEmergencyCountdownRunner.shared.handleRemoteExpiry(
+            store: store,
+            emergency: emergency,
+            emergencyID: emergency.id
+        )
+        store.activateCardiacEmergency(emergency, presentSheet: true)
+        XCTAssertEqual(AriaCardiacEmergencyCountdownRunner.shared.state.phase, .expired)
+        XCTAssertEqual(AriaCardiacEmergencyCountdownRunner.shared.state.emergencyID, emergency.id)
+    }
+
     func testCountdownExpiryOpensTel911AndLogsUnacknowledgedEscalation() {
         let store = AppStore()
         var dialed = false

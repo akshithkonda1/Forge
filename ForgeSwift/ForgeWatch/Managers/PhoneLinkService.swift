@@ -199,11 +199,37 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
         sendStreamPayload(payload, label: "Workout end")
     }
 
+    private var deliveredCardiacEmergencyIDs: Set<String> = []
+
+    func hasDeliveredCardiacEmergency(_ id: String) -> Bool {
+        deliveredCardiacEmergencyIDs.contains(id)
+    }
+
     func sendCardiacEmergency(_ emergency: AriaCardiacEmergency) {
         guard canTalkToPhone,
               let data = try? JSONEncoder().encode(emergency) else { return }
         let envelope: [String: Any] = [WorkoutLinkKeys.cardiacEmergency: data]
-        sendStreamPayload(envelope, label: "Cardiac emergency")
+        let session = WCSession.default
+        if session.isReachable {
+            session.sendMessage(envelope, replyHandler: { [weak self] _ in
+                Task { @MainActor in
+                    self?.deliveredCardiacEmergencyIDs.insert(emergency.id)
+                }
+            }, errorHandler: { [weak self] _ in
+                let delivered = self?.pushMergedApplicationContext(
+                    envelope,
+                    label: "Cardiac emergency",
+                    isFallback: true
+                ) ?? false
+                if delivered {
+                    Task { @MainActor in
+                        self?.deliveredCardiacEmergencyIDs.insert(emergency.id)
+                    }
+                }
+            })
+        } else if pushMergedApplicationContext(envelope, label: "Cardiac emergency") {
+            deliveredCardiacEmergencyIDs.insert(emergency.id)
+        }
     }
 
     func sendCardiacCountdownEvent(_ event: AriaCardiacCountdownLinkEvent, expired: Bool) {
@@ -317,8 +343,9 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
 
     /// Preserve companion config keys when streaming workout state so
     /// ARIA base URL / name survive a long session.
-    private func pushMergedApplicationContext(_ payload: [String: Any], label: String = "Context", isFallback: Bool = false) {
-        guard canTalkToPhone else { return }
+    @discardableResult
+    private func pushMergedApplicationContext(_ payload: [String: Any], label: String = "Context", isFallback: Bool = false) -> Bool {
+        guard canTalkToPhone else { return false }
         var merged = WorkoutLinkKeys.mergingCardiacContext(
             payload,
             into: WCSession.default.applicationContext
@@ -333,10 +360,12 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
             Task { @MainActor [weak self] in
                 self?.telemetry.recordOutbound(label: label, transport: "Context", acked: false, isFallback: isFallback)
             }
+            return true
         } catch {
             Task { @MainActor [weak self] in
                 self?.telemetry.recordFailure(label: label, error: error.localizedDescription)
             }
+            return false
         }
     }
 

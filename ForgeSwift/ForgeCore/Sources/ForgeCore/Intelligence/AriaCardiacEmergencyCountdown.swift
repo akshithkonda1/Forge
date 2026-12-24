@@ -32,6 +32,12 @@ public struct AriaCardiacCountdownState: Sendable, Equatable {
     }
 
     public var isCounting: Bool { phase == .counting }
+
+    /// Same emergency must not start a second 30-second check-in after it
+    /// already counted, expired, or was cancelled.
+    public func holdsCountdown(for emergencyID: String) -> Bool {
+        self.emergencyID == emergencyID && (phase == .counting || phase == .expired || phase == .cancelled)
+    }
 }
 
 public struct AriaCardiacCountdownTick: Sendable, Equatable {

@@ -185,6 +185,13 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
         }
     }
 
+    private var deliveredCardiacEmergencyIDs: Set<String> = []
+
+    @MainActor
+    func hasDeliveredCardiacEmergency(_ id: String) -> Bool {
+        deliveredCardiacEmergencyIDs.contains(id)
+    }
+
     @MainActor
     func sendCardiacEmergencyToWatch(_ emergency: AriaCardiacEmergency) {
         guard WCSession.isSupported(),
@@ -193,15 +200,31 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
         guard session.activationState == .activated else { return }
         let payload: [String: Any] = [WorkoutLinkKeys.cardiacEmergency: data]
         if session.isReachable {
-            session.sendMessage(payload, replyHandler: { _ in }, errorHandler: { _ in
-                try? session.updateApplicationContext(
-                    WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
-                )
+            session.sendMessage(payload, replyHandler: { [weak self] _ in
+                Task { @MainActor in
+                    self?.deliveredCardiacEmergencyIDs.insert(emergency.id)
+                }
+            }, errorHandler: { [weak self] _ in
+                do {
+                    try session.updateApplicationContext(
+                        WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
+                    )
+                    Task { @MainActor in
+                        self?.deliveredCardiacEmergencyIDs.insert(emergency.id)
+                    }
+                } catch {
+                    // Leave undelivered so a later sample can retry.
+                }
             })
         } else {
-            try? session.updateApplicationContext(
-                WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
-            )
+            do {
+                try session.updateApplicationContext(
+                    WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
+                )
+                deliveredCardiacEmergencyIDs.insert(emergency.id)
+            } catch {
+                // Leave undelivered so a later sample can retry.
+            }
         }
     }
 
