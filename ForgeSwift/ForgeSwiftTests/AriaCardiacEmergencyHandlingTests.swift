@@ -128,6 +128,22 @@ final class AriaCardiacEmergencyHandlingTests: XCTestCase {
         XCTAssertNil(store.health.activeCardiacEmergency)
     }
 
+    func testWorkoutLatchClearsAfterAcknowledgeFollowingWorkoutEnd() {
+        let store = AppStore()
+        let event = AriaCardiacEvent(
+            uuid: "latch-1",
+            kind: .highHeartRateEvent,
+            sampledAt: Date(),
+            source: "apple-watch"
+        )
+        let emergency = AriaCardiacEmergencyEvaluator.evaluate(event)!
+        store.activateCardiacEmergency(emergency, presentSheet: true)
+        AriaCardiacEmergencyCoordinator.resetWorkoutEmergencyLatch()
+        store.acknowledgeCardiacEmergency(notifyWatch: false)
+        XCTAssertEqual(AriaCardiacEmergencyCountdownRunner.shared.state.phase, .idle)
+        XCTAssertNil(AriaCardiacEmergencyCountdownRunner.shared.state.emergencyID)
+    }
+
     func testExpiredCountdownDoesNotRestartForSameEmergency() {
         let store = AppStore()
         let event = AriaCardiacEvent(

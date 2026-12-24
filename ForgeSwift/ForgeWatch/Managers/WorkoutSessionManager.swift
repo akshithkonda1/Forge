@@ -200,7 +200,8 @@ final class WorkoutSessionManager {
             WatchCardiacEmergencyBridge.considerWorkoutHistory(
                 hrSamples.map { Int($0.rounded()) },
                 ageYears: WatchCardiacEmergencyBridge.ageYears(),
-                sampledAt: Date()
+                sampledAt: Date(),
+                sessionID: String(Int((sessionStartedAt ?? Date()).timeIntervalSince1970))
             )
             if let emergency = WatchCardiacEmergencyStore.shared.active {
                 cardiacSafetyPrompt = emergency.title

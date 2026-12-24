@@ -1298,6 +1298,7 @@ struct ActiveWorkoutView: View {
                 hrHistory,
                 ageYears: store.profile.userProfile.age,
                 source: "iphone-workout",
+                sessionID: String(Int(sessionStartedAt.timeIntervalSince1970)),
                 store: store
             )
         }

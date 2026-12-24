@@ -56,13 +56,15 @@ enum AriaCardiacEmergencyCoordinator {
         _ history: [Int],
         ageYears: Int?,
         source: String,
+        sessionID: String,
         store: AppStore
     ) {
         guard let emergency = AriaWorkoutCardiacSafety.evaluate(
             history: history,
             ageYears: ageYears,
             source: source,
-            sampledAt: Date()
+            sampledAt: Date(),
+            sessionID: sessionID
         ) else { return }
         if store.health.activeCardiacEmergency == nil,
            AriaCardiacEmergencyCountdownRunner.shared.state.holdsCountdown(for: emergency.id) {

@@ -50,12 +50,18 @@ enum WatchCardiacEmergencyBridge {
         return Calendar.current.dateComponents([.year], from: birth, to: Date()).year
     }
 
-    static func considerWorkoutHistory(_ history: [Int], ageYears: Int?, sampledAt: Date) {
+    static func considerWorkoutHistory(
+        _ history: [Int],
+        ageYears: Int?,
+        sampledAt: Date,
+        sessionID: String
+    ) {
         guard let emergency = AriaWorkoutCardiacSafety.evaluate(
             history: history,
             ageYears: ageYears,
             source: "watch-workout",
-            sampledAt: sampledAt
+            sampledAt: sampledAt,
+            sessionID: sessionID
         ) else { return }
         if WatchCardiacEmergencyStore.shared.active == nil,
            WatchCardiacEmergencyStore.shared.countdown.holdsCountdown(for: emergency.id) {
@@ -132,12 +138,18 @@ enum WatchCardiacEmergencyBridge {
         startCountdown(for: emergency)
     }
 
+    private static var releaseLatchWhenAcknowledged = false
+
     static func resetAfterWorkout() {
         let phase = WatchCardiacEmergencyStore.shared.countdown.phase
-        guard phase == .cancelled || phase == .idle else { return }
-        countdownTask?.cancel()
-        countdownTask = nil
-        WatchCardiacEmergencyStore.shared.countdown = AriaCardiacCountdownState()
+        if phase == .cancelled || phase == .idle {
+            countdownTask?.cancel()
+            countdownTask = nil
+            WatchCardiacEmergencyStore.shared.countdown = AriaCardiacCountdownState()
+            releaseLatchWhenAcknowledged = false
+            return
+        }
+        releaseLatchWhenAcknowledged = true
     }
 
     static func startCountdown(for emergency: AriaCardiacEmergency) {
@@ -185,6 +197,10 @@ enum WatchCardiacEmergencyBridge {
                 ),
                 expired: false
             )
+        }
+        if releaseLatchWhenAcknowledged {
+            WatchCardiacEmergencyStore.shared.countdown = AriaCardiacCountdownState()
+            releaseLatchWhenAcknowledged = false
         }
     }
 

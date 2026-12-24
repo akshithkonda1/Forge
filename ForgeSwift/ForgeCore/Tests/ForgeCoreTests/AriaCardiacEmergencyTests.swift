@@ -90,7 +90,8 @@ final class AriaCardiacEmergencyTests: XCTestCase {
             history: history,
             ageYears: 30,
             source: "watch-workout",
-            sampledAt: Date()
+            sampledAt: Date(),
+            sessionID: "session-a"
         )
         XCTAssertEqual(emergency?.kind, .workoutExtremeTachycardia)
         XCTAssertEqual(emergency?.provenance.sampleCount, AriaWorkoutCardiacSafety.sustainedSampleCount)
@@ -99,9 +100,18 @@ final class AriaCardiacEmergencyTests: XCTestCase {
             history: history,
             ageYears: 30,
             source: "watch-workout",
-            sampledAt: Date().addingTimeInterval(2)
+            sampledAt: Date().addingTimeInterval(2),
+            sessionID: "session-a"
         )
         XCTAssertEqual(emergency?.id, later?.id)
+        let nextWorkout = AriaWorkoutCardiacSafety.evaluate(
+            history: history,
+            ageYears: 30,
+            source: "watch-workout",
+            sampledAt: Date().addingTimeInterval(2),
+            sessionID: "session-b"
+        )
+        XCTAssertNotEqual(emergency?.id, nextWorkout?.id)
     }
 
     func testWorkoutSuddenDropRequiresConsecutiveLowReadings() {

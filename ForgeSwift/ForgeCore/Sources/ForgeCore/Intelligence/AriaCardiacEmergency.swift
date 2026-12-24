@@ -234,6 +234,7 @@ public enum AriaWorkoutCardiacSafety {
         ageYears: Int?,
         source: String,
         sampledAt: Date,
+        sessionID: String = "session",
         now: Date = Date()
     ) -> AriaCardiacEmergency? {
         guard AriaCardiacFreshness.isFresh(sampledAt, now: now, maxAge: AriaCardiacFreshness.liveMaxAge) else {
@@ -252,7 +253,8 @@ public enum AriaWorkoutCardiacSafety {
                     sampledAt: sampledAt,
                     values: values,
                     unit: "bpm",
-                    rule: "Escalated only after \(sustainedSampleCount) consecutive live HR readings at or above the age-adjusted ceiling of \(ceiling) bpm."
+                    rule: "Escalated only after \(sustainedSampleCount) consecutive live HR readings at or above the age-adjusted ceiling of \(ceiling) bpm.",
+                    sessionID: sessionID
                 )
             }
         }
@@ -269,7 +271,8 @@ public enum AriaWorkoutCardiacSafety {
                     sampledAt: sampledAt,
                     values: tail.map(Double.init),
                     unit: "bpm",
-                    rule: "Escalated only after 6 consecutive live HR readings at or below \(bradycardiaBPM) bpm following a workout baseline."
+                    rule: "Escalated only after 6 consecutive live HR readings at or below \(bradycardiaBPM) bpm following a workout baseline.",
+                    sessionID: sessionID
                 )
             }
             if let last = history.last, let previous = history.dropLast().last,
@@ -283,7 +286,8 @@ public enum AriaWorkoutCardiacSafety {
                     sampledAt: sampledAt,
                     values: Array(tail.suffix(3)).map(Double.init),
                     unit: "bpm",
-                    rule: "Escalated only after a sudden drop of at least \(suddenDropBPM) bpm to \(dropFloorBPM) bpm or below, confirmed by 3 consecutive low readings."
+                    rule: "Escalated only after a sudden drop of at least \(suddenDropBPM) bpm to \(dropFloorBPM) bpm or below, confirmed by 3 consecutive low readings.",
+                    sessionID: sessionID
                 )
             }
         }
@@ -298,7 +302,8 @@ public enum AriaWorkoutCardiacSafety {
         sampledAt: Date,
         values: [Double],
         unit: String,
-        rule: String
+        rule: String,
+        sessionID: String
     ) -> AriaCardiacEmergency {
         let provenance = AriaVitalProvenance(
             source: source,
@@ -310,7 +315,7 @@ public enum AriaWorkoutCardiacSafety {
             confirmationRule: rule
         )
         return AriaCardiacEmergency(
-            id: "workout-\(kind.rawValue)-\(source)",
+            id: "workout-\(kind.rawValue)-\(source)-\(sessionID)",
             kind: kind,
             title: title,
             body: body + " " + provenance.summaryLine,

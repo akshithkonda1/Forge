@@ -42,11 +42,19 @@ final class AriaCardiacEmergencyCountdownRunner {
         }
     }
 
+    private var releaseLatchWhenAcknowledged = false
+
     func resetAfterWorkout() {
-        guard state.phase == .cancelled || state.phase == .idle else { return }
-        task?.cancel()
-        task = nil
-        state = AriaCardiacCountdownState()
+        if state.phase == .cancelled || state.phase == .idle {
+            task?.cancel()
+            task = nil
+            state = AriaCardiacCountdownState()
+            releaseLatchWhenAcknowledged = false
+            return
+        }
+        // Workout ended while the alert is still counting or expired. Keep the
+        // current check-in, then drop the latch once the person acknowledges.
+        releaseLatchWhenAcknowledged = true
     }
 
     func cancel(store: AppStore, notifyWatch: Bool = true) {
@@ -64,6 +72,10 @@ final class AriaCardiacEmergencyCountdownRunner {
                 ),
                 expired: false
             )
+        }
+        if releaseLatchWhenAcknowledged {
+            state = AriaCardiacCountdownState()
+            releaseLatchWhenAcknowledged = false
         }
     }
 
