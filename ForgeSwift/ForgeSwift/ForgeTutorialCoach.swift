@@ -65,13 +65,13 @@ struct ForgeTutorialCoach: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Forge tour. \(beat.title). \(coachLine)")
             .onAppear {
-                openChapterScreen()
-                appearAndSpeak()
+                showCard()
+                announceIfNew()
             }
             .onChange(of: beat) { _, _ in
                 appeared = reduceMotion
-                openChapterScreen()
-                appearAndSpeak()
+                showCard()
+                announceIfNew()
             }
         }
     }
@@ -150,12 +150,20 @@ struct ForgeTutorialCoach: View {
         }
     }
 
-    private func appearAndSpeak() {
+    private func showCard() {
         if reduceMotion {
             appeared = true
         } else {
             withAnimation(ForgeMotion.gentle) { appeared = true }
         }
+    }
+
+    /// Opens the chapter's tab and speaks its line once per chapter, not every
+    /// time the card comes back on screen.
+    private func announceIfNew() {
+        guard store.session.tourAnnouncedBeat != beat else { return }
+        store.session.tourAnnouncedBeat = beat
+        openChapterScreen()
         store.noteTutorialBeatAppeared()
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         AriaPresence.shared.speak(beat.spokenLine, interrupt: true)

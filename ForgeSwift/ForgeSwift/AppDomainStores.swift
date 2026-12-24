@@ -80,6 +80,10 @@ final class SessionStore {
 
     /// Jump-point tutorial: unused Health → personal indexes → ARIA → mosaic win.
     var mosaicTutorial: ForgeTutorial.State = AppStore.loadMosaicTutorial()
+    /// The chapter the tour last opened and spoke for, this launch only. The card
+    /// leaves and returns (keyboard up, view rebuilt) without the chapter changing,
+    /// and it must not open the tab or speak again when it does.
+    var tourAnnouncedBeat: ForgeTutorial.Beat?
 }
 
 /// The person's profile, training habits and settings.

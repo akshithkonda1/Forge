@@ -111,6 +111,7 @@ final class AppStore: ObservableObject {
             ariaPaused: session.mosaicTutorial.ariaPaused
         )
         persistMosaicTutorial()
+        session.tourAnnouncedBeat = nil
         navigation.activeTab = .home
     }
 
