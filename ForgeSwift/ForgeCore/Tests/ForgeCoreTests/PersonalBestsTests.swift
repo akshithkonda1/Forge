@@ -53,4 +53,24 @@ final class PersonalBestsTests: XCTestCase {
             XCTAssertFalse(best.title.lowercased().contains("rank"))
         }
     }
+
+    func testAnInfiniteNightNeverBecomesTheBest() {
+        let nights = [Double.infinity, 7, 8, 6].enumerated().map {
+            PersonalBests.Night(date: day($0.offset), hours: $0.element)
+        }
+        let bests = PersonalBests.make(nights: nights, sessions: [])
+        XCTAssertEqual(bests.bests.first?.value, "8 h")
+    }
+
+    func testTwoRowsOnOneDayAreOneNight() {
+        let nights = [(1, 7.0), (1, 7.2), (2, 8.0)].map { PersonalBests.Night(date: day($0.0), hours: $0.1) }
+        XCTAssertTrue(PersonalBests.make(nights: nights, sessions: []).isEmpty)
+    }
+
+    func testVolumeStaysInPoundsForTheScreenToConvert() {
+        let sessions = (0..<3).map { PersonalBests.Session(date: day($0), minutes: 30, volume: 4000 + $0) }
+        let volume = PersonalBests.make(nights: [], sessions: sessions).bests.first { $0.id == "volume" }
+        XCTAssertEqual(volume?.volumePounds, 4002)
+        XCTAssertEqual(volume?.value, "")
+    }
 }

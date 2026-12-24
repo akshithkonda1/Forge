@@ -31,6 +31,9 @@ public struct PersonalBests: Equatable, Sendable {
         public var unit: String
         public var date: Date
         public var systemImage: String
+        /// Set only for the volume best. History keeps volume in pounds, so the
+        /// screen converts it to the person's units; `value` and `unit` stay empty.
+        public var volumePounds: Int?
     }
 
     public var bests: [Best]
@@ -43,7 +46,7 @@ public struct PersonalBests: Equatable, Sendable {
     public static func make(nights: [Night], sessions: [Session]) -> PersonalBests {
         var out: [Best] = []
 
-        let sleep = nights.filter { $0.hours > 0 }
+        let sleep = oneNightPerDay(nights.filter { $0.hours.isFinite && $0.hours > 0 })
         if sleep.count >= minimumSamples, let top = latestMax(sleep, value: { $0.hours }, when: { $0.date }) {
             out.append(Best(
                 id: "sleep",
@@ -51,7 +54,8 @@ public struct PersonalBests: Equatable, Sendable {
                 value: hoursText(top.hours),
                 unit: "",
                 date: top.date,
-                systemImage: "moon.zzz"
+                systemImage: "moon.zzz",
+                volumePounds: nil
             ))
         }
 
@@ -64,7 +68,8 @@ public struct PersonalBests: Equatable, Sendable {
                     value: "\(top.minutes)",
                     unit: "min",
                     date: top.date,
-                    systemImage: "timer"
+                    systemImage: "timer",
+                    volumePounds: nil
                 ))
             }
             let loaded = done.filter { $0.volume > 0 }
@@ -72,14 +77,27 @@ public struct PersonalBests: Equatable, Sendable {
                 out.append(Best(
                     id: "volume",
                     title: "Most total volume",
-                    value: top.volume.formatted(),
+                    value: "",
                     unit: "",
                     date: top.date,
-                    systemImage: "scalemass"
+                    systemImage: "scalemass",
+                    volumePounds: top.volume
                 ))
             }
         }
         return PersonalBests(bests: out)
+    }
+
+    /// Two rows on the same calendar day are one night stored twice: keep the longer.
+    private static func oneNightPerDay(_ nights: [Night]) -> [Night] {
+        var longest: [Date: Night] = [:]
+        let calendar = Calendar.current
+        for night in nights {
+            let day = calendar.startOfDay(for: night.date)
+            if let kept = longest[day], kept.hours >= night.hours { continue }
+            longest[day] = night
+        }
+        return Array(longest.values)
     }
 
     /// The biggest value; among equals, the most recent.
@@ -91,6 +109,7 @@ public struct PersonalBests: Equatable, Sendable {
     }
 
     private static func hoursText(_ hours: Double) -> String {
+        guard hours.isFinite else { return "–" }
         let rounded = (hours * 10).rounded() / 10
         return rounded == rounded.rounded() ? "\(Int(rounded)) h" : String(format: "%.1f h", rounded)
     }

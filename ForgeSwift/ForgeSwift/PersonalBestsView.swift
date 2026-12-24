@@ -56,8 +56,8 @@ struct PersonalBestsView: View {
                             ForEach(others.bests) { best in
                                 ForgeMetricRow(
                                     label: best.title,
-                                    value: best.value,
-                                    unit: best.unit.isEmpty ? nil : best.unit,
+                                    value: valueText(best),
+                                    unit: unitText(best),
                                     tint: Color.steel,
                                     detail: best.date.formatted(date: .abbreviated, time: .omitted)
                                 )
@@ -71,13 +71,38 @@ struct PersonalBestsView: View {
         .forgeScreenBackground(accent: Color.amber)
     }
 
+    private var units: MeasurementSystem { store.profile.userProfile.measurementSystem }
+
+    /// History keeps volume in pounds, so the volume best is shown in the person's units.
+    private func valueText(_ best: PersonalBests.Best) -> String {
+        guard let pounds = best.volumePounds else { return best.value }
+        return TrainingWeight.volume(pounds, units)
+    }
+
+    private func unitText(_ best: PersonalBests.Best) -> String? {
+        if best.volumePounds != nil { return TrainingWeight.unit(units) }
+        return best.unit.isEmpty ? nil : best.unit
+    }
+
     /// Turns the app's dated rows into the pure inputs `PersonalBests` takes.
+    /// Two rows that ended at the same moment are one night stored twice.
     static func bests(
         sleep: [SleepData],
         workouts: [WorkoutHistory],
         calendar: Calendar = .current
     ) -> PersonalBests {
-        let nights: [PersonalBests.Night] = sleep.compactMap { night in
+        var longestByWake: [Int: SleepData] = [:]
+        var withoutWake: [SleepData] = []
+        for night in sleep {
+            guard let wake = night.wake else {
+                withoutWake.append(night)
+                continue
+            }
+            let minute = Int(wake.timeIntervalSince1970 / 60)
+            if let kept = longestByWake[minute], kept.totalHours >= night.totalHours { continue }
+            longestByWake[minute] = night
+        }
+        let nights: [PersonalBests.Night] = (Array(longestByWake.values) + withoutWake).compactMap { night in
             guard let date = WorkoutHistoryDate.parse(night.date, calendar: calendar) else { return nil }
             return PersonalBests.Night(date: date, hours: night.totalHours)
         }
