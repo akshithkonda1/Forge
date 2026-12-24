@@ -163,7 +163,7 @@ struct HomeView: View {
             vitalCapsule(
                 label: "Sleep",
                 value: health.sleepSummary?.durationLabel ?? "–",
-                sublabel: health.readiness?.sleepQuality.flatMap { $0 > 0 ? "Q\($0)" : nil },
+                sublabel: health.readiness.flatMap { $0.sleepQuality > 0 ? "Q\($0.sleepQuality)" : nil },
                 tint: ForgePalette.indigo
             ) {
                 path.append(.sleep)

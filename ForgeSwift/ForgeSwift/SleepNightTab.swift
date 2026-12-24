@@ -49,11 +49,11 @@ struct SleepDayTab: View {
                 } else {
                     SleepSourceStrip(presence: presence)
                     SleepLearningCalibrationCard(compact: true)
+                    EnergyScheduleCard()
+                    SleepDebtMeterCard()
                     SleepLastNightStrip()
                     SleepMorningSummaryCard()
                     SleepFeelingCheckIn()
-                    SleepDebtMeterCard()
-                    EnergyScheduleCard()
                     AISleepPredictionCard()
                     AIPersonalizedGoalsView()
                     AISmartRecommendationsView()

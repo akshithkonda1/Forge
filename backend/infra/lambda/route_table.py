@@ -334,6 +334,11 @@ ROUTES: tuple[Route, ...] = (
         group=GROUP_ARIA,
     ),
     _route(
+        "POST", "/intelligence/orchestrate", "routes.intelligence",
+        lambda m, r: m.handle_post_intelligence_orchestrate(r.body, r.user_id),
+        group=GROUP_ARIA,
+    ),
+    _route(
         "POST", "/sleep/environment-check", "routes.sleep",
         lambda m, r: m.handle_post_sleep_environment_check(r.body, user_id=r.user_id),
         group=GROUP_ARIA, rate_limit=_WRITE("sleep-environment-check", 30),
