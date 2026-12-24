@@ -5,6 +5,8 @@ import ForgeCore
 struct HomeMorningCard: View {
     @EnvironmentObject var store: AppStore
     @ObservedObject private var patterns = AriaPersonalPatternStore.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var actionsAppeared = false
 
     private var card: AriaMorningCardBuilder.Card {
         patterns.lastCard ?? AriaMorningCardBuilder.build(
@@ -44,6 +46,7 @@ struct HomeMorningCard: View {
                 VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
                     ForEach(Array(card.actions.enumerated()), id: \.offset) { index, line in
                         let place = SurfaceTalk.morningPlace(for: line)
+                        let shown = actionsAppeared || reduceMotion
                         Button {
                             ForgeHaptics.play(.selection)
                             store.openSurface(place, ask: line)
@@ -52,10 +55,18 @@ struct HomeMorningCard: View {
                                 Text("\(index + 1)")
                                     .font(HomeType.micro)
                                     .monospacedDigit()
-                                    .foregroundStyle(Color.ember)
+                                    .foregroundStyle(Color.paper)
                                     .frame(width: 22, height: 22)
-                                    .background(Circle().fill(Color.ember.opacity(0.14)))
-                                    .overlay(Circle().stroke(Color.ember.opacity(0.32), lineWidth: 1))
+                                    .background(
+                                        Circle().fill(
+                                            LinearGradient(
+                                                colors: [Color.ember, Color.amber],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                    )
+                                    .shadow(color: Color.ember.opacity(0.35), radius: 4, x: 0, y: 1)
                                 Text(line)
                                     .font(HomeType.body)
                                     .foregroundStyle(Color.textPrimary)
@@ -81,9 +92,16 @@ struct HomeMorningCard: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(ForgePressStyle(scale: 0.985))
+                        .opacity(shown ? 1 : 0)
+                        .offset(y: shown ? 0 : 8)
+                        .animation(reduceMotion ? nil : ForgeMotion.gentle.delay(0.06 * Double(index)), value: actionsAppeared)
                         .accessibilityLabel("Action \(index + 1), \(line)")
                         .accessibilityHint(morningHint(place))
                     }
+                }
+                .onAppear {
+                    guard !actionsAppeared else { return }
+                    actionsAppeared = true
                 }
 
                 Text(card.reason)

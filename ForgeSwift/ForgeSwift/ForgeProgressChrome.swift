@@ -57,39 +57,138 @@ struct ForgeProgressRing<Center: View>: View {
 
     @State private var sweep: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let auraStore = ForgeAuraStore.shared
 
     private var target: CGFloat { ForgeProgressChrome.sweep(from: progress) }
 
     var body: some View {
         let ring = size - 24
-        ZStack {
-            Circle()
-                .stroke(Color.wellBorder, style: StrokeStyle(lineWidth: 1))
-                .frame(width: ring + 10, height: ring + 10)
-            Circle()
-                .stroke(ForgeProgressChrome.plate.opacity(0.16), style: StrokeStyle(lineWidth: stroke, lineCap: .round))
-                .frame(width: ring, height: ring)
-            if almostThere && sweep < 0.999 {
+        let aura = auraStore.aura
+        let style = auraStore.ringStyle
+        let glow = auraStore.glowIntensity
+        let orbitalPaused = reduceMotion || !auraStore.orbitalMotionEnabled
+
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: orbitalPaused)) { context in
+            let t = orbitalPaused ? 0.0 : context.date.timeIntervalSinceReferenceDate
+            let outerDeg = (t * 8.0).truncatingRemainder(dividingBy: 360.0)
+            let innerDeg = -(t * 14.0).truncatingRemainder(dividingBy: 360.0)
+            let breath = (orbitalPaused ? 0.14 : (0.11 + 0.06 * sin(t * 1.6))) * glow.washOpacity
+            let pulsePhase = orbitalPaused ? 0.0 : (t / 2.8).truncatingRemainder(dividingBy: 1.0)
+
+            ZStack {
+                // Breathing bioluminescent aura
                 Circle()
-                    .trim(from: sweep, to: 1)
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                aura.primary.opacity(breath),
+                                aura.secondary.opacity(breath * 0.48),
+                                Color.clear
+                            ],
+                            center: .center,
+                            startRadius: ring * 0.18,
+                            endRadius: size * 0.58
+                        )
+                    )
+                    .frame(width: size * 1.1, height: size * 1.1)
+                    .allowsHitTesting(false)
+
+                if style == .orbital {
+                    // Outer segmented orbital telemetry track
+                    Circle()
+                        .stroke(
+                            aura.secondary.opacity(0.32 * glow.washOpacity),
+                            style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [3, 9])
+                        )
+                        .frame(width: ring + 14, height: ring + 14)
+                        .rotationEffect(.degrees(outerDeg))
+
+                    // Counter-rotating dual telemetry arcs
+                    Circle()
+                        .trim(from: 0.05, to: 0.24)
+                        .stroke(aura.primary.opacity(0.42 * glow.washOpacity), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                        .frame(width: ring - 14, height: ring - 14)
+                        .rotationEffect(.degrees(innerDeg))
+
+                    Circle()
+                        .trim(from: 0.55, to: 0.74)
+                        .stroke(aura.secondary.opacity(0.36 * glow.washOpacity), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                        .frame(width: ring - 14, height: ring - 14)
+                        .rotationEffect(.degrees(innerDeg))
+                } else if style == .solarHalo {
+                    // Expanding concentric solar pulse wave
+                    if !orbitalPaused {
+                        Circle()
+                            .stroke(aura.primary.opacity((1.0 - pulsePhase) * 0.28 * glow.washOpacity), lineWidth: 1.5)
+                            .frame(width: ring + 12, height: ring + 12)
+                            .scaleEffect(0.94 + pulsePhase * 0.16)
+                    }
+
+                    // 24-tick radial corona dial
+                    ForEach(0..<24, id: \.self) { idx in
+                        let isMajor = idx % 6 == 0
+                        Capsule()
+                            .fill(isMajor ? aura.secondary.opacity(0.65) : aura.primary.opacity(0.26))
+                            .frame(width: isMajor ? 2 : 1.2, height: isMajor ? 7 : 4)
+                            .offset(y: -(ring / 2 + 9))
+                            .rotationEffect(.degrees(Double(idx) * 15 + outerDeg * 0.25))
+                    }
+                }
+
+                Circle()
+                    .stroke(Color.wellBorder, style: StrokeStyle(lineWidth: 1))
+                    .frame(width: ring + 10, height: ring + 10)
+                Circle()
+                    .stroke(ForgeProgressChrome.plate.opacity(0.16), style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+                    .frame(width: ring, height: ring)
+                if almostThere && sweep < 0.999 {
+                    Circle()
+                        .trim(from: sweep, to: 1)
+                        .stroke(
+                            ForgeProgressChrome.plate.opacity(0.22),
+                            style: StrokeStyle(lineWidth: stroke * 0.55, lineCap: .round)
+                        )
+                        .frame(width: ring, height: ring)
+                        .rotationEffect(.degrees(-90))
+                }
+                Circle()
+                    .trim(from: 0, to: sweep)
                     .stroke(
-                        ForgeProgressChrome.plate.opacity(0.22),
-                        style: StrokeStyle(lineWidth: stroke * 0.55, lineCap: .round)
+                        AngularGradient(
+                            gradient: Gradient(colors: [
+                                energy.opacity(0.65),
+                                aura.primary,
+                                aura.secondary,
+                                energy
+                            ]),
+                            center: .center,
+                            startAngle: .degrees(-90),
+                            endAngle: .degrees(-90 + Double(sweep) * 360)
+                        ),
+                        style: StrokeStyle(lineWidth: stroke, lineCap: .round)
                     )
                     .frame(width: ring, height: ring)
                     .rotationEffect(.degrees(-90))
+                    .shadow(
+                        color: aura.primary.opacity((eventGlow ? 0.54 : 0.26) * glow.washOpacity),
+                        radius: (eventGlow ? 12 : 6) * glow.shadowBoost
+                    )
+
+                if sweep > 0.03 {
+                    Circle()
+                        .fill(Color.paper.opacity(0.95))
+                        .frame(width: stroke * 0.44, height: stroke * 0.44)
+                        .shadow(color: aura.secondary.opacity(0.88), radius: 5 * glow.shadowBoost)
+                        .offset(y: -ring / 2)
+                        .rotationEffect(.degrees(Double(sweep) * 360))
+                }
+
+                center()
             }
-            Circle()
-                .trim(from: 0, to: sweep)
-                .stroke(
-                    energy,
-                    style: StrokeStyle(lineWidth: stroke, lineCap: .round)
-                )
-                .frame(width: ring, height: ring)
-                .rotationEffect(.degrees(-90))
-            center()
+            .frame(width: size, height: size)
         }
-        .frame(width: size, height: size)
+        .scaleEffect(eventGlow && !reduceMotion ? 1.028 : 1.0)
+        .animation(reduceMotion ? nil : ForgeMotion.snappy, value: eventGlow)
         .onAppear { applySweep(animated: !reduceMotion && animate) }
         .onChange(of: progress) { _, _ in
             applySweep(animated: !reduceMotion && animate)

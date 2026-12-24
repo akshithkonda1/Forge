@@ -413,9 +413,62 @@ final class HomeWhyTodayCopyTests: XCTestCase {
         XCTAssertEqual(line, headline)
     }
 
+    func testLoadingPlaceholderHoldsUntilPictureLands() {
+        // Launch refresh publishes idle -> loaded, never .loading; the
+        // placeholder must show in both until the picture arrives.
+        XCTAssertTrue(HomeWhyTodayCopy.isLoading(picture: nil, loadState: .idle))
+        XCTAssertTrue(HomeWhyTodayCopy.isLoading(picture: nil, loadState: .loaded))
+        XCTAssertFalse(HomeWhyTodayCopy.isLoading(picture: nil, loadState: .failed))
+    }
+
     func testCopyAvoidsBannedWording() {
         for text in [HomeWhyTodayCopy.loading] {
             XCTAssertFalse(text.lowercased().contains("recovery"))
         }
+    }
+}
+
+/// Missing Sleep/HRV days are stored as 0 upstream; the weekly chart must
+/// treat them as gaps, not zero readings (Bugbot, PR #721).
+final class WeeklyTrendGapTests: XCTestCase {
+
+    private func trend(day: Int, sleep: Double, hrv: Double, steps: Int = 0) -> WeeklyHealthTrend {
+        WeeklyHealthTrend(
+            date: Date(timeIntervalSince1970: TimeInterval(day) * 86_400),
+            steps: steps,
+            activeCalories: 0,
+            sleepHours: sleep,
+            avgHRV: hrv
+        )
+    }
+
+    func testZeroSleepAndHRVAreMissing() {
+        let gap = trend(day: 1, sleep: 0, hrv: 0)
+        XCTAssertTrue(TrendMetric.sleep.isMissing(gap))
+        XCTAssertTrue(TrendMetric.hrv.isMissing(gap))
+    }
+
+    func testZeroStepsIsARealReading() {
+        let sedentary = trend(day: 1, sleep: 7, hrv: 50, steps: 0)
+        XCTAssertFalse(TrendMetric.steps.isMissing(sedentary))
+        XCTAssertFalse(TrendMetric.activeCalories.isMissing(sedentary))
+        XCTAssertFalse(TrendMetric.sleep.isMissing(sedentary))
+    }
+
+    func testObservedRunsBreakAtGaps() {
+        let trends = [
+            trend(day: 0, sleep: 7, hrv: 50),
+            trend(day: 1, sleep: 0, hrv: 0),
+            trend(day: 2, sleep: 8, hrv: 55),
+            trend(day: 3, sleep: 7.5, hrv: 52),
+            trend(day: 4, sleep: 0, hrv: 0),
+        ]
+        let runs = TrendMetric.sleep.observedRuns(trends)
+        XCTAssertEqual(runs.map(\.count), [1, 2])
+    }
+
+    func testAllMissingYieldsNoRuns() {
+        let trends = [trend(day: 0, sleep: 0, hrv: 0), trend(day: 1, sleep: 0, hrv: 0)]
+        XCTAssertTrue(TrendMetric.hrv.observedRuns(trends).isEmpty)
     }
 }

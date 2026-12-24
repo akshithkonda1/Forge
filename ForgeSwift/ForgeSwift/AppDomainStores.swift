@@ -211,6 +211,7 @@ final class HealthDataStore {
     var lastCloudSyncAt: Date? = nil
     var remoteSleepInsight: String? = nil
     var remoteProgressReview: String? = nil
+    var orchestratedPredictions: PredictiveOrchestrationResponse? = nil
 }
 
 /// Today's plan and the live workout session.

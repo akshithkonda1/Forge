@@ -39,10 +39,8 @@ struct EnergySchedule {
     let energyFloor: Double
     let energySpan: Double
 
-    /// Fewer nights than this and the estimate is guesswork wearing a chart.
-    /// Matches the threshold `CircadianRhythm.sleepNeedHours` uses before it
-    /// will commit to anything beyond the population default.
-    static let minimumNights = 5
+    /// Ready to model after 2 nights to match Forge's 2-day multi-source calibration.
+    static let minimumNights = 2
 
     /// Below this, bedtimes vary so much that there is no single phase to
     /// report. Saying so is the correct output — see `unreliableNote`.
@@ -260,6 +258,7 @@ struct EnergyScheduleCard: View {
                     .frame(height: ForgeUX.hairline)
                     .accessibilityHidden(true)
                 chart(schedule)
+                circadianMilestonesStrip(schedule)
                 if !schedule.isReliable {
                     hedge(schedule)
                 }
@@ -270,6 +269,7 @@ struct EnergyScheduleCard: View {
             }
         }
         .forgeContentCard(tint: .steel)
+        .forgeLuminousBorder(cornerRadius: FDS.Radius.xl)
         .animation(reduceMotion ? nil : ForgeMotion.snappy, value: schedule?.debtHours)
         .forgeHaptic(.selection, trigger: scrubWindow)
         .onAppear {
@@ -389,8 +389,15 @@ struct EnergyScheduleCard: View {
     // ------------------------------------------------------------
 
     private func chart(_ schedule: EnergySchedule) -> some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
+        let melatoninSinceWake = CircadianRhythm.normalizedHour(schedule.melatoninHour - schedule.phase.wakeHour)
+        let melatoninXFraction = min(1, max(0, melatoninSinceWake / 24.0))
+
+        return VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
             GeometryReader { geo in
+                let melatoninStart = geo.size.width * CGFloat(melatoninXFraction)
+                let sleepStart = x(schedule.awakeSpan, geo.size.width)
+                let melatoninWidth = max(0, sleepStart - melatoninStart)
+
                 ZStack(alignment: .topLeading) {
                     // Subtle horizontal grid — 3 lines so the curve has a reference without a y-axis to read.
                     VStack(spacing: 0) {
@@ -400,11 +407,30 @@ struct EnergyScheduleCard: View {
                             if i < 2 { Spacer() }
                         }
                     }
+
+                    // Melatonin Window band leading into biological night
+                    if melatoninWidth > 4 {
+                        Rectangle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.indigo.opacity(0.04), Color.indigo.opacity(0.18)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: melatoninWidth, height: geo.size.height)
+                            .offset(x: melatoninStart)
+                    }
+
                     sleepShade(schedule, size: geo.size)
                     areaPath(schedule, size: geo.size)
                         .fill(
                             LinearGradient(
-                                colors: [Color.steel.opacity(0.30), Color.steel.opacity(0.02)],
+                                colors: [
+                                    Color.amber.opacity(0.24),
+                                    Color.steel.opacity(0.18),
+                                    Color.indigo.opacity(0.02)
+                                ],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -413,16 +439,21 @@ struct EnergyScheduleCard: View {
                     linePath(schedule, size: geo.size)
                         .trim(from: 0, to: drawProgress)
                         .stroke(
-                            Color.steel,
-                            style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+                            LinearGradient(
+                                colors: [Color.steel, Color.amber, Color.vitality, Color.indigo],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)
                         )
+                        .shadow(color: Color.steel.opacity(0.38), radius: 5, x: 0, y: 2)
                     marker(schedule, size: geo.size)
                         .opacity(drawProgress)
                 }
                 .contentShape(Rectangle())
                 .gesture(scrubGesture(schedule, width: geo.size.width))
             }
-            .frame(height: ForgeLayout.scaledCap(plotHeightSize, base: 132))
+            .frame(height: ForgeLayout.scaledCap(plotHeightSize, base: 138))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(chartDescription(schedule))
 
@@ -439,6 +470,73 @@ struct EnergyScheduleCard: View {
                 Spacer(minLength: 0)
             }
         }
+    }
+
+    private func circadianMilestonesStrip(_ schedule: EnergySchedule) -> some View {
+        let peak = schedule.samples.max { $0.energy < $1.energy }
+        let dip = schedule.samples
+            .filter { $0.sinceWake > 2 && $0.sinceWake < schedule.awakeSpan - 2 }
+            .min { $0.energy < $1.energy }
+
+        return HStack(spacing: FDS.Spacing.sm) {
+            milestoneTile(
+                icon: "sun.max.fill",
+                label: "Peak",
+                time: peak.map { clockLabel($0.clockHour) } ?? "—",
+                tint: .amber
+            )
+            milestoneTile(
+                icon: "moon.haze.fill",
+                label: "Dip",
+                time: dip.map { clockLabel($0.clockHour) } ?? "—",
+                tint: .steel
+            )
+            milestoneTile(
+                icon: "sparkles",
+                label: "Melatonin",
+                time: clockLabel(schedule.melatoninHour),
+                tint: .indigo
+            )
+        }
+    }
+
+    private func milestoneTile(icon: String, label: String, time: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(label.uppercased())
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                    .tracking(0.5)
+            }
+            Text(time)
+                .font(HomeType.label)
+                .monospacedDigit()
+                .foregroundStyle(Color.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, FDS.Spacing.sm)
+        .padding(.vertical, FDS.Spacing.xs)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [tint.opacity(0.12), Color.surface.opacity(0.65)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
+                .stroke(tint.opacity(0.24), lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label) around \(time)")
     }
 
     // ------------------------------------------------------------
@@ -550,11 +648,17 @@ struct EnergyScheduleCard: View {
                 .frame(width: 1, height: size.height)
                 .offset(x: position)
             Circle()
+                .fill(tint.opacity(0.24))
+                .frame(width: scrubbing ? 20 : 16, height: scrubbing ? 20 : 16)
+                .offset(x: position - (scrubbing ? 10 : 8),
+                        y: markerY - (scrubbing ? 10 : 8))
+            Circle()
                 .fill(tint)
-                .frame(width: scrubbing ? 11 : 8, height: scrubbing ? 11 : 8)
+                .frame(width: scrubbing ? 11 : 8.5, height: scrubbing ? 11 : 8.5)
                 .overlay(Circle().stroke(Color.surface, lineWidth: 2))
-                .offset(x: position - (scrubbing ? 5.5 : 4),
-                        y: markerY - (scrubbing ? 5.5 : 4))
+                .shadow(color: tint.opacity(0.6), radius: 4)
+                .offset(x: position - (scrubbing ? 5.5 : 4.25),
+                        y: markerY - (scrubbing ? 5.5 : 4.25))
         }
         .animation(reduceMotion ? nil : ForgeMotion.snappy, value: scrubbing)
     }

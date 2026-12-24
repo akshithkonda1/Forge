@@ -78,6 +78,28 @@ struct ReadinessForecastCard: View {
                 }
             }
 
+            if let orchestrated = store.health.orchestratedPredictions, !compact {
+                let neuralOn = orchestrated.neuralGate?.active == true
+                VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                    HStack {
+                        Text(neuralOn ? "ARIA · NEURAL + LOGIC" : "ARIA · LOGIC ENGINE")
+                            .font(HomeType.micro)
+                            .foregroundColor(neuralOn ? .vitality : .steel)
+                            .tracking(0.8)
+                        Spacer()
+                        Text("\(orchestrated.modelsActive.count) models · \(Int((orchestrated.overallConfidence * 100).rounded()))%")
+                            .font(HomeType.micro)
+                            .monospacedDigit()
+                            .foregroundColor(.textTertiary)
+                    }
+                    Text(orchestrated.prioritizedAction)
+                        .font(HomeType.body)
+                        .foregroundColor(.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .forgeWell()
+            }
+
             Button {
                 store.openChat(with: HomeInsightFlow.tomorrowPrompt(picture: picture), voice: false)
             } label: {
