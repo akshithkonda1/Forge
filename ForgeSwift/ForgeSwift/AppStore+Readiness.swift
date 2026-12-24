@@ -228,7 +228,7 @@ extension AppStore {
     func refreshOrchestratedPredictions() async {
         let sleepMinutes = health.dailyMetrics.totalSleep
         let iso = ISO8601DateFormatter()
-        let sleepNights: [PredictiveOrchestrationRequest.SleepNightInput] = health.sleepData.prefix(14).compactMap { night in
+        let sleepNights: [PredictiveOrchestrationRequest.SleepNightInput] = health.sleepData.prefix(14).compactMap { night -> PredictiveOrchestrationRequest.SleepNightInput? in
             guard night.totalHours > 0 else { return nil }
             let end = night.wakeTime ?? ForgeDates.parse(night.date) ?? Date()
             let start = night.bedTime ?? end.addingTimeInterval(-night.totalHours * 3600)
