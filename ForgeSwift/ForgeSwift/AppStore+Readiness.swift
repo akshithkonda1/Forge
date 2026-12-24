@@ -241,6 +241,8 @@ extension AppStore {
         let cycle = MenstrualHealthStore.shared
         let isLuteal: Bool? = cycle.settings.enabled ? (cycle.snapshot.phase == .luteal) : nil
         let req = PredictiveOrchestrationRequest(
+            sources: health.metricSources,
+            neuralEnabled: !profile.quietMode,
             currentReadiness: health.readiness.hasScore ? health.readiness.overall : 0,
             sleepMinutes: sleepMinutes,
             sleepNeedMinutes: 480,

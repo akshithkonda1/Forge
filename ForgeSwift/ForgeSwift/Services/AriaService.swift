@@ -908,6 +908,8 @@ struct PredictiveOrchestrationRequest: Codable, Sendable {
         let asleepHours: Double
     }
 
+    let sources: [String]
+    let neuralEnabled: Bool?
     let currentReadiness: Int
     let sleepMinutes: Int
     let sleepNeedMinutes: Int
@@ -921,6 +923,25 @@ struct PredictiveOrchestrationRequest: Codable, Sendable {
 }
 
 struct PredictiveOrchestrationResponse: Codable, Sendable, Equatable {
+    struct NeuralGatePayload: Codable, Sendable, Equatable {
+        let active: Bool
+        let reason: String
+        let sourcesCount: Int
+    }
+
+    struct NeuralPredictionPayload: Codable, Sendable, Equatable {
+        let architecture: String
+        let recoveryIndex: Double
+        let strainCapacity: Double
+        let sleepUrgency: Double
+    }
+
+    struct LogicalInferencePayload: Codable, Sendable, Equatable {
+        let rulesFired: [String]
+        let guardrailActive: Bool
+        let logicalPosture: String
+    }
+
     struct LearnerStatePayload: Codable, Sendable, Equatable {
         let tdAlpha: Double
         let calibration: Double
@@ -938,10 +959,14 @@ struct PredictiveOrchestrationResponse: Codable, Sendable, Equatable {
     }
 
     let schemaVersion: String
+    let executionMode: String?
     let modelsActive: [String]
     let overallConfidence: Double
     let unifiedHeadline: String
     let prioritizedAction: String
+    let neuralGate: NeuralGatePayload?
+    let neuralPrediction: NeuralPredictionPayload?
+    let logicalInference: LogicalInferencePayload?
     let circadian: CircadianPayload?
     let learnerState: LearnerStatePayload
 }

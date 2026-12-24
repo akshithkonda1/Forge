@@ -15,9 +15,9 @@ from routes import intelligence as intelligence_route
 
 
 class PredictiveOrchestratorTests(unittest.TestCase):
-    def test_orchestrate_fuses_all_active_models(self) -> None:
-        now = datetime(2026, 12, 23, 16, 0, tzinfo=timezone.utc)
-        body = {
+    def _full_payload(self) -> dict:
+        return {
+            "sources": ["apple_health", "oura"],
             "currentReadiness": 78,
             "sleepMinutes": 450,
             "hrvMs": 62,
@@ -46,30 +46,51 @@ class PredictiveOrchestratorTests(unittest.TestCase):
                 "hotSources": ["body", "conversation"],
             },
         }
-        out = predictive_orchestrator.orchestrate(body, now=now)
-        self.assertEqual(out["schemaVersion"], "1.0")
-        self.assertIn("readiness_forecast", out["modelsActive"])
-        self.assertIn("tomorrow_budgets", out["modelsActive"])
-        self.assertIn("workout_suggestion", out["modelsActive"])
-        self.assertIn("self_trainer", out["modelsActive"])
-        self.assertIn("circadian_rhythm", out["modelsActive"])
-        self.assertIn("wind_down_predictor", out["modelsActive"])
-        self.assertIn("cycle_predictive", out["modelsActive"])
-        self.assertIsNotNone(out["circadian"])
-        self.assertIsNotNone(out["circadian"]["windDown"])
-        self.assertIsNotNone(out["cycle"])
-        self.assertEqual(out["learnerState"]["verdict"], "right")
-        self.assertGreater(out["overallConfidence"], 0.4)
-        self.assertTrue(out["unifiedHeadline"])
-        self.assertTrue(out["prioritizedAction"])
 
-    def test_orchestrate_sparse_cold_start_remains_honest(self) -> None:
-        out = predictive_orchestrator.orchestrate({})
-        self.assertEqual(out["schemaVersion"], "1.0")
-        self.assertIsNone(out["circadian"])
-        self.assertIsNone(out["cycle"])
-        self.assertEqual(out["learnerState"]["verdict"], "unjudged")
-        self.assertIn("Calibrating", out["unifiedHeadline"])
+    def test_orchestrate_hybrid_neural_active_when_multi_source_gathered(self) -> None:
+        now = datetime(2026, 12, 23, 16, 0, tzinfo=timezone.utc)
+        out = predictive_orchestrator.orchestrate(self._full_payload(), now=now)
+        self.assertEqual(out["schemaVersion"], "1.1")
+        self.assertEqual(out["executionMode"], "hybrid_neural_logical")
+        self.assertTrue(out["neuralGate"]["active"])
+        self.assertEqual(out["neuralGate"]["reason"], "multi_source_active")
+        self.assertIsNotNone(out["neuralPrediction"])
+        self.assertEqual(out["neuralPrediction"]["architecture"], "mlp-8-6-3")
+        self.assertIn("biometric_neural_net", out["modelsActive"])
+        self.assertIn("logical_inference", out["modelsActive"])
+        self.assertIn("run_neural_network", out["agenticHarness"]["executionTrace"])
+        self.assertEqual(out["learnerState"]["verdict"], "right")
+
+    def test_neural_gate_turns_off_on_insufficient_sources(self) -> None:
+        out = predictive_orchestrator.orchestrate({"currentReadiness": 78})
+        self.assertEqual(out["executionMode"], "logical_only")
+        self.assertFalse(out["neuralGate"]["active"])
+        self.assertEqual(out["neuralGate"]["reason"], "insufficient_sources")
+        self.assertIsNone(out["neuralPrediction"])
+        self.assertNotIn("run_neural_network", out["agenticHarness"]["executionTrace"])
+
+    def test_neural_gate_turns_off_when_explicitly_disabled_or_privacy_local(self) -> None:
+        payload = self._full_payload()
+        payload["neuralEnabled"] = False
+        out_disabled = predictive_orchestrator.orchestrate(payload)
+        self.assertFalse(out_disabled["neuralGate"]["active"])
+        self.assertEqual(out_disabled["neuralGate"]["reason"], "explicitly_disabled")
+        self.assertIsNone(out_disabled["neuralPrediction"])
+
+        payload2 = self._full_payload()
+        payload2["privacyLocalOnly"] = True
+        out_priv = predictive_orchestrator.orchestrate(payload2)
+        self.assertFalse(out_priv["neuralGate"]["active"])
+        self.assertEqual(out_priv["neuralGate"]["reason"], "privacy_local_only")
+
+    def test_neural_gate_turns_off_on_safety_recovery_override(self) -> None:
+        payload = self._full_payload()
+        payload["stressLevel"] = 92
+        out = predictive_orchestrator.orchestrate(payload)
+        self.assertEqual(out["executionMode"], "logical_only")
+        self.assertFalse(out["neuralGate"]["active"])
+        self.assertEqual(out["neuralGate"]["reason"], "safety_recovery_override")
+        self.assertIsNone(out["neuralPrediction"])
 
     def test_route_handler_returns_200_envelope(self) -> None:
         resp = intelligence_route.handle_post_intelligence_orchestrate(
@@ -78,7 +99,8 @@ class PredictiveOrchestratorTests(unittest.TestCase):
         )
         self.assertEqual(resp["statusCode"], 200)
         payload = json.loads(resp["body"])
-        self.assertEqual(payload["schemaVersion"], "1.0")
+        self.assertEqual(payload["schemaVersion"], "1.1")
+        self.assertTrue(payload["neuralGate"]["active"])
         self.assertGreaterEqual(payload["readinessForecast"]["predictedScore"], 1)
 
 

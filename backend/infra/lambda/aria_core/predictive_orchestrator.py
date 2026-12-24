@@ -1,22 +1,28 @@
-"""Unified Predictive Learning Orchestrator for ARIA and Forge.
+"""Hybrid Predictive Learning Orchestrator for ARIA and Forge.
 
-Wires together every predictive and learning model in ``aria_core`` into one
-deterministic, stateless, stdlib-only orchestration pass:
+Combines four coordinated layers in one deterministic, stateless, stdlib-only pass:
 
-1. ``readiness_forecast`` — tomorrow-morning readiness, posture & drivers
-2. ``tomorrow_budgets`` — body-budget vs. people-budget constraint
-3. ``circadian_rhythm`` — sleep need, sleep debt, energy window & melatonin onset
-4. ``wind_down_predictor`` — tonight's wind-down & bedtime window
-5. ``predictive`` — Cycle Health phase, next period & fertile window (optional)
-6. ``workout_suggestion`` — readiness- & QoL-aware training zone & type
-7. ``self_trainer`` — TD/RPROP meta-learning calibration & source attribution
+1. **Multi-Source Data Gatherer** — collects and validates signals across
+   wearables/HealthKit, sleep architecture, training load, cycle health, and
+   ARIA learner state.
+2. **Context-Gated Neural Network** — a pure-Python 3-layer MLP (8 -> 6 -> 3)
+   that runs **only once multiple data sources are gathered**, and can be
+   independently turned ON or OFF based on context (source count, explicit
+   ``neuralEnabled`` / ``privacyLocalOnly`` flags, or safety/recovery override).
+3. **Logical Inference Engine** — symbolic & physiological rule engine fusing
+   ``readiness_forecast``, ``tomorrow_budgets``, ``circadian_rhythm``,
+   ``wind_down_predictor``, ``predictive`` (cycle), ``workout_suggestion``, and
+   ``self_trainer``, enforcing hard safety/physiological guardrails over neural
+   outputs.
+4. **Agentic Harness** — plans the execution graph, records the step-by-step
+   trace, and synthesizes the final coaching action and confidence.
 
-Never persists raw health samples or cycle data server-side. Pure request-scoped
-synthesis with epistemic honesty: missing inputs stay absent/low-confidence.
+Never persists raw health samples or cycle data server-side.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -57,6 +63,132 @@ def _parse_dt(value: Any) -> datetime | None:
             return None
     return None
 
+
+def _sigmoid(x: float) -> float:
+    x_clamped = max(-20.0, min(20.0, x))
+    return 1.0 / (1.0 + math.exp(-x_clamped))
+
+
+# ---------------------------------------------------------------------------
+# Layer 1: Multi-Source Data Gatherer
+# ---------------------------------------------------------------------------
+
+def _gather_multi_source_context(raw: dict[str, Any]) -> dict[str, Any]:
+    """Identify which distinct data sources are actually gathered and non-empty."""
+    declared_sources = [str(s).strip() for s in (raw.get("sources") or []) if str(s).strip()]
+    inferred: list[str] = list(dict.fromkeys(declared_sources))
+
+    readiness = _opt_int(raw.get("currentReadiness") if raw.get("currentReadiness") is not None else raw.get("readiness")) or 0
+    sleep_minutes = _opt_int(raw.get("sleepMinutes")) or 0
+    hrv_ms = _opt_int(raw.get("hrvMs") if raw.get("hrvMs") is not None else raw.get("hrv")) or 0
+    resting_hr = _opt_int(raw.get("restingHr")) or 0
+    today_strain = _opt_float(raw.get("todayStrain")) or 0.0
+    sleep_nights = raw.get("sleepNights") or raw.get("sleep_nights")
+    raw_cycle = raw.get("cycle")
+
+    if (readiness > 0 or hrv_ms > 0 or resting_hr > 0) and "biometrics" not in inferred:
+        inferred.append("biometrics")
+    if (sleep_minutes > 0 or (isinstance(sleep_nights, list) and len(sleep_nights) >= 2)) and "sleep" not in inferred:
+        inferred.append("sleep")
+    if today_strain > 0 and "training" not in inferred:
+        inferred.append("training")
+    if isinstance(raw_cycle, dict) and raw_cycle and "cycle" not in inferred:
+        inferred.append("cycle")
+
+    ready = len(inferred) >= 2 and (readiness > 0 or sleep_minutes > 0 or hrv_ms > 0)
+    return {
+        "sourcesPresent": inferred,
+        "sourceCount": len(inferred),
+        "dataGatheredReady": ready,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Layer 2: Context-Gated Neural Network (8 -> 6 -> 3 MLP)
+# ---------------------------------------------------------------------------
+
+# Fixed deterministic weights for the 3-layer physiological MLP:
+# Inputs (8): readiness_norm, sleep_norm, hrv_norm, rhr_inv_norm, strain_norm,
+#             stress_inv_norm, sleep_debt_inv_norm, luteal_flag
+_W1: tuple[tuple[float, ...], ...] = (
+    (0.75, 0.55, 0.60, 0.40, -0.35, 0.30, 0.35, -0.10),
+    (0.40, 0.70, 0.35, 0.25, -0.20, 0.25, 0.65, -0.05),
+    (0.65, 0.30, 0.75, 0.50, -0.55, 0.40, 0.20, -0.15),
+    (-0.20, -0.45, -0.15, -0.10, 0.65, -0.30, -0.70, 0.15),
+    (0.50, 0.45, 0.40, 0.35, 0.25, 0.20, 0.25, -0.05),
+    (0.30, 0.60, 0.25, 0.20, -0.40, 0.55, 0.45, -0.10),
+)
+_B1: tuple[float, ...] = (-0.45, -0.35, -0.40, 0.25, -0.30, -0.35)
+
+# Outputs (3): recoveryIndex, strainCapacity, sleepUrgency
+_W2: tuple[tuple[float, ...], ...] = (
+    (0.85, 0.45, 0.75, -0.40, 0.35, 0.45),
+    (0.65, 0.30, 0.85, -0.55, 0.50, 0.30),
+    (-0.45, -0.75, -0.30, 0.85, -0.20, -0.50),
+)
+_B2: tuple[float, ...] = (-0.25, -0.35, 0.10)
+
+
+def _evaluate_neural_gate(
+    raw: dict[str, Any],
+    gathered: dict[str, Any],
+    stress_level: int | None,
+    readiness: int,
+) -> tuple[bool, str]:
+    """Independently decide whether the neural net should run in this context."""
+    if raw.get("neuralEnabled") is False:
+        return False, "explicitly_disabled"
+    if raw.get("privacyLocalOnly") is True:
+        return False, "privacy_local_only"
+    if not gathered["dataGatheredReady"]:
+        return False, "insufficient_sources"
+    if (stress_level is not None and stress_level >= 85) or (0 < readiness < 30):
+        return False, "safety_recovery_override"
+    return True, "multi_source_active"
+
+
+def _run_neural_network(
+    *,
+    readiness: int,
+    sleep_minutes: int,
+    sleep_need_minutes: int,
+    hrv_ms: int,
+    resting_hr: int,
+    today_strain: float,
+    stress_level: int | None,
+    sleep_debt_hours: float,
+    is_luteal: bool | None,
+) -> dict[str, Any]:
+    """Pure-Python 3-layer MLP inference over normalized multi-source features."""
+    x = (
+        max(0.0, min(1.0, readiness / 100.0)),
+        max(0.0, min(1.2, sleep_minutes / max(300.0, float(sleep_need_minutes)))),
+        max(0.0, min(1.0, hrv_ms / 100.0)) if hrv_ms > 0 else 0.5,
+        max(0.0, min(1.0, (90.0 - resting_hr) / 45.0)) if resting_hr > 0 else 0.5,
+        max(0.0, min(1.0, today_strain / 21.0)),
+        max(0.0, min(1.0, (100.0 - stress_level) / 100.0)) if stress_level is not None else 0.6,
+        max(0.0, min(1.0, 1.0 - (sleep_debt_hours / 8.0))),
+        1.0 if is_luteal else 0.0,
+    )
+    hidden = [
+        math.tanh(sum(w * xi for w, xi in zip(row, x)) + b)
+        for row, b in zip(_W1, _B1)
+    ]
+    out = [
+        _sigmoid(sum(w * hi for w, hi in zip(row, hidden)) + b)
+        for row, b in zip(_W2, _B2)
+    ]
+    return {
+        "architecture": "mlp-8-6-3",
+        "recoveryIndex": round(out[0], 3),
+        "strainCapacity": round(out[1], 3),
+        "sleepUrgency": round(out[2], 3),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Layer 3: Logical Inference Engine & Self-Trainer
+# ---------------------------------------------------------------------------
 
 @dataclass
 class _LearnerSnapshot:
@@ -142,11 +274,7 @@ def _orchestrate_circadian(body: dict[str, Any], now: datetime) -> dict[str, Any
         if asleep_h is None or asleep_h <= 0:
             continue
         if start is not None and end is not None:
-            nights.append(cr.Night(
-                onset=start,
-                wake=end,
-                asleep_hours=asleep_h,
-            ))
+            nights.append(cr.Night(onset=start, wake=end, asleep_hours=asleep_h))
             onsets.append(start)
         sleep_mins.append(asleep_h * 60.0)
 
@@ -216,8 +344,42 @@ def _orchestrate_cycle(body: dict[str, Any]) -> dict[str, Any] | None:
     return forecast.to_dict()
 
 
+def _logical_inference_engine(
+    *,
+    forecast_obj: rf.Forecast,
+    budgets_obj: tb.Snapshot,
+    circadian_out: dict[str, Any] | None,
+    cycle_out: dict[str, Any] | None,
+    neural_out: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Symbolic & physiological rule engine with hard guardrails."""
+    rules_fired: list[str] = [f"posture:{forecast_obj.posture}", f"budget:{budgets_obj.constraint}"]
+    guardrail_active = forecast_obj.posture in (rf.PROTECT, rf.REST)
+
+    if circadian_out is not None and float(circadian_out.get("sleepDebtHours", 0)) >= 2.0:
+        rules_fired.append("circadian:sleep_debt_recovery")
+    if cycle_out is not None:
+        rules_fired.append(f"cycle:{cycle_out.get('phase', 'unknown')}")
+
+    if neural_out is not None:
+        if guardrail_active and float(neural_out["strainCapacity"]) > 0.65:
+            rules_fired.append("guardrail:logical_cap_overrode_neural_strain")
+        else:
+            rules_fired.append("fusion:neural_logical_aligned")
+
+    return {
+        "rulesFired": rules_fired,
+        "guardrailActive": guardrail_active,
+        "logicalPosture": forecast_obj.posture,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Layer 4: Agentic Harness Entrypoint
+# ---------------------------------------------------------------------------
+
 def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = None) -> dict[str, Any]:
-    """Run all ARIA & Forge predictive learning models in a single coordinated pass."""
+    """Execute the Agentic + Logical + Context-Gated Neural Net orchestrator."""
     raw = body if isinstance(body, dict) else {}
     instant = now or _parse_dt(raw.get("now")) or datetime.now(timezone.utc)
 
@@ -236,18 +398,21 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
     stance = str(raw.get("stance") or "steady").strip() or "steady"
     people_energy = str(raw.get("peopleEnergy") or "normal").strip() or "normal"
 
-    # 1. Cycle predictive model (if enabled/provided)
+    # Step 1: Gather multi-source context
+    gathered = _gather_multi_source_context(raw)
+    execution_trace: list[str] = ["gather_sources"]
+
+    # Step 2: Run domain predictive models
     cycle_out = _orchestrate_cycle(raw)
     is_luteal: bool | None = raw.get("isLutealPhase") if isinstance(raw.get("isLutealPhase"), bool) else None
     if is_luteal is None and cycle_out is not None:
         is_luteal = str(cycle_out.get("phase") or "").lower() == "luteal"
 
-    # 2. Circadian rhythm & wind-down predictor
     circadian_out = _orchestrate_circadian(raw, instant)
+    sleep_debt_hours = float(circadian_out["sleepDebtHours"]) if circadian_out is not None else 0.0
     if circadian_out is not None and raw.get("sleepNeedMinutes") is None:
         sleep_need_minutes = int(round(float(circadian_out["sleepNeedHours"]) * 60.0))
 
-    # 3. Tomorrow readiness forecast
     forecast_obj = rf.forecast(
         rf.ForecastInput(
             current_readiness=readiness,
@@ -265,13 +430,7 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
             readiness_baseline=readiness_baseline,
         )
     )
-    forecast_dict = forecast_obj.to_dict()
-
-    # 4. Tomorrow's two budgets
     budgets_obj = tb.snapshot(forecast_obj.posture, stance, people_energy)
-    budgets_dict = budgets_obj.to_dict()
-
-    # 5. Adaptive workout suggestion
     watch_ctx = WatchContext(
         readiness_overall=readiness if readiness > 0 else None,
         readiness_confidence=0.85 if readiness > 0 else 0.0,
@@ -279,32 +438,67 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         sleep_minutes=float(sleep_minutes) if sleep_minutes > 0 else None,
     )
     workout_obj = ws.suggest(watch_ctx)
-    workout_dict = workout_obj.to_dict()
 
-    # 6. ARIA self-trainer & contextual calibration
+    # Step 3: Context-gated Neural Net (runs only once multi-source data is gathered & gate is ON)
+    execution_trace.append("evaluate_neural_gate")
+    neural_active, gate_reason = _evaluate_neural_gate(raw, gathered, stress_level, readiness)
+    neural_out: dict[str, Any] | None = None
+    if neural_active:
+        execution_trace.append("run_neural_network")
+        neural_out = _run_neural_network(
+            readiness=readiness,
+            sleep_minutes=sleep_minutes,
+            sleep_need_minutes=sleep_need_minutes,
+            hrv_ms=hrv_ms,
+            resting_hr=resting_hr,
+            today_strain=today_strain,
+            stress_level=stress_level,
+            sleep_debt_hours=sleep_debt_hours,
+            is_luteal=is_luteal,
+        )
+
+    # Step 4: Logical Inference Engine + Guardrails
+    execution_trace.append("run_logical_inference")
+    logical_out = _logical_inference_engine(
+        forecast_obj=forecast_obj,
+        budgets_obj=budgets_obj,
+        circadian_out=circadian_out,
+        cycle_out=cycle_out,
+        neural_out=neural_out,
+    )
+
+    # Step 5: Self-trainer calibration
+    execution_trace.append("calibrate_self_trainer")
     raw_learner = raw.get("learner") if isinstance(raw.get("learner"), dict) else {}
-    learner_out = _run_self_trainer_step(raw_learner, has_body_signal=(readiness > 0 or sleep_minutes > 0 or hrv_ms > 0))
+    learner_out = _run_self_trainer_step(
+        raw_learner,
+        has_body_signal=(readiness > 0 or sleep_minutes > 0 or hrv_ms > 0),
+    )
 
-    # Track active models & fused confidence
-    models_active = ["readiness_forecast", "tomorrow_budgets", "workout_suggestion", "self_trainer"]
+    # Step 6: Agentic synthesis
+    execution_trace.append("synthesize_action")
+    models_active = ["logical_inference", "readiness_forecast", "tomorrow_budgets", "workout_suggestion", "self_trainer"]
     if circadian_out is not None:
         models_active.append("circadian_rhythm")
         if circadian_out.get("windDown") is not None:
             models_active.append("wind_down_predictor")
     if cycle_out is not None:
         models_active.append("cycle_predictive")
+    if neural_out is not None:
+        models_active.append("biometric_neural_net")
 
     conf_map = {"high": 0.88, "medium": 0.68, "low": 0.42}
     base_conf = conf_map.get(forecast_obj.confidence, 0.5)
     cal_blend = float(learner_out["calibration"])
-    overall_confidence = round(max(0.25, min(0.98, 0.65 * base_conf + 0.35 * cal_blend)), 3)
+    neural_bonus = 0.04 if neural_out is not None else 0.0
+    overall_confidence = round(max(0.25, min(0.98, 0.62 * base_conf + 0.34 * cal_blend + neural_bonus)), 3)
 
-    # Fused headline & prioritized action across all active models
     if forecast_obj.posture in (rf.PROTECT, rf.REST):
         prioritized_action = budgets_obj.coaching_line or forecast_obj.recommendation
-    elif circadian_out is not None and float(circadian_out.get("sleepDebtHours", 0)) >= 2.0:
-        debt_h = circadian_out["sleepDebtHours"]
-        prioritized_action = f"Protect tonight's wind-down to trim {debt_h:.1f}h of sleep debt before tomorrow's session."
+    elif neural_out is not None and float(neural_out["sleepUrgency"]) >= 0.72:
+        prioritized_action = "Neural + circadian signals flag high sleep urgency — prioritize an early wind-down tonight."
+    elif circadian_out is not None and sleep_debt_hours >= 2.0:
+        prioritized_action = f"Protect tonight's wind-down to trim {sleep_debt_hours:.1f}h of sleep debt before tomorrow's session."
     else:
         prioritized_action = workout_obj.reason
 
@@ -315,16 +509,29 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
     )
 
     return {
-        "schemaVersion": "1.0",
+        "schemaVersion": "1.1",
         "generatedAt": instant.isoformat(),
+        "executionMode": "hybrid_neural_logical" if neural_active else "logical_only",
         "modelsActive": models_active,
         "overallConfidence": overall_confidence,
         "unifiedHeadline": unified_headline,
         "prioritizedAction": prioritized_action,
-        "readinessForecast": forecast_dict,
-        "tomorrowBudgets": budgets_dict,
+        "gatheredSources": gathered,
+        "neuralGate": {
+            "active": neural_active,
+            "reason": gate_reason,
+            "sourcesCount": gathered["sourceCount"],
+        },
+        "neuralPrediction": neural_out,
+        "logicalInference": logical_out,
+        "agenticHarness": {
+            "executionTrace": execution_trace,
+            "stepsExecuted": len(execution_trace),
+        },
+        "readinessForecast": forecast_obj.to_dict(),
+        "tomorrowBudgets": budgets_obj.to_dict(),
         "circadian": circadian_out,
         "cycle": cycle_out,
-        "trainingGuidance": workout_dict,
+        "trainingGuidance": workout_obj.to_dict(),
         "learnerState": learner_out,
     }
