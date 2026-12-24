@@ -232,6 +232,9 @@ class ObserveRouteWiringTests(unittest.TestCase):
         self.assertNotIn("user_id", escalation)
         self.assertNotIn("values", escalation.get("provenance") or {})
         self.assertNotIn("values", out["emergency"].get("provenance") or {})
+        joined = " ".join(rows[0].get("reasons") or [])
+        self.assertNotRegex(joined, r"\d+\s*bpm")
+        self.assertNotIn("0 bpm", joined)
 
     def test_observe_does_not_escalate_on_glitch(self):
         uid = "vitals-user-2"

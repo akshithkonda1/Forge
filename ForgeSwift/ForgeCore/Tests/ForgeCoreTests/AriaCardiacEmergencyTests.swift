@@ -55,6 +55,8 @@ final class AriaCardiacEmergencyTests: XCTestCase {
         XCTAssertEqual(emergency?.provenance.values, [0.74, 0.71, 0.70])
         XCTAssertEqual(emergency?.provenance.source, "live-sensor")
         XCTAssertTrue(emergency?.provenance.confirmed ?? false)
+        XCTAssertFalse(emergency?.chatOpener.contains("0.70") ?? true)
+        XCTAssertFalse(emergency?.ariaContextLine.contains("0.70") ?? true)
     }
 
     func testStaleRawWindowDoesNotEscalate() {

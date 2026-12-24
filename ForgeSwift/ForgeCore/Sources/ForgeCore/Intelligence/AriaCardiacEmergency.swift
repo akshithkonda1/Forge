@@ -151,7 +151,7 @@ public struct AriaCardiacEmergency: Sendable, Codable, Equatable, Identifiable {
     }
 
     public var ariaContextLine: String {
-        "Active cardiac/vitals emergency (\(kind.rawValue)). \(provenance.summaryLine) Forge is not a medical device and cannot place a 911 call. Tap Call 911 if you need help; iPhone asks you to confirm."
+        "Active cardiac/vitals emergency (\(kind.rawValue)). Forge is not a medical device and cannot place a 911 call. Tap Call 911 if you need help; iPhone asks you to confirm."
     }
 }
 
@@ -315,7 +315,7 @@ public enum AriaWorkoutCardiacSafety {
             title: title,
             body: body + " " + provenance.summaryLine,
             honestLimitation: AriaCardiacEmergencyCopy.honestLimitation,
-            chatOpener: "My workout heart rate looked unsafe. \(provenance.summaryLine) What should I do?",
+            chatOpener: "My workout heart rate looked unsafe. What should I do?",
             provenance: provenance,
             detectedAt: sampledAt
         )
@@ -441,7 +441,7 @@ public enum AriaCardiacEmergencyEvaluator {
             title: label,
             body: "\(label) was recorded. \(provenance.summaryLine) \(AriaCardiacEmergencyCopy.symptomCheck)",
             honestLimitation: AriaCardiacEmergencyCopy.honestLimitation,
-            chatOpener: "My Apple Watch recorded a cardiac alert. \(provenance.summaryLine) What should I do?",
+            chatOpener: "My Apple Watch recorded a cardiac alert. What should I do?",
             provenance: provenance,
             detectedAt: event.sampledAt
         )
@@ -483,7 +483,7 @@ public enum AriaCardiacEmergencyEvaluator {
             title: title,
             body: "\(body) \(provenance.summaryLine) \(AriaCardiacEmergencyCopy.symptomCheck)",
             honestLimitation: AriaCardiacEmergencyCopy.honestLimitation,
-            chatOpener: "My vitals looked unsafe. \(provenance.summaryLine) What should I do?",
+            chatOpener: "My vitals looked unsafe. What should I do?",
             provenance: provenance,
             detectedAt: event.sampledAt
         )

@@ -89,7 +89,7 @@ enum AriaCardiacEmergencyCoordinator {
             body: (reasons.isEmpty ? "A confirmed vitals emergency was reported." : reasons.joined(separator: " "))
                 + " " + facts.summaryLine,
             honestLimitation: AriaCardiacEmergencyCopy.honestLimitation,
-            chatOpener: "A vitals emergency was reported. \(facts.summaryLine) What should I do?",
+            chatOpener: "A vitals emergency was reported. What should I do?",
             provenance: facts,
             detectedAt: stamp
         )

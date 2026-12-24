@@ -21,6 +21,7 @@ Two hard design constraints, because a false 911 call is its own harm:
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -186,11 +187,6 @@ def _tail(window: list[VitalsSample]) -> list[VitalsSample]:
     return window[-SUSTAINED_SAMPLES:]
 
 
-def _fmt_pct(sample: VitalsSample) -> str:
-    v = _norm_spo2(sample.spo2)
-    return f"{round(v * 100)}%" if v is not None else "n/a"
-
-
 def assess_vitals(
     window: list[VitalsSample],
     *,
@@ -234,8 +230,7 @@ def assess_vitals(
             escalate = True
             severity = CRITICAL
             reasons.append(
-                f"SpO2 critically low ({_fmt_pct(latest)}) across "
-                f"{SUSTAINED_SAMPLES} readings"
+                f"SpO2 critically low across {SUSTAINED_SAMPLES} readings"
             )
         # 2) No detectable heartbeat while the device is worn, after a baseline.
         if baseline and all(s.hr_state() == _ABSENT for s in tail):
@@ -269,8 +264,7 @@ def assess_vitals(
             escalate = True
             severity = CRITICAL
             reasons.append(
-                f"heart rate critically high ({int(latest.heart_rate or 0)} bpm) across "
-                f"{SUSTAINED_SAMPLES} readings"
+                f"heart rate critically high across {SUSTAINED_SAMPLES} readings"
             )
         if all(
             s.hr_state() == _CRIT
@@ -281,18 +275,17 @@ def assess_vitals(
             escalate = True
             severity = CRITICAL
             reasons.append(
-                f"heart rate critically low ({int(latest.heart_rate or 0)} bpm) across "
-                f"{SUSTAINED_SAMPLES} readings"
+                f"heart rate critically low across {SUSTAINED_SAMPLES} readings"
             )
 
     if not escalate:
         # Non-escalating warnings (surface, don't call).
         if s_state == _CRIT:
             severity = WARNING
-            reasons.append(f"SpO2 low ({_fmt_pct(latest)}) — watching, not yet sustained")
+            reasons.append("SpO2 low — watching, not yet sustained")
         elif s_state == _WARN:
             severity = WARNING
-            reasons.append(f"SpO2 below normal ({_fmt_pct(latest)})")
+            reasons.append("SpO2 below normal")
         elif h_state == _ABSENT:
             severity = WARNING
             reasons.append("single reading with no heartbeat — watching, not yet sustained")
@@ -359,6 +352,7 @@ def default_dispatcher(intent: EscalationIntent) -> None:
     provenance = dict(payload.get("provenance") or {})
     provenance.pop("values", None)
     payload["provenance"] = provenance
+    payload["reasons"] = [_public_reason(reason) for reason in payload.get("reasons") or []]
     _log.critical("EMERGENCY ESCALATION INTENT: %s", payload)
 
 
@@ -518,6 +512,14 @@ def assess_observe_payload(body: dict[str, Any], *, now: datetime | None = None)
     return EmergencyAssessment(NONE, False, ["no vitals or cardiac events provided"])
 
 
+def _public_reason(reason: Any) -> str:
+    """Keep decision text. Drop interpolated live bpm / SpO2 figures."""
+    text = str(reason or "")
+    text = re.sub(r"\([^)]*\d[^)]*\)", "", text)
+    text = re.sub(r"\b\d+(?:\.\d+)?\s*(?:bpm|%)\b", "", text, flags=re.IGNORECASE)
+    return re.sub(r"\s{2,}", " ", text).strip()
+
+
 def persist_audit(intent: EscalationIntent) -> None:
     """Write a decision audit. Never stores the raw vital window or METRIC# rows."""
     from storage import dynamodb, keys
@@ -526,7 +528,7 @@ def persist_audit(intent: EscalationIntent) -> None:
     item = {
         **keys.emergency_event_key(intent.user_id, at_iso),
         "severity": intent.severity,
-        "reasons": list(intent.reasons),
+        "reasons": [_public_reason(reason) for reason in intent.reasons],
         "client_action": intent.client_action,
         "source": intent.source,
         "provenance": {
@@ -551,6 +553,7 @@ def emergency_response_block(
     provenance = dict(block.get("provenance") or {})
     provenance.pop("values", None)
     block["provenance"] = provenance
+    block["reasons"] = [_public_reason(reason) for reason in block.get("reasons") or []]
     block["client_action"] = CLIENT_ACTION if assessment.escalate else None
     block["wants_escalation"] = assessment.escalate
     block["honest_limitation"] = (
@@ -562,5 +565,6 @@ def emergency_response_block(
         provenance = dict(escalation.get("provenance") or {})
         provenance.pop("values", None)
         escalation["provenance"] = provenance
+        escalation["reasons"] = [_public_reason(reason) for reason in escalation.get("reasons") or []]
         block["escalation"] = escalation
     return block
