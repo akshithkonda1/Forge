@@ -16,7 +16,7 @@ struct AriaCardiacEmergencyBanner: View {
                     Text(emergency.provenance.summaryLine)
                         .font(ForgeType.caption(12))
                         .foregroundStyle(Color.white.opacity(0.86))
-                    Text("Tap for Call 911. iPhone asks you to confirm.")
+                    Text("\(store.health.cardiacCountdownRemaining)s check-in. Tap for Call 911. iPhone asks you to confirm.")
                         .font(ForgeType.caption(12))
                         .foregroundStyle(Color.white.opacity(0.8))
                 }
@@ -40,6 +40,10 @@ struct AriaCardiacEmergencySheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(emergency.title)
                         .font(ForgeType.title)
+                    Text("\(store.health.cardiacCountdownRemaining)")
+                        .font(ForgeType.metric(56))
+                        .monospacedDigit()
+                        .accessibilityLabel("\(store.health.cardiacCountdownRemaining) seconds remaining")
                     Text(emergency.body)
                         .font(ForgeType.body)
                     Text(emergency.provenance.summaryLine)
@@ -47,6 +51,12 @@ struct AriaCardiacEmergencySheet: View {
                         .foregroundStyle(Color.textSecondary)
                     Text(emergency.honestLimitation)
                         .font(ForgeType.body)
+                    Text(AriaCardiacEmergencyCountdown.honestDialCopy)
+                        .font(ForgeType.body)
+                    if store.health.unacknowledgedCardiacEscalation {
+                        Text("The check-in countdown ended without I'm OK. Forge opened the 911 dialer. iPhone still asks you to confirm.")
+                            .font(ForgeType.body)
+                    }
                     Text(AriaCardiacEmergencyCopy.symptomCheck)
                         .font(ForgeType.body)
 
@@ -74,11 +84,12 @@ struct AriaCardiacEmergencySheet: View {
                             .background(Color.chipFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
 
-                    Button("I'm safe — dismiss this alert") {
+                    Button("I'm OK — Cancel") {
                         store.acknowledgeCardiacEmergency()
                     }
-                    .font(ForgeType.body)
-                    .foregroundStyle(Color.textSecondary)
+                    .font(ForgeType.bodyStrong)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
                 }
                 .padding(20)
             }

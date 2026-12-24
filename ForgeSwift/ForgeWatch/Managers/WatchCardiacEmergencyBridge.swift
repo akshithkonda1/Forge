@@ -4,14 +4,14 @@ import UserNotifications
 import WatchKit
 import ForgeCore
 
-/// Watch-side cardiac observers and workout safety presenter.
-/// Quiet mode does not apply on Watch wellness notices; cardiac alerts are
-/// always urgent. Forge never auto-dials 911.
+/// Watch-side cardiac observers, 30-second haptic check-in, and workout safety.
+/// Quiet mode does not apply. Forge never silently auto-dials 911.
 @MainActor
 enum WatchCardiacEmergencyBridge {
     private static var observerQueries: [HKObserverQuery] = []
     private static var isObserving = false
     private static var seen: [String] = UserDefaults.standard.stringArray(forKey: AriaCardiacDeduper.seenKey) ?? []
+    private static var countdownTask: Task<Void, Never>?
 
     static var cardiacSampleTypes: [HKSampleType] {
         [
@@ -72,15 +72,103 @@ enum WatchCardiacEmergencyBridge {
     }
 
     static func present(_ emergency: AriaCardiacEmergency) {
+        let alreadyActive = WatchCardiacEmergencyStore.shared.active?.id == emergency.id
         WatchCardiacEmergencyStore.shared.active = emergency
-        PhoneLinkService.shared.sendCardiacEmergency(emergency)
-        Task { await notify(emergency) }
-        WKInterfaceDevice.current().play(.notification)
+        if !alreadyActive {
+            PhoneLinkService.shared.sendCardiacEmergency(emergency)
+            Task { await notify(emergency) }
+        }
+        startCountdown(for: emergency)
+    }
+
+    static func startCountdown(for emergency: AriaCardiacEmergency) {
+        if WatchCardiacEmergencyStore.shared.countdown.emergencyID == emergency.id,
+           WatchCardiacEmergencyStore.shared.countdown.isCounting {
+            return
+        }
+        countdownTask?.cancel()
+        let started = AriaCardiacEmergencyCountdown.start(emergencyID: emergency.id)
+        WatchCardiacEmergencyStore.shared.countdown = started.state
+        playStrongHaptic(toggle: false)
+        countdownTask = Task { @MainActor in
+            var hapticToggle = false
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                let tick = AriaCardiacEmergencyCountdown.tick(WatchCardiacEmergencyStore.shared.countdown)
+                WatchCardiacEmergencyStore.shared.countdown = tick.state
+                if tick.shouldPlayHaptic {
+                    hapticToggle.toggle()
+                    playStrongHaptic(toggle: hapticToggle)
+                }
+                if tick.shouldStopHaptics {
+                    return
+                }
+                if tick.unresponsiveCountdownExpired {
+                    expireCountdown()
+                    return
+                }
+            }
+        }
+    }
+
+    static func cancelCountdown(notifyPhone: Bool = true) {
+        countdownTask?.cancel()
+        countdownTask = nil
+        let cancelled = AriaCardiacEmergencyCountdown.cancel(WatchCardiacEmergencyStore.shared.countdown)
+        WatchCardiacEmergencyStore.shared.countdown = cancelled.state
+        WatchCardiacEmergencyStore.shared.active = nil
+        if notifyPhone, let id = cancelled.state.emergencyID {
+            PhoneLinkService.shared.sendCardiacCountdownEvent(
+                AriaCardiacCountdownLinkEvent(
+                    emergencyID: id,
+                    kind: AriaCardiacCountdownLinkEvent.cancelKind,
+                    remainingSeconds: cancelled.state.remainingSeconds
+                ),
+                expired: false
+            )
+        }
+    }
+
+    static func handleRemoteCancel() {
+        cancelCountdown(notifyPhone: false)
+    }
+
+    static func handleRemoteExpiry() {
+        countdownTask?.cancel()
+        countdownTask = nil
+        var state = WatchCardiacEmergencyStore.shared.countdown
+        state.phase = .expired
+        state.remainingSeconds = 0
+        WatchCardiacEmergencyStore.shared.countdown = state
+        WatchCardiacEmergencyStore.shared.unacknowledgedEscalation = true
+        dial911()
     }
 
     static func dial911() {
         guard let url = URL(string: "tel:911") else { return }
         WKApplication.shared().openSystemURL(url)
+    }
+
+    private static func expireCountdown() {
+        countdownTask = nil
+        dial911()
+        if let emergency = WatchCardiacEmergencyStore.shared.active {
+            PhoneLinkService.shared.sendCardiacCountdownEvent(
+                AriaCardiacCountdownLinkEvent(
+                    emergencyID: emergency.id,
+                    kind: AriaCardiacCountdownLinkEvent.expiredKind,
+                    remainingSeconds: 0
+                ),
+                expired: true
+            )
+            PhoneLinkService.shared.sendCardiacEmergency(emergency)
+        }
+        WatchCardiacEmergencyStore.shared.unacknowledgedEscalation = true
+    }
+
+    private static func playStrongHaptic(toggle: Bool) {
+        WKInterfaceDevice.current().play(toggle ? .failure : .notification)
     }
 
     private static func notify(_ emergency: AriaCardiacEmergency) async {
@@ -165,4 +253,6 @@ enum WatchCardiacEmergencyBridge {
 final class WatchCardiacEmergencyStore {
     static let shared = WatchCardiacEmergencyStore()
     var active: AriaCardiacEmergency?
+    var countdown = AriaCardiacCountdownState()
+    var unacknowledgedEscalation = false
 }

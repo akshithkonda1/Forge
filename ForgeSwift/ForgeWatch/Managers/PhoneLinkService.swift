@@ -206,6 +206,13 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
         sendStreamPayload(envelope, label: "Cardiac emergency")
     }
 
+    func sendCardiacCountdownEvent(_ event: AriaCardiacCountdownLinkEvent, expired: Bool) {
+        guard canTalkToPhone,
+              let data = try? JSONEncoder().encode(event) else { return }
+        let key = expired ? WorkoutLinkKeys.cardiacCountdownExpired : WorkoutLinkKeys.cardiacCountdownCancel
+        sendStreamPayload([key: data], label: expired ? "Cardiac countdown expired" : "Cardiac countdown cancel")
+    }
+
     func sendVitals(_ payload: WatchVitalsPayload) {
         guard canTalkToPhone,
               let data = try? JSONEncoder().encode(payload) else { return }
@@ -363,6 +370,26 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
         }
         Task { @MainActor [weak self] in
             self?.telemetry.recordInbound(label: label, transport: transport)
+        }
+
+        if message[WorkoutLinkKeys.cardiacCountdownCancel] != nil {
+            Task { @MainActor in
+                WatchCardiacEmergencyBridge.handleRemoteCancel()
+            }
+            return
+        }
+        if message[WorkoutLinkKeys.cardiacCountdownExpired] != nil {
+            Task { @MainActor in
+                WatchCardiacEmergencyBridge.handleRemoteExpiry()
+            }
+            return
+        }
+        if let data = message[WorkoutLinkKeys.cardiacEmergency] as? Data,
+           let emergency = try? JSONDecoder().decode(AriaCardiacEmergency.self, from: data) {
+            Task { @MainActor in
+                WatchCardiacEmergencyBridge.present(emergency)
+            }
+            return
         }
 
         let flags = SleepNudgePolicy.nudgeFlags(from: message)

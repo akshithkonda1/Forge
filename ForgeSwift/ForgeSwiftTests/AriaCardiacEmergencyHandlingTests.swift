@@ -64,6 +64,42 @@ final class AriaCardiacEmergencyHandlingTests: XCTestCase {
         XCTAssertTrue(store.shouldTrainToday || store.health.readiness.overall < 50)
     }
 
+    func testCountdownCancelDoesNotDial() {
+        let store = AppStore()
+        var dialed = false
+        AriaCardiacEmergencyCountdownRunner.shared.openTel911 = { dialed = true }
+        let event = AriaCardiacEvent(
+            uuid: "cd-cancel",
+            kind: .highHeartRateEvent,
+            sampledAt: Date(),
+            source: "apple-watch"
+        )
+        store.activateCardiacEmergency(AriaCardiacEmergencyEvaluator.evaluate(event)!, presentSheet: true)
+        store.acknowledgeCardiacEmergency(notifyWatch: false)
+        XCTAssertFalse(dialed)
+        XCTAssertNil(store.health.activeCardiacEmergency)
+        XCTAssertEqual(AriaCardiacEmergencyCountdownRunner.shared.state.phase, .cancelled)
+    }
+
+    func testCountdownExpiryOpensTel911AndLogsUnacknowledgedEscalation() {
+        let store = AppStore()
+        var dialed = false
+        AriaCardiacEmergencyCountdownRunner.shared.openTel911 = { dialed = true }
+        let event = AriaCardiacEvent(
+            uuid: "cd-expire",
+            kind: .lowHeartRateEvent,
+            sampledAt: Date(),
+            source: "apple-watch"
+        )
+        let emergency = AriaCardiacEmergencyEvaluator.evaluate(event)!
+        store.activateCardiacEmergency(emergency, presentSheet: true, startCountdown: false)
+        AriaCardiacEmergencyCountdownRunner.shared.handleRemoteExpiry(store: store, emergency: emergency)
+        XCTAssertTrue(dialed)
+        XCTAssertTrue(store.health.unacknowledgedCardiacEscalation)
+        XCTAssertTrue(store.health.cardiacEmergencySheetPresented)
+        XCTAssertNotNil(store.health.activeCardiacEmergency)
+    }
+
     func testDecodeTriggerEmergencySOSFields() throws {
         let json = """
         {"message":"Call 911 now.","guidance_band":"emergency","wants_escalation":true,"client_action":"trigger_emergency_sos","emergency_escalation":true}

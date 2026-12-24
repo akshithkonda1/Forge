@@ -42,7 +42,7 @@ ARIA isn’t a chatbot bolted onto a dashboard — it’s the connective tissue 
 
 - **Morning Call & Briefings** — Translates overnight HRV, resting heart rate, and sleep stages into a focused daily plan.
 - **Voice & Chat with Memory** — Talk or type anytime; ARIA connects how Tuesday’s late dinner or heavy session affects Thursday’s recovery.
-- **Clear Boundaries** — ARIA is a lifestyle coach, never a doctor. She does not diagnose, treat, or prescribe. When crisis language, Apple Watch cardiac alerts (`highHeartRateEvent`, `lowHeartRateEvent`, `irregularHeartRhythmEvent`, AFib/ECG), or confirmed live workout HR emergencies appear, ARIA stops coaching and offers tap-to-call 911. iPhone asks you to confirm before the call starts. Forge never auto-dials 911.
+- **Clear Boundaries** — ARIA is a lifestyle coach, never a doctor. She does not diagnose, treat, or prescribe. When crisis language, Apple Watch cardiac alerts (`highHeartRateEvent`, `lowHeartRateEvent`, `irregularHeartRhythmEvent`, AFib/ECG), or confirmed live workout HR emergencies appear, ARIA stops coaching and starts a 30-second check-in on iPhone and Apple Watch with strong repeating haptics. **I'm OK — Cancel** stops the countdown. **Call 911** or an unanswered countdown opens the 911 dialer; iPhone and watchOS still ask you to confirm. Forge never silently auto-dials 911.
 
 ---
 

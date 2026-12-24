@@ -435,7 +435,9 @@ def assess_cardiac_events(
             try:
                 values.append(float(raw["heart_rate"]))
             except (TypeError, ValueError):
-                pass
+                # Non-numeric Watch heart-rate metadata is ignored; the event
+                # itself is still reported from the confirmed Watch alert.
+                values = []
         provenance = {
             "source": str(raw.get("source") or "apple-watch"),
             "sample_count": 1,

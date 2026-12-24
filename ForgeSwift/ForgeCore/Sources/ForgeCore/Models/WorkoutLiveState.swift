@@ -88,4 +88,6 @@ public enum WorkoutLinkKeys {
     public static let pong = "forge.link.pong"
     public static let pingSeq = "forge.link.seq"
     public static let cardiacEmergency = "forge.cardiac.emergency"
+    public static let cardiacCountdownCancel = "forge.cardiac.countdown.cancel"
+    public static let cardiacCountdownExpired = "forge.cardiac.countdown.expired"
 }

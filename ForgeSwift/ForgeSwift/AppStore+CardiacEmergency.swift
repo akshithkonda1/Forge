@@ -9,7 +9,12 @@ extension AppStore {
         health.activeCardiacEmergency != nil
     }
 
-    func activateCardiacEmergency(_ emergency: AriaCardiacEmergency, presentSheet: Bool = true) {
+    func activateCardiacEmergency(
+        _ emergency: AriaCardiacEmergency,
+        presentSheet: Bool = true,
+        startCountdown: Bool = true
+    ) {
+        let alreadyActive = health.activeCardiacEmergency?.id == emergency.id
         health.activeCardiacEmergency = emergency
         health.cardiacEmergencySheetPresented = presentSheet
         let decision = AriaCardiacEmergencyEvaluator.safetyDecision(
@@ -18,12 +23,20 @@ extension AppStore {
         )
         chat.ariaSafetySession = decision.safety
         chat.lastSuggestedActions = decision.suggestedActions
+        if startCountdown {
+            AriaCardiacEmergencyCountdownRunner.shared.start(for: emergency, store: self)
+            if !alreadyActive {
+                WorkoutActivityCoordinator.shared.sendCardiacEmergencyToWatch(emergency)
+            }
+        }
         objectWillChange.send()
     }
 
-    func acknowledgeCardiacEmergency() {
+    func acknowledgeCardiacEmergency(notifyWatch: Bool = true) {
+        AriaCardiacEmergencyCountdownRunner.shared.cancel(store: self, notifyWatch: notifyWatch)
         health.activeCardiacEmergency = nil
         health.cardiacEmergencySheetPresented = false
+        health.unacknowledgedCardiacEscalation = false
         if chat.ariaSafetySession?.topic == "cardiac" {
             chat.ariaSafetySession = nil
         }

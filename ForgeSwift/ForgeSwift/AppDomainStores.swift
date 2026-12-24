@@ -216,6 +216,8 @@ final class HealthDataStore {
     /// notifications all read this until the person acknowledges it.
     var activeCardiacEmergency: AriaCardiacEmergency? = nil
     var cardiacEmergencySheetPresented: Bool = false
+    var cardiacCountdownRemaining: Int = 30
+    var unacknowledgedCardiacEscalation: Bool = false
 }
 
 /// Today's plan and the live workout session.
