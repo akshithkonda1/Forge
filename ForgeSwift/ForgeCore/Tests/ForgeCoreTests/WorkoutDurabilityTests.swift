@@ -22,6 +22,8 @@ final class WorkoutDurabilityTests: XCTestCase {
         XCTAssertEqual(WorkoutCardiacSession.startedAt(defaults: defaults), started)
         WorkoutCardiacSession.clear(defaults: defaults)
         XCTAssertNil(WorkoutCardiacSession.current(defaults: defaults))
+        let later = Date(timeIntervalSince1970: 1_800_000_100)
+        XCTAssertEqual(WorkoutCardiacSession.begin(startedAt: later, defaults: defaults), "1800000100")
     }
 
     func testSnapshotRoundTripAndClear() {

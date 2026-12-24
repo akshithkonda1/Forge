@@ -1116,12 +1116,12 @@ struct ActiveWorkoutView: View {
     }
 
     private func endWorkout() {
+        HealthKitManager.shared.stopLiveHeartRateUpdates()
         WorkoutCardiacSession.clear()
         AriaCardiacEmergencyCoordinator.resetWorkoutEmergencyLatch()
         refreshClocksFromAnchors(announceRest: false)
         cancelTasks()
         ForgeNotificationScheduler.cancelRestEnd()
-        HealthKitManager.shared.stopLiveHeartRateUpdates()
         // No live samples → no heart-rate numbers. `peakHR` starts at a placeholder;
         // it is not workout data.
         let avgHR  = hrHistory.isEmpty ? 0 : hrHistory.reduce(0, +) / hrHistory.count
@@ -1289,6 +1289,7 @@ struct ActiveWorkoutView: View {
     }
 
     private func applyLiveHeartRate(_ bpm: Int, warn: Bool) {
+        guard store.workout.isWorkoutActive, WorkoutCardiacSession.current() != nil else { return }
         liveHeartRate = bpm
         heartRateIsLive = true
         simulatedHR = bpm
@@ -1303,8 +1304,7 @@ struct ActiveWorkoutView: View {
                 hrHistory,
                 ageYears: store.profile.userProfile.age,
                 source: "iphone-workout",
-                sessionID: WorkoutCardiacSession.current()
-                    ?? WorkoutCardiacSession.begin(startedAt: sessionStartedAt),
+                sessionID: WorkoutCardiacSession.current() ?? "",
                 store: store
             )
         }
