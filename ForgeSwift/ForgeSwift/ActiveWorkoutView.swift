@@ -231,7 +231,9 @@ struct ActiveWorkoutView: View {
             Button("Discard", role: .destructive) {
                 WorkoutSessionSnapshotStore.clear()
                 pendingResume = nil
-                initializeSession(startedAt: Date(), announce: true)
+                let startedAt = Date()
+                _ = WorkoutCardiacSession.begin(startedAt: startedAt)
+                initializeSession(startedAt: startedAt, announce: true)
             }
         } message: {
             if let snapshot = pendingResume {
@@ -1318,9 +1320,7 @@ struct ActiveWorkoutView: View {
     private func initializeSession(startedAt: Date, announce: Bool) {
         didInitializeSession = true
         sessionStartedAt = startedAt
-        if WorkoutCardiacSession.current() == nil {
-            _ = WorkoutCardiacSession.begin(startedAt: startedAt)
-        }
+        _ = WorkoutCardiacSession.begin(startedAt: startedAt)
         WorkoutCardiacSession.markInitialized()
         refreshClocksFromAnchors()
         startTasks()
