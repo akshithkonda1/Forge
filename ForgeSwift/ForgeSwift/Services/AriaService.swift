@@ -910,13 +910,17 @@ struct PredictiveOrchestrationRequest: Codable, Sendable {
 
     let sources: [String]
     let neuralEnabled: Bool?
+    let shadowMode: Bool?
     let currentReadiness: Int
     let sleepMinutes: Int
     let sleepNeedMinutes: Int
     let hrvMs: Int
+    let hrvBaselineMs: Int?
     let restingHr: Int
+    let restingHrBaseline: Int?
     let todayStrain: Double
     let plannedStrain: Double
+    let acwr: Double?
     let stressLevel: Int?
     let isLutealPhase: Bool?
     let sleepNights: [SleepNightInput]
@@ -958,7 +962,33 @@ struct PredictiveOrchestrationResponse: Codable, Sendable, Equatable {
         let melatoninOnsetHour: Double
     }
 
+    struct ReadinessForecastPayload: Codable, Sendable, Equatable {
+        let predictedScore: Int
+        let confidence: String
+        let posture: String
+    }
+
+    struct ShadowMetricsPayload: Codable, Sendable, Equatable {
+        let confidenceDelta: Double?
+        let predictedScoreDelta: Int?
+        let postureAgreement: Bool?
+        let actionAgreement: Bool?
+        let guardrailAlignment: Bool?
+    }
+
+    struct ShadowComparisonPayload: Codable, Sendable, Equatable {
+        let mode: String
+        let schemaVersion: String?
+        let agreement: Bool
+        let promoted: Bool
+        let promotionDecision: String
+        let divergenceReasons: [String]
+        let metrics: ShadowMetricsPayload?
+    }
+
     let schemaVersion: String
+    let orchestratorVersion: String?
+    let neuralWeightVersion: String?
     let executionMode: String?
     let modelsActive: [String]
     let overallConfidence: Double
@@ -969,6 +999,20 @@ struct PredictiveOrchestrationResponse: Codable, Sendable, Equatable {
     let logicalInference: LogicalInferencePayload?
     let circadian: CircadianPayload?
     let learnerState: LearnerStatePayload
+    let readinessForecast: ReadinessForecastPayload?
+    let shadowComparison: ShadowComparisonPayload?
+
+    /// Client-side promotion safety: keep PredictiveCoach authoritative unless
+    /// the orchestrated forecast stays inside the same score/posture band.
+    func agreesWithPredictiveCoach(
+        predictedScore: Int,
+        posture: String,
+        maxScoreDelta: Int = 3
+    ) -> Bool {
+        guard let forecast = readinessForecast else { return true }
+        if forecast.posture != posture { return false }
+        return abs(forecast.predictedScore - predictedScore) <= maxScoreDelta
+    }
 }
 
 extension AriaService {

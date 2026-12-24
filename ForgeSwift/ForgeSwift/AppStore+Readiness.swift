@@ -239,23 +239,65 @@ extension AppStore {
             )
         }
         let cycle = MenstrualHealthStore.shared
-        let isLuteal: Bool? = cycle.settings.enabled ? (cycle.snapshot.phase == .luteal) : nil
+        // Match PredictiveCoach: luteal only when cycle sharing is on, and do
+        // not treat readiness.stressLevel (100 − recovery) as a self-report.
+        let isLuteal: Bool? = (cycle.settings.enabled && cycle.settings.shareWithAria)
+            ? (cycle.snapshot.phase == .luteal)
+            : nil
+        let sessions = health.workoutHistory.compactMap { entry -> TrainingLoadModel.Session? in
+            guard let date = WorkoutHistoryWindow.parseDate(entry.date) else { return nil }
+            return TrainingLoadModel.Session(
+                date: date,
+                durationMinutes: entry.duration,
+                intensityLevel: Self.strainIntensityLevel(entry.intensity)
+            )
+        }
+        let loadPicture = TrainingLoadModel.picture(sessions: sessions)
+        let todayStrain = loadPicture.days.last?.strain ?? 0
+        let plannedStrain: Double = {
+            guard let plan = workout.todayWorkout, !didTrainToday else { return 0 }
+            return TrainingLoadModel.Session(
+                date: Date(),
+                durationMinutes: plan.duration,
+                intensityLevel: Self.strainIntensityLevel(plan.intensity)
+            ).strain
+        }()
+        let hrvBaseline: Int? = {
+            if let personal = readinessHealthContext.hrvBaseline?.mean, personal > 0 {
+                return Int(personal.rounded())
+            }
+            guard let base = AriaContextStore.shared.lastObservedContext?.readiness.hrv30DayBaseline,
+                  base > 0 else { return nil }
+            return Int(base)
+        }()
         let req = PredictiveOrchestrationRequest(
             sources: health.metricSources,
             neuralEnabled: !profile.quietMode,
+            shadowMode: true,
             currentReadiness: health.readiness.hasScore ? health.readiness.overall : 0,
             sleepMinutes: sleepMinutes,
             sleepNeedMinutes: 480,
             hrvMs: health.dailyMetrics.hrv,
+            hrvBaselineMs: hrvBaseline,
             restingHr: health.dailyMetrics.restingHR,
-            todayStrain: workout.todayWorkout.map { Double($0.duration) / 10.0 } ?? 0,
-            plannedStrain: 0,
-            stressLevel: health.readiness.hasScore ? health.readiness.stressLevel : nil,
+            restingHrBaseline: readinessHealthContext.restingHRBaseline.map { Int($0.mean.rounded()) },
+            todayStrain: todayStrain,
+            plannedStrain: plannedStrain,
+            acwr: loadPicture.acwr,
+            stressLevel: nil,
             isLutealPhase: isLuteal,
             sleepNights: sleepNights
         )
         if let res = await AriaService.shared.orchestratePredictions(req) {
-            health.orchestratedPredictions = res
+            let picture = predictiveCoachPicture()
+            if res.agreesWithPredictiveCoach(
+                predictedScore: picture.forecast.predictedScore,
+                posture: picture.forecast.posture.rawValue
+            ) {
+                health.orchestratedPredictions = res
+            } else {
+                health.orchestratedPredictions = nil
+            }
         }
     }
 
