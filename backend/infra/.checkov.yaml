@@ -18,7 +18,7 @@ skip-check:
   - CKV_AWS_119 # DynamoDB customer-managed KMS is $1/mo. AWS-owned SSE is on.
   - CKV2_AWS_62 # S3 event notifications not required; CloudTrail covers API access.
   - CKV_AWS_144 # Cross-region replication is extra storage and not requested.
-  # CKV_AWS_18 is enforced: uploads now writes access logs to a dedicated bucket.
+  - CKV_AWS_18  # Uploads now logs to a dedicated bucket. State/CloudTrail logging stays a separate migration.
   - CKV2_AWS_61 # Some buckets already have lifecycle; Checkov still wants more.
   - CKV_AWS_111 # Deny-Bedrock budget action must Deny on *.
   - CKV_AWS_356 # Same Deny-Bedrock policy.

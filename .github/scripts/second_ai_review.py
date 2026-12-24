@@ -115,8 +115,7 @@ def render(findings: list[dict], summary: str, model: str) -> str:
         )
     lines += [
         "",
-        "_Independent second model; advisory. The Claude "
-        "ai-audit job is the blocking AI layer._",
+        "_Independent second model; advisory. The Claude ai-audit job is the blocking AI layer._",
     ]
     return "\n".join(lines)
 
