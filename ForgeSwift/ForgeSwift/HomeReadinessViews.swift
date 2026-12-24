@@ -336,23 +336,8 @@ struct HomeContributorRow: View {
                         .frame(height: 5.5)
                     if clamped != nil {
                         Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [color.opacity(0.68), color],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
+                            .fill(color)
                             .frame(width: activeWidth, height: 5.5)
-                            .shadow(color: color.opacity(0.32), radius: 4, x: 0, y: 0)
-                            .overlay(alignment: .trailing) {
-                                if barReveal > 0.05 {
-                                    Circle()
-                                        .fill(Color.paper.opacity(0.9))
-                                        .frame(width: 3.5, height: 3.5)
-                                        .padding(.trailing, 1)
-                                }
-                            }
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .center)

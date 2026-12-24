@@ -57,16 +57,7 @@ struct HomeMorningCard: View {
                                     .monospacedDigit()
                                     .foregroundStyle(Color.paper)
                                     .frame(width: 22, height: 22)
-                                    .background(
-                                        Circle().fill(
-                                            LinearGradient(
-                                                colors: [Color.ember, Color.amber],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                    )
-                                    .shadow(color: Color.ember.opacity(0.35), radius: 4, x: 0, y: 1)
+                                    .background(Circle().fill(Color.ember))
                                 Text(line)
                                     .font(HomeType.body)
                                     .foregroundStyle(Color.textPrimary)
