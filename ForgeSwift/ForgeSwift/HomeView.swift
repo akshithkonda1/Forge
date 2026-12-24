@@ -9,27 +9,32 @@ struct HomeView: View {
     @State private var showHeaderBlur = false
     @State private var showTrend = false
     @State private var showMoreToday = false
+    @State private var showStudio = false
     @State private var proactiveInsight: String?
     @State private var celebrationKey: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let auraStore = ForgeAuraStore.shared
     private var primaryAction: HomePrimaryAction {
         HomePrimaryAction.resolve(store: store)
     }
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.background
+            Color.clear
+                .forgeScreenBackground()
                 .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
                 // Lazy: Home has a dozen cards and most start below the fold.
                 ForgeScreenStack(lazy: true) {
-                        HomeHeaderView()
+                        HomeHeaderView(onOpenStudio: { showStudio = true })
 
                         HomeTodayHero(action: primaryAction) {
                             celebrationKey = Int(Date().timeIntervalSince1970)
                         }
-                        HomeMorningCard()
+                        if auraStore.showMorningCard {
+                            HomeMorningCard()
+                        }
 
                         if !cycle.consentedPeople.isEmpty {
                             HomeSupportPulseCard {
@@ -38,8 +43,10 @@ struct HomeView: View {
                         }
 
                         // Cycle entry lives on Home for everyone who may track self or support someone.
-                        HomeCycleModule {
-                            store.openCycleHealth()
+                        if auraStore.showCycleCard {
+                            HomeCycleModule {
+                                store.openCycleHealth()
+                            }
                         }
 
                         ForgeTextLink(title: "The rest of today", accent: .steel, expanded: showMoreToday) {
@@ -142,6 +149,10 @@ struct HomeView: View {
         .sheet(isPresented: Bindable(store.chat).showContextInspector) {
             ContextInspectorSheet()
         }
+        .sheet(isPresented: $showStudio) {
+            HomeStudioSheet()
+                .preferredColorScheme(.dark)
+        }
     }
 
     @MainActor
@@ -160,6 +171,7 @@ struct HomeView: View {
 }
 
 struct HomeHeaderView: View {
+    var onOpenStudio: () -> Void = {}
     @EnvironmentObject var store: AppStore
     /// Observed so ARIA's context (habits, life tags) redraws when it changes.
     @ObservedObject private var ariaContext = AriaContextStore.shared
@@ -232,12 +244,18 @@ struct HomeHeaderView: View {
                         .foregroundStyle(Color.vitality)
                         .padding(.horizontal, FDS.Spacing.sm)
                         .padding(.vertical, FDS.Spacing.xs)
-                        .background(Color.vitality.opacity(0.10))
+                        .background(
+                            LinearGradient(
+                                colors: [Color.vitality.opacity(0.16), Color.steel.opacity(0.10)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                         .clipShape(Capsule())
-                        .overlay(Capsule().stroke(Color.vitality.opacity(0.24), lineWidth: 1))
+                        .overlay(Capsule().stroke(Color.vitality.opacity(0.32), lineWidth: 1))
                         .forgeTapOutset(vertical: 14, horizontal: 6)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ForgePressStyle(scale: 0.94))
                     .accessibilityLabel("On-device privacy")
                     .accessibilityHint("Shows what ARIA sees and confirms health data stays on your iPhone")
                 }
@@ -273,6 +291,33 @@ struct HomeHeaderView: View {
             }
 
             Spacer(minLength: 8)
+
+            Button {
+                ForgeHaptics.play(.selection)
+                onOpenStudio()
+            } label: {
+                Image(systemName: "sparkles")
+                    .font(.system(size: FDS.Icon.md, weight: .semibold))
+                    .foregroundStyle(ForgeAuraStore.shared.aura.primary)
+                    .frame(width: 40, height: 40)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                ForgeAuraStore.shared.aura.primary.opacity(0.18),
+                                ForgeAuraStore.shared.aura.secondary.opacity(0.10)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(ForgeAuraStore.shared.aura.primary.opacity(0.35), lineWidth: 1))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(ForgePressStyle(scale: 0.92))
+            .accessibilityLabel("Forge Studio")
+            .accessibilityHint("Customize your Forge Aura theme and Home cockpit")
 
             Button {
                 ForgeHaptics.play(.selection)
@@ -368,9 +413,17 @@ private struct HomeDataStatusPill: View {
                 if reconnecting {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Circle()
-                        .fill(isLive ? Color.vitality : Color.warning)
-                        .frame(width: 6, height: 6)
+                    ZStack {
+                        if isLive && ForgeAuraStore.shared.orbitalMotionEnabled {
+                            Circle()
+                                .stroke(Color.vitality.opacity(0.45), lineWidth: 1)
+                                .frame(width: 11, height: 11)
+                        }
+                        Circle()
+                            .fill(isLive ? Color.vitality : Color.warning)
+                            .frame(width: 6, height: 6)
+                            .shadow(color: (isLive ? Color.vitality : Color.warning).opacity(0.6), radius: 3)
+                    }
                 }
                 Text(statusText(now: now))
                     .font(HomeType.micro)
@@ -465,6 +518,223 @@ private struct HomeScrollMiniHeader: View {
             Rectangle()
                 .fill(Color.white.opacity(0.08))
                 .frame(height: 0.5)
+        }
+    }
+}
+
+// MARK: - Forge Studio (Live Aura & Cockpit Customization)
+
+private struct HomeStudioSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let auraStore = ForgeAuraStore.shared
+
+    private let columns = [
+        GridItem(.flexible(), spacing: FDS.Spacing.sm),
+        GridItem(.flexible(), spacing: FDS.Spacing.sm)
+    ]
+
+    var body: some View {
+        @Bindable var store = auraStore
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+                    livePreviewCard
+                    auraPaletteGrid
+                    instrumentStyleCard
+                    cockpitTogglesCard
+                    resetButton
+                }
+                .forgeScreenInsets(top: FDS.Spacing.md, bottom: FDS.Spacing.xxl)
+            }
+            .forgeScreenBackground()
+            .navigationTitle("Forge Studio")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .font(HomeType.label)
+                        .foregroundStyle(auraStore.aura.primary)
+                }
+            }
+        }
+    }
+
+    private var livePreviewCard: some View {
+        VStack(spacing: FDS.Spacing.sm) {
+            ForgeProgressRing(
+                progress: 86,
+                energy: auraStore.aura.primary,
+                size: 132,
+                stroke: 10,
+                animate: true,
+                almostThere: true,
+                eventGlow: true
+            ) {
+                VStack(spacing: 2) {
+                    Image(systemName: auraStore.aura.icon)
+                        .font(.system(size: FDS.Icon.lg, weight: .semibold))
+                        .foregroundStyle(auraStore.aura.primary)
+                    Text(auraStore.aura.title)
+                        .font(HomeType.micro)
+                        .foregroundStyle(Color.textPrimary)
+                }
+            }
+
+            Text(auraStore.aura.subtitle)
+                .font(HomeType.body)
+                .foregroundStyle(Color.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .forgeContentCard(tint: auraStore.aura.primary)
+    }
+
+    private var auraPaletteGrid: some View {
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader("FORGE AURA", meta: "Live palette", tint: auraStore.aura.primary)
+
+            LazyVGrid(columns: columns, spacing: FDS.Spacing.sm) {
+                ForEach(ForgeAura.allCases) { aura in
+                    let selected = auraStore.aura == aura
+                    Button {
+                        ForgeHaptics.play(.selection)
+                        withForgeMotion(ForgeMotion.smooth) {
+                            auraStore.aura = aura
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+                            HStack {
+                                ZStack {
+                                    Circle()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [aura.primary, aura.secondary],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                        .frame(width: 28, height: 28)
+                                        .shadow(color: aura.primary.opacity(selected ? 0.55 : 0.2), radius: selected ? 6 : 2)
+                                    Image(systemName: aura.icon)
+                                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                                        .foregroundStyle(Color.paper)
+                                }
+                                Spacer()
+                                if selected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                                        .foregroundStyle(aura.primary)
+                                }
+                            }
+                            Text(aura.title)
+                                .font(HomeType.status)
+                                .foregroundStyle(Color.textPrimary)
+                                .lineLimit(1)
+                            Text(aura.subtitle)
+                                .font(HomeType.micro)
+                                .foregroundStyle(Color.textTertiary)
+                                .lineLimit(1)
+                        }
+                        .padding(FDS.Spacing.sm)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
+                                .fill(selected ? aura.primary.opacity(0.12) : Color.wellFill)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
+                                .stroke(selected ? aura.primary.opacity(0.55) : Color.wellBorder, lineWidth: selected ? 1.5 : 1)
+                        )
+                    }
+                    .buttonStyle(ForgePressStyle(scale: 0.96))
+                    .accessibilityLabel("\(aura.title), \(aura.subtitle)")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+        }
+        .forgeContentCard(tint: auraStore.aura.primary)
+    }
+
+    private var instrumentStyleCard: some View {
+        @Bindable var store = auraStore
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader("INSTRUMENT & GLOW", meta: "Dial your look", tint: auraStore.aura.secondary)
+
+            VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                Text("RING GEOMETRY")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                    .tracking(0.8)
+                Picker("Ring geometry", selection: $store.ringStyle) {
+                    ForEach(ForgeRingStyle.allCases) { style in
+                        Text(style.title).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                Text("AURA INTENSITY")
+                    .font(HomeType.micro)
+                    .foregroundStyle(Color.textTertiary)
+                    .tracking(0.8)
+                Picker("Aura intensity", selection: $store.glowIntensity) {
+                    ForEach(ForgeGlowIntensity.allCases) { level in
+                        Text(level.title).tag(level)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+        .forgeContentCard(tint: auraStore.aura.secondary)
+    }
+
+    private var cockpitTogglesCard: some View {
+        @Bindable var store = auraStore
+        return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            ForgeCardHeader("HOME COCKPIT", meta: "Customizable", tint: .steel)
+
+            Toggle(isOn: $store.orbitalMotionEnabled) {
+                studioToggleLabel("Orbital resonance", "Live counter-rotating telemetry halo on Home")
+            }
+            .tint(auraStore.aura.primary)
+
+            Toggle(isOn: $store.expandTelemetryByDefault) {
+                studioToggleLabel("Auto-expand biometric grid", "Show HRV, Resting HR, Sleep & Readiness on open")
+            }
+            .tint(auraStore.aura.primary)
+
+            Toggle(isOn: $store.showMorningCard) {
+                studioToggleLabel("Morning action call", "ARIA’s 1–3 prioritized moves for today")
+            }
+            .tint(auraStore.aura.primary)
+
+            Toggle(isOn: $store.showCycleCard) {
+                studioToggleLabel("Cycle & partner module", "Show Cycle Health card on Home")
+            }
+            .tint(auraStore.aura.primary)
+        }
+        .forgeContentCard(tint: .steel)
+    }
+
+    private func studioToggleLabel(_ title: String, _ subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(HomeType.status)
+                .foregroundStyle(Color.textPrimary)
+            Text(subtitle)
+                .font(HomeType.micro)
+                .foregroundStyle(Color.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var resetButton: some View {
+        ForgeSecondaryButton(title: "Reset Studio to Default", icon: "arrow.counterclockwise", accent: .steel) {
+            ForgeHaptics.play(.selection)
+            withForgeMotion(ForgeMotion.smooth) {
+                auraStore.resetDefaults()
+            }
         }
     }
 }

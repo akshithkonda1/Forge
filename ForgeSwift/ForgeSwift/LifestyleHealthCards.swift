@@ -151,7 +151,7 @@ struct LiveHealthDashboard: View {
     }
 }
 
-private enum TrendMetric: String, CaseIterable, Identifiable {
+enum TrendMetric: String, CaseIterable, Identifiable {
     case steps = "Steps"
     case activeCalories = "Active"
     case sleep = "Sleep"
@@ -193,6 +193,29 @@ private enum TrendMetric: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Sleep/HRV days with no reading are stored as 0 upstream. Zero hours
+    /// of sleep / 0 ms HRV is not a measurement, so continuous series treat
+    /// it as a gap, never a plotted/announced zero. Steps/active calories
+    /// keep 0: a sedentary day is a real reading.
+    func isMissing(_ t: WeeklyHealthTrend) -> Bool {
+        isContinuousSignal && value(t) <= 0
+    }
+
+    /// Contiguous runs of observed days, so the line breaks at gaps
+    /// instead of diving through them.
+    func observedRuns(_ trends: [WeeklyHealthTrend]) -> [[WeeklyHealthTrend]] {
+        var runs: [[WeeklyHealthTrend]] = []
+        for t in trends {
+            if isMissing(t) {
+                if runs.last?.isEmpty == false { runs.append([]) }
+            } else {
+                if runs.isEmpty { runs.append([]) }
+                runs[runs.count - 1].append(t)
+            }
+        }
+        return runs.filter { !$0.isEmpty }
+    }
+
     func format(_ v: Double) -> String {
         switch self {
         case .steps:          return Int(v).formatted()
@@ -209,8 +232,9 @@ private struct WeeklyTrendAudioGraph: AXChartDescriptorRepresentable {
     let metric: TrendMetric
 
     func makeChartDescriptor() -> AXChartDescriptor {
-        let labels = trends.map { $0.date.formatted(.dateTime.weekday(.abbreviated)) }
-        let values = trends.map { metric.value($0) }
+        let observed = trends.filter { !metric.isMissing($0) }
+        let labels = observed.map { $0.date.formatted(.dateTime.weekday(.abbreviated)) }
+        let values = observed.map { metric.value($0) }
         let maxVal = max(values.max() ?? 1, 1)
 
         var seen = Set<String>()
@@ -275,7 +299,8 @@ struct WeeklyTrendChart: View {
     /// are reachable without drag selection.
     private var chartSummary: String {
         let days = trends.map { t in
-            "\(t.date.formatted(.dateTime.weekday(.abbreviated))) \(metric.format(metric.value(t)))"
+            let day = t.date.formatted(.dateTime.weekday(.abbreviated))
+            return metric.isMissing(t) ? "\(day) no reading" : "\(day) \(metric.format(metric.value(t)))"
         }
         return "7-Day Trends, \(metric.rawValue): " + days.joined(separator: ", ")
     }
@@ -286,7 +311,7 @@ struct WeeklyTrendChart: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader(title: "7-Day Trends") {
                 if let t = selectedTrend {
-                    Text("\(t.date.formatted(.dateTime.weekday(.abbreviated))) · \(metric.format(metric.value(t)))")
+                    Text("\(t.date.formatted(.dateTime.weekday(.abbreviated))) · \(metric.isMissing(t) ? "no reading" : metric.format(metric.value(t)))")
                         .font(HomeType.micro)
                         .foregroundStyle(metric.color)
                         .monospacedDigit()
@@ -331,15 +356,19 @@ struct WeeklyTrendChart: View {
             }
 
             if metric.isContinuousSignal {
-                ForEach(trends) { t in
-                    LineMark(
-                        x: .value("Day", t.date, unit: .day),
-                        y: .value(metric.rawValue, metric.value(t))
-                    )
-                    .interpolationMethod(.catmullRom)
-                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                    .foregroundStyle(metric.color)
-
+                ForEach(Array(metric.observedRuns(trends).enumerated()), id: \.offset) { runIndex, run in
+                    ForEach(run) { t in
+                        LineMark(
+                            x: .value("Day", t.date, unit: .day),
+                            y: .value(metric.rawValue, metric.value(t)),
+                            series: .value("Segment", runIndex)
+                        )
+                        .interpolationMethod(.catmullRom)
+                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .foregroundStyle(metric.color)
+                    }
+                }
+                ForEach(trends.filter { !metric.isMissing($0) }) { t in
                     PointMark(
                         x: .value("Day", t.date, unit: .day),
                         y: .value(metric.rawValue, metric.value(t))

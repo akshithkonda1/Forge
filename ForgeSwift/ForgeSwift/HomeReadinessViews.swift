@@ -307,7 +307,11 @@ struct HomeContributorRow: View {
     let value: Int?
     let color: Color
 
+    @State private var barReveal: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var clamped: Int? { value.map { min(max($0, 0), 100) } }
+    private var targetFraction: CGFloat { CGFloat(clamped ?? 0) / 100.0 }
 
     private var bandLabel: String? {
         clamped.map { HomeReadiness.label($0) }
@@ -325,15 +329,30 @@ struct HomeContributorRow: View {
                 .frame(minWidth: 56, alignment: .leading)
 
             GeometryReader { geo in
-                let fraction = CGFloat(clamped ?? 0) / 100.0
+                let activeWidth = max(6, geo.size.width * barReveal)
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.trackFill)
-                        .frame(height: 5)
+                        .frame(height: 5.5)
                     if clamped != nil {
                         Capsule()
-                            .fill(color)
-                            .frame(width: max(6, geo.size.width * fraction), height: 5)
+                            .fill(
+                                LinearGradient(
+                                    colors: [color.opacity(0.68), color],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: activeWidth, height: 5.5)
+                            .shadow(color: color.opacity(0.32), radius: 4, x: 0, y: 0)
+                            .overlay(alignment: .trailing) {
+                                if barReveal > 0.05 {
+                                    Circle()
+                                        .fill(Color.paper.opacity(0.9))
+                                        .frame(width: 3.5, height: 3.5)
+                                        .padding(.trailing, 1)
+                                }
+                            }
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .center)
@@ -355,6 +374,20 @@ struct HomeContributorRow: View {
                 .contentTransition(.numericText())
         }
         .padding(.vertical, FDS.Spacing.xs)
+        .onAppear {
+            if reduceMotion {
+                barReveal = targetFraction
+            } else {
+                withAnimation(ForgeMotion.sweep.delay(0.1)) {
+                    barReveal = targetFraction
+                }
+            }
+        }
+        .onChange(of: value) { _, _ in
+            withAnimation(reduceMotion ? nil : ForgeMotion.smooth) {
+                barReveal = targetFraction
+            }
+        }
         .accessibilityLabel(clamped.map { "\(title) \($0), \(HomeReadiness.label($0))" } ?? "\(title) not recorded")
     }
 }

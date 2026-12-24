@@ -129,6 +129,9 @@ struct LifestyleView: View {
             await vm.loadWellbeingExtrasIfNeeded()
         case .aiOptimization:
             LifestyleLocationStore.shared.stopTracking()
+            // The numbers-behind-it cards render weekly trends; without
+            // this they stayed hidden until Wellbeing had been visited.
+            await vm.loadWeeklyTrendsIfNeeded()
             await vm.loadWorkoutsIfNeeded()
         case .lifetime:
             LifestyleLocationStore.shared.stopTracking()

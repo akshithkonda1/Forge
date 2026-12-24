@@ -171,11 +171,27 @@ extension SleepTonightDecision {
     }
 }
 
-/// Flat night field. Sleep's identity comes from its data (stages, timing),
-/// not from a violet wash.
+/// Nocturnal bioluminescent field tuned to the user's active Forge Aura.
 struct SleepBackground: View {
+    private let auraStore = ForgeAuraStore.shared
+
     var body: some View {
-        Color.background
+        let boost = auraStore.glowIntensity.washOpacity
+        ZStack(alignment: .top) {
+            Color.background.ignoresSafeArea()
+            RadialGradient(
+                colors: [
+                    Color.indigo.opacity(0.14 * boost),
+                    auraStore.aura.primary.opacity(0.07 * boost),
+                    Color.clear
+                ],
+                center: .top,
+                startRadius: 16,
+                endRadius: 460
+            )
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        }
     }
 }
 
