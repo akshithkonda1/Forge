@@ -50,8 +50,8 @@ class PredictiveOrchestratorTests(unittest.TestCase):
     def test_orchestrate_hybrid_neural_active_when_multi_source_gathered(self) -> None:
         now = datetime(2026, 12, 23, 16, 0, tzinfo=timezone.utc)
         out = predictive_orchestrator.orchestrate(self._full_payload(), now=now)
-        self.assertEqual(out["schemaVersion"], "1.2")
-        self.assertEqual(out["orchestratorVersion"], "1.2.0")
+        self.assertEqual(out["schemaVersion"], "1.3")
+        self.assertEqual(out["orchestratorVersion"], "1.3.0")
         self.assertEqual(out["neuralWeightVersion"], "mlp-8-6-3.v1")
         self.assertEqual(out["executionMode"], "hybrid_neural_logical")
         self.assertTrue(out["neuralGate"]["active"])
@@ -64,12 +64,55 @@ class PredictiveOrchestratorTests(unittest.TestCase):
         self.assertEqual(out["learnerState"]["verdict"], "right")
 
     def test_neural_gate_turns_off_on_insufficient_sources(self) -> None:
-        out = predictive_orchestrator.orchestrate({"currentReadiness": 78})
+        out = predictive_orchestrator.orchestrate({})
         self.assertEqual(out["executionMode"], "logical_only")
         self.assertFalse(out["neuralGate"]["active"])
         self.assertEqual(out["neuralGate"]["reason"], "insufficient_sources")
         self.assertIsNone(out["neuralPrediction"])
         self.assertNotIn("run_neural_network", out["agenticHarness"]["executionTrace"])
+
+    def test_single_source_apple_health_can_activate_neural(self) -> None:
+        payload = {
+            "sources": ["Apple Health"],
+            "currentReadiness": 76,
+            "sleepMinutes": 445,
+            "hrvMs": 58,
+            "restingHr": 55,
+            "sleepNights": [
+                {"start": "2026-12-20T23:00:00Z", "end": "2026-12-21T07:00:00Z", "asleepHours": 8.0},
+                {"start": "2026-12-21T23:00:00Z", "end": "2026-12-22T07:00:00Z", "asleepHours": 8.0},
+            ],
+        }
+        out = predictive_orchestrator.orchestrate(payload)
+        self.assertEqual(out["executionMode"], "hybrid_neural_logical")
+        self.assertTrue(out["neuralGate"]["active"])
+        self.assertEqual(out["neuralGate"]["reason"], "single_source_active")
+        self.assertEqual(out["neuralGate"]["activationTier"], "single_source")
+        self.assertEqual(out["neuralGate"]["grantedSources"], ["Apple Health"])
+        self.assertIn("biometrics", out["inferenceLog"]["ingestedDomains"])
+        self.assertIn("sleep", out["inferenceLog"]["ingestedDomains"])
+        self.assertEqual(out["inferenceLog"]["grantedSources"], ["Apple Health"])
+
+    def test_additional_granted_sources_upgrade_activation_tier(self) -> None:
+        payload = {
+            "sources": ["Apple Health"],
+            "currentReadiness": 76,
+            "sleepMinutes": 445,
+            "hrvMs": 58,
+            "restingHr": 55,
+            "todayStrain": 8.0,
+        }
+        single = predictive_orchestrator.orchestrate(payload)
+        self.assertEqual(single["neuralGate"]["reason"], "single_source_active")
+
+        payload["sources"] = ["Apple Health", "Strava", "Garmin"]
+        multi = predictive_orchestrator.orchestrate(payload)
+        self.assertEqual(multi["executionMode"], "hybrid_neural_logical")
+        self.assertEqual(multi["neuralGate"]["reason"], "multi_source_active")
+        self.assertEqual(multi["neuralGate"]["activationTier"], "multi_source")
+        self.assertEqual(multi["inferenceLog"]["grantedSources"], ["Apple Health", "Strava", "Garmin"])
+        self.assertIn("training", multi["inferenceLog"]["ingestedDomains"])
+        self.assertGreaterEqual(len(multi["inferenceLog"]["grantedSources"]), 3)
 
     def test_neural_gate_turns_off_when_explicitly_disabled_or_privacy_local(self) -> None:
         payload = self._full_payload()
@@ -101,19 +144,23 @@ class PredictiveOrchestratorTests(unittest.TestCase):
         )
         self.assertEqual(resp["statusCode"], 200)
         payload = json.loads(resp["body"])
-        self.assertEqual(payload["schemaVersion"], "1.2")
-        self.assertEqual(payload["orchestratorVersion"], "1.2.0")
+        self.assertEqual(payload["schemaVersion"], "1.3")
+        self.assertEqual(payload["orchestratorVersion"], "1.3.0")
         self.assertIn("shadowComparison", payload)
         self.assertEqual(payload["shadowComparison"]["mode"], "shadow")
-        self.assertTrue(payload["neuralGate"]["active"])
+        self.assertFalse(payload["neuralGate"]["active"])
+        self.assertEqual(payload["neuralGate"]["reason"], "imputed_biometrics_blocked")
         self.assertGreaterEqual(payload["readinessForecast"]["predictedScore"], 1)
+        self.assertIn("directives", payload["agenticHarness"])
+        self.assertTrue(payload["agenticHarness"]["proactiveTasks"])
 
     def test_versions_and_inference_log_are_present_and_non_sensitive(self) -> None:
         out = predictive_orchestrator.orchestrate(self._full_payload())
         log = out["inferenceLog"]
-        self.assertEqual(out["shadowSchemaVersion"], "1.0")
+        self.assertEqual(out["shadowSchemaVersion"], "1.1")
         self.assertIn("neuralOutputsUsed", log)
-        self.assertFalse(log["neuralOutputsUsed"]["recoveryIndex"])
+        self.assertIn("neuralContribution", log)
+        self.assertIn(log["neuralContribution"], ("none", "confidence", "decision", "directive"))
         self.assertIn("sleepUrgencyThreshold", log)
         self.assertEqual(log["sleepUrgencyThreshold"], 0.72)
         self.assertIn("cyclePhase", log)
@@ -137,7 +184,10 @@ class PredictiveOrchestratorTests(unittest.TestCase):
         out = predictive_orchestrator.orchestrate_with_shadow(self._full_payload(), now=now)
         shadow = out["shadowComparison"]
         self.assertEqual(shadow["mode"], "shadow")
-        self.assertEqual(shadow["schemaVersion"], "1.0")
+        self.assertEqual(shadow["schemaVersion"], "1.1")
+        self.assertIn("neuralContribution", shadow)
+        self.assertIn("directives", out["agenticHarness"])
+        self.assertIn("proactiveTasks", out["agenticHarness"])
         self.assertTrue(shadow["agreement"])
         self.assertTrue(shadow["promoted"])
         self.assertEqual(shadow["promotionDecision"], "promote_candidate")
@@ -242,7 +292,49 @@ class PredictiveOrchestratorTests(unittest.TestCase):
         self.assertIn(out["readinessForecast"]["posture"], ("protect", "rest"))
         self.assertTrue(out["inferenceLog"]["sleepUrgencyThresholdReached"])
         self.assertTrue(out["inferenceLog"]["sleepUrgencySuppressedByGuardrail"])
-        self.assertFalse(out["inferenceLog"]["neuralOutputsUsed"]["sleepUrgency"])
+        self.assertTrue(out["inferenceLog"]["neuralOutputsUsed"]["sleepUrgency"])
+        self.assertEqual(out["agenticHarness"]["directives"]["sleep"]["action"], "early_wind_down")
+        self.assertEqual(out["agenticHarness"]["directives"]["train"]["intensityCap"], "easy")
+
+
+    def test_imputed_biometrics_block_neural_when_hrv_and_rhr_missing(self) -> None:
+        payload = self._full_payload()
+        payload["hrvMs"] = 0
+        payload["restingHr"] = 0
+        out = predictive_orchestrator.orchestrate(payload)
+        self.assertEqual(out["neuralGate"]["reason"], "imputed_biometrics_blocked")
+        self.assertIsNone(out["neuralPrediction"])
+        self.assertIn("hrvMs", out["inferenceLog"]["imputedNeuralFeatures"])
+        self.assertIn("restingHr", out["inferenceLog"]["imputedNeuralFeatures"])
+
+    def test_persona_health_keys_are_stripped_and_llm_slots_stay_local(self) -> None:
+        payload = self._full_payload()
+        payload["characterProfile"] = {
+            "stance": "cap_heroics",
+            "experience": "intermediate",
+            "hrvMs": 62,
+            "sleepNights": payload["sleepNights"],
+            "preferredSurfaces": ["sleep"],
+        }
+        out = predictive_orchestrator.orchestrate(payload)
+        persona = out["agenticHarness"]["persona"]
+        self.assertEqual(persona["stance"], "cap_heroics")
+        self.assertNotIn("hrvMs", persona)
+        self.assertNotIn("sleepNights", persona)
+        self.assertEqual(out["agenticHarness"]["llm"]["slots"]["claude"]["transport"], "local_fallback")
+        self.assertFalse(out["agenticHarness"]["llm"]["slots"]["grok"]["usedRemote"])
+        self.assertTrue(any(task["surface"] == "chat" for task in out["agenticHarness"]["proactiveTasks"]))
+
+    def test_dispatch_selects_cycle_only_when_cycle_payload_present(self) -> None:
+        with_cycle = predictive_orchestrator.orchestrate(self._full_payload())
+        self.assertIn("cycle", with_cycle["agenticHarness"]["selectedAgents"])
+        without = self._full_payload()
+        without.pop("cycle")
+        no_cycle = predictive_orchestrator.orchestrate(without)
+        self.assertNotIn("cycle", no_cycle["agenticHarness"]["selectedAgents"])
+        modes = {row["capability"]: row["mode"] for row in with_cycle["agenticHarness"]["dispatchLog"]}
+        self.assertEqual(modes.get("cycle"), "concurrent")
+        self.assertEqual(modes.get("circadian"), "concurrent")
 
 
 if __name__ == "__main__":

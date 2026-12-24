@@ -7,15 +7,20 @@ Combines four coordinated layers in one deterministic, stateless, stdlib-only pa
    ARIA learner state.
 2. **Context-Gated Neural Network** — a pure-Python 3-layer MLP (8 -> 6 -> 3)
    that runs **only once multiple data sources are gathered**, and can be
-   independently turned ON or OFF based on context (source count, explicit
-   ``neuralEnabled`` / ``privacyLocalOnly`` flags, or safety/recovery override).
+   independently turned ON or OFF based on context (single granted source is
+   enough once real body signals exist; additional providers enrich the same
+   pass). Explicit ``neuralEnabled`` / ``privacyLocalOnly`` flags, cold start,
+   imputed biometrics, or safety/recovery override still turn it off.
 3. **Logical Inference Engine** — symbolic & physiological rule engine fusing
    ``readiness_forecast``, ``tomorrow_budgets``, ``circadian_rhythm``,
    ``wind_down_predictor``, ``predictive`` (cycle), ``workout_suggestion``, and
    ``self_trainer``, enforcing hard safety/physiological guardrails over neural
    outputs.
-4. **Agentic Harness** — plans the execution graph, records the step-by-step
-   trace, and synthesizes the final coaching action and confidence.
+4. **Agentic Harness** — selects agents from declared input requirements,
+   workflow, and a sanitized character profile; dispatches them through a
+   uniform capability bus (sequential and concurrent); and emits surface
+   directives plus proactive tasks. Claude/Grok slots default to a local
+   deterministic fallback.
 
 Shadow mode (`orchestrate_with_shadow`) runs the hybrid candidate beside the
 ``logical_only`` baseline and promotes the candidate only when key outputs
@@ -39,11 +44,20 @@ from . import tomorrow_budgets as tb
 from . import wind_down_predictor as wdp
 from . import workout_suggestion as ws
 from .watch_context import WatchContext
+from .agent_dispatch import (
+    AgentDispatcher,
+    AgentRegistry,
+    AgentRequest,
+    available_inputs,
+    local_llm_fallback,
+    sanitize_character_profile,
+    select_capabilities,
+)
 
-SCHEMA_VERSION = "1.2"
-ORCHESTRATOR_VERSION = "1.2.0"
+SCHEMA_VERSION = "1.3"
+ORCHESTRATOR_VERSION = "1.3.0"
 NEURAL_WEIGHT_VERSION = "mlp-8-6-3.v1"
-SHADOW_SCHEMA_VERSION = "1.0"
+SHADOW_SCHEMA_VERSION = "1.1"
 SLEEP_URGENCY_THRESHOLD = 0.72
 NEURAL_CONFIDENCE_BONUS = 0.04
 
@@ -85,9 +99,9 @@ def _sigmoid(x: float) -> float:
 # ---------------------------------------------------------------------------
 
 def _gather_multi_source_context(raw: dict[str, Any]) -> dict[str, Any]:
-    """Identify which distinct data sources are actually gathered and non-empty."""
-    declared_sources = [str(s).strip() for s in (raw.get("sources") or []) if str(s).strip()]
-    inferred: list[str] = list(dict.fromkeys(declared_sources))
+    """Identify granted providers and ingested domains that actually have signal."""
+    granted = [str(s).strip() for s in (raw.get("sources") or []) if str(s).strip()]
+    granted = list(dict.fromkeys(granted))
 
     readiness = _opt_int(raw.get("currentReadiness") if raw.get("currentReadiness") is not None else raw.get("readiness")) or 0
     sleep_minutes = _opt_int(raw.get("sleepMinutes")) or 0
@@ -97,20 +111,32 @@ def _gather_multi_source_context(raw: dict[str, Any]) -> dict[str, Any]:
     sleep_nights = raw.get("sleepNights") or raw.get("sleep_nights")
     raw_cycle = raw.get("cycle")
 
-    if (readiness > 0 or hrv_ms > 0 or resting_hr > 0) and "biometrics" not in inferred:
-        inferred.append("biometrics")
-    if (sleep_minutes > 0 or (isinstance(sleep_nights, list) and len(sleep_nights) >= 2)) and "sleep" not in inferred:
-        inferred.append("sleep")
-    if today_strain > 0 and "training" not in inferred:
-        inferred.append("training")
-    if isinstance(raw_cycle, dict) and raw_cycle and "cycle" not in inferred:
-        inferred.append("cycle")
+    domains: list[str] = []
+    if readiness > 0 or hrv_ms > 0 or resting_hr > 0:
+        domains.append("biometrics")
+    if sleep_minutes > 0 or (isinstance(sleep_nights, list) and len(sleep_nights) >= 2):
+        domains.append("sleep")
+    if today_strain > 0:
+        domains.append("training")
+    if isinstance(raw_cycle, dict) and raw_cycle:
+        domains.append("cycle")
 
-    ready = len(inferred) >= 2 and (readiness > 0 or sleep_minutes > 0 or hrv_ms > 0)
+    real_signal = readiness > 0 or sleep_minutes > 0 or hrv_ms > 0 or resting_hr > 0
+    ready = real_signal and (len(granted) >= 1 or len(domains) >= 1)
+    sources_present = list(dict.fromkeys(granted + domains))
     return {
-        "sourcesPresent": inferred,
-        "sourceCount": len(inferred),
+        "sourcesPresent": sources_present,
+        "grantedSources": granted,
+        "ingestedDomains": domains,
+        "sourceCount": len(granted) if granted else len(domains),
+        "grantedSourceCount": len(granted),
+        "ingestedDomainCount": len(domains),
         "dataGatheredReady": ready,
+        "activationTier": (
+            "multi_source" if (len(granted) >= 2 or (not granted and len(domains) >= 2)) else
+            "single_source" if ready else
+            "none"
+        ),
     }
 
 
@@ -157,8 +183,14 @@ def _evaluate_neural_gate(
     # neural recovery read, and do not treat cold start as a safety override.
     if readiness <= 0:
         return False, "cold_start_unmeasured"
+    hrv_ms = _opt_int(raw.get("hrvMs") if raw.get("hrvMs") is not None else raw.get("hrv")) or 0
+    resting_hr = _opt_int(raw.get("restingHr")) or 0
+    if hrv_ms <= 0 and resting_hr <= 0:
+        return False, "imputed_biometrics_blocked"
     if (stress_level is not None and stress_level >= 85) or (readiness < 30):
         return False, "safety_recovery_override"
+    if gathered.get("activationTier") == "single_source":
+        return True, "single_source_active"
     return True, "multi_source_active"
 
 
@@ -394,6 +426,241 @@ def _logical_inference_engine(
 # Layer 4: Agentic Harness Entrypoint
 # ---------------------------------------------------------------------------
 
+def _build_registry() -> AgentRegistry:
+    registry = AgentRegistry()
+    registry.register("cycle", lambda req: _orchestrate_cycle(req.payload), required_inputs=("cycle",))
+    registry.register("circadian", lambda req: _orchestrate_circadian(req.payload, req.context["now"]), required_inputs=("sleep",))
+    registry.register("readiness", lambda req: rf.forecast(req.payload["forecastInput"]))
+    registry.register("budgets", lambda req: tb.snapshot(req.payload["posture"], req.payload["stance"], req.payload["peopleEnergy"]))
+    registry.register("training", lambda req: ws.suggest(req.payload["watchContext"]))
+    registry.register(
+        "neural",
+        lambda req: _run_neural_network(**req.payload),
+        transport="neural",
+        required_inputs=("readiness",),
+    )
+    registry.register("learner", lambda req: _run_self_trainer_step(req.payload.get("learner") or {}, bool(req.payload.get("hasBodySignal"))))
+    registry.register("guardrail", lambda req: _logical_inference_engine(**req.payload))
+    registry.register("llm_core", local_llm_fallback, transport="local_fallback")
+    registry.register("claude", local_llm_fallback, transport="local_fallback")
+    registry.register("grok", local_llm_fallback, transport="local_fallback")
+    registry.register("chat_coach", local_llm_fallback, transport="local_fallback")
+    return registry
+
+
+def _neural_contribution(
+    *,
+    neural_out: dict[str, Any] | None,
+    posture: str,
+    guardrail_active: bool,
+    sleep_urgency_reached: bool,
+    strain_capacity_capped: bool,
+) -> dict[str, Any]:
+    used = {"recoveryIndex": False, "strainCapacity": False, "sleepUrgency": False}
+    if neural_out is None:
+        return {"kind": "none", "used": used, "confidenceDelta": 0.0}
+    recovery = float(neural_out["recoveryIndex"])
+    recovery_agrees = (
+        (recovery >= 0.70 and posture in (rf.PUSH, rf.STEADY))
+        or (recovery <= 0.40 and posture in (rf.PROTECT, rf.REST))
+    )
+    if recovery_agrees:
+        used["recoveryIndex"] = True
+    if strain_capacity_capped:
+        used["strainCapacity"] = True
+    if sleep_urgency_reached:
+        # Sleep surface can use urgency even when the train guardrail holds.
+        used["sleepUrgency"] = True
+    if not any(used.values()):
+        return {"kind": "none", "used": used, "confidenceDelta": 0.0}
+    delta = 0.0
+    if used["recoveryIndex"]:
+        delta = round((recovery - 0.5) * 0.08, 3)
+    kind = "decision" if used["sleepUrgency"] or used["strainCapacity"] else "confidence"
+    if used["sleepUrgency"] and guardrail_active:
+        kind = "directive"
+    return {"kind": kind, "used": used, "confidenceDelta": delta}
+
+
+def _surface_directives(
+    *,
+    headline: str,
+    action: str,
+    forecast_obj: rf.Forecast,
+    budgets_obj: tb.Snapshot,
+    workout_obj: ws.WorkoutSuggestion,
+    circadian_out: dict[str, Any] | None,
+    cycle_out: dict[str, Any] | None,
+    neural_out: dict[str, Any] | None,
+    guardrail_active: bool,
+    sleep_debt_hours: float,
+    persona: dict[str, Any],
+) -> dict[str, Any]:
+    sleep_urgency = float(neural_out["sleepUrgency"]) if neural_out is not None else None
+    if sleep_urgency is not None and sleep_urgency >= SLEEP_URGENCY_THRESHOLD:
+        sleep_action = "early_wind_down"
+        sleep_line = "Start wind-down early tonight — recovery signals are asking for it."
+    elif circadian_out is not None and sleep_debt_hours >= 2.0:
+        sleep_action = "protect_wind_down"
+        sleep_line = f"Protect tonight's wind-down to trim {sleep_debt_hours:.1f}h of sleep debt."
+    else:
+        sleep_action = "none"
+        sleep_line = "Keep tonight's usual wind-down."
+
+    intensity_cap = "easy" if guardrail_active else "as_planned"
+    train_line = (
+        budgets_obj.coaching_line
+        if guardrail_active
+        else workout_obj.reason
+    )
+    cycle_phase = None
+    if cycle_out is not None:
+        cycle_phase = cycle_out.get("currentPhase") or cycle_out.get("phase")
+    stance = str(persona.get("stance") or "steady")
+    return {
+        "home": {
+            "headline": headline,
+            "posture": forecast_obj.posture,
+            "predictedScore": forecast_obj.predicted_score,
+            "priorityAction": action,
+            "guardrail": forecast_obj.posture if guardrail_active else None,
+        },
+        "train": {
+            "sessionType": workout_obj.type,
+            "targetZone": 1 if guardrail_active else workout_obj.target_zone,
+            "intensityCap": intensity_cap,
+            "guardrail": forecast_obj.posture if guardrail_active else None,
+            "directive": train_line,
+        },
+        "sleep": {
+            "action": sleep_action,
+            "sleepDebtHours": round(sleep_debt_hours, 2),
+            "directive": sleep_line,
+            "guardrail": "protect" if sleep_action != "none" else None,
+        },
+        "chat": {
+            "posture": forecast_obj.posture,
+            "focus": action,
+            "stance": stance,
+            "guardrailActive": guardrail_active,
+            "privacySafe": True,
+        },
+        "cycle": {
+            "active": cycle_out is not None,
+            "phase": cycle_phase,
+            "directive": None if cycle_phase is None else f"Cycle context is {cycle_phase} — keep coaching lifestyle-only.",
+        },
+    }
+
+
+def _proactive_tasks(
+    *,
+    directives: dict[str, Any],
+    forecast_obj: rf.Forecast,
+    guardrail_active: bool,
+    persona: dict[str, Any],
+) -> list[dict[str, Any]]:
+    tasks: list[dict[str, Any]] = []
+    preferred = persona.get("preferredSurfaces") if isinstance(persona.get("preferredSurfaces"), list) else []
+
+    def _priority(surface: str, base: int) -> int:
+        return base - 1 if surface in preferred else base
+
+    if guardrail_active:
+        tasks.append({
+            "id": f"train.cap.{forecast_obj.posture}",
+            "kind": "guardrail_cap",
+            "surface": "train",
+            "agent": "guardrail",
+            "priority": _priority("train", 1),
+            "trigger": "posture_cap",
+            "window": "today",
+            "action": directives["train"]["directive"],
+            "guardrail": forecast_obj.posture,
+            "reason": "protect_or_rest_cap",
+        })
+        tasks.append({
+            "id": f"home.banner.{forecast_obj.posture}",
+            "kind": "readiness_banner",
+            "surface": "home",
+            "agent": "readiness",
+            "priority": _priority("home", 2),
+            "trigger": "forecast_ready",
+            "window": "today",
+            "action": directives["home"]["priorityAction"],
+            "guardrail": forecast_obj.posture,
+            "reason": "keep_light",
+        })
+    else:
+        tasks.append({
+            "id": "home.priority",
+            "kind": "priority_action",
+            "surface": "home",
+            "agent": "readiness",
+            "priority": _priority("home", 3),
+            "trigger": "forecast_ready",
+            "window": "today",
+            "action": directives["home"]["priorityAction"],
+            "guardrail": None,
+            "reason": "daily_priority",
+        })
+        tasks.append({
+            "id": "train.session",
+            "kind": "session_directive",
+            "surface": "train",
+            "agent": "training",
+            "priority": _priority("train", 4),
+            "trigger": "session_available",
+            "window": "today",
+            "action": directives["train"]["directive"],
+            "guardrail": None,
+            "reason": "training_guidance",
+        })
+
+    if directives["sleep"]["action"] != "none":
+        tasks.append({
+            "id": f"sleep.{directives['sleep']['action']}",
+            "kind": "wind_down",
+            "surface": "sleep",
+            "agent": "circadian",
+            "priority": _priority("sleep", 2),
+            "trigger": directives["sleep"]["action"],
+            "window": "tonight",
+            "action": directives["sleep"]["directive"],
+            "guardrail": directives["sleep"]["guardrail"],
+            "reason": "sleep_recovery",
+        })
+
+    if directives["cycle"]["active"]:
+        tasks.append({
+            "id": f"cycle.{directives['cycle']['phase'] or 'context'}",
+            "kind": "cycle_context",
+            "surface": "cycle",
+            "agent": "cycle",
+            "priority": _priority("cycle", 5),
+            "trigger": "cycle_shared",
+            "window": "today",
+            "action": directives["cycle"]["directive"],
+            "guardrail": None,
+            "reason": "cycle_routing",
+        })
+
+    tasks.append({
+        "id": "chat.context",
+        "kind": "coach_context",
+        "surface": "chat",
+        "agent": "chat_coach",
+        "priority": _priority("chat", 6),
+        "trigger": "orchestrate_complete",
+        "window": "now",
+        "action": directives["chat"]["focus"],
+        "guardrail": forecast_obj.posture if guardrail_active else None,
+        "reason": "privacy_safe_chat_context",
+    })
+    tasks.sort(key=lambda item: (int(item["priority"]), str(item["id"])))
+    return tasks
+
+
 def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = None) -> dict[str, Any]:
     """Execute the Agentic + Logical + Context-Gated Neural Net orchestrator."""
     raw = body if isinstance(body, dict) else {}
@@ -417,81 +684,139 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
     # Step 1: Gather multi-source context
     gathered = _gather_multi_source_context(raw)
     execution_trace: list[str] = ["gather_sources"]
+    persona = sanitize_character_profile(raw.get("characterProfile") or raw.get("persona"))
+    if persona.get("stance"):
+        stance = str(persona.get("stance") or stance).strip() or stance
+    if persona.get("peopleEnergy"):
+        people_energy = str(persona.get("peopleEnergy") or people_energy).strip() or people_energy
 
-    # Step 2: Run domain predictive models
-    cycle_out = _orchestrate_cycle(raw)
+    registry = _build_registry()
+    dispatcher = AgentDispatcher(registry)
+    inputs = available_inputs(raw)
+    selected = select_capabilities(registry, inputs=inputs, workflow="orchestrate", persona=persona)
+    dispatch_log: list[dict[str, Any]] = []
+
+    def _record(results: list[Any], *, concurrent: bool) -> dict[str, Any]:
+        outputs: dict[str, Any] = {}
+        for result in results:
+            trace = result.to_trace()
+            trace["mode"] = "concurrent" if concurrent else "sequential"
+            dispatch_log.append(trace)
+            execution_trace.append(f"dispatch:{result.capability}:{result.status}")
+            outputs[result.capability] = result.output if result.status == "ok" else None
+        return outputs
+
+    # Stage A: independent domain agents, concurrent.
+    stage_a = []
+    if "cycle" in selected:
+        stage_a.append(AgentRequest("cycle", raw, {"now": instant}))
+    if "circadian" in selected:
+        stage_a.append(AgentRequest("circadian", raw, {"now": instant}))
+    stage_a_out = _record(dispatcher.dispatch_many(stage_a, concurrent=True), concurrent=True)
+    cycle_out = stage_a_out.get("cycle")
+    circadian_out = stage_a_out.get("circadian")
+
     is_luteal: bool | None = raw.get("isLutealPhase") if isinstance(raw.get("isLutealPhase"), bool) else None
-    if is_luteal is None and cycle_out is not None:
-        is_luteal = str(cycle_out.get("phase") or "").lower() == "luteal"
+    if is_luteal is None and isinstance(cycle_out, dict):
+        phase = cycle_out.get("currentPhase") or cycle_out.get("phase") or ""
+        is_luteal = str(phase).lower() == "luteal"
 
-    circadian_out = _orchestrate_circadian(raw, instant)
-    sleep_debt_hours = float(circadian_out["sleepDebtHours"]) if circadian_out is not None else 0.0
-    if circadian_out is not None and raw.get("sleepNeedMinutes") is None:
+    sleep_debt_hours = float(circadian_out["sleepDebtHours"]) if isinstance(circadian_out, dict) else 0.0
+    if isinstance(circadian_out, dict) and raw.get("sleepNeedMinutes") is None:
         sleep_need_minutes = int(round(float(circadian_out["sleepNeedHours"]) * 60.0))
 
-    forecast_obj = rf.forecast(
-        rf.ForecastInput(
-            current_readiness=readiness,
-            sleep_minutes=sleep_minutes,
-            sleep_need_minutes=sleep_need_minutes,
-            hrv_ms=hrv_ms,
-            hrv_baseline_ms=hrv_baseline,
-            resting_hr=resting_hr,
-            resting_hr_baseline=resting_hr_baseline,
-            today_strain=today_strain,
-            planned_strain=planned_strain,
-            acwr=acwr,
-            stress_level=stress_level,
-            is_luteal_phase=is_luteal,
-            readiness_baseline=readiness_baseline,
-        )
+    # Stage B: readiness first, then neural (neural needs sleep debt + luteal).
+    forecast_input = rf.ForecastInput(
+        current_readiness=readiness,
+        sleep_minutes=sleep_minutes,
+        sleep_need_minutes=sleep_need_minutes,
+        hrv_ms=hrv_ms,
+        hrv_baseline_ms=hrv_baseline,
+        resting_hr=resting_hr,
+        resting_hr_baseline=resting_hr_baseline,
+        today_strain=today_strain,
+        planned_strain=planned_strain,
+        acwr=acwr,
+        stress_level=stress_level,
+        is_luteal_phase=is_luteal,
+        readiness_baseline=readiness_baseline,
     )
-    budgets_obj = tb.snapshot(forecast_obj.posture, stance, people_energy)
+    forecast_obj = _record(
+        dispatcher.dispatch_many([AgentRequest("readiness", {"forecastInput": forecast_input})]),
+        concurrent=False,
+    )["readiness"]
+
+    execution_trace.append("evaluate_neural_gate")
+    neural_active, gate_reason = _evaluate_neural_gate(raw, gathered, stress_level, readiness)
+    neural_out: dict[str, Any] | None = None
+    if neural_active and "neural" in selected:
+        execution_trace.append("run_neural_network")
+        neural_out = _record(
+            dispatcher.dispatch_many([
+                AgentRequest(
+                    "neural",
+                    {
+                        "readiness": readiness,
+                        "sleep_minutes": sleep_minutes,
+                        "sleep_need_minutes": sleep_need_minutes,
+                        "hrv_ms": hrv_ms,
+                        "resting_hr": resting_hr,
+                        "today_strain": today_strain,
+                        "stress_level": stress_level,
+                        "sleep_debt_hours": sleep_debt_hours,
+                        "is_luteal": is_luteal,
+                    },
+                )
+            ]),
+            concurrent=False,
+        )["neural"]
+
+    # Stage C: dependent coaching agents, concurrent after readiness.
     watch_ctx = WatchContext(
         readiness_overall=readiness if readiness > 0 else None,
         readiness_confidence=0.85 if readiness > 0 else 0.0,
         hrv_recent_ms=float(hrv_ms) if hrv_ms > 0 else None,
         sleep_minutes=float(sleep_minutes) if sleep_minutes > 0 else None,
     )
-    workout_obj = ws.suggest(watch_ctx)
-
-    # Step 3: Context-gated Neural Net (runs only once multi-source data is gathered & gate is ON)
-    execution_trace.append("evaluate_neural_gate")
-    neural_active, gate_reason = _evaluate_neural_gate(raw, gathered, stress_level, readiness)
-    neural_out: dict[str, Any] | None = None
-    if neural_active:
-        execution_trace.append("run_neural_network")
-        neural_out = _run_neural_network(
-            readiness=readiness,
-            sleep_minutes=sleep_minutes,
-            sleep_need_minutes=sleep_need_minutes,
-            hrv_ms=hrv_ms,
-            resting_hr=resting_hr,
-            today_strain=today_strain,
-            stress_level=stress_level,
-            sleep_debt_hours=sleep_debt_hours,
-            is_luteal=is_luteal,
-        )
-
-    # Step 4: Logical Inference Engine + Guardrails
-    execution_trace.append("run_logical_inference")
-    logical_out = _logical_inference_engine(
-        forecast_obj=forecast_obj,
-        budgets_obj=budgets_obj,
-        circadian_out=circadian_out,
-        cycle_out=cycle_out,
-        neural_out=neural_out,
-    )
-
-    # Step 5: Self-trainer calibration
-    execution_trace.append("calibrate_self_trainer")
     raw_learner = raw.get("learner") if isinstance(raw.get("learner"), dict) else {}
-    learner_out = _run_self_trainer_step(
-        raw_learner,
-        has_body_signal=(readiness > 0 or sleep_minutes > 0 or hrv_ms > 0),
+    stage_c_out = _record(
+        dispatcher.dispatch_many(
+            [
+                AgentRequest("budgets", {
+                    "posture": forecast_obj.posture,
+                    "stance": stance,
+                    "peopleEnergy": people_energy,
+                }),
+                AgentRequest("training", {"watchContext": watch_ctx}),
+                AgentRequest("learner", {
+                    "learner": raw_learner,
+                    "hasBodySignal": readiness > 0 or sleep_minutes > 0 or hrv_ms > 0,
+                }),
+            ],
+            concurrent=True,
+        ),
+        concurrent=True,
     )
+    budgets_obj = stage_c_out["budgets"]
+    workout_obj = stage_c_out["training"]
+    learner_out = stage_c_out["learner"]
 
-    # Step 6: Agentic synthesis
+    # Stage D: guardrails after models.
+    execution_trace.append("run_logical_inference")
+    logical_out = _record(
+        dispatcher.dispatch_many([
+            AgentRequest("guardrail", {
+                "forecast_obj": forecast_obj,
+                "budgets_obj": budgets_obj,
+                "circadian_out": circadian_out,
+                "cycle_out": cycle_out,
+                "neural_out": neural_out,
+            })
+        ]),
+        concurrent=False,
+    )["guardrail"]
+
+    execution_trace.append("calibrate_self_trainer")
     execution_trace.append("synthesize_action")
     models_active = ["logical_inference", "readiness_forecast", "tomorrow_budgets", "workout_suggestion", "self_trainer"]
     if circadian_out is not None:
@@ -506,8 +831,6 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
     conf_map = {"high": 0.88, "medium": 0.68, "low": 0.42}
     base_conf = conf_map.get(forecast_obj.confidence, 0.5)
     cal_blend = float(learner_out["calibration"])
-    neural_bonus = NEURAL_CONFIDENCE_BONUS if neural_out is not None else 0.0
-    overall_confidence = round(max(0.25, min(0.98, 0.62 * base_conf + 0.34 * cal_blend + neural_bonus)), 3)
 
     sleep_urgency = float(neural_out["sleepUrgency"]) if neural_out is not None else None
     sleep_urgency_reached = sleep_urgency is not None and sleep_urgency >= SLEEP_URGENCY_THRESHOLD
@@ -519,6 +842,15 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         and guardrail_active
         and float(neural_out["strainCapacity"]) > 0.65
     )
+    contribution = _neural_contribution(
+        neural_out=neural_out,
+        posture=forecast_obj.posture,
+        guardrail_active=guardrail_active,
+        sleep_urgency_reached=sleep_urgency_reached,
+        strain_capacity_capped=strain_capacity_capped,
+    )
+    neural_bonus = float(contribution["confidenceDelta"])
+    overall_confidence = round(max(0.25, min(0.98, 0.62 * base_conf + 0.34 * cal_blend + neural_bonus)), 3)
 
     if guardrail_active:
         prioritized_action = budgets_obj.coaching_line or forecast_obj.recommendation
@@ -536,13 +868,43 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
     )
 
     imputed_features: list[str] = []
-    if neural_out is not None:
-        if hrv_ms <= 0:
-            imputed_features.append("hrvMs")
-        if resting_hr <= 0:
-            imputed_features.append("restingHr")
-        if stress_level is None:
-            imputed_features.append("stressLevel")
+    if hrv_ms <= 0:
+        imputed_features.append("hrvMs")
+    if resting_hr <= 0:
+        imputed_features.append("restingHr")
+    if stress_level is None:
+        imputed_features.append("stressLevel")
+
+    directives = _surface_directives(
+        headline=unified_headline,
+        action=prioritized_action,
+        forecast_obj=forecast_obj,
+        budgets_obj=budgets_obj,
+        workout_obj=workout_obj,
+        circadian_out=circadian_out if isinstance(circadian_out, dict) else None,
+        cycle_out=cycle_out if isinstance(cycle_out, dict) else None,
+        neural_out=neural_out,
+        guardrail_active=guardrail_active,
+        sleep_debt_hours=sleep_debt_hours,
+        persona=persona,
+    )
+    proactive_tasks = _proactive_tasks(
+        directives=directives,
+        forecast_obj=forecast_obj,
+        guardrail_active=guardrail_active,
+        persona=persona,
+    )
+    llm_results = dispatcher.dispatch_many(
+        [
+            AgentRequest("llm_core", {"prioritizedAction": prioritized_action}, {"proactiveTasks": proactive_tasks}),
+            AgentRequest("claude", {"prioritizedAction": prioritized_action}, {"proactiveTasks": proactive_tasks}),
+            AgentRequest("grok", {"prioritizedAction": prioritized_action}, {"proactiveTasks": proactive_tasks}),
+            AgentRequest("chat_coach", {"prioritizedAction": prioritized_action}, {"proactiveTasks": proactive_tasks}),
+        ],
+        concurrent=True,
+    )
+    _record(llm_results, concurrent=True)
+    llm_outputs = {result.capability: result.output for result in llm_results}
 
     cycle_phase = None
     if cycle_out is not None:
@@ -556,14 +918,17 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         "sleepUrgencyValue": None if sleep_urgency is None else round(sleep_urgency, 3),
         "sleepUrgencyThresholdReached": bool(sleep_urgency_reached),
         "sleepUrgencySuppressedByGuardrail": sleep_urgency_suppressed,
-        "neuralOutputsUsed": {
-            "recoveryIndex": False,
-            "strainCapacity": strain_capacity_capped,
-            "sleepUrgency": sleep_urgency_applied,
-        },
+        "neuralOutputsUsed": contribution["used"],
+        "neuralContribution": contribution["kind"],
+        "neuralConfidenceDelta": contribution["confidenceDelta"],
         "imputedNeuralFeatures": imputed_features,
+        "selectedAgents": selected,
+        "personaKeys": sorted(persona),
         "learnerProvided": bool(raw_learner),
         "cycleProvided": isinstance(raw.get("cycle"), dict) and bool(raw.get("cycle")),
+        "grantedSources": list(gathered.get("grantedSources") or []),
+        "ingestedDomains": list(gathered.get("ingestedDomains") or []),
+        "activationTier": gathered.get("activationTier"),
         "missingForecastBaselines": [
             name
             for name, present in (
@@ -590,6 +955,9 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
             "active": neural_active,
             "reason": gate_reason,
             "sourcesCount": gathered["sourceCount"],
+            "activationTier": gathered.get("activationTier"),
+            "grantedSources": list(gathered.get("grantedSources") or []),
+            "ingestedDomains": list(gathered.get("ingestedDomains") or []),
         },
         "neuralPrediction": neural_out,
         "logicalInference": logical_out,
@@ -597,6 +965,17 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         "agenticHarness": {
             "executionTrace": execution_trace,
             "stepsExecuted": len(execution_trace),
+            "stepCount": len(execution_trace),
+            "dispatchLog": dispatch_log,
+            "selectedAgents": selected,
+            "directives": directives,
+            "surfaceRouting": directives,
+            "proactiveTasks": proactive_tasks,
+            "llm": {
+                "defaultTransport": "local_fallback",
+                "slots": llm_outputs,
+            },
+            "persona": persona,
         },
         "readinessForecast": forecast_obj.to_dict(),
         "tomorrowBudgets": budgets_obj.to_dict(),
@@ -732,6 +1111,7 @@ def compare_shadow_outputs(
             "safetyPostureRegression": safety_regression,
         },
         "divergenceReasons": reasons,
+        "neuralContribution": ((candidate.get("inferenceLog") or {}).get("neuralContribution") or "none"),
         "candidate": cand,
         "baseline": base,
     }
@@ -754,9 +1134,13 @@ def orchestrate_with_shadow(body: dict[str, Any] | None = None, *, now: datetime
             "metrics": {},
             "divergenceReasons": [],
         }
-        trace = list((out.get("agenticHarness") or {}).get("executionTrace") or [])
+        harness = dict(out.get("agenticHarness") or {})
+        trace = list(harness.get("executionTrace") or [])
         trace.append("shadow_disabled")
-        out["agenticHarness"] = {"executionTrace": trace, "stepsExecuted": len(trace)}
+        harness["executionTrace"] = trace
+        harness["stepsExecuted"] = len(trace)
+        harness["stepCount"] = len(trace)
+        out["agenticHarness"] = harness
         return out
 
     candidate = orchestrate(raw, now=now)
@@ -767,7 +1151,11 @@ def orchestrate_with_shadow(body: dict[str, Any] | None = None, *, now: datetime
 
     promoted = dict(candidate if comparison["promoted"] else baseline)
     promoted["shadowComparison"] = comparison
-    trace = list((promoted.get("agenticHarness") or {}).get("executionTrace") or [])
+    harness = dict(promoted.get("agenticHarness") or {})
+    trace = list(harness.get("executionTrace") or [])
     trace.extend(["shadow_compare", comparison["promotionDecision"]])
-    promoted["agenticHarness"] = {"executionTrace": trace, "stepsExecuted": len(trace)}
+    harness["executionTrace"] = trace
+    harness["stepsExecuted"] = len(trace)
+    harness["stepCount"] = len(trace)
+    promoted["agenticHarness"] = harness
     return promoted
