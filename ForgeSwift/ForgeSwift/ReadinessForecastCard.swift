@@ -78,7 +78,12 @@ struct ReadinessForecastCard: View {
                 }
             }
 
-            if let orchestrated = store.health.orchestratedPredictions, !compact {
+            if let orchestrated = store.health.orchestratedPredictions,
+               orchestrated.agreesWithPredictiveCoach(
+                predictedScore: forecast.predictedScore,
+                posture: forecast.posture.rawValue
+               ),
+               !compact {
                 let neuralOn = orchestrated.neuralGate?.active == true
                 VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
                     HStack {

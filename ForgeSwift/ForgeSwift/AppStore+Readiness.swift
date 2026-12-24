@@ -211,6 +211,7 @@ extension AppStore {
         learnFromFirstHealthConnectIfNeeded()
         health.lastMetricsRefresh = Date()
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
         Task { @MainActor in
             await refreshOrchestratedPredictions()
         }
@@ -226,6 +227,9 @@ extension AppStore {
     }
 
     func refreshOrchestratedPredictions() async {
+        orchestratedPredictionsGeneration += 1
+        let generation = orchestratedPredictionsGeneration
+        dropStaleOrchestratedPredictions()
         let sleepMinutes = health.dailyMetrics.totalSleep
         let iso = ISO8601DateFormatter()
         let sleepNights: [PredictiveOrchestrationRequest.SleepNightInput] = health.sleepData.prefix(14).compactMap { night -> PredictiveOrchestrationRequest.SleepNightInput? in
@@ -288,7 +292,9 @@ extension AppStore {
             isLutealPhase: isLuteal,
             sleepNights: sleepNights
         )
-        if let res = await AriaService.shared.orchestratePredictions(req) {
+        let res = await AriaService.shared.orchestratePredictions(req)
+        guard generation == orchestratedPredictionsGeneration else { return }
+        if let res {
             let picture = predictiveCoachPicture()
             if res.agreesWithPredictiveCoach(
                 predictedScore: picture.forecast.predictedScore,
@@ -298,6 +304,21 @@ extension AppStore {
             } else {
                 health.orchestratedPredictions = nil
             }
+        } else {
+            dropStaleOrchestratedPredictions()
+        }
+    }
+
+    /// Hide a stored orchestration strip once it no longer matches the
+    /// current on-device PredictiveCoach forecast.
+    func dropStaleOrchestratedPredictions() {
+        guard let current = health.orchestratedPredictions else { return }
+        let picture = predictiveCoachPicture()
+        if !current.agreesWithPredictiveCoach(
+            predictedScore: picture.forecast.predictedScore,
+            posture: picture.forecast.posture.rawValue
+        ) {
+            health.orchestratedPredictions = nil
         }
     }
 
@@ -894,6 +915,7 @@ extension AppStore {
     func invalidatePredictiveCoachPicture() {
         cachedPredictiveCoachPicture = nil
         cachedPredictiveCoachPictureKey = nil
+        dropStaleOrchestratedPredictions()
     }
 
     private func buildPredictiveCoachPicture() -> PredictiveCoach.Picture {

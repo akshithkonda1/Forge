@@ -32,6 +32,16 @@ final class PredictiveOrchestratorShadowTests: XCTestCase {
         XCTAssertFalse(response.agreesWithPredictiveCoach(predictedScore: 72, posture: "steady"))
     }
 
+    func testStoredStripShouldHideWhenForecastMovesOutsideBand() throws {
+        let response = try decodeResponse(
+            predictedScore: 74,
+            posture: "steady",
+            promoted: true
+        )
+        XCTAssertTrue(response.agreesWithPredictiveCoach(predictedScore: 74, posture: "steady"))
+        XCTAssertFalse(response.agreesWithPredictiveCoach(predictedScore: 61, posture: "protect"))
+    }
+
     func testLegacyPayloadWithoutForecastStillDecodes() throws {
         let json = """
         {
