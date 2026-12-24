@@ -179,6 +179,7 @@ class RouteTableShapeTests(unittest.TestCase):
             "POST /coach/progress-review": "coach",
             "POST /intelligence/today": "intelligence-today",
             "POST /intelligence/workout-cue": "intelligence-workout-cue",
+            "POST /intelligence/orchestrate": "intelligence-orchestrate",
             "POST /watch/aria/suggest": "watch-aria-suggest",
             "POST /ingest/url": "ingest-url",
         }

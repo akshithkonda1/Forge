@@ -78,6 +78,27 @@ struct ReadinessForecastCard: View {
                 }
             }
 
+            if let orchestrated = store.health.orchestratedPredictions, !compact {
+                VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+                    HStack {
+                        Text("ARIA ORCHESTRATOR")
+                            .font(HomeType.micro)
+                            .foregroundColor(.steel)
+                            .tracking(0.8)
+                        Spacer()
+                        Text("\(orchestrated.modelsActive.count) models · \(Int((orchestrated.overallConfidence * 100).rounded()))%")
+                            .font(HomeType.micro)
+                            .monospacedDigit()
+                            .foregroundColor(.textTertiary)
+                    }
+                    Text(orchestrated.prioritizedAction)
+                        .font(HomeType.body)
+                        .foregroundColor(.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .forgeWell()
+            }
+
             Button {
                 store.openChat(with: HomeInsightFlow.tomorrowPrompt(picture: picture), voice: false)
             } label: {

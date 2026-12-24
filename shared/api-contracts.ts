@@ -963,6 +963,7 @@ export const API_ROUTES: readonly ApiRoute[] = [
   { method: "POST", path: "/ai/offline-recap", auth: "jwt" },
   { method: "POST", path: "/intelligence/today", auth: "jwt" },
   { method: "POST", path: "/intelligence/workout-cue", auth: "jwt" },
+  { method: "POST", path: "/intelligence/orchestrate", auth: "jwt" },
   { method: "POST", path: "/sleep/environment-check", auth: "jwt" },
   { method: "POST", path: "/workouts/form-check", auth: "jwt" },
   { method: "POST", path: "/ingest/url", auth: "jwt" },

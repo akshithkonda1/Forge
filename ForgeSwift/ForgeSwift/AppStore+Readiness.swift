@@ -211,6 +211,9 @@ extension AppStore {
         learnFromFirstHealthConnectIfNeeded()
         health.lastMetricsRefresh = Date()
         invalidatePredictiveCoachPicture()
+        Task { @MainActor in
+            await refreshOrchestratedPredictions()
+        }
         if !workout.isWorkoutActive, let plan = computed.plan {
             workout.todayWorkout = plan
         }
@@ -220,6 +223,38 @@ extension AppStore {
         DailyRefreshTrace.willChangeSends += 1
         objectWillChange.send()
         AriaLiveGroundingHub.shared.publish(from: self, force: true)
+    }
+
+    func refreshOrchestratedPredictions() async {
+        let sleepMinutes = health.dailyMetrics.totalSleep
+        let iso = ISO8601DateFormatter()
+        let sleepNights: [PredictiveOrchestrationRequest.SleepNightInput] = health.sleepData.prefix(14).compactMap { night in
+            guard night.totalHours > 0 else { return nil }
+            let end = night.wakeTime ?? ForgeDates.parse(night.date) ?? Date()
+            let start = night.bedTime ?? end.addingTimeInterval(-night.totalHours * 3600)
+            return PredictiveOrchestrationRequest.SleepNightInput(
+                start: iso.string(from: start),
+                end: iso.string(from: end),
+                asleepHours: night.totalHours
+            )
+        }
+        let cycle = MenstrualHealthStore.shared
+        let isLuteal: Bool? = cycle.settings.enabled ? (cycle.snapshot.phase == .luteal) : nil
+        let req = PredictiveOrchestrationRequest(
+            currentReadiness: health.readiness.hasScore ? health.readiness.overall : 0,
+            sleepMinutes: sleepMinutes,
+            sleepNeedMinutes: 480,
+            hrvMs: health.dailyMetrics.hrv,
+            restingHr: health.dailyMetrics.restingHR,
+            todayStrain: workout.todayWorkout.map { Double($0.duration) / 10.0 } ?? 0,
+            plannedStrain: 0,
+            stressLevel: health.readiness.hasScore ? health.readiness.stressLevel : nil,
+            isLutealPhase: isLuteal,
+            sleepNights: sleepNights
+        )
+        if let res = await AriaService.shared.orchestratePredictions(req) {
+            health.orchestratedPredictions = res
+        }
     }
 
     func lifeSignal(after snapshot: HealthDataSnapshot?, authorized: Bool) -> Bool {
