@@ -113,6 +113,8 @@ class ScoutClient:
         return text
 
     def _post(self, payload: dict) -> str | None:
+        if not str(self._base_url).lower().startswith(("https://", "http://")):
+            return None
         url = f"{self._base_url}/v1/research"
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(

@@ -12,11 +12,12 @@ test here is aimed at a wrong answer that would look plausible on screen.
 
 from __future__ import annotations
 
-import math
 import unittest
 from datetime import datetime
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import circadian_rhythm as cr  # noqa: E402
 

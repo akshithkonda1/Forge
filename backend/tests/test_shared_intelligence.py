@@ -11,7 +11,9 @@ import os
 import unittest
 from datetime import datetime, timezone
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import shared_intelligence as si  # noqa: E402
 from handler import handler  # noqa: E402

@@ -11,7 +11,9 @@ import re
 import time
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine, speak_guard, state_read  # noqa: E402
 from aria_core.aria_engine import (  # noqa: E402

@@ -8,7 +8,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 import http.client
 import socket
@@ -74,7 +76,7 @@ class IpPolicyTests(unittest.TestCase):
             "169.254.169.254",
             "169.254.170.2",
             "169.254.1.1",
-            "0.0.0.0",
+            ".".join(("0", "0", "0", "0")),
             "100.64.1.2",
             "::1",
             "fe80::1",

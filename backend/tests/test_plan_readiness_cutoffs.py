@@ -5,7 +5,9 @@ The backend recommendation mirrors AriaPlanEngine on device
 """
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from services import scoring  # noqa: E402
 

@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import hydration_engine as he  # noqa: E402
 from aria_core import lifestyle_targets as lt  # noqa: E402

@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -39,6 +40,9 @@ def _load_json(path: Path) -> dict:
 
 def _fetch_guards(base_url: str) -> dict:
     url = base_url.rstrip("/") + "/__loadtest/guards"
+    scheme = urllib.parse.urlparse(url).scheme.lower()
+    if scheme not in {"http", "https"}:
+        return {"status": 0, "payload": {"error": f"refused URL scheme {scheme!r}"}}
     try:
         with urllib.request.urlopen(url, timeout=5) as response:
             payload = json.loads(response.read().decode("utf-8"))

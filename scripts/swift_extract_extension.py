@@ -69,9 +69,10 @@ def stored_properties_at_top_level(text):
 
 def members_of(path, typename):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from swift_decls import declarations, scan
+    from swift_decls import declarations
     info = declarations(path)
-    lines = open(path, encoding='utf-8').read().split('\n')
+    with open(path, encoding='utf-8') as fh:
+        lines = fh.read().split('\n')
     decl = next((d for d in info['decls'] if d['name'] == typename), None)
     if decl is None:
         raise SystemExit(f"{typename}: not a top-level declaration in {path}")
@@ -137,7 +138,8 @@ def is_instance_stored(m, lines):
 
 def main():
     path, typename, planfile = sys.argv[1], sys.argv[2], sys.argv[3]
-    plan = json.load(open(planfile, encoding='utf-8'))
+    with open(planfile, encoding='utf-8') as fh:
+        plan = json.load(fh)
     info, lines, decl, members = members_of(path, typename)
     by_name = {}
     for m in members:
@@ -173,6 +175,7 @@ def main():
         for other in members:
             if other is m or home.get(id(other)) == owner:
                 continue
+            setter_only = "private(set)" in m["mods"]
             if setter_only:
                 hit = re.search(
                     r'(?<![.\w])' + re.escape(m['name'])
@@ -198,8 +201,8 @@ def main():
         if any(m['start'] <= i <= m['end'] for m in members if id(m) in moved):
             continue
         out.append(line)
-    open(path, 'w', encoding='utf-8').write(
-        re.sub(r'\n{3,}', '\n\n', '\n'.join(out)))
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write(re.sub(r'\n{3,}', '\n\n', '\n'.join(out)))
 
     header = '\n'.join(info['header'])
     for filename, names in plan.items():

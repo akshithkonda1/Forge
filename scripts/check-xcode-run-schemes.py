@@ -12,8 +12,20 @@ from __future__ import annotations
 import plistlib
 import subprocess
 import sys
-import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml -- parses only this repo's own Xcode scheme files
 from pathlib import Path
+
+try:
+    import defusedxml.ElementTree as ET
+except ImportError:  # hygiene CI is stdlib-only; refuse DTD/entity payloads first
+    import xml.etree.ElementTree as ET
+
+
+def _parse_scheme(scheme_path: Path):
+    data = scheme_path.read_bytes()
+    probe = data[:8192].upper()
+    if b"<!DOCTYPE" in probe or b"<!ENTITY" in probe:
+        raise SystemExit(f"{scheme_path}: XML DTD/entity declarations are refused")
+    return ET.fromstring(data)
 
 ROOT = Path(
     subprocess.run(
@@ -56,8 +68,7 @@ WORKSPACE_SETTINGS = [
 
 
 def launch_product(scheme_path: Path) -> str | None:
-    tree = ET.parse(scheme_path)  # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse -- local trusted Xcode file
-    root = tree.getroot()
+    root = _parse_scheme(scheme_path)
     launch = root.find("LaunchAction")
     if launch is None:
         return None
@@ -68,8 +79,7 @@ def launch_product(scheme_path: Path) -> str | None:
 
 
 def first_build_product(scheme_path: Path) -> str | None:
-    tree = ET.parse(scheme_path)  # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse -- local trusted Xcode file
-    root = tree.getroot()
+    root = _parse_scheme(scheme_path)
     entry = root.find("./BuildAction/BuildActionEntries/BuildActionEntry/BuildableReference")
     if entry is None:
         return None
@@ -108,9 +118,9 @@ def main() -> int:
     else:
         print("✓ ForgeSwift.xcscheme builds ForgeSwift.app first")
 
-    tree = ET.parse(forge_swift)  # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse -- local trusted Xcode file
+    root = _parse_scheme(forge_swift)
     test_build = None
-    for entry in tree.getroot().findall("./BuildAction/BuildActionEntries/BuildActionEntry"):
+    for entry in root.findall("./BuildAction/BuildActionEntries/BuildActionEntry"):
         ref = entry.find("BuildableReference")
         if ref is not None and ref.attrib.get("BuildableName") == "ForgeSwiftTests.xctest":
             test_build = entry
@@ -125,7 +135,7 @@ def main() -> int:
         print("✓ ForgeSwiftTests is test-only (buildForRunning=NO)")
 
     # No watch auto-launch post-action on the plain Run scheme.
-    post = tree.getroot().findall("./LaunchAction/PostActions/ExecutionAction")
+    post = root.findall("./LaunchAction/PostActions/ExecutionAction")
     if post:
         print("✗ ForgeSwift.xcscheme should not auto-launch Watch on ⌘R "
               "(use ForgeCompanion for that)")

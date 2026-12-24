@@ -808,7 +808,6 @@ def apply_mind(
             debt = float(getattr(ctx, "sleep_debt_7d_hours", 0.0) or 0.0)
             overtrained = bool(getattr(ctx, "is_overtrained", False))
             sparse = bool(getattr(ctx, "is_data_sparse", False)) or ("someone like me" in str(message or "").lower())
-            r7d = getattr(ctx, "readiness_7d_avg", None)
             today_r = getattr(getattr(ctx, "today", None), "readiness_score", None)
 
             if overtrained:

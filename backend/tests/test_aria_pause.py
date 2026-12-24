@@ -10,9 +10,11 @@ from __future__ import annotations
 import json
 import os
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 import aria_pause  # noqa: E402
 from handler import handler  # noqa: E402

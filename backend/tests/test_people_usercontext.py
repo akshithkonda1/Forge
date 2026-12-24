@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import guidance  # noqa: E402
 from aria_core import hobby_fit as hf  # noqa: E402

@@ -3438,7 +3438,6 @@ def _finish_spoken_envelope(
         message=message,
     )
     envelope = speak_guard.dedupe_envelope_speech(envelope)
-    evidence = envelope.get("evidence") if isinstance(envelope.get("evidence"), dict) else {}
     if _blocking_safety_in(
         f"{envelope.get('prose_summary') or ''} {envelope.get('message') or ''}"
     ):

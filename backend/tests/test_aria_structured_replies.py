@@ -5,7 +5,9 @@ precise numbers live on the card.
 """
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine as A  # noqa: E402
 

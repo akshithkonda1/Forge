@@ -41,6 +41,8 @@ Transport = Callable[[str, float], bytes]
 
 
 def _default_transport(url: str, timeout: float) -> bytes:
+    if not str(url).lower().startswith("https://"):
+        raise OSError("keyless transport only opens https URLs")
     request = Request(url, headers={"User-Agent": "Forge-ARIA-Scout/1.0", "Accept": "application/json, application/xml"})
     with urlopen(request, timeout=timeout) as response:  # noqa: S310 — fixed public https endpoints
         if response.status != 200:
@@ -86,6 +88,9 @@ def parse_duckduckgo(body: bytes, query: str = "") -> list[SearchHit]:
 
 
 def parse_medlineplus(body: bytes, query: str = "") -> list[SearchHit]:
+    probe = body[:8192].upper()
+    if b"<!DOCTYPE" in probe or b"<!ENTITY" in probe:
+        return []
     try:
         root = ET.fromstring(body)
     except (ET.ParseError, DefusedXmlException):

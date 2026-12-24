@@ -99,7 +99,8 @@ def scan(lines):
 
 
 def declarations(path):
-    lines = open(path, encoding='utf-8').read().split('\n')
+    with open(path, encoding='utf-8') as fh:
+        lines = fh.read().split('\n')
     scanned = scan(lines)
     decls = []
     header_end = 0

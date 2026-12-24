@@ -14,7 +14,15 @@ from __future__ import annotations
 import os
 import sys
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
+
+
+def _https_urlopen(request: Request, *, timeout: float):
+    scheme = urlparse(request.full_url).scheme.lower()
+    if scheme != "https":
+        raise URLError(f"refusing non-https URL scheme {scheme!r}")
+    return urlopen(request, timeout=timeout)
 
 # MedlinePlus VO2 / stress-test page + CDC intensity — same URLs as
 # ``AriaReferenceCatalog`` aging sources on iOS.
@@ -103,7 +111,7 @@ def confirm(*, timeout: float = 4.0) -> bool:
     for title, url in CONFIRM_URLS:
         try:
             request = Request(url, headers={"User-Agent": "Forge-AgingNorms/1.0"})
-            with urlopen(request, timeout=timeout) as response:
+            with _https_urlopen(request, timeout=timeout) as response:
                 status = getattr(response, "status", 200)
                 if status != 200:
                     continue

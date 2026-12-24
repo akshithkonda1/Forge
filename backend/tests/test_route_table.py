@@ -9,7 +9,9 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 import route_table  # noqa: E402
 from handler import handler  # noqa: E402

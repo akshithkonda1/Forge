@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import quality_of_life as qol  # noqa: E402
 
@@ -110,7 +112,6 @@ class HydrationTargetParityTests(unittest.TestCase):
     clamp(mass * 33, 1500, 5000), glasses = target / 237."""
 
     def test_default_weight_70kg(self):
-        inputs = _full_inputs(body_mass_kg=None, water_glasses=None)
         target_ml = min(5_000.0, max(1_500.0, 70.0 * 33.0))
         need_glasses = target_ml / 237.0
         result = qol._hydration_pillar(qol.QualityOfLifeInputs(water_glasses=need_glasses))
