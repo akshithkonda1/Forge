@@ -1441,12 +1441,12 @@ def assess(
     ordinary coaching.
     """
     if cardiac_emergency:
-        provenance = (cardiac_provenance or "").strip()
+        # Client provenance may contain live readings. Keep those on device.
+        _ = cardiac_provenance
         prose = (
             "Call 911 now if you have chest pain, trouble breathing, fainting, or feel unsafe. "
             "A confirmed cardiac or vitals alert is active. "
-            + (provenance + " " if provenance else "")
-            + "Forge cannot diagnose this and cannot place a 911 call for you. "
+            "Forge cannot diagnose this and cannot place a 911 call for you. "
             "Tap Call 911; iPhone asks you to confirm before the call starts."
         )
         return Guidance(

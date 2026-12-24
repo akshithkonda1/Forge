@@ -199,7 +199,7 @@ final class WorkoutSessionManager {
             maybeCoach(zone: zone, previousZone: previous)
             WatchCardiacEmergencyBridge.considerWorkoutHistory(
                 hrSamples.map { Int($0.rounded()) },
-                ageYears: nil,
+                ageYears: WatchCardiacEmergencyBridge.ageYears(),
                 sampledAt: Date()
             )
             if let emergency = WatchCardiacEmergencyStore.shared.active {

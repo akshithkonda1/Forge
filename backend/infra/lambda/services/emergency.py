@@ -41,7 +41,8 @@ MIN_PLAUSIBLE_SPO2 = 0.50
 
 MIN_PLAUSIBLE_HR = 20      # bpm
 MAX_PLAUSIBLE_HR = 240     # bpm
-CRITICAL_HIGH_HR = 180     # bpm — sustained, not a single spike
+CRITICAL_HIGH_HR = 180     # bpm — resting / non-workout sustained high HR
+WORKOUT_CRITICAL_HIGH_HR = 200  # bpm — hard exercise can hold 180; escalate higher
 CRITICAL_LOW_HR = 35       # bpm — sustained bradycardia, not a dropout
 LIVE_MAX_AGE_SECONDS = 15 * 60
 WATCH_EVENT_MAX_AGE_SECONDS = 24 * 3600
@@ -252,9 +253,19 @@ def assess_vitals(
             escalate = True
             severity = CRITICAL
             reasons.append("vitals lost while device still worn (possible collapse)")
-        # 4) Sustained critical high or low heart rate. A single spike never
-        #    escalates — wearable HR is noisy.
-        if all(s.hr_state() == _CRIT and (s.heart_rate or 0) >= CRITICAL_HIGH_HR for s in tail):
+
+    # Sustained critical high or low heart rate. A single spike never
+    # escalates. Hard exercise can hold 180 bpm, so an active session uses
+    # the higher workout ceiling. Resting critical HR still escalates.
+    if have_tail:
+        high_floor = WORKOUT_CRITICAL_HIGH_HR if session_active else CRITICAL_HIGH_HR
+        if all(
+            s.heart_rate is not None
+            and s._trustworthy()
+            and MIN_PLAUSIBLE_HR <= float(s.heart_rate) <= MAX_PLAUSIBLE_HR
+            and float(s.heart_rate) >= high_floor
+            for s in tail
+        ):
             escalate = True
             severity = CRITICAL
             reasons.append(
@@ -343,7 +354,12 @@ Dispatcher = Callable[[EscalationIntent], None]
 def default_dispatcher(intent: EscalationIntent) -> None:
     """Record the intent for audit. The client shows tap-to-call 911; the
     backend never dials."""
-    _log.critical("EMERGENCY ESCALATION INTENT: %s", intent.to_dict())
+    payload = intent.to_dict()
+    payload.pop("user_id", None)
+    provenance = dict(payload.get("provenance") or {})
+    provenance.pop("values", None)
+    payload["provenance"] = provenance
+    _log.critical("EMERGENCY ESCALATION INTENT: %s", payload)
 
 
 def maybe_escalate(
@@ -368,6 +384,18 @@ def maybe_escalate(
     )
     (dispatcher or default_dispatcher)(intent)
     return intent
+
+
+def _parse_event_time(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    return None
 
 
 def _is_fresh(sampled_at: datetime, now: datetime, max_age_seconds: float) -> bool:
@@ -421,13 +449,18 @@ def assess_cardiac_events(
         if not isinstance(raw, dict):
             continue
         name = _norm_event_name(raw.get("type") or raw.get("kind") or raw.get("event"))
-        if name not in WATCH_CARDIAC_EVENTS and "afib" not in name and "ecg" not in name:
+        classification = str(raw.get("ecgClassification") or raw.get("classification") or "").lower()
+        is_ecg = "ecg" in name
+        is_afib = "afib" in name or "fibrillation" in name or "fibrillation" in classification or "afib" in classification
+        if is_ecg and not is_afib:
+            continue
+        if name not in WATCH_CARDIAC_EVENTS and not is_afib:
             continue
         at_raw = raw.get("at") or raw.get("timestamp") or raw.get("endDate") or raw.get("end_date")
-        sample = VitalsSample.from_dict({"at": at_raw} if at_raw else {})
-        if at_raw and not _is_fresh(sample.at, instant, WATCH_EVENT_MAX_AGE_SECONDS):
+        parsed_at = _parse_event_time(at_raw)
+        if parsed_at is None:
             continue
-        if not at_raw:
+        if not _is_fresh(parsed_at, instant, WATCH_EVENT_MAX_AGE_SECONDS):
             continue
         reasons.append(f"Apple Watch cardiac event: {raw.get('type') or raw.get('kind') or name}")
         values = []
@@ -441,7 +474,7 @@ def assess_cardiac_events(
         provenance = {
             "source": str(raw.get("source") or "apple-watch"),
             "sample_count": 1,
-            "sampled_at": sample.at.isoformat(),
+            "sampled_at": parsed_at.isoformat(),
             "values": values,
             "confirmed": True,
             "confirmation_rule": (
@@ -500,7 +533,6 @@ def persist_audit(intent: EscalationIntent) -> None:
             "source": intent.provenance.get("source"),
             "sample_count": intent.provenance.get("sample_count"),
             "sampled_at": intent.provenance.get("sampled_at"),
-            "values": intent.provenance.get("values"),
             "confirmed": intent.provenance.get("confirmed"),
             "confirmation_rule": intent.provenance.get("confirmation_rule"),
             "event": intent.provenance.get("event"),
@@ -516,6 +548,9 @@ def emergency_response_block(
     intent: EscalationIntent | None,
 ) -> dict[str, Any]:
     block = assessment.to_dict()
+    provenance = dict(block.get("provenance") or {})
+    provenance.pop("values", None)
+    block["provenance"] = provenance
     block["client_action"] = CLIENT_ACTION if assessment.escalate else None
     block["wants_escalation"] = assessment.escalate
     block["honest_limitation"] = (

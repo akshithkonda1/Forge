@@ -66,7 +66,10 @@ final class WatchHealthKitManager {
     private(set) var windDownPlan: WindDownPlan?
     private(set) var lastRefreshed: Date?
     private(set) var bodyTemperatureF: Double?
+    private(set) var bodyTemperatureSampledAt: Date?
     private(set) var wristTemperatureDeviationC: Double?
+    private(set) var wristTemperatureSampledAt: Date?
+    private(set) var hrvSampledAt: Date?
     private(set) var restingHeartRate: Double?
     private(set) var restingHeartRateSampledAt: Date?
     private(set) var restingHeartRateBaseline: Double?
@@ -96,6 +99,8 @@ final class WatchHealthKitManager {
             HKCategoryType(.lowHeartRateEvent),
             HKCategoryType(.irregularHeartRhythmEvent),
             HKObjectType.electrocardiogramType(),
+            HKQuantityType(.oxygenSaturation),
+            HKCharacteristicType(.dateOfBirth),
         ]
         types.insert(HKQuantityType(.appleSleepingWristTemperature))
         // RMSSD is optional: ingest only when HealthKit knows the type and
@@ -154,13 +159,17 @@ final class WatchHealthKitManager {
         recentHeartRate = await recentHR
         if let bodyTemp = await bodyTemp {
             bodyTemperatureF = bodyTemp.value
+            bodyTemperatureSampledAt = bodyTemp.date
         } else {
             bodyTemperatureF = nil
+            bodyTemperatureSampledAt = nil
         }
         if let wristTemp = await wristTemp {
             wristTemperatureDeviationC = wristTemp.value
+            wristTemperatureSampledAt = wristTemp.date
         } else {
             wristTemperatureDeviationC = nil
+            wristTemperatureSampledAt = nil
         }
 
         // Tonight's wind-down prediction from recent onsets + durations.
@@ -170,6 +179,7 @@ final class WatchHealthKitManager {
         )
         let latest = await hrvLatest
         hrvRecentMs = readinessHealth.hrvMs ?? latest?.value
+        hrvSampledAt = latest?.date
         hrvTrendMs = await hrvDelta
         hrvBaselineMs = readinessHealth.hrvBaseline?.mean
         mindfulMinutesToday = await mindful
@@ -244,7 +254,13 @@ final class WatchHealthKitManager {
 
     private func currentVitalsPayload() -> WatchVitalsPayload {
         WatchVitalsPayload(
-            sampledAt: restingHeartRateSampledAt ?? lastRefreshed ?? Date(),
+            sampledAt: [
+                restingHeartRateSampledAt,
+                bodyTemperatureSampledAt,
+                wristTemperatureSampledAt,
+                hrvSampledAt,
+                lastRefreshed,
+            ].compactMap { $0 }.max() ?? Date(),
             bodyTemperatureF: bodyTemperatureF,
             wristTemperatureDeviationC: wristTemperatureDeviationC,
             restingHeartRate: restingHeartRate,
@@ -252,7 +268,10 @@ final class WatchHealthKitManager {
             hrvMs: hrvRecentMs,
             hrvBaselineMs: hrvBaselineMs,
             hoursSinceLastWorkout: hoursSinceLastWorkout,
+            bodyTemperatureSampledAt: bodyTemperatureSampledAt,
+            wristTemperatureSampledAt: wristTemperatureSampledAt,
             restingHeartRateSampledAt: restingHeartRateSampledAt,
+            hrvSampledAt: hrvSampledAt,
             source: "watch"
         )
     }

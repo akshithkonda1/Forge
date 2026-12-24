@@ -25,6 +25,11 @@ public enum AriaCardiacEventKind: String, Sendable, Codable, Equatable, CaseIter
     case noHeartbeat
     case vitalsLost
 
+    public static func isEscalatingECGClassification(_ classification: String?) -> Bool {
+        let text = (classification ?? "").lowercased()
+        return text.contains("atrialfibrillation") || text.contains("atrial fibrillation") || text.contains("afib")
+    }
+
     /// watchOS already confirmed these across multiple readings.
     public var isWatchPrevalidated: Bool {
         switch self {
@@ -176,16 +181,28 @@ public enum AriaCardiacDeduper {
     public static let maxSeen = 80
     public static let notificationCooldown: TimeInterval = 10 * 60
 
+    /// Dedup by sample UUID only. A later distinct Watch event of the same
+    /// kind must still escalate; cooldown belongs on notification delivery.
     public static func shouldAccept(
         uuid: String,
         seen: Set<String>,
+        lastNotified: Date? = nil,
+        now: Date = Date(),
+        cooldown: TimeInterval = notificationCooldown
+    ) -> Bool {
+        _ = lastNotified
+        _ = now
+        _ = cooldown
+        return !seen.contains(uuid)
+    }
+
+    public static func shouldRenotify(
         lastNotified: Date?,
         now: Date = Date(),
         cooldown: TimeInterval = notificationCooldown
     ) -> Bool {
-        if seen.contains(uuid) { return false }
-        if let lastNotified, now.timeIntervalSince(lastNotified) < cooldown { return false }
-        return true
+        guard let lastNotified else { return true }
+        return now.timeIntervalSince(lastNotified) >= cooldown
     }
 
     public static func remember(_ uuid: String, seen: inout [String]) {
@@ -322,6 +339,10 @@ public enum AriaCardiacEmergencyEvaluator {
             return nil
         }
 
+        if event.kind == .ecgClassification,
+           !AriaCardiacEventKind.isEscalatingECGClassification(event.ecgClassification) {
+            return nil
+        }
         if event.kind.isWatchPrevalidated {
             return watchEventEmergency(event)
         }

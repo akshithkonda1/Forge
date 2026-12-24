@@ -118,9 +118,31 @@ final class AriaCardiacEmergencyTests: XCTestCase {
     func testDeduperRejectsSeenUUIDAndHonorsCooldown() {
         XCTAssertTrue(AriaCardiacDeduper.shouldAccept(uuid: "a", seen: [], lastNotified: nil))
         XCTAssertFalse(AriaCardiacDeduper.shouldAccept(uuid: "a", seen: ["a"], lastNotified: nil))
-        XCTAssertFalse(
+        XCTAssertTrue(
             AriaCardiacDeduper.shouldAccept(uuid: "b", seen: [], lastNotified: Date(), now: Date())
         )
+        XCTAssertFalse(AriaCardiacDeduper.shouldRenotify(lastNotified: Date(), now: Date()))
+    }
+
+    func testSinusAndInconclusiveECGDoNotEscalate() {
+        for classification in ["sinusRhythm", "inconclusive", "notSet"] {
+            let event = AriaCardiacEvent(
+                uuid: "ecg-\(classification)",
+                kind: .ecgClassification,
+                sampledAt: Date(),
+                source: "apple-watch",
+                ecgClassification: classification
+            )
+            XCTAssertNil(AriaCardiacEmergencyEvaluator.evaluate(event), classification)
+        }
+        let afib = AriaCardiacEvent(
+            uuid: "ecg-afib",
+            kind: .ecgClassification,
+            sampledAt: Date(),
+            source: "apple-watch",
+            ecgClassification: "atrialFibrillation"
+        )
+        XCTAssertEqual(AriaCardiacEmergencyEvaluator.evaluate(afib)?.kind, .ecgClassification)
     }
 
     func testSafetyDecisionWantsEscalationAndHonestDialerCopy() {

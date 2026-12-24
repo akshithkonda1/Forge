@@ -5,25 +5,37 @@ import ForgeCore
 @MainActor
 final class AriaCardiacEmergencyHandlingTests: XCTestCase {
 
-    func testTriggerEmergencySOSSurfacesSheetAndSafetySession() {
+    func testNonCardiacEmergencyDoesNotBecomeCardiacAlert() {
         let store = AppStore()
         var response = AriaResponse(message: "Call 911 now.")
         response.guidanceBand = AriaSafetyBand.emergency
         response.wantsEscalation = true
         response.clientAction = "trigger_emergency_sos"
+        response.safety = AriaSafetySession(
+            phase: "escalate",
+            topic: "self_harm",
+            subject: "self",
+            voice: "on"
+        )
         store.handleCardiacEmergencyResponse(response)
-        XCTAssertNotNil(store.health.activeCardiacEmergency)
-        XCTAssertTrue(store.health.cardiacEmergencySheetPresented)
-        XCTAssertEqual(store.chat.ariaSafetySession?.phase, "escalate")
+        XCTAssertNil(store.health.activeCardiacEmergency)
         XCTAssertEqual(AriaSafetyDialer.number(forAction: "Call 911"), "911")
     }
 
-    func testWantsEscalationWithoutClientActionStillEscalates() {
+    func testCardiacTopicSurfacesCardiacSheet() {
         let store = AppStore()
         var response = AriaResponse(message: "Call 911 now.")
+        response.guidanceBand = AriaSafetyBand.emergency
         response.wantsEscalation = true
+        response.safety = AriaSafetySession(
+            phase: "escalate",
+            topic: "cardiac",
+            subject: "self",
+            voice: "on"
+        )
         store.handleCardiacEmergencyResponse(response)
-        XCTAssertTrue(store.hasActiveCardiacEmergency)
+        XCTAssertNotNil(store.health.activeCardiacEmergency)
+        XCTAssertTrue(store.health.cardiacEmergencySheetPresented)
     }
 
     func testOrdinaryCoachingDoesNotEscalate() {

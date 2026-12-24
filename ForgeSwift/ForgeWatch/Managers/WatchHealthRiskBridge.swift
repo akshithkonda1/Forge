@@ -9,8 +9,7 @@ import ForgeCore
 enum WatchHealthRiskBridge {
 
     static func consider(_ payload: WatchVitalsPayload) {
-        if let emergency = WatchCardiacEmergencyStore.shared.active {
-            WatchCardiacEmergencyBridge.present(emergency)
+        if WatchCardiacEmergencyStore.shared.active != nil {
             return
         }
         let findings = AriaHealthRiskMonitor.evaluate(payload.asReading())

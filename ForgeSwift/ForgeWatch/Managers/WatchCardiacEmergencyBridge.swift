@@ -19,6 +19,7 @@ enum WatchCardiacEmergencyBridge {
             HKCategoryType(.lowHeartRateEvent),
             HKCategoryType(.irregularHeartRhythmEvent),
             HKObjectType.electrocardiogramType(),
+            HKQuantityType(.oxygenSaturation),
         ]
     }
 
@@ -42,6 +43,13 @@ enum WatchCardiacEmergencyBridge {
         Task { await refresh(store: store) }
     }
 
+    static func ageYears() -> Int? {
+        let store = HKHealthStore()
+        guard let components = try? store.dateOfBirthComponents(),
+              let birth = Calendar.current.date(from: components) else { return nil }
+        return Calendar.current.dateComponents([.year], from: birth, to: Date()).year
+    }
+
     static func considerWorkoutHistory(_ history: [Int], ageYears: Int?, sampledAt: Date) {
         guard let emergency = AriaWorkoutCardiacSafety.evaluate(
             history: history,
@@ -57,10 +65,7 @@ enum WatchCardiacEmergencyBridge {
             let samples = await recentSamples(type: type, store: store)
             for sample in samples {
                 guard let event = event(from: sample) else { continue }
-                let last = UserDefaults.standard.object(
-                    forKey: AriaCardiacDeduper.cooldownKeyPrefix + event.kind.rawValue
-                ) as? Date
-                guard AriaCardiacDeduper.shouldAccept(uuid: event.uuid, seen: Set(seen), lastNotified: last) else {
+                guard AriaCardiacDeduper.shouldAccept(uuid: event.uuid, seen: Set(seen)) else {
                     continue
                 }
                 guard let emergency = AriaCardiacEmergencyEvaluator.evaluate(event) else { continue }
@@ -68,6 +73,35 @@ enum WatchCardiacEmergencyBridge {
                 UserDefaults.standard.set(seen, forKey: AriaCardiacDeduper.seenKey)
                 present(emergency)
             }
+        }
+        await considerRecentOxygen(store: store)
+    }
+
+    private static var recentSpO2: [(value: Double, at: Date, uuid: String)] = []
+
+    private static func considerRecentOxygen(store: HKHealthStore) async {
+        let samples = await recentSamples(type: HKQuantityType(.oxygenSaturation), store: store)
+        for sample in samples.reversed() {
+            guard let quantity = sample as? HKQuantitySample else { continue }
+            let raw = quantity.quantity.doubleValue(for: .percent())
+            let fraction = raw > 1.5 ? raw / 100.0 : raw
+            if recentSpO2.contains(where: { $0.uuid == quantity.uuid.uuidString }) { continue }
+            recentSpO2.append((fraction, quantity.endDate, quantity.uuid.uuidString))
+        }
+        if recentSpO2.count > 8 {
+            recentSpO2.removeFirst(recentSpO2.count - 8)
+        }
+        let window = Array(recentSpO2.suffix(AriaCardiacEmergencyEvaluator.rawSustainedCount))
+        guard window.count >= AriaCardiacEmergencyEvaluator.rawSustainedCount, let latest = window.last else { return }
+        if let emergency = AriaCardiacEmergencyEvaluator.evaluateRawWindow(
+            kind: .sustainedLowSpO2,
+            values: window.map(\.value),
+            sampledAt: latest.at,
+            source: "watch-spo2",
+            unit: "fraction",
+            uuid: latest.uuid
+        ) {
+            present(emergency)
         }
     }
 
@@ -233,12 +267,10 @@ enum WatchCardiacEmergencyBridge {
         }
         if let ecg = sample as? HKElectrocardiogram {
             let classification = String(describing: ecg.classification)
-            let kind: AriaCardiacEventKind = classification.localizedCaseInsensitiveContains("fibrillation")
-                ? .atrialFibrillation
-                : .ecgClassification
+            guard AriaCardiacEventKind.isEscalatingECGClassification(classification) else { return nil }
             return AriaCardiacEvent(
                 uuid: ecg.uuid.uuidString,
-                kind: kind,
+                kind: .atrialFibrillation,
                 sampledAt: ecg.endDate,
                 source: source,
                 ecgClassification: classification

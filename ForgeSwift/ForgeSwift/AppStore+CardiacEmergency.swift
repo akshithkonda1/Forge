@@ -44,29 +44,25 @@ extension AppStore {
     }
 
     func handleCardiacEmergencyResponse(_ response: AriaResponse) {
-        let action = (response.clientAction ?? "").lowercased()
-        let escalate = response.wantsEscalation == true
-            || action == "trigger_emergency_sos"
-            || response.guidanceBand == AriaSafetyBand.emergency
-        guard escalate else { return }
+        guard response.safety?.topic == "cardiac" else { return }
         if let emergency = health.activeCardiacEmergency {
             health.cardiacEmergencySheetPresented = true
             chat.ariaSafetySession = response.safety ?? AriaCardiacEmergencyEvaluator.safetyDecision(for: emergency).safety
             return
         }
-        let provenance = response.emergencyProvenance ?? AriaVitalProvenance(
+        let provenance = AriaVitalProvenance(
             source: "aria-chat",
             sampleCount: 0,
             sampledAt: Date(),
             values: [],
             unit: "event",
             confirmed: true,
-            confirmationRule: "ARIA safety triage requested emergency escalation."
+            confirmationRule: "ARIA safety triage requested cardiac emergency escalation."
         )
         let emergency = AriaCardiacEmergency(
             id: "aria-\(Int(Date().timeIntervalSince1970))",
             kind: .backendVitalsEscalation,
-            title: "Emergency help",
+            title: "Cardiac alert",
             body: response.message,
             honestLimitation: AriaCardiacEmergencyCopy.honestLimitation,
             chatOpener: response.message,

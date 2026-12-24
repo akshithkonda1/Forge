@@ -82,11 +82,14 @@ class AssessmentTests(unittest.TestCase):
         self.assertIn("collapse", " ".join(a.reasons))
 
     def test_sustained_critical_high_hr_escalates(self):
-        window = [S(heart_rate=72, sensor_contact=True)] + repeat(3, heart_rate=192, sensor_contact=True)
-        a = E.assess_vitals(window)
+        workout = [S(heart_rate=72, sensor_contact=True)] + repeat(3, heart_rate=192, sensor_contact=True)
+        self.assertFalse(E.assess_vitals(workout, session_active=True).escalate)
+        window = [S(heart_rate=72, sensor_contact=True)] + repeat(3, heart_rate=205, sensor_contact=True)
+        a = E.assess_vitals(window, session_active=True)
         self.assertTrue(a.escalate)
         self.assertIn("critically high", " ".join(a.reasons))
-        self.assertEqual(a.provenance["values"], [192.0, 192.0, 192.0])
+        resting = [S(heart_rate=72, sensor_contact=True)] + repeat(3, heart_rate=186, sensor_contact=True)
+        self.assertTrue(E.assess_vitals(resting, session_active=False).escalate)
 
     def test_sustained_critical_low_hr_escalates(self):
         window = [S(heart_rate=68, sensor_contact=True)] + repeat(3, heart_rate=30, sensor_contact=True)
@@ -149,6 +152,20 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(a.provenance["source"], "apple-watch")
         self.assertEqual(a.provenance["values"], [168.0])
 
+    def test_normal_ecg_does_not_escalate(self):
+        a = E.assess_cardiac_events(
+            [{"type": "ecgClassification", "classification": "sinusRhythm", "timestamp": T0.isoformat()}],
+            now=T0,
+        )
+        self.assertFalse(a.escalate)
+
+    def test_invalid_event_timestamp_does_not_escalate(self):
+        a = E.assess_cardiac_events(
+            [{"type": "highHeartRateEvent", "timestamp": "not-a-date"}],
+            now=T0,
+        )
+        self.assertFalse(a.escalate)
+
     def test_stale_watch_event_does_not_escalate(self):
         a = E.assess_cardiac_events(
             [{"type": "irregularHeartRhythmEvent", "timestamp": (T0 - timedelta(days=3)).isoformat()}],
@@ -208,6 +225,7 @@ class ObserveRouteWiringTests(unittest.TestCase):
         self.assertEqual(rows[0]["client_action"], "trigger_emergency_sos")
         self.assertIn("provenance", rows[0])
         self.assertNotIn("heart_rate", rows[0])
+        self.assertNotIn("values", rows[0].get("provenance") or {})
         self.assertEqual(dynamodb.query_prefix(keys.user_pk(uid), "METRIC#"), [])
         self.assertTrue(out["notice"].startswith("Health data always stays on device"))
 
@@ -261,7 +279,7 @@ class AriaOverrideTests(unittest.TestCase):
         self.assertTrue(decision.wants_escalation)
         self.assertIn("Call 911", decision.suggested_actions)
         self.assertIn("confirm", decision.prose.lower())
-        self.assertIn("190", decision.prose)
+        self.assertNotIn("190", decision.prose)
 
     def test_orchestrator_halts_training_on_cardiac_flag(self):
         from aria_core import predictive_orchestrator

@@ -268,8 +268,7 @@ final class AriaService: ObservableObject {
             agent: agent.backendId,
             agents: agents,
             cardiacEmergency: store.health.activeCardiacEmergency != nil,
-            cardiacEmergencyKind: store.health.activeCardiacEmergency?.kind.rawValue,
-            cardiacEmergencyProvenance: store.health.activeCardiacEmergency?.provenance.summaryLine
+            cardiacEmergencyKind: store.health.activeCardiacEmergency?.kind.rawValue
         )
 
         // Deliberately not `try?`. A transport failure means the user is

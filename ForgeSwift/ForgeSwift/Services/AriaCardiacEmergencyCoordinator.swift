@@ -24,6 +24,7 @@ enum AriaCardiacEmergencyCoordinator {
             HKObjectType.electrocardiogramType(),
         ]
         types.append(HKQuantityType(.atrialFibrillationBurden))
+        types.append(HKQuantityType(.oxygenSaturation))
         return types
     }
 
@@ -44,8 +45,12 @@ enum AriaCardiacEmergencyCoordinator {
     }
 
     static func activate(_ emergency: AriaCardiacEmergency, store: AppStore, presentSheet: Bool = true) {
+        let alreadyActive = store.health.activeCardiacEmergency?.id == emergency.id
+            || store.health.activeCardiacEmergency?.kind == emergency.kind
         store.activateCardiacEmergency(emergency, presentSheet: presentSheet)
-        Task { await notify(emergency) }
+        if !alreadyActive {
+            Task { await notify(emergency) }
+        }
     }
 
     static func considerWorkoutHistory(
@@ -105,8 +110,7 @@ enum AriaCardiacEmergencyCoordinator {
         for sample in samples {
             guard let event = event(from: sample) else { continue }
             var seenSet = Set(seen)
-            let last = UserDefaults.standard.object(forKey: AriaCardiacDeduper.cooldownKeyPrefix + event.kind.rawValue) as? Date
-            guard AriaCardiacDeduper.shouldAccept(uuid: event.uuid, seen: seenSet, lastNotified: last) else {
+            guard AriaCardiacDeduper.shouldAccept(uuid: event.uuid, seen: seenSet) else {
                 continue
             }
             guard let emergency = AriaCardiacEmergencyEvaluator.evaluate(event) else { continue }
@@ -115,6 +119,54 @@ enum AriaCardiacEmergencyCoordinator {
             activate(emergency, store: appStore)
         }
         saveSeen(seen)
+        if type == HKQuantityType(.oxygenSaturation) {
+            await considerRecentOxygen(store: store, appStore: appStore)
+        }
+    }
+
+    private static var recentSpO2: [(value: Double, at: Date, uuid: String)] = []
+
+    private static func considerRecentOxygen(store: HKHealthStore, appStore: AppStore) async {
+        let samples = await recentOxygenSamples(store: store)
+        for sample in samples {
+            let fraction = sample.quantity.doubleValue(for: .percent())
+            let normalized = fraction > 1.5 ? fraction / 100.0 : fraction
+            recentSpO2.append((normalized, sample.endDate, sample.uuid.uuidString))
+        }
+        if recentSpO2.count > 8 {
+            recentSpO2.removeFirst(recentSpO2.count - 8)
+        }
+        let window = Array(recentSpO2.suffix(AriaCardiacEmergencyEvaluator.rawSustainedCount))
+        guard window.count >= AriaCardiacEmergencyEvaluator.rawSustainedCount else { return }
+        guard let latest = window.last else { return }
+        let emergency = AriaCardiacEmergencyEvaluator.evaluateRawWindow(
+            kind: .sustainedLowSpO2,
+            values: window.map(\.value),
+            sampledAt: latest.at,
+            source: "healthkit-spo2",
+            unit: "fraction",
+            uuid: latest.uuid
+        )
+        if let emergency {
+            activate(emergency, store: appStore)
+        }
+    }
+
+    private static func recentOxygenSamples(store: HKHealthStore) async -> [HKQuantitySample] {
+        await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(
+                sampleType: HKQuantityType(.oxygenSaturation),
+                predicate: HKQuery.predicateForSamples(
+                    withStart: Date().addingTimeInterval(-AriaCardiacFreshness.liveMaxAge),
+                    end: nil
+                ),
+                limit: 8,
+                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: true)]
+            ) { _, samples, _ in
+                continuation.resume(returning: (samples as? [HKQuantitySample]) ?? [])
+            }
+            store.execute(query)
+        }
     }
 
     private static func event(from sample: HKSample) -> AriaCardiacEvent? {
@@ -140,13 +192,14 @@ enum AriaCardiacEmergencyCoordinator {
                 sampleCount: 1
             )
         }
+        if let quantity = sample as? HKQuantitySample,
+           quantity.quantityType == HKQuantityType(.oxygenSaturation) {
+            return nil
+        }
         if let ecg = sample as? HKElectrocardiogram {
             let classification = String(describing: ecg.classification)
-            let kind: AriaCardiacEventKind =
-                classification.localizedCaseInsensitiveContains("atrialFibrillation")
-                || classification.localizedCaseInsensitiveContains("atrial fibrillation")
-                ? .atrialFibrillation
-                : .ecgClassification
+            guard AriaCardiacEventKind.isEscalatingECGClassification(classification) else { return nil }
+            let kind: AriaCardiacEventKind = .atrialFibrillation
             var values: [Double] = []
             if let hr = ecg.averageHeartRate {
                 values = [hr.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))]
@@ -191,6 +244,10 @@ enum AriaCardiacEmergencyCoordinator {
             promptIfUndetermined: false
         )
         guard granted else { return }
+        let last = UserDefaults.standard.object(
+            forKey: AriaCardiacDeduper.cooldownKeyPrefix + emergency.kind.rawValue
+        ) as? Date
+        guard AriaCardiacDeduper.shouldRenotify(lastNotified: last) else { return }
         let content = UNMutableNotificationContent()
         content.title = emergency.title
         content.body = emergency.body
