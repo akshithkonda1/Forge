@@ -13,6 +13,17 @@ final class WorkoutDurabilityTests: XCTestCase {
 
     // MARK: Snapshot
 
+    func testCardiacSessionIDSurvivesUntilCleared() {
+        let defaults = UserDefaults(suiteName: "forge-cardiac-session-\(UUID().uuidString)")!
+        let started = Date(timeIntervalSince1970: 1_800_000_000)
+        let id = WorkoutCardiacSession.begin(startedAt: started, defaults: defaults)
+        XCTAssertEqual(id, "1800000000")
+        XCTAssertEqual(WorkoutCardiacSession.current(defaults: defaults), id)
+        XCTAssertEqual(WorkoutCardiacSession.startedAt(defaults: defaults), started)
+        WorkoutCardiacSession.clear(defaults: defaults)
+        XCTAssertNil(WorkoutCardiacSession.current(defaults: defaults))
+    }
+
     func testSnapshotRoundTripAndClear() {
         let dir = tempDir()
         let started = Date()

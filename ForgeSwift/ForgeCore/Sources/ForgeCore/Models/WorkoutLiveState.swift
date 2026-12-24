@@ -109,3 +109,28 @@ public enum WorkoutLinkKeys {
         return merged
     }
 }
+
+/// Durable workout identity for cardiac emergency ids. View recreation
+/// before the first logged set must reuse the same session clock.
+public enum WorkoutCardiacSession {
+    public static let storageKey = "forge.workout.cardiacSessionID"
+
+    public static func begin(startedAt: Date, defaults: UserDefaults = .standard) -> String {
+        let id = String(Int(startedAt.timeIntervalSince1970))
+        defaults.set(id, forKey: storageKey)
+        return id
+    }
+
+    public static func current(defaults: UserDefaults = .standard) -> String? {
+        defaults.string(forKey: storageKey)
+    }
+
+    public static func startedAt(defaults: UserDefaults = .standard) -> Date? {
+        guard let raw = current(defaults: defaults), let seconds = TimeInterval(raw) else { return nil }
+        return Date(timeIntervalSince1970: seconds)
+    }
+
+    public static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: storageKey)
+    }
+}

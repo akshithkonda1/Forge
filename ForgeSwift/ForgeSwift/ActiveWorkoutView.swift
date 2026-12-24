@@ -198,6 +198,10 @@ struct ActiveWorkoutView: View {
                 showResumeOffer = true
                 return
             }
+            if store.workout.isWorkoutActive, let startedAt = WorkoutCardiacSession.startedAt() {
+                initializeSession(startedAt: startedAt, announce: false)
+                return
+            }
             initializeSession(startedAt: Date(), announce: true)
         }
         .onDisappear {
@@ -1112,6 +1116,7 @@ struct ActiveWorkoutView: View {
     }
 
     private func endWorkout() {
+        WorkoutCardiacSession.clear()
         AriaCardiacEmergencyCoordinator.resetWorkoutEmergencyLatch()
         refreshClocksFromAnchors(announceRest: false)
         cancelTasks()
@@ -1298,7 +1303,8 @@ struct ActiveWorkoutView: View {
                 hrHistory,
                 ageYears: store.profile.userProfile.age,
                 source: "iphone-workout",
-                sessionID: String(Int(sessionStartedAt.timeIntervalSince1970)),
+                sessionID: WorkoutCardiacSession.current()
+                    ?? WorkoutCardiacSession.begin(startedAt: sessionStartedAt),
                 store: store
             )
         }
@@ -1309,6 +1315,7 @@ struct ActiveWorkoutView: View {
     private func initializeSession(startedAt: Date, announce: Bool) {
         didInitializeSession = true
         sessionStartedAt = startedAt
+        _ = WorkoutCardiacSession.begin(startedAt: startedAt)
         refreshClocksFromAnchors()
         startTasks()
         setupCurrentWeight()
