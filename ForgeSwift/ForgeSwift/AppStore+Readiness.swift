@@ -289,17 +289,12 @@ extension AppStore {
             )
         }()
         let pictureForPersona = predictiveCoachPicture()
-        let hasBodySignal = health.readiness.hasScore
-            || health.dailyMetrics.hrv > 0
-            || health.dailyMetrics.restingHR > 0
-            || health.dailyMetrics.totalSleep > 0
         let sourceStatus = Self.orchestrationSourceStatus(
             metricSources: health.metricSources,
             landedMetricSources: health.landedMetricSources,
             connectedDevices: profile.userProfile.connectedDevices,
             connectionStatuses: health.connectionStatuses,
-            healthKitLive: health.healthKitLive,
-            hasBodySignal: hasBodySignal
+            healthKitLive: health.healthKitLive
         )
         let req = PredictiveOrchestrationRequest(
             sources: Self.orchestrationGrantedSources(sourceStatus),
@@ -360,8 +355,7 @@ extension AppStore {
         landedMetricSources: [String] = [],
         connectedDevices: [String],
         connectionStatuses: [String: String] = [:],
-        healthKitLive: Bool,
-        hasBodySignal: Bool = false
+        healthKitLive: Bool
     ) -> [String: String] {
         var status: [String: String] = [:]
         func mark(_ raw: String, as value: String) {
@@ -397,9 +391,6 @@ extension AppStore {
             if !alreadyListed {
                 mark(id, as: "ingesting")
             }
-        }
-        if hasBodySignal, !status.values.contains("ready") {
-            mark("apple-health", as: "ready")
         }
         return status
     }

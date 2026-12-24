@@ -74,6 +74,20 @@ final class PredictiveOrchestratorShadowTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testBodySignalDoesNotInventReadyAppleHealth() throws {
+        let status = AppStore.orchestrationSourceStatus(
+            metricSources: ["strava"],
+            landedMetricSources: [],
+            connectedDevices: ["strava"],
+            connectionStatuses: ["strava": "connected"],
+            healthKitLive: false
+        )
+        XCTAssertEqual(status["strava"], "ingesting")
+        XCTAssertNil(status["apple-health"])
+        XCTAssertFalse(status.values.contains("ready"))
+    }
+
     func testDecodesSurfaceDirectivesAndProactiveTasks() throws {
         let json = """
         {
