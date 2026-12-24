@@ -114,11 +114,21 @@ public enum WorkoutLinkKeys {
 /// before the first logged set must reuse the same session clock.
 public enum WorkoutCardiacSession {
     public static let storageKey = "forge.workout.cardiacSessionID"
+    public static let initializedKey = "forge.workout.cardiacSessionInitialized"
 
     public static func begin(startedAt: Date, defaults: UserDefaults = .standard) -> String {
         let id = String(Int(startedAt.timeIntervalSince1970))
         defaults.set(id, forKey: storageKey)
+        defaults.set(false, forKey: initializedKey)
         return id
+    }
+
+    public static func hasInitialized(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: initializedKey)
+    }
+
+    public static func markInitialized(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: initializedKey)
     }
 
     public static func current(defaults: UserDefaults = .standard) -> String? {
@@ -132,5 +142,6 @@ public enum WorkoutCardiacSession {
 
     public static func clear(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: initializedKey)
     }
 }

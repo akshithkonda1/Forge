@@ -199,7 +199,10 @@ struct ActiveWorkoutView: View {
                 return
             }
             if store.workout.isWorkoutActive, let startedAt = WorkoutCardiacSession.startedAt() {
-                initializeSession(startedAt: startedAt, announce: false)
+                initializeSession(
+                    startedAt: startedAt,
+                    announce: !WorkoutCardiacSession.hasInitialized()
+                )
                 return
             }
             initializeSession(startedAt: Date(), announce: true)
@@ -1315,7 +1318,10 @@ struct ActiveWorkoutView: View {
     private func initializeSession(startedAt: Date, announce: Bool) {
         didInitializeSession = true
         sessionStartedAt = startedAt
-        _ = WorkoutCardiacSession.begin(startedAt: startedAt)
+        if WorkoutCardiacSession.current() == nil {
+            _ = WorkoutCardiacSession.begin(startedAt: startedAt)
+        }
+        WorkoutCardiacSession.markInitialized()
         refreshClocksFromAnchors()
         startTasks()
         setupCurrentWeight()
