@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_context_memory as acm  # noqa: E402
 

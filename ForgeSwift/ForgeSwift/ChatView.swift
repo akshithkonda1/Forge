@@ -102,6 +102,10 @@ struct ChatView: View {
                     onAvatarLongPress: { showContextInspector = true }
                 )
 
+                AriaCardiacEmergencyBanner()
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+
                 // ── Messages (banners scroll with the transcript) ─
                 MessageListView(
                     isTyping:         $isTyping,

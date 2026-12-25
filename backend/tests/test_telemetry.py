@@ -9,7 +9,9 @@ import unittest
 from unittest.mock import patch
 from contextlib import redirect_stdout
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 import telemetry  # noqa: E402
 from handler import handler  # noqa: E402

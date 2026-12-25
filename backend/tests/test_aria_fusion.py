@@ -13,7 +13,9 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from handler import handler  # noqa: E402
 from backend.ai.simrunner.aria_simrunner import speak_quality  # noqa: E402

@@ -77,6 +77,11 @@ struct WorkoutIdleView: View {
     @State private var showDashboard = false
     @State private var showWeekPicker = false
     @State private var showDevices = false
+    @State private var showWarmUp = false
+    /// The moves the person was shown, fixed when the warm-up opens, so a plan
+    /// refresh mid-warm-up cannot change them under the countdown.
+    @State private var warmUpSnapshot: [WarmUpPlan.Move] = []
+    @AppStorage(WarmUpPreference.key) private var skipWarmUps = false
     @State private var agingStamp = 0
 
     private var scaling: PlanScaling {
@@ -124,6 +129,12 @@ struct WorkoutIdleView: View {
             }
         }
         .forgeScreenBackground(accent: .ember)
+        .fullScreenCover(isPresented: $showWarmUp) {
+            WarmUpView(moves: warmUpSnapshot) {
+                showWarmUp = false
+                beginSession()
+            }
+        }
         .sheet(isPresented: $showLibrary) { ExerciseLibraryView() }
         .sheet(isPresented: $showWeekPicker) {
             WeekSessionPicker { weekday in
@@ -258,9 +269,23 @@ struct WorkoutIdleView: View {
             icon: "play.fill",
             accent: dayTone
         ) {
-            if music.nowPlaying?.isPlaying == false { music.togglePlayPause() }
-            withAnimation(reduceMotion ? nil : ForgeMotion.smooth) { store.startWorkout() }
+            if skipWarmUps {
+                beginSession()
+            } else {
+                warmUpSnapshot = warmUpMoves
+                showWarmUp = true
+            }
         }
+    }
+
+    /// Today's warm-up, from the muscles the plan trains.
+    private var warmUpMoves: [WarmUpPlan.Move] {
+        WarmUpPlan.make(areas: store.workout.todayWorkout.map(WarmUpPreference.areas(for:)) ?? [])
+    }
+
+    private func beginSession() {
+        if music.nowPlaying?.isPlaying == false { music.togglePlayPause() }
+        withAnimation(reduceMotion ? nil : ForgeMotion.smooth) { store.startWorkout() }
     }
 
     // MARK: - Hero

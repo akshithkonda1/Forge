@@ -91,6 +91,8 @@ struct ForgeSwiftApp: App {
                         store.publishHomeWidgets()
                         await MenstrualHealthStore.shared.syncSharedPeriodFinished()
                         await AriaHealthRiskBridge.evaluateFromHealthKit(quietMode: store.profile.quietMode)
+                        AriaCardiacEmergencyCoordinator.start(store: store)
+                        await AriaCardiacEmergencyCoordinator.refreshFromHealthKit(store: store)
                     }
                 }
                 .onOpenURL { url in

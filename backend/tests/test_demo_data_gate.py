@@ -10,7 +10,9 @@ import json
 import os
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from handler import handler  # noqa: E402
 from routes import coach as coach_routes  # noqa: E402

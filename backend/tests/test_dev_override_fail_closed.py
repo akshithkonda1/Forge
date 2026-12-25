@@ -13,7 +13,9 @@ import json
 import os
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from handler import handler  # noqa: E402
 from security import allow_dev_override, demo_data_enabled  # noqa: E402

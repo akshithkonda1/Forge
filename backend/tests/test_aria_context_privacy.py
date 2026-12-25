@@ -6,7 +6,9 @@ import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from routes.aria import (  # noqa: E402
     handle_post_ai_chat,
@@ -15,6 +17,7 @@ from routes.aria import (  # noqa: E402
 )
 from aria_core import aria_engine, contextual_learner  # noqa: E402
 from services.aria_context import CoachContextEngine  # noqa: E402
+from services import editable_memory as mem  # noqa: E402
 from storage import dynamodb  # noqa: E402
 
 BANNED = ("partner_name", "partner_phase", "partner_cycle")
@@ -287,10 +290,6 @@ class EditableMemoryContractDocsTests(unittest.TestCase):
         If the bag is not on this tree, the iOS vault already locks off≠delete
         in AriaMemoryControlsTests. Do not invent CRUD here.
         """
-        try:
-            from services import editable_memory as mem
-        except ImportError:
-            self.skipTest("#303 CompanionMemorySettings not on this tree")
         self.assertEqual(set(mem.offline_default().to_dict()), ROWAN_MEMORY_SETTINGS_KEYS)
         dynamodb.clear_local_store()
         uid = "privacy-off-not-delete"

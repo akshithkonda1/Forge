@@ -437,6 +437,12 @@ struct MainTabView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.opacity)
             .animation(ForgeMotion.crossfade, value: store.navigation.activeTab)
+            // The tour docks here, above the nav, so the real screen stays visible and usable.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if store.session.isOnboarded && !waitingToMeetAria && !keyboardVisible {
+                    ForgeTutorialCoach()
+                }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !waitingToMeetAria && !keyboardVisible {
                     ForgeBottomNav(namespace: namespace)
@@ -459,10 +465,6 @@ struct MainTabView: View {
                 .zIndex(40)
             }
 
-            if store.session.isOnboarded && !waitingToMeetAria {
-                ForgeTutorialCoach()
-                    .zIndex(30)
-            }
         }
         // Workout and in-bed writes to Apple Health happen under the tab shell.
         .forgeHealthWriteToast()
@@ -555,6 +557,15 @@ struct MainTabView: View {
         .sheet(isPresented: $weeklyReview.showSheet) {
             WeeklyAriaReviewSheet()
                 .environmentObject(store)
+        }
+        .sheet(isPresented: Binding(
+            get: { store.health.cardiacEmergencySheetPresented && store.health.activeCardiacEmergency != nil },
+            set: { store.health.cardiacEmergencySheetPresented = $0 }
+        )) {
+            if let emergency = store.health.activeCardiacEmergency {
+                AriaCardiacEmergencySheet(emergency: emergency)
+                    .environmentObject(store)
+            }
         }
     }
 

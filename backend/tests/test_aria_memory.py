@@ -12,7 +12,9 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from storage import dynamodb  # noqa: E402
 from services.aria_context import (  # noqa: E402

@@ -38,7 +38,9 @@ try:
 except ImportError:  # pragma: no cover - CI installs backend/requirements-dev.txt
     mock_aws = None  # type: ignore[misc, assignment]
 
-import _bootstrap  # noqa: E402, F401
+import _bootstrap  # noqa: E402
+
+_bootstrap.load()
 
 from security import _rate_window_id, enforce_user_rate_limit  # noqa: E402
 from storage import dynamodb  # noqa: E402

@@ -12,7 +12,9 @@ import os
 import unittest
 from unittest.mock import MagicMock, patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 import aria_pause  # noqa: E402
 from ai_router import BedrockGateway, RoutingError, reset_response_cache  # noqa: E402

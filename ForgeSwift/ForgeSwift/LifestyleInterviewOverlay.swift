@@ -154,6 +154,7 @@ struct LifestyleInterviewOverlay: View {
                     }
                 }
                 TextField("A hobby in your words (optional)", text: $customHobby)
+                    .submitLabel(.done)
                     .font(HomeType.body)
                     .foregroundStyle(Color.textPrimary)
                     .padding(.top, FDS.Spacing.sm)

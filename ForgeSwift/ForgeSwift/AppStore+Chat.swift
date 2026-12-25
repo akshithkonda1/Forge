@@ -519,6 +519,7 @@ extension AppStore {
     /// Send a message through ARIA (remote when available, local fallback).
     func sendMessage(_ text: String, ariaPayload: String? = nil) async {
         guard !chat.isGeneratingResponse else { return }
+        recordTutorial(.askedAria)
         if session.isInAriaFirstBond, !session.hasCompletedAriaUseOnboarding {
             let turn = AriaFirstBond.advance(
                 beat: ariaFirstBondBeat,
@@ -595,7 +596,8 @@ extension AppStore {
             )
             // Voice-first safety: a triage question stays open for exactly one
             // answer; anything else closes it.
-            let safety = aria.safety
+            handleCardiacEmergencyResponse(aria)
+            let safety = aria.safety ?? chat.ariaSafetySession
             chat.ariaSafetySession = safety
             pendingTriageTopic = safety?.isTriage == true ? safety?.replyTopic : nil
             let safetyTurn = safety != nil

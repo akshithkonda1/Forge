@@ -437,7 +437,16 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
     triage_token = (
         guidance.triage_reply_topic(*pending_triage) if pending_triage else None
     )
-    guardrail = guidance.assess(message, triage_topic=triage_token)
+    cardiac_emergency = bool(body.get("cardiac_emergency") or body.get("cardiacEmergency"))
+    cardiac_provenance = body.get("cardiac_emergency_provenance") or body.get("cardiacEmergencyProvenance")
+    if isinstance(cardiac_provenance, dict):
+        cardiac_provenance = cardiac_provenance.get("summary") or str(cardiac_provenance)
+    guardrail = guidance.assess(
+        message,
+        triage_topic=triage_token,
+        cardiac_emergency=cardiac_emergency,
+        cardiac_provenance=str(cardiac_provenance) if cardiac_provenance else None,
+    )
     safety_band = guardrail.band if guardrail else guidance.COACH
     safety_lock = safety_band in guidance.SAFETY_LOCK_BANDS
     feed_sent = "ariaFeed" in body
@@ -543,6 +552,8 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
             triage_topic=triage_token,
             relationship_level=living.relationship_level,
             shared_page=shared_page,
+            cardiac_emergency=cardiac_emergency,
+            cardiac_provenance=str(cardiac_provenance) if cardiac_provenance else None,
         )
         _merge_fusion(response, fused)
         response.update(
@@ -594,6 +605,8 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
                 triage_topic=triage_token,
                 relationship_level=living.relationship_level,
                 shared_page=shared_page,
+                cardiac_emergency=cardiac_emergency,
+                cardiac_provenance=str(cardiac_provenance) if cardiac_provenance else None,
             )
         )
     else:
@@ -611,6 +624,8 @@ def handle_post_ai_chat(body: dict[str, Any], *, user_id: str) -> dict:
             triage_topic=triage_token,
             relationship_level=living.relationship_level,
             shared_page=shared_page,
+            cardiac_emergency=cardiac_emergency,
+            cardiac_provenance=str(cardiac_provenance) if cardiac_provenance else None,
         )
         response["agent"] = roster[0]
         response["agents"] = roster

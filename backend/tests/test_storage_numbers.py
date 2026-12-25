@@ -6,7 +6,9 @@ import json
 import unittest
 from decimal import Decimal
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from storage import dynamodb  # noqa: E402
 

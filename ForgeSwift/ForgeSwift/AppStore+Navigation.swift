@@ -129,7 +129,7 @@ extension AppStore {
     }
 
     func openChat(with prompt: String, voice: Bool = false, isProactive: Bool = false) {
-        if profile.quietMode, !voice, isProactive { return }
+        if profile.quietMode, !voice, isProactive, health.activeCardiacEmergency == nil { return }
         chat.ariaPendingChatPrompt = prompt
         chat.ariaVoiceMode = voice
         chat.ariaVoiceLaunch = voice
@@ -309,6 +309,11 @@ extension AppStore {
                 if let opener = AriaHealthRiskBridge.consumePendingChatOpener() {
                     openChat(with: opener, isProactive: false)
                 } else {
+                    navigation.activeTab = .chat
+                }
+            } else if segments.dropFirst().first == "cardiac" {
+                health.cardiacEmergencySheetPresented = health.activeCardiacEmergency != nil
+                if health.activeCardiacEmergency == nil {
                     navigation.activeTab = .chat
                 }
             } else {

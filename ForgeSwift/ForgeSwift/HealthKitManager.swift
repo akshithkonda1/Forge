@@ -433,6 +433,7 @@ class HealthKitManager: ObservableObject {
         guard outcome.applied else { return isAuthorized }
         if outcome.published {
             startBidirectionalSync()
+            startCardiacEmergencyObservers()
         } else {
             stopBidirectionalSync()
             Task { await self.upgradeLiveStatusFromHealthEvidence() }
@@ -461,6 +462,7 @@ class HealthKitManager: ObservableObject {
         let outcome = await applyLiveStatus(generation: generation, live: live)
         guard outcome.applied, outcome.published else { return }
         startBidirectionalSync()
+        startCardiacEmergencyObservers()
     }
 
     /// True when today's cached stats or a probe snapshot actually has samples.
@@ -578,6 +580,7 @@ class HealthKitManager: ObservableObject {
         authorizationErrorMessage = nil
         isAuthorized = true
         startBidirectionalSync()
+        startCardiacEmergencyObservers()
     }
 
     var canRequestStructuredRecords: Bool {

@@ -111,6 +111,7 @@ final class AppStore: ObservableObject {
             ariaPaused: session.mosaicTutorial.ariaPaused
         )
         persistMosaicTutorial()
+        session.tourAnnouncedBeat = nil
         navigation.activeTab = .home
     }
 
@@ -146,6 +147,9 @@ final class AppStore: ObservableObject {
     /// Bumps when a baseline picture is scheduled so a slower pass cannot
     /// overwrite a newer one. The math itself runs off the main thread.
     var baselineRefreshGeneration = 0
+    /// Bumps when an orchestration refresh starts so a slower response cannot
+    /// overwrite or clear a newer accepted result.
+    var orchestratedPredictionsGeneration = 0
     
     
     // MARK: - Private Properties
@@ -169,6 +173,7 @@ final class AppStore: ObservableObject {
         }
         AriaForgePrep.markProcessStart()
         AriaForgePrep.bindLeftoverStore(self)
+        AppStore.cardiacEmergencyHost = self
         
         AriaContextStore.shared.configure()
         AriaPersonRegistry.shared.bootstrapFromPartnerSettingsIfNeeded()
@@ -487,11 +492,15 @@ extension AppStore {
     
     /// Check if user should train today based on readiness
     var shouldTrainToday: Bool {
-        health.readiness.overall >= 50
+        if health.activeCardiacEmergency != nil { return false }
+        return health.readiness.overall >= 50
     }
     
     /// Get recommended intensity for today
     var recommendedIntensity: WorkoutIntensity {
+        if health.activeCardiacEmergency != nil {
+            return .low
+        }
         if health.readiness.overall >= AriaPlanEngine.peakFloor {
             return .high
         } else if health.readiness.overall >= AriaPlanEngine.solidFloor {

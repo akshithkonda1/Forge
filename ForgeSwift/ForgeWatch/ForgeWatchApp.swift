@@ -84,6 +84,16 @@ struct ForgeWatchApp: App {
             .environment(hydration)
             .environment(companionGate)
             .environment(\.forgeMinimalAnimation, contextEngine.minimalAnimation)
+            .overlay {
+                if let emergency = WatchCardiacEmergencyStore.shared.active,
+                   WatchCardiacEmergencyStore.shared.countdown.isCounting
+                    || WatchCardiacEmergencyStore.shared.countdown.phase == .expired {
+                    WatchCardiacEmergencyCountdownView(
+                        emergency: emergency,
+                        remainingSeconds: WatchCardiacEmergencyStore.shared.countdown.remainingSeconds
+                    )
+                }
+            }
             .onOpenURL(perform: route(_:))
             .onAppear {
                 notificationRouter.onWindDown = {

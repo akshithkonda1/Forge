@@ -16,7 +16,9 @@ import os
 import unittest
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 try:
     import boto3

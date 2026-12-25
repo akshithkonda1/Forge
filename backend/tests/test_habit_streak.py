@@ -7,7 +7,9 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import habit_streak as hs  # noqa: E402
 

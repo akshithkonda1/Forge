@@ -198,6 +198,13 @@ struct ActiveWorkoutView: View {
                 showResumeOffer = true
                 return
             }
+            if store.workout.isWorkoutActive, let startedAt = WorkoutCardiacSession.startedAt() {
+                initializeSession(
+                    startedAt: startedAt,
+                    announce: !WorkoutCardiacSession.hasInitialized()
+                )
+                return
+            }
             initializeSession(startedAt: Date(), announce: true)
         }
         .onDisappear {
@@ -224,7 +231,9 @@ struct ActiveWorkoutView: View {
             Button("Discard", role: .destructive) {
                 WorkoutSessionSnapshotStore.clear()
                 pendingResume = nil
-                initializeSession(startedAt: Date(), announce: true)
+                let startedAt = Date()
+                _ = WorkoutCardiacSession.begin(startedAt: startedAt)
+                initializeSession(startedAt: startedAt, announce: true)
             }
         } message: {
             if let snapshot = pendingResume {
@@ -290,6 +299,27 @@ struct ActiveWorkoutView: View {
                 onCancel: { withMotion { showSetLogger = false } }
             )
             .transition(overlayTransition(edge: .bottom)).zIndex(15)
+        }
+        if let emergency = store.health.activeCardiacEmergency {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(emergency.title)
+                    .font(ForgeType.bodyStrong)
+                    .foregroundStyle(.white)
+                Text(emergency.provenance.summaryLine)
+                    .font(ForgeType.caption)
+                    .foregroundStyle(.white.opacity(0.9))
+                Text("Stop the session. Tap Call 911 if you need help. iPhone asks you to confirm.")
+                    .font(ForgeType.caption)
+                    .foregroundStyle(.white.opacity(0.9))
+                Button("Call 911") { AriaSafetyDialer.dial("911") }
+                    .font(ForgeType.bodyStrong)
+                    .foregroundStyle(.white)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.red.opacity(0.92), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding()
+            .zIndex(40)
         }
         if showPainLogger, let exercise = currentExercise {
             PainLoggerPanel(
@@ -1091,10 +1121,12 @@ struct ActiveWorkoutView: View {
     }
 
     private func endWorkout() {
+        HealthKitManager.shared.stopLiveHeartRateUpdates()
+        WorkoutCardiacSession.clear()
+        AriaCardiacEmergencyCoordinator.resetWorkoutEmergencyLatch()
         refreshClocksFromAnchors(announceRest: false)
         cancelTasks()
         ForgeNotificationScheduler.cancelRestEnd()
-        HealthKitManager.shared.stopLiveHeartRateUpdates()
         // No live samples → no heart-rate numbers. `peakHR` starts at a placeholder;
         // it is not workout data.
         let avgHR  = hrHistory.isEmpty ? 0 : hrHistory.reduce(0, +) / hrHistory.count
@@ -1262,6 +1294,7 @@ struct ActiveWorkoutView: View {
     }
 
     private func applyLiveHeartRate(_ bpm: Int, warn: Bool) {
+        guard store.workout.isWorkoutActive, WorkoutCardiacSession.current() != nil else { return }
         liveHeartRate = bpm
         heartRateIsLive = true
         simulatedHR = bpm
@@ -1271,6 +1304,15 @@ struct ActiveWorkoutView: View {
             didWarnHR = true
             voiceCoach.announceHRWarning(hr: bpm)
         }
+        if warn {
+            AriaCardiacEmergencyCoordinator.considerWorkoutHistory(
+                hrHistory,
+                ageYears: store.profile.userProfile.age,
+                source: "iphone-workout",
+                sessionID: WorkoutCardiacSession.current() ?? "",
+                store: store
+            )
+        }
     }
 
     // MARK: Session survival
@@ -1278,6 +1320,8 @@ struct ActiveWorkoutView: View {
     private func initializeSession(startedAt: Date, announce: Bool) {
         didInitializeSession = true
         sessionStartedAt = startedAt
+        _ = WorkoutCardiacSession.begin(startedAt: startedAt)
+        WorkoutCardiacSession.markInitialized()
         refreshClocksFromAnchors()
         startTasks()
         setupCurrentWeight()

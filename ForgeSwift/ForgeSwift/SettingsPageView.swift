@@ -270,6 +270,7 @@ struct SettingsPageView: View {
             Form {
                 Section("Backend (Bedrock path)") {
                     TextField("https://…", text: $backendURLDraft)
+                        .submitLabel(.done)
                         .accessibilityLabel("Backend URL")
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -1194,7 +1195,7 @@ struct SettingsPageView: View {
                     icon: "square.grid.2x2",
                     iconColor: .vitality,
                     label: "Replay the tour",
-                    hint: "Walks each part of Forge once. Skip anytime."
+                    hint: "Shows a short card on each screen as you use it. Skip anytime."
                 ) { store.replayMosaicTutorial() }
                 if showsBackendURL {
                     SettingsHairline()
@@ -1440,7 +1441,7 @@ private struct WatchStreamMonitorRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: SettingsMetrics.rowGap) {
+            HStack(spacing: ForgeLayout.rowGap) {
                 ARIAIdentityMark(
                     state: monitor.isReachable ? .speaking : .idle,
                     mood: .energized,
@@ -1455,7 +1456,7 @@ private struct WatchStreamMonitorRow: View {
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
                     Text(monitor.lastInboundAt.map { "Last packet \($0.formatted(.relative(presentation: .named)))" } ?? "Live link, latency, and sync monitor")
-                        .font(HomeType.caption)
+                        .font(HomeType.micro)
                         .foregroundStyle(Color.textSecondary)
                 }
 
@@ -1529,7 +1530,7 @@ private struct WatchStreamMonitorSheet: View {
 
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 Text(monitor.statusLabel)
-                    .font(HomeType.title)
+                    .font(HomeType.sessionTitle)
                     .foregroundStyle(Color.textPrimary)
                 Text(monitor.isPaired
                      ? (monitor.isWatchAppInstalled ? "Bidirectional WatchConnectivity transport ready." : "Install Forge on your paired Apple Watch.")
@@ -1610,7 +1611,7 @@ private struct WatchStreamMonitorSheet: View {
                                 .font(HomeType.status)
                                 .foregroundStyle(Color.textPrimary)
                             Text(event.timestamp.formatted(date: .omitted, time: .standard))
-                                .font(HomeType.caption)
+                                .font(HomeType.micro)
                                 .foregroundStyle(Color.textTertiary)
                         }
                         Spacer(minLength: 0)

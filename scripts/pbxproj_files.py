@@ -27,7 +27,8 @@ import sys
 
 
 def lines_of(path):
-    return open(path, encoding='utf-8').read().split('\n')
+    with open(path, encoding='utf-8') as fh:
+        return fh.read().split('\n')
 
 
 def find_anchor(lines, anchor):
@@ -87,7 +88,9 @@ def plist_value(text):
 def make_id(seed, taken):
     """A stable 24-character identifier that is not already in the project."""
     for salt in range(1000):
-        digest = hashlib.sha1(f"{seed}:{salt}".encode()).hexdigest().upper()[:24]
+        digest = hashlib.sha256(
+            f"{seed}:{salt}".encode(), usedforsecurity=False
+        ).hexdigest().upper()[:24]
         if digest not in taken:
             taken.add(digest)
             return digest
@@ -126,7 +129,8 @@ def add(project, anchor, new_files):
         out.append(line)
         if i in inserts:
             out.extend(inserts[i])
-    open(project, 'w', encoding='utf-8').write('\n'.join(out))
+    with open(project, 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(out))
     print(f"  registered {len(new_files)} file(s) beside {anchor}")
 
 
@@ -143,7 +147,8 @@ def remove(project, gone):
         keep.append(line)
     if dropped != 4:
         raise SystemExit(f"{base}: expected to drop 4 lines, dropped {dropped}")
-    open(project, 'w', encoding='utf-8').write('\n'.join(keep))
+    with open(project, 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(keep))
     print(f"  unregistered {base}")
 
 

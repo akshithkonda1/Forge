@@ -206,6 +206,13 @@
 		360F19AC28ADAB2674DCB893 /* ForgeLocalData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */; };
 		C7C1E1160000000000000001 /* IntimacyFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1150000000000000001 /* IntimacyFlowTests.swift */; };
 		C7C1E1180000000000000001 /* AriaHealthRiskBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1170000000000000001 /* AriaHealthRiskBridge.swift */; };
+		C8CARD012F9FF867004091AA /* AriaCardiacEmergencyCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARD011F9FF867004091AA /* AriaCardiacEmergencyCoordinator.swift */; };
+		C8CARD032F9FF867004091AA /* AppStore+CardiacEmergency.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARD031F9FF867004091AA /* AppStore+CardiacEmergency.swift */; };
+		C8CARD052F9FF867004091AA /* AriaCardiacEmergencySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARD051F9FF867004091AA /* AriaCardiacEmergencySheet.swift */; };
+		C8CARD072F9FF867004091AA /* AriaCardiacEmergencyHandlingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARD071F9FF867004091AA /* AriaCardiacEmergencyHandlingTests.swift */; };
+		C8CARDW02F9FF867004091AA /* WatchCardiacEmergencyBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARDW01F9FF867004091AA /* WatchCardiacEmergencyBridge.swift */; };
+		C8CARD092F9FF867004091AA /* AriaCardiacEmergencyCountdownRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARD091F9FF867004091AA /* AriaCardiacEmergencyCountdownRunner.swift */; };
+		C8CARDW04F9FF867004091AA /* WatchCardiacEmergencyCountdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARDW03F9FF867004091AA /* WatchCardiacEmergencyCountdownView.swift */; };
 		1ARIA0422F9FF867004091AA /* Menstrual/MenstrualHealthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ARIA0432F9FF867004091AA /* Menstrual/MenstrualHealthView.swift */; };
 		9EE00809EB0529B6F52B5C25 /* CycleSupportCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA3C951B0286809343384EDB /* CycleSupportCards.swift */; };
 		16416824CF33C5A419A08AF2 /* CycleFertilityCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31F1B24D2EFD154619C5FB43 /* CycleFertilityCards.swift */; };
@@ -317,6 +324,7 @@
 		ACE45AF3C089322AD1CE0744 /* VoiceOrbOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E1C990157A8D4EC8AB45F8C /* VoiceOrbOverlay.swift */; };
 		8A35071816F1EA8B299F27D5 /* ChatRichCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78707CC1590A6382FBE0B6EC /* ChatRichCards.swift */; };
 		AA0001000000000000000009 /* WorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0002000000000000000009 /* WorkoutView.swift */; };
+		6A27C8791BE9AAD047C89B82 /* WarmUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D1621F4218A7504529944FB /* WarmUpView.swift */; };
 		1AB79BAC8BDB10BD5B60057F /* ExerciseCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4019A65454265EF4A2A51FD /* ExerciseCatalog.swift */; };
 		8AEE13A27BA4358BC5A5BCF0 /* WorkoutAdaptiveEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20B310891020D005C57A095 /* WorkoutAdaptiveEngine.swift */; };
 		914DE5BA081FF82C5D0F7E2E /* ARIACoachService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C814AC395880FAADE3F39C53 /* ARIACoachService.swift */; };
@@ -342,6 +350,9 @@
 		A03C28515F509A3422756067 /* SleepDetailSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50D57284AB740A5B9CBDEDDF /* SleepDetailSheets.swift */; };
 		AA000100000000000000000B /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000200000000000000000B /* ProfileView.swift */; };
 		95AE5FF2D55FC04CECA87263 /* ProgressPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 125597C26056DBE7682E5451 /* ProgressPageView.swift */; };
+		24DE38A93A5928285B7204B7 /* YourDayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46061D5D05F89537BE62ABDF /* YourDayView.swift */; };
+		34BA85D9542D0AA854EF61E3 /* WeeklyLookBackCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55EE92550D92F30217E6FFCB /* WeeklyLookBackCard.swift */; };
+		E1B71B96067F42A48A13AA26 /* PersonalBestsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 577F4032F33EA72ADDE56736 /* PersonalBestsView.swift */; };
 		1933FBEC0A8E8D9D78CE7609 /* WorkoutHistoryListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */; };
 		F75B54F9794C1DECC9240724 /* SettingsPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */; };
 		1KNOW02000000000000000A /* WhatIKnowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1KNOW01000000000000000A /* WhatIKnowView.swift */; };
@@ -452,7 +463,11 @@
 		D55809BCAEC424D04D4AA923 /* HealthTodayCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */; };
 		F989A0B1FD1707AA9505154D /* AccountKeptCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */; };
 		BB37957215E707E244743EE1 /* WeekPlanViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272C7939F57D67DD4F6729E9 /* WeekPlanViewTests.swift */; };
+		0FC2FEAA1DA23C8EBDB2BCC8 /* WarmUpViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E88D6A0855A2E2BD4B7C7C6E /* WarmUpViewTests.swift */; };
+		1F26943EBAB9C99ECD2661C4 /* YourDayViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5CA8F1C218FDC87751E94FC /* YourDayViewTests.swift */; };
+		DD9BED910B959A909BAF172E /* PersonalBestsViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 239DA22D09FD70B61655EB0D /* PersonalBestsViewTests.swift */; };
 		FD882B2A81F5ECE979C800FA /* AccountDeparturePDFTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B4A599F80FB923974FD1CE /* AccountDeparturePDFTests.swift */; };
+		426A0E324C6785D1947AEF36 /* WeeklyLookBackCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFB9AF1E104816B01F3C5072 /* WeeklyLookBackCardTests.swift */; };
 		61206C3D3C3B132C8590C387 /* AccountDepartureCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 903C7CD3479FC638EFA47D08 /* AccountDepartureCopyTests.swift */; };
 		3B776732CCCF512D5B6E658A /* SleepAlarmTonesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */; };
 		7514FB93668912A0A27F88AD /* DesignGalleryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A267D4BB2B06D4DE900CDBB3 /* DesignGalleryTests.swift */; };
@@ -496,6 +511,7 @@
 		5C953C07E2A3364865863079 /* ForgeChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */; };
 		C7MED0020000000000000001 /* CycleHealthKitPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7MED0010000000000000001 /* CycleHealthKitPolicy.swift */; };
 		C7MED0040000000000000001 /* CycleHealthKitPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7MED0030000000000000001 /* CycleHealthKitPolicyTests.swift */; };
+		1SHAD00200000000000001 /* PredictiveOrchestratorShadowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SHAD00100000000000001 /* PredictiveOrchestratorShadowTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -737,7 +753,11 @@
 		59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthTodayCacheTests.swift; sourceTree = "<group>"; };
 		3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountKeptCopyTests.swift; sourceTree = "<group>"; };
 		272C7939F57D67DD4F6729E9 /* WeekPlanViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekPlanViewTests.swift; sourceTree = "<group>"; };
+		E88D6A0855A2E2BD4B7C7C6E /* WarmUpViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarmUpViewTests.swift; sourceTree = "<group>"; };
+		F5CA8F1C218FDC87751E94FC /* YourDayViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YourDayViewTests.swift; sourceTree = "<group>"; };
+		239DA22D09FD70B61655EB0D /* PersonalBestsViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalBestsViewTests.swift; sourceTree = "<group>"; };
 		C2B4A599F80FB923974FD1CE /* AccountDeparturePDFTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeparturePDFTests.swift; sourceTree = "<group>"; };
+		CFB9AF1E104816B01F3C5072 /* WeeklyLookBackCardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyLookBackCardTests.swift; sourceTree = "<group>"; };
 		903C7CD3479FC638EFA47D08 /* AccountDepartureCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDepartureCopyTests.swift; sourceTree = "<group>"; };
 		341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmTonesTests.swift; sourceTree = "<group>"; };
 		A267D4BB2B06D4DE900CDBB3 /* DesignGalleryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignGalleryTests.swift; sourceTree = "<group>"; };
@@ -780,6 +800,7 @@
 		C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeChromeTests.swift; sourceTree = "<group>"; };
 		C7MED0010000000000000001 /* CycleHealthKitPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthKitPolicy.swift; sourceTree = "<group>"; };
 		C7MED0030000000000000001 /* CycleHealthKitPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthKitPolicyTests.swift; sourceTree = "<group>"; };
+		1SHAD00100000000000001 /* PredictiveOrchestratorShadowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PredictiveOrchestratorShadowTests.swift; sourceTree = "<group>"; };
 		1TEST04700000000000000A /* SleepSurfacePresenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSurfacePresenceTests.swift; sourceTree = "<group>"; };
 		AA00020000000000000000B2 /* PartnerCycleSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerCycleSharing.swift; sourceTree = "<group>"; };
 		1ARIA0072F9FF867004091AA /* AriaContextStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaContextStore.swift; sourceTree = "<group>"; };
@@ -833,6 +854,13 @@
 		C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeLocalData.swift; sourceTree = "<group>"; };
 		C7C1E1150000000000000001 /* IntimacyFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntimacyFlowTests.swift; sourceTree = "<group>"; };
 		C7C1E1170000000000000001 /* AriaHealthRiskBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaHealthRiskBridge.swift; sourceTree = "<group>"; };
+		C8CARD011F9FF867004091AA /* AriaCardiacEmergencyCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaCardiacEmergencyCoordinator.swift; sourceTree = "<group>"; };
+		C8CARD031F9FF867004091AA /* AppStore+CardiacEmergency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+CardiacEmergency.swift"; sourceTree = "<group>"; };
+		C8CARD051F9FF867004091AA /* AriaCardiacEmergencySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaCardiacEmergencySheet.swift; sourceTree = "<group>"; };
+		C8CARD071F9FF867004091AA /* AriaCardiacEmergencyHandlingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaCardiacEmergencyHandlingTests.swift; sourceTree = "<group>"; };
+		C8CARDW01F9FF867004091AA /* WatchCardiacEmergencyBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCardiacEmergencyBridge.swift; sourceTree = "<group>"; };
+		C8CARD091F9FF867004091AA /* AriaCardiacEmergencyCountdownRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaCardiacEmergencyCountdownRunner.swift; sourceTree = "<group>"; };
+		C8CARDW03F9FF867004091AA /* WatchCardiacEmergencyCountdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCardiacEmergencyCountdownView.swift; sourceTree = "<group>"; };
 		1ARIA0432F9FF867004091AA /* Menstrual/MenstrualHealthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Menstrual/MenstrualHealthView.swift; sourceTree = "<group>"; };
 		BA3C951B0286809343384EDB /* CycleSupportCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Menstrual/CycleSupportCards.swift"; sourceTree = "<group>"; };
 		31F1B24D2EFD154619C5FB43 /* CycleFertilityCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Menstrual/CycleFertilityCards.swift"; sourceTree = "<group>"; };
@@ -932,6 +960,7 @@
 		3E1C990157A8D4EC8AB45F8C /* VoiceOrbOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceOrbOverlay.swift; sourceTree = "<group>"; };
 		78707CC1590A6382FBE0B6EC /* ChatRichCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRichCards.swift; sourceTree = "<group>"; };
 		AA0002000000000000000009 /* WorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutView.swift; sourceTree = "<group>"; };
+		5D1621F4218A7504529944FB /* WarmUpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarmUpView.swift; sourceTree = "<group>"; };
 		F4019A65454265EF4A2A51FD /* ExerciseCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseCatalog.swift; sourceTree = "<group>"; };
 		C20B310891020D005C57A095 /* WorkoutAdaptiveEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutAdaptiveEngine.swift; sourceTree = "<group>"; };
 		C814AC395880FAADE3F39C53 /* ARIACoachService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ARIACoachService.swift; sourceTree = "<group>"; };
@@ -957,6 +986,9 @@
 		50D57284AB740A5B9CBDEDDF /* SleepDetailSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepDetailSheets.swift; sourceTree = "<group>"; };
 		AA000200000000000000000B /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		125597C26056DBE7682E5451 /* ProgressPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressPageView.swift; sourceTree = "<group>"; };
+		46061D5D05F89537BE62ABDF /* YourDayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YourDayView.swift; sourceTree = "<group>"; };
+		55EE92550D92F30217E6FFCB /* WeeklyLookBackCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyLookBackCard.swift; sourceTree = "<group>"; };
+		577F4032F33EA72ADDE56736 /* PersonalBestsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalBestsView.swift; sourceTree = "<group>"; };
 		23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutHistoryListView.swift; sourceTree = "<group>"; };
 		3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPageView.swift; sourceTree = "<group>"; };
 		1KNOW01000000000000000A /* WhatIKnowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatIKnowView.swift; sourceTree = "<group>"; };
@@ -1171,6 +1203,7 @@
 				1E44AFC730182A1F00D1C14D /* PeriodEndFeedbackView.swift */,
 				1WC0082F9FF867004091AA /* BiologicalSexStepView.swift */,
 				1HCV0012F9FF867004091AA /* HomeCookingView.swift */,
+				C8CARD051F9FF867004091AA /* AriaCardiacEmergencySheet.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -1273,6 +1306,8 @@
 				C7C1E1130000000000000001 /* CycleReportUploadClient.swift */,
 				C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */,
 				C7C1E1170000000000000001 /* AriaHealthRiskBridge.swift */,
+				C8CARD011F9FF867004091AA /* AriaCardiacEmergencyCoordinator.swift */,
+				C8CARD091F9FF867004091AA /* AriaCardiacEmergencyCountdownRunner.swift */,
 				1CYC0022F9FF867004091AA /* CycleDataEvaluator.swift */,
 				1CYC0042F9FF867004091AA /* CycleAriaAnalyst.swift */,
 				1ARIA0452F9FF867004091AA /* PartnerSupportCoach.swift */,
@@ -1308,6 +1343,7 @@
 				AA0002000000000000000004 /* AppStore.swift */,
 				698260B3E1373B79E2AC680D /* AppDomainStores.swift */,
 				FCAEF23050E6FCDBAF318A66 /* AppStore+Chat.swift */,
+				C8CARD031F9FF867004091AA /* AppStore+CardiacEmergency.swift */,
 				AF8B2B64DCDEDA8E028DEE31 /* AppStore+Auth.swift */,
 				0080F92CDBCD10A6089E5748 /* AppStore+Workout.swift */,
 				A0EE6500FC7A5AECE65975AE /* AppStore+Readiness.swift */,
@@ -1362,6 +1398,7 @@
 				3E1C990157A8D4EC8AB45F8C /* VoiceOrbOverlay.swift */,
 				78707CC1590A6382FBE0B6EC /* ChatRichCards.swift */,
 				AA0002000000000000000009 /* WorkoutView.swift */,
+				5D1621F4218A7504529944FB /* WarmUpView.swift */,
 				F4019A65454265EF4A2A51FD /* ExerciseCatalog.swift */,
 				1XCAT0012F9FF867004091AA /* ExerciseCatalogExpansion.swift */,
 				C20B310891020D005C57A095 /* WorkoutAdaptiveEngine.swift */,
@@ -1395,6 +1432,9 @@
 				50D57284AB740A5B9CBDEDDF /* SleepDetailSheets.swift */,
 				AA000200000000000000000B /* ProfileView.swift */,
 				125597C26056DBE7682E5451 /* ProgressPageView.swift */,
+				46061D5D05F89537BE62ABDF /* YourDayView.swift */,
+				55EE92550D92F30217E6FFCB /* WeeklyLookBackCard.swift */,
+				577F4032F33EA72ADDE56736 /* PersonalBestsView.swift */,
 				23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */,
 				3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */,
 				AEXVIW020000000000000001 /* AccountDataView.swift */,
@@ -1608,6 +1648,7 @@
 				F0F100000000000000000003 /* MindfulnessView.swift */,
 				F0F100000000000000000004 /* LifestyleContextView.swift */,
 				F0F10000000000000000001C /* WorkoutCoordinatorView.swift */,
+				C8CARDW03F9FF867004091AA /* WatchCardiacEmergencyCountdownView.swift */,
 				F0F100000000000000000026 /* SleepSummaryView.swift */,
 				F0F100000000000000000029 /* OnboardingView.swift */,
 			);
@@ -1641,6 +1682,7 @@
 				F0F100000000000000000027 /* KnownPlacesStore.swift */,
 				F0F100000000000000000028 /* WindDownScheduler.swift */,
 				F0F100000000000000000052 /* WatchHealthRiskBridge.swift */,
+				C8CARDW01F9FF867004091AA /* WatchCardiacEmergencyBridge.swift */,
 			);
 			path = Managers;
 			sourceTree = "<group>";
@@ -1667,6 +1709,7 @@
 			children = (
 				1TEST01100000000000000A /* MenstrualCycleEngineTests.swift */,
 				C7MED0030000000000000001 /* CycleHealthKitPolicyTests.swift */,
+				1SHAD00100000000000001 /* PredictiveOrchestratorShadowTests.swift */,
 				1TEST01300000000000000A /* PartnerCycleDigestTests.swift */,
 				C7C1E1070000000000000001 /* CycleVaultAppTests.swift */,
 				C7C1E1150000000000000001 /* IntimacyFlowTests.swift */,
@@ -1693,7 +1736,11 @@
 				59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */,
 				3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */,
 				272C7939F57D67DD4F6729E9 /* WeekPlanViewTests.swift */,
+				E88D6A0855A2E2BD4B7C7C6E /* WarmUpViewTests.swift */,
+				F5CA8F1C218FDC87751E94FC /* YourDayViewTests.swift */,
+				239DA22D09FD70B61655EB0D /* PersonalBestsViewTests.swift */,
 				C2B4A599F80FB923974FD1CE /* AccountDeparturePDFTests.swift */,
+				CFB9AF1E104816B01F3C5072 /* WeeklyLookBackCardTests.swift */,
 				903C7CD3479FC638EFA47D08 /* AccountDepartureCopyTests.swift */,
 				341E01F936E67FE2C866F933 /* SleepAlarmTonesTests.swift */,
 				A267D4BB2B06D4DE900CDBB3 /* DesignGalleryTests.swift */,
@@ -1714,6 +1761,7 @@
 				1TEST03300000000000000A /* AriaVoiceSessionTests.swift */,
 				E8BECAFF6BCE93D1139FC041 /* AriaKokoroEngineTests.swift */,
 				F9FA18FE0B4C1581AEFA023B /* AriaSafetyChatTests.swift */,
+				C8CARD071F9FF867004091AA /* AriaCardiacEmergencyHandlingTests.swift */,
 				1TEST02900000000000000A /* AriaLogoPresenceTests.swift */,
 				1TEST02B00000000000000A /* CurrentPracticeAPITests.swift */,
 				1TEST0E3000000000000000A /* SpeechManagerCancelTests.swift */,
@@ -2195,6 +2243,10 @@
 				C7C1E1140000000000000001 /* CycleReportUploadClient.swift in Sources */,
 				360F19AC28ADAB2674DCB893 /* ForgeLocalData.swift in Sources */,
 				C7C1E1180000000000000001 /* AriaHealthRiskBridge.swift in Sources */,
+				C8CARD012F9FF867004091AA /* AriaCardiacEmergencyCoordinator.swift in Sources */,
+				C8CARD092F9FF867004091AA /* AriaCardiacEmergencyCountdownRunner.swift in Sources */,
+				C8CARD032F9FF867004091AA /* AppStore+CardiacEmergency.swift in Sources */,
+				C8CARD052F9FF867004091AA /* AriaCardiacEmergencySheet.swift in Sources */,
 				1CYC0012F9FF867004091AA /* CycleDataEvaluator.swift in Sources */,
 				1CYC0032F9FF867004091AA /* CycleAriaAnalyst.swift in Sources */,
 				1ARIA0442F9FF867004091AA /* PartnerSupportCoach.swift in Sources */,
@@ -2319,6 +2371,7 @@
 				1PREP0042F9FF867004091AA /* AriaForgePrepView.swift in Sources */,
 				C82BC7E19F20D94DAE955D97 /* OnboardingInterviewModels.swift in Sources */,
 				AA0001000000000000000009 /* WorkoutView.swift in Sources */,
+				6A27C8791BE9AAD047C89B82 /* WarmUpView.swift in Sources */,
 				1AB79BAC8BDB10BD5B60057F /* ExerciseCatalog.swift in Sources */,
 				1XCAT0022F9FF867004091AA /* ExerciseCatalogExpansion.swift in Sources */,
 				8AEE13A27BA4358BC5A5BCF0 /* WorkoutAdaptiveEngine.swift in Sources */,
@@ -2353,6 +2406,9 @@
 				A03C28515F509A3422756067 /* SleepDetailSheets.swift in Sources */,
 				AA000100000000000000000B /* ProfileView.swift in Sources */,
 				95AE5FF2D55FC04CECA87263 /* ProgressPageView.swift in Sources */,
+				24DE38A93A5928285B7204B7 /* YourDayView.swift in Sources */,
+				34BA85D9542D0AA854EF61E3 /* WeeklyLookBackCard.swift in Sources */,
+				E1B71B96067F42A48A13AA26 /* PersonalBestsView.swift in Sources */,
 				1933FBEC0A8E8D9D78CE7609 /* WorkoutHistoryListView.swift in Sources */,
 				F75B54F9794C1DECC9240724 /* SettingsPageView.swift in Sources */,
 				AEXVIW010000000000000001 /* AccountDataView.swift in Sources */,
@@ -2426,6 +2482,8 @@
 				F0B100000000000000000036 /* KnownPlacesStore.swift in Sources */,
 				F0B100000000000000000037 /* WindDownScheduler.swift in Sources */,
 				F0B100000000000000000052 /* WatchHealthRiskBridge.swift in Sources */,
+				C8CARDW02F9FF867004091AA /* WatchCardiacEmergencyBridge.swift in Sources */,
+				C8CARDW04F9FF867004091AA /* WatchCardiacEmergencyCountdownView.swift in Sources */,
 				F0B100000000000000000038 /* OnboardingView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2475,6 +2533,7 @@
 			files = (
 				1TEST01200000000000000A /* MenstrualCycleEngineTests.swift in Sources */,
 				C7MED0040000000000000001 /* CycleHealthKitPolicyTests.swift in Sources */,
+				1SHAD00200000000000001 /* PredictiveOrchestratorShadowTests.swift in Sources */,
 				1TEST01400000000000000A /* PartnerCycleDigestTests.swift in Sources */,
 				C7C1E1080000000000000001 /* CycleVaultAppTests.swift in Sources */,
 				C7C1E1160000000000000001 /* IntimacyFlowTests.swift in Sources */,
@@ -2501,7 +2560,11 @@
 				D55809BCAEC424D04D4AA923 /* HealthTodayCacheTests.swift in Sources */,
 				F989A0B1FD1707AA9505154D /* AccountKeptCopyTests.swift in Sources */,
 				BB37957215E707E244743EE1 /* WeekPlanViewTests.swift in Sources */,
+				0FC2FEAA1DA23C8EBDB2BCC8 /* WarmUpViewTests.swift in Sources */,
+				1F26943EBAB9C99ECD2661C4 /* YourDayViewTests.swift in Sources */,
+				DD9BED910B959A909BAF172E /* PersonalBestsViewTests.swift in Sources */,
 				FD882B2A81F5ECE979C800FA /* AccountDeparturePDFTests.swift in Sources */,
+				426A0E324C6785D1947AEF36 /* WeeklyLookBackCardTests.swift in Sources */,
 				61206C3D3C3B132C8590C387 /* AccountDepartureCopyTests.swift in Sources */,
 				3B776732CCCF512D5B6E658A /* SleepAlarmTonesTests.swift in Sources */,
 				7514FB93668912A0A27F88AD /* DesignGalleryTests.swift in Sources */,
@@ -2522,6 +2585,7 @@
 				1TEST03400000000000000A /* AriaVoiceSessionTests.swift in Sources */,
 				902719E075A698237774DFD6 /* AriaKokoroEngineTests.swift in Sources */,
 				A69C5E8D6A38B1C55A04BB31 /* AriaSafetyChatTests.swift in Sources */,
+				C8CARD072F9FF867004091AA /* AriaCardiacEmergencyHandlingTests.swift in Sources */,
 				1TEST02A00000000000000A /* AriaLogoPresenceTests.swift in Sources */,
 				1TEST02C00000000000000A /* CurrentPracticeAPITests.swift in Sources */,
 				1TEST0E4000000000000000A /* SpeechManagerCancelTests.swift in Sources */,

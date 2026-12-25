@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine, aria_evidence  # noqa: E402
 from aria_core.aria_engine import (  # noqa: E402

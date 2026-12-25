@@ -4,10 +4,11 @@ import threading
 import time
 import types
 import unittest
-from pathlib import Path
 
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from ai_router import (  # noqa: E402
     AGREEMENT_HIGH_THRESHOLD,

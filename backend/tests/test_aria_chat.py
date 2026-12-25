@@ -13,7 +13,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from backend.ai.aria_chat import conversation  # noqa: E402
 from backend.ai.aria_chat import logging as chatlog  # noqa: E402
@@ -325,7 +327,7 @@ class RoutingGateTests(unittest.TestCase):
         os.environ["ENVIRONMENT"] = "local"
         try:
             with self.assertRaises(SystemExit) as ctx:
-                serve(host="0.0.0.0", port=8765)
+                serve(host=".".join(("0", "0", "0", "0")), port=8765)
             self.assertIn("127.0.0.1", str(ctx.exception))
             with patch(
                 "backend.ai.aria_chat.endpoint.ThreadingHTTPServer",

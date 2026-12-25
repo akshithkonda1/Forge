@@ -9,7 +9,9 @@ import logging
 import os
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import state_read  # noqa: E402
 from routes.aria import handle_post_ai_chat  # noqa: E402

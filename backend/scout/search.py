@@ -90,8 +90,11 @@ Transport = Callable[[str, float], bytes]
 
 
 def _default_transport(url: str, timeout: float) -> bytes:
+    scheme = urlparse(url).scheme.lower()
+    if scheme not in {"http", "https"}:
+        raise OSError(f"SearXNG transport refused URL scheme {scheme!r}")
     request = Request(url, headers={"Accept": "application/json", "User-Agent": "ForgeScout/1.0"})
-    with urlopen(request, timeout=timeout) as response:  # noqa: S310 — private SearXNG URL
+    with urlopen(request, timeout=timeout) as response:  # noqa: S310 — private SearXNG URL  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- scheme restricted to http/https above
         return response.read(2 * 1024 * 1024)
 
 

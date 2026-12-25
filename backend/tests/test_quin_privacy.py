@@ -12,7 +12,9 @@ import re
 import unittest
 from datetime import datetime, timezone
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import contextual_learner, health_privacy
 from aria_core.aria_engine import ARIAContext, ReadinessContext, SleepContext

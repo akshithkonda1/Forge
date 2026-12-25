@@ -30,6 +30,12 @@ public struct AriaVitalReading: Sendable, Equatable {
     public var hrvMs: Double?
     public var hrvBaselineMs: Double?
     public var hoursSinceLastWorkout: Double?
+    /// Each signal's own sample `endDate`. Nil means "use `sampledAt`" for
+    /// older payloads; a resting-HR finding still requires a real date.
+    public var bodyTemperatureSampledAt: Date?
+    public var wristTemperatureSampledAt: Date?
+    public var restingHeartRateSampledAt: Date?
+    public var hrvSampledAt: Date?
 
     public init(
         sampledAt: Date = Date(),
@@ -39,7 +45,11 @@ public struct AriaVitalReading: Sendable, Equatable {
         restingHeartRateBaseline: Double? = nil,
         hrvMs: Double? = nil,
         hrvBaselineMs: Double? = nil,
-        hoursSinceLastWorkout: Double? = nil
+        hoursSinceLastWorkout: Double? = nil,
+        bodyTemperatureSampledAt: Date? = nil,
+        wristTemperatureSampledAt: Date? = nil,
+        restingHeartRateSampledAt: Date? = nil,
+        hrvSampledAt: Date? = nil
     ) {
         self.sampledAt = sampledAt
         self.bodyTemperatureF = bodyTemperatureF
@@ -49,6 +59,10 @@ public struct AriaVitalReading: Sendable, Equatable {
         self.hrvMs = hrvMs
         self.hrvBaselineMs = hrvBaselineMs
         self.hoursSinceLastWorkout = hoursSinceLastWorkout
+        self.bodyTemperatureSampledAt = bodyTemperatureSampledAt
+        self.wristTemperatureSampledAt = wristTemperatureSampledAt
+        self.restingHeartRateSampledAt = restingHeartRateSampledAt
+        self.hrvSampledAt = hrvSampledAt
     }
 }
 
@@ -109,12 +123,16 @@ public enum AriaHealthRiskMonitor {
     public static let workoutIgnoreHours = 1.5
 
     public static func evaluate(_ reading: AriaVitalReading, now: Date = Date()) -> [AriaHealthRiskFinding] {
-        guard now.timeIntervalSince(reading.sampledAt) <= sampleMaxAge else { return [] }
         var findings: [AriaHealthRiskFinding] = []
 
         let recentlyWorkedOut = (reading.hoursSinceLastWorkout ?? .greatestFiniteMagnitude) < workoutIgnoreHours
+        let tempAt = reading.bodyTemperatureSampledAt ?? reading.sampledAt
+        let wristAt = reading.wristTemperatureSampledAt ?? reading.sampledAt
+        let rhrAt = reading.restingHeartRateSampledAt ?? reading.sampledAt
+        let hrvAt = reading.hrvSampledAt ?? reading.sampledAt
 
-        if let temp = reading.bodyTemperatureF, temp >= slightlyHighBodyTempF, !recentlyWorkedOut {
+        if let temp = reading.bodyTemperatureF, temp >= slightlyHighBodyTempF, !recentlyWorkedOut,
+           now.timeIntervalSince(tempAt) <= sampleMaxAge {
             let concern = temp >= feverRangeBodyTempF
             let rounded = String(format: "%.1f", temp)
             findings.append(
@@ -133,7 +151,8 @@ public enum AriaHealthRiskMonitor {
             )
         }
 
-        if let delta = reading.wristTemperatureDeviationC, delta >= wristRiseWatchC {
+        if let delta = reading.wristTemperatureDeviationC, delta >= wristRiseWatchC,
+           now.timeIntervalSince(wristAt) <= sampleMaxAge {
             let concern = delta >= wristRiseConcernC
             let rounded = String(format: "%.2f", delta)
             findings.append(
@@ -152,7 +171,8 @@ public enum AriaHealthRiskMonitor {
             )
         }
 
-        if let rhr = reading.restingHeartRate, let base = reading.restingHeartRateBaseline, base > 0 {
+        if let rhr = reading.restingHeartRate, let base = reading.restingHeartRateBaseline, base > 0,
+           now.timeIntervalSince(rhrAt) <= sampleMaxAge {
             let delta = rhr - base
             if delta >= rhrDeltaWatch {
                 let concern = delta >= rhrDeltaConcern
@@ -171,7 +191,8 @@ public enum AriaHealthRiskMonitor {
             }
         }
 
-        if let hrv = reading.hrvMs, let base = reading.hrvBaselineMs, base > 0 {
+        if let hrv = reading.hrvMs, let base = reading.hrvBaselineMs, base > 0,
+           now.timeIntervalSince(hrvAt) <= sampleMaxAge {
             let drop = base - hrv
             if drop >= hrvDropAbsolute || hrv <= base * (1 - hrvDropFraction) {
                 let concern = drop >= hrvDropAbsolute * 1.4 || hrv <= base * 0.65

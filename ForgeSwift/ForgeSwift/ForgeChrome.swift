@@ -449,6 +449,8 @@ enum ForgeLayout {
     static let scrollBottomClearance: CGFloat = HomeMetrics.scrollBottomClearance
     /// Interior padding of every standard card.
     static let cardPadding: CGFloat = HomeMetrics.cardPadding
+    /// Most of the tour card's text that shows before it scrolls, at the largest text sizes.
+    static let tourTextMaxHeight: CGFloat = 200
     /// Interior padding for one-line banners, toasts and rail tiles.
     static let compactCardPadding: CGFloat = FDS.Spacing.lg
     /// Between blocks inside a card: header, body, footer.

@@ -237,6 +237,8 @@ extension AppStore {
         self.health.remoteSleepInsight = nil
         self.health.remoteProgressReview = nil
         self.health.metricSources = []
+        self.health.landedMetricSources = []
+        self.health.connectionStatuses = [:]
         self.navigation.activeTab = .home
         self.session.onboardingStep = 0
     }
