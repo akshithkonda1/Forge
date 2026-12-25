@@ -45,6 +45,9 @@ struct ProgressPageView: View {
 
                 StatsMosaicCard()
 
+                // Outside `pageContent` so bests from sleep alone are reachable.
+                PersonalBestsEntry()
+
                 pageContent
             }
         }
@@ -635,5 +638,46 @@ struct BehavioralInsightView: View {
         .accessibilityLabel("\(insightTitle). \(insightBody)")
         .accessibilityHint("Opens ARIA")
         .task { store.shareProgressInsightIfNeeded() }
+    }
+}
+
+/// One row under the mosaic that opens "Your bests". Hidden until there is
+/// at least one lift mark, night of sleep or session behind it.
+struct PersonalBestsEntry: View {
+    @EnvironmentObject var store: AppStore
+    @State private var showBests = false
+
+    private var hasAnyBest: Bool {
+        !store.health.personalRecords.isEmpty
+            || !PersonalBestsView.bests(sleep: store.health.sleepData, workouts: store.health.workoutHistory).isEmpty
+    }
+
+    var body: some View {
+        if hasAnyBest {
+            Button {
+                ForgeHaptics.play(.selection)
+                showBests = true
+            } label: {
+                HStack(spacing: ForgeLayout.rowGap) {
+                    Image(systemName: "trophy")
+                        .foregroundStyle(Color.amber)
+                        .accessibilityHidden(true)
+                    Text("Your bests")
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.textPrimary)
+                    Spacer(minLength: ForgeLayout.pairGap)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                        .foregroundStyle(Color.textMuted)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: ForgeUX.minTap, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(ForgePressStyle())
+            .forgeContentCard(accent: .amber)
+            .accessibilityHint("Opens your best lifts, nights of sleep and sessions")
+            .sheet(isPresented: $showBests) { PersonalBestsView() }
+        }
     }
 }
