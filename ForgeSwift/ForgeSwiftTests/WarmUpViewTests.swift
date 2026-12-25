@@ -24,4 +24,14 @@ final class WarmUpViewTests: XCTestCase {
         XCTAssertEqual(moves.first?.id, "pulse")
         XCTAssertLessThanOrEqual(WarmUpPlan.totalSeconds(moves), 90)
     }
+
+    func testTheCooldownLooksLikeAFinishNotAStart() {
+        let style = WarmUpView.Style.cooldown
+        XCTAssertFalse(style.offersToTurnOff)
+        XCTAssertTrue(WarmUpView.Style.warmUp.offersToTurnOff)
+        for line in [style.heading, style.skipTitle, style.doneTitle, style.doneBody, style.finishTitle] {
+            XCTAssertNil(ForgeDesignTokens.containsBannedPhrase(line), line)
+            XCTAssertFalse(line.lowercased().contains("recovery"), line)
+        }
+    }
 }

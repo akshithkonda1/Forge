@@ -8,6 +8,7 @@ struct WorkoutSummaryView: View {
     let onDismiss: () -> Void
     @State private var showDashboard = false
     @State private var celebrate = false
+    @State private var showCooldown = false
     @ScaledMetric(relativeTo: .largeTitle) private var scoreRingSize: CGFloat = 180
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -25,10 +26,32 @@ struct WorkoutSummaryView: View {
     private var scoreColor: Color { HomeReadiness.color(workoutScore) }
 
     var body: some View {
+        summaryScroll
+            .fullScreenCover(isPresented: $showCooldown) {
+                WarmUpView(moves: cooldownMoves, style: .cooldown) { showCooldown = false }
+            }
+    }
+
+    private var cooldownMoves: [WarmUpPlan.Move] {
+        let loads: [(area: WarmUpPlan.Area, load: Double)] = data.muscleVolume.compactMap { key, load in
+            TargetMuscle(rawValue: key).map { (area: WarmUpPreference.area(for: $0), load: load) }
+        }
+        return CooldownPlan.make(loads: loads.sorted { $0.load != $1.load ? $0.load > $1.load : $0.area.rawValue < $1.area.rawValue })
+    }
+
+    private var cooldownButton: some View {
+        ForgeSecondaryButton(title: "Cool down (2 min)", icon: "wind", accent: .steel) {
+            showCooldown = true
+        }
+        .accessibilityHint("A few easy holds for the muscles you worked. Skip any time.")
+    }
+
+    private var summaryScroll: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: ForgeLayout.sectionGap) {
                 heroPlate
                 statsBlock
+                cooldownButton
                 if !data.personalRecords.isEmpty {
                     personalRecordsCard
                         .forgeScrollDepth()
