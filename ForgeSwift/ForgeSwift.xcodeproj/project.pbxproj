@@ -350,6 +350,7 @@
 		AA000100000000000000000B /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000200000000000000000B /* ProfileView.swift */; };
 		95AE5FF2D55FC04CECA87263 /* ProgressPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 125597C26056DBE7682E5451 /* ProgressPageView.swift */; };
 		24DE38A93A5928285B7204B7 /* YourDayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46061D5D05F89537BE62ABDF /* YourDayView.swift */; };
+		34BA85D9542D0AA854EF61E3 /* WeeklyLookBackCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55EE92550D92F30217E6FFCB /* WeeklyLookBackCard.swift */; };
 		E1B71B96067F42A48A13AA26 /* PersonalBestsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 577F4032F33EA72ADDE56736 /* PersonalBestsView.swift */; };
 		1933FBEC0A8E8D9D78CE7609 /* WorkoutHistoryListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */; };
 		F75B54F9794C1DECC9240724 /* SettingsPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */; };
@@ -980,6 +981,7 @@
 		AA000200000000000000000B /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		125597C26056DBE7682E5451 /* ProgressPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressPageView.swift; sourceTree = "<group>"; };
 		46061D5D05F89537BE62ABDF /* YourDayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YourDayView.swift; sourceTree = "<group>"; };
+		55EE92550D92F30217E6FFCB /* WeeklyLookBackCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyLookBackCard.swift; sourceTree = "<group>"; };
 		577F4032F33EA72ADDE56736 /* PersonalBestsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalBestsView.swift; sourceTree = "<group>"; };
 		23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutHistoryListView.swift; sourceTree = "<group>"; };
 		3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPageView.swift; sourceTree = "<group>"; };
@@ -1424,6 +1426,7 @@
 				AA000200000000000000000B /* ProfileView.swift */,
 				125597C26056DBE7682E5451 /* ProgressPageView.swift */,
 				46061D5D05F89537BE62ABDF /* YourDayView.swift */,
+				55EE92550D92F30217E6FFCB /* WeeklyLookBackCard.swift */,
 				577F4032F33EA72ADDE56736 /* PersonalBestsView.swift */,
 				23C484E16BDF3BED0C5283D2 /* WorkoutHistoryListView.swift */,
 				3DBF3F5B4E943D90A01FB398 /* SettingsPageView.swift */,
@@ -2394,6 +2397,7 @@
 				AA000100000000000000000B /* ProfileView.swift in Sources */,
 				95AE5FF2D55FC04CECA87263 /* ProgressPageView.swift in Sources */,
 				24DE38A93A5928285B7204B7 /* YourDayView.swift in Sources */,
+				34BA85D9542D0AA854EF61E3 /* WeeklyLookBackCard.swift in Sources */,
 				E1B71B96067F42A48A13AA26 /* PersonalBestsView.swift in Sources */,
 				1933FBEC0A8E8D9D78CE7609 /* WorkoutHistoryListView.swift in Sources */,
 				F75B54F9794C1DECC9240724 /* SettingsPageView.swift in Sources */,
