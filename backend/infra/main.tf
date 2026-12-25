@@ -517,6 +517,151 @@ resource "aws_s3_bucket_versioning" "uploads" {
   }
 }
 
+# Access logs for the uploads bucket. Additive: the uploads bucket itself is
+# unchanged. Log objects expire so this stays inside the cheap-idle band.
+resource "aws_s3_bucket" "uploads_access_logs" {
+  bucket        = "${local.name_prefix}-${local.account_id_for_naming}-uploads-access-logs"
+  force_destroy = var.force_destroy_uploads_bucket
+
+  tags = local.common_tags
+}
+
+resource "aws_s3_bucket_public_access_block" "uploads_access_logs" {
+  bucket = aws_s3_bucket.uploads_access_logs.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "uploads_access_logs" {
+  bucket = aws_s3_bucket.uploads_access_logs.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_versioning" "uploads_access_logs" {
+  bucket = aws_s3_bucket.uploads_access_logs.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "uploads_access_logs" {
+  bucket = aws_s3_bucket.uploads_access_logs.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = "alias/aws/s3"
+    }
+    bucket_key_enabled = true
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "uploads_access_logs" {
+  bucket = aws_s3_bucket.uploads_access_logs.id
+
+  rule {
+    id     = "expire-access-logs"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      days = 90
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+}
+
+data "aws_iam_policy_document" "uploads_access_logs" {
+  statement {
+    sid    = "AllowS3ServerAccessLogs"
+    effect = "Allow"
+
+    principals {
+      type        = "Service"
+      identifiers = ["logging.s3.amazonaws.com"]
+    }
+
+    actions = ["s3:PutObject"]
+    resources = [
+      "${aws_s3_bucket.uploads_access_logs.arn}/uploads/*",
+      "${aws_s3_bucket.uploads_access_logs.arn}/self/*",
+    ]
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = [aws_s3_bucket.uploads.arn, aws_s3_bucket.uploads_access_logs.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id_for_naming]
+    }
+  }
+
+  statement {
+    sid    = "DenyInsecureTransport"
+    effect = "Deny"
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    actions = ["s3:*"]
+    resources = [
+      aws_s3_bucket.uploads_access_logs.arn,
+      "${aws_s3_bucket.uploads_access_logs.arn}/*",
+    ]
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "uploads_access_logs" {
+  bucket = aws_s3_bucket.uploads_access_logs.id
+  policy = data.aws_iam_policy_document.uploads_access_logs.json
+
+  depends_on = [
+    aws_s3_bucket_public_access_block.uploads_access_logs,
+    aws_s3_bucket_ownership_controls.uploads_access_logs,
+  ]
+}
+
+resource "aws_s3_bucket_logging" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+
+  target_bucket = aws_s3_bucket.uploads_access_logs.id
+  target_prefix = "uploads/"
+
+  depends_on = [aws_s3_bucket_policy.uploads_access_logs]
+}
+
+resource "aws_s3_bucket_logging" "uploads_access_logs" {
+  bucket = aws_s3_bucket.uploads_access_logs.id
+
+  target_bucket = aws_s3_bucket.uploads_access_logs.id
+  target_prefix = "self/"
+
+  depends_on = [aws_s3_bucket_policy.uploads_access_logs]
+}
+
 # Cycle-report ciphertext only. Root administers the key; the backend Lambda
 # is the only Forge principal that sets SSEKMSKeyId (presigned PUT/GET via S3).
 data "aws_iam_policy_document" "uploads_kms" {

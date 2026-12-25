@@ -8,7 +8,9 @@ import sys
 import types
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from handler import handler  # noqa: E402
 from ai_router import BedrockGateway, RoutingError, bedrock_enabled  # noqa: E402

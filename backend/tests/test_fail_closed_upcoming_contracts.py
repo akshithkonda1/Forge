@@ -23,7 +23,9 @@ import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from services.aria_context import CoachContextEngine, UserContext  # noqa: E402
 from aria_core.biometrics import (  # noqa: E402

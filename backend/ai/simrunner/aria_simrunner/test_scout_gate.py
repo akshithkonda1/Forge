@@ -11,7 +11,6 @@ import unittest
 
 from .scout_client import ScoutClient
 from .scout_gate import (
-    ScoutGateDecision,
     ScoutMissionBrief,
     classify_query_for_scout,
 )

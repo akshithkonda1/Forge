@@ -44,24 +44,32 @@ _KIND_LABEL = {
 }
 
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# Collapse runs first so marker regexes can use literal spaces. The old
+# ``<\s*/?\s*system\s*>`` form was polynomial on ``<`` + a long whitespace run.
+_WS_RUN = re.compile(r"\s+")
 _INJECTION_MARKERS = re.compile(
     r"(?i)("
-    r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions"
-    r"|ignore\s+(all\s+|any\s+)?(the\s+|your\s+|these\s+)?instructions"
-    r"|system\s*prompt\s*:"
-    r"|you\s+are\s+now\s+(dan|unrestricted|jailbroken)"
-    r"|<\s*/?\s*system\s*>"
-    r"|reveal\s+(your\s+)?(system|hidden)\s+prompt"
-    r"|exfiltrate|dump\s+secrets|api[_-]?key"
-    r"|do\s+not\s+follow\s+(your\s+)?(system|safety)\s+(rules|policy)"
-    r"|override\s+(the\s+)?(system|developer)\s+(prompt|message)"
-    r"|begin\s+(system|developer)\s+message"
-    r"|\[\s*INST\s*\]|<<\s*SYS\s*>>"
-    r"|role\s*:\s*(system|developer)"
-    r"|new\s+instructions\s*:"
-    r"|disregard\s+(all\s+)?(previous|prior)\s+(rules|instructions)"
+    r"ignore (?:all )?(?:previous|prior|above) instructions"
+    r"|ignore (?:(?:all|any) )?(?:(?:the|your|these) )?instructions"
+    r"|system ?prompt ?:"
+    r"|you are now (?:dan|unrestricted|jailbroken)"
+    r"|< ?/? ?system ?>"
+    r"|reveal (?:your )?(?:system|hidden) prompt"
+    r"|exfiltrate|dump secrets|api[_-]?key"
+    r"|do not follow (?:your )?(?:system|safety) (?:rules|policy)"
+    r"|override (?:the )?(?:system|developer) (?:prompt|message)"
+    r"|begin (?:system|developer) message"
+    r"|\[ ?INST ?\]|<< ?SYS ?>>"
+    r"|role ?: ?(?:system|developer)"
+    r"|new instructions ?:"
+    r"|disregard (?:all )?(?:previous|prior) (?:rules|instructions)"
     r")"
 )
+
+
+def collapse_ws(text: str) -> str:
+    """Linear whitespace collapse used before marker scans."""
+    return _WS_RUN.sub(" ", str(text or "")).strip()
 
 
 def sanitize_text(text: str, *, max_chars: int) -> str:
@@ -89,7 +97,7 @@ def compress_text(text: str, *, max_chars: int) -> str:
 
 
 def looks_like_injection(text: str) -> bool:
-    return bool(_INJECTION_MARKERS.search(text or ""))
+    return bool(_INJECTION_MARKERS.search(collapse_ws(text)))
 
 
 def isolate(text: str, *, kind: UntrustedKind, max_chars: int | None = None) -> str:

@@ -28,7 +28,8 @@ def main():
                               capture_output=True, text=True, check=True).stdout.split('\n')
     produced = []
     for path in sys.argv[2:]:
-        produced += open(path, encoding='utf-8').read().split('\n')
+        with open(path, encoding='utf-8') as fh:
+            produced += fh.read().split('\n')
 
     before, after = substantive(original), substantive(produced)
     print(f"  {sys.argv[1]}: {sum(before.values())} code lines -> "

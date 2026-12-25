@@ -18,8 +18,8 @@
 #                      known high or critical advisory.
 #   python-deps        pip-audit over backend/requirements-dev.txt, which
 #                      includes requirements.txt.
-#   python-sast        bandit over backend/, high severity. CodeQL covers
-#                      the rest.
+#   python-sast        bandit over backend/, scripts/, and .github/scripts,
+#                      including tests. High severity fails the job.
 #   secrets            gitleaks over the commits a push or PR adds. GitHub
 #                      secret scanning with push protection already covers
 #                      provider tokens; gitleaks adds the generic patterns.
@@ -138,14 +138,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # High severity at medium or high confidence. The medium-severity
-      # findings (urlopen on fixed https URLs, stdlib XML parsing in the
-      # research scouts) were reviewed when this job was added. CodeQL's
-      # security-extended suite covers that ground with fewer false positives.
+      # Scan production, scripts, and tests. Do not exclude test paths.
+      # High severity fails the job; medium/low stay visible in the log.
       - name: bandit
         run: |
           python3 -m pip install --user 'bandit==1.9.4'
-          python3 -m bandit -q -r backend -lll -ii
+          python3 -m bandit -r backend scripts .github/scripts ForgeSwift/Scripts -lll -ii
 
   secrets:
     name: Secret scan (gitleaks)

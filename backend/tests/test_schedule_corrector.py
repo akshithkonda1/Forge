@@ -10,7 +10,9 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import circadian_rhythm as cr  # noqa: E402
 from aria_core import schedule_corrector as sc  # noqa: E402

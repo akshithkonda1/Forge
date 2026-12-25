@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 
 MAX_DIFF_CHARS = 120_000
@@ -72,6 +73,8 @@ def call_model(base_url: str, api_key: str, model: str, diff: str) -> dict:
             "content-type": "application/json",
         },
     )
+    if urllib.parse.urlparse(req.full_url).scheme != "https":
+        raise ValueError("AI review endpoint must be https")
     with urllib.request.urlopen(req, timeout=180) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- base URL is repo-admin configured, not user input
         payload = json.loads(resp.read())
     text = payload["choices"][0]["message"]["content"]
@@ -92,6 +95,8 @@ def post_comment(repo: str, pr: str, token: str, body: str) -> None:
         },
         method="POST",
     )
+    if urllib.parse.urlparse(req.full_url).scheme != "https":
+        raise ValueError("GitHub comment endpoint must be https")
     with urllib.request.urlopen(req, timeout=30) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- fixed api.github.com host
         resp.read()
 
@@ -108,8 +113,10 @@ def render(findings: list[dict], summary: str, model: str) -> str:
             f"  {f.get('detail', '')}\n"
             f"  Fix: {f.get('fix', '')}"
         )
-    lines += ["", "_Independent second model; advisory. The Claude "
-              "ai-audit job is the blocking AI layer._"]
+    lines += [
+        "",
+        "_Independent second model; advisory. The Claude ai-audit job is the blocking AI layer._",
+    ]
     return "\n".join(lines)
 
 

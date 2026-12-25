@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import sleep_depth_scorer as sds  # noqa: E402
 

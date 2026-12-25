@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import hobby_path as hp  # noqa: E402
 from aria_core import readiness_forecast as rf  # noqa: E402
@@ -876,7 +878,6 @@ class PictureTagsFlowTests(unittest.TestCase):
         """generate_response must include budget coaching line when
         tomorrow_budget: tag is in lifestyle.recent_patterns."""
         from aria_core import aria_engine
-        from aria_core import tomorrow_budgets as tb
 
         ctx = ARIAContext(
             readiness=ReadinessContext(
@@ -916,7 +917,6 @@ class PictureTagsFlowTests(unittest.TestCase):
         """An overreacher with cap_heroics should produce a body budget
         that flows from picture through to the response."""
         from services import coach_context
-        from aria_core import tomorrow_budgets as tb
 
         ctx = {
             "readiness": {"overall": 52, "hrv": 40, "restingHR": 72, "stressLevel": 70},

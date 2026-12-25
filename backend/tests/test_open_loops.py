@@ -11,7 +11,9 @@ import os
 import unittest
 from datetime import datetime, timedelta, timezone
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from routes.aria import handle_post_ai_chat  # noqa: E402
 from services import editable_memory as mem  # noqa: E402

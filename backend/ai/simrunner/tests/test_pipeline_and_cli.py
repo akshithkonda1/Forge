@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from backend.ai.simrunner.aria_simrunner import bedrock_client, terraform_config as tfc  # noqa: E402
 from backend.ai.simrunner.aria_simrunner.aria_engine import ARIAEngine, ARIAResponse  # noqa: E402
-from backend.ai.simrunner.aria_simrunner.aria_evaluator import evaluate, grade  # noqa: E402
+from backend.ai.simrunner.aria_simrunner.aria_evaluator import evaluate  # noqa: E402
 from backend.ai.simrunner.aria_simrunner.aria_generator import get_queries_for_tier  # noqa: E402
 from backend.ai.simrunner.backend_simulator import model_registry as reg  # noqa: E402
 from backend.ai.simrunner.backend_simulator.behavior_engine import generate_stream  # noqa: E402

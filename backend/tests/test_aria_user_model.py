@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine  # noqa: E402
 from services.aria_context import CoachContextEngine  # noqa: E402

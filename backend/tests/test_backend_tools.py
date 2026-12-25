@@ -13,7 +13,9 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 

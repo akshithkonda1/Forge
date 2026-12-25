@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from ai_router import AIRouter, RouteRequest
 from aria_core.privacy import filter_memory_items, redact_for_log, share_flags
-from aria_core.rails import apply_to_envelope, needs_model_verifier, validate_output
+from aria_core.rails import apply_to_envelope, needs_model_verifier
 from aria_core.soul import soul_breaks_rails, soul_directive, soul_sanitize
 from aria_core.untrusted import isolate, looks_like_injection
 from aria_core import aria_engine
@@ -173,7 +175,7 @@ class AuthzAndLimitsTests(unittest.TestCase):
         self.assertEqual(resp["statusCode"], 200)
 
     def test_oversized_router_question_is_413(self):
-        resp = handler(
+        handler(
             event("POST", "/ai/router", {"question": "x" * 5000}, user_id="auth-user-123"),
             None,
         )

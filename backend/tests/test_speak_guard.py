@@ -12,7 +12,9 @@ import types
 import unittest
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine, speak_guard  # noqa: E402
 from aria_core.aria_engine import (  # noqa: E402
@@ -189,9 +191,6 @@ class DeterministicPathTests(unittest.TestCase):
         )
 
     def test_contradiction_caps_confidence_below_point_nine(self):
-        ctx = _ctx(
-            training=TrainingContext(last_workout_type="strength", hours_since_last_workout=3.0)
-        )
         # Direct helper — generate_response rarely emits both sides at once.
         capped = speak_guard.cap_contradiction_confidence(
             "Recovery window is still open. Train hard today and push for a PR.",

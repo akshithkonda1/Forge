@@ -118,7 +118,8 @@ class CliTests(unittest.TestCase):
     def test_missing_log_is_incomplete(self):
         buf = io.StringIO()
         with redirect_stdout(buf):
-            self.assertEqual(mod.main(["/tmp/forge-missing-ios-test.log"]), 0)
+            missing = str(Path(tempfile.gettempdir()) / "forge-missing-ios-test.log")
+            self.assertEqual(mod.main([missing]), 0)
         self.assertEqual(buf.getvalue().strip(), "incomplete")
 
     def test_cli_prints_execute_success(self):

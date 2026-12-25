@@ -10,7 +10,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 import handler
 from services import health_leak_guard
