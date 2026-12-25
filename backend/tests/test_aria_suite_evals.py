@@ -6,7 +6,9 @@ import os
 import unittest
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 os.environ.setdefault("SIMRUNNER_TODAY", "2026-01-15")
 

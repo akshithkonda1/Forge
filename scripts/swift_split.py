@@ -110,7 +110,8 @@ def is_separator(line):
 
 def split(source_path, plan):
     info = declarations(source_path)
-    lines = open(source_path, encoding='utf-8').read().split('\n')
+    with open(source_path, encoding='utf-8') as fh:
+        lines = fh.read().split('\n')
     by_name = {}
     for d in info['decls']:
         by_name.setdefault(d['name'], []).append(d)
@@ -212,5 +213,6 @@ def split(source_path, plan):
 
 
 if __name__ == '__main__':
-    plan = json.load(open(sys.argv[2], encoding='utf-8'))
+    with open(sys.argv[2], encoding='utf-8') as fh:
+        plan = json.load(fh)
     split(sys.argv[1], plan)

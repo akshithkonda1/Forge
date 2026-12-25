@@ -13,7 +13,9 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import wind_down_predictor as wdp  # noqa: E402
 

@@ -38,6 +38,15 @@ from aria_core.soul import (  # noqa: E402
     soul_sanitize,
 )
 
+# Re-exported for tests and callers (`coach_context.soul_directive`, etc.).
+__all__ = (
+    "ARIA_SOUL_RAILS",
+    "ARIA_SOUL_VERSION",
+    "soul_breaks_rails",
+    "soul_directive",
+    "soul_sanitize",
+)
+
 
 def _strip_keys(item: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in item.items() if k not in ("pk", "sk")}

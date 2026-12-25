@@ -3,10 +3,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 from backend._paths import BACKEND_ROOT
 
 ROOT = BACKEND_ROOT.parent

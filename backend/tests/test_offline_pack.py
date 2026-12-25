@@ -9,7 +9,9 @@ from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import offline_pack  # noqa: E402
 from handler import handler  # noqa: E402

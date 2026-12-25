@@ -1129,7 +1129,7 @@ class PrepFlagRead(unittest.TestCase):
     def test_missing_plist_is_unreadable(self):
         flag = lg.read_prep_flag(
             "udid",
-            plist_path="/tmp/launch-gate-does-not-exist.plist",
+            plist_path=os.path.join(tempfile.gettempdir(), "launch-gate-does-not-exist.plist"),
         )
         self.assertFalse(flag["readable"])
         self.assertTrue(flag.get("error"))
@@ -1144,7 +1144,7 @@ class PrepFlagRead(unittest.TestCase):
         with mock.patch.object(lg, "simctl", side_effect=self._stale_yes):
             flag = lg.read_prep_flag(
                 "udid",
-                plist_path="/tmp/launch-gate-does-not-exist.plist",
+                plist_path=os.path.join(tempfile.gettempdir(), "launch-gate-does-not-exist.plist"),
             )
         self.assertFalse(flag["readable"])
         self.assertIsNone(flag["pending"])
@@ -1317,10 +1317,14 @@ class ResourceBudgets(unittest.TestCase):
                 lg.app_container("UDID", "data")
 
         def ok(*args, **_kwargs):
-            return subprocess.CompletedProcess(args, 0, "/tmp/Forge.app\n", "")
+            app = os.path.join(tempfile.gettempdir(), "Forge.app")
+            return subprocess.CompletedProcess(args, 0, app + "\n", "")
 
         with mock.patch.object(lg, "simctl", side_effect=ok):
-            self.assertEqual(lg.app_container("UDID", "app"), "/tmp/Forge.app")
+            self.assertEqual(
+                lg.app_container("UDID", "app"),
+                os.path.join(tempfile.gettempdir(), "Forge.app"),
+            )
 
     def test_dir_size_mb(self):
         with tempfile.TemporaryDirectory() as d:

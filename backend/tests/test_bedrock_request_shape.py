@@ -11,7 +11,9 @@ from __future__ import annotations
 import os
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 import ai_router  # noqa: E402
 from ai_router import BedrockGateway, converse_request_shape  # noqa: E402

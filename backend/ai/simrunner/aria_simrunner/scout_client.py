@@ -113,6 +113,8 @@ class ScoutClient:
         return text
 
     def _post(self, payload: dict) -> str | None:
+        if not str(self._base_url).lower().startswith(("https://", "http://")):
+            return None
         url = f"{self._base_url}/v1/research"
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
@@ -125,7 +127,7 @@ class ScoutClient:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+            with urllib.request.urlopen(req, timeout=self._timeout) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- base URL must be http or https
                 if resp.status != 200:
                     return None
                 raw = resp.read()

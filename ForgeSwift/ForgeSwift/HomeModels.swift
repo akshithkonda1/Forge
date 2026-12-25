@@ -113,6 +113,9 @@ enum HomePrimaryAction: Equatable {
     case buildPlan
 
     static func resolve(store: AppStore) -> HomePrimaryAction {
+        if store.health.activeCardiacEmergency != nil {
+            return .recoveryDay(reason: "A cardiac alert is active. Stop training. If you feel unwell, tap Call 911 — iPhone asks you to confirm.")
+        }
         if store.workout.isWorkoutActive { return .continueWorkout }
 
         let score = store.health.readiness.overall

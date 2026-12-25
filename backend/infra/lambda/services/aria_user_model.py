@@ -69,7 +69,6 @@ from aria_core import aria_engine
 from aria_core.biometrics.body_model import BodyModel
 from aria_core.biometrics.classify import _timestamp
 from aria_core.biometrics.types import MetricType, Observation, spec
-from storage import dynamodb, keys
 
 
 def _obs(metric: MetricType, value: float, row: dict[str, Any]) -> Observation:

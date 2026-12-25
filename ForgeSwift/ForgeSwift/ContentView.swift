@@ -558,6 +558,15 @@ struct MainTabView: View {
             WeeklyAriaReviewSheet()
                 .environmentObject(store)
         }
+        .sheet(isPresented: Binding(
+            get: { store.health.cardiacEmergencySheetPresented && store.health.activeCardiacEmergency != nil },
+            set: { store.health.cardiacEmergencySheetPresented = $0 }
+        )) {
+            if let emergency = store.health.activeCardiacEmergency {
+                AriaCardiacEmergencySheet(emergency: emergency)
+                    .environmentObject(store)
+            }
+        }
     }
 
     private func presentHydration() {

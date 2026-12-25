@@ -8,7 +8,9 @@ tag appears to "work".
 import re
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine
 from aria_core.aria_engine import (

@@ -12,7 +12,9 @@ import unittest
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from backend.scout import agent as scout_agent
 from backend.scout.brain import GrokBrain, RulesBrain
@@ -25,7 +27,7 @@ from backend.scout.gate import (
     TIER_SELF_HARM_INTENT,
 )
 from backend.scout.privacy import scrub_query
-from backend.scout.reader import Page, read_pages, strip_injection
+from backend.scout.reader import read_pages, strip_injection
 from backend.scout.search import SearchHit, SearxngClient, rank_hits, trust_for_host
 from backend.scout.server import (
     AuthThrottle,

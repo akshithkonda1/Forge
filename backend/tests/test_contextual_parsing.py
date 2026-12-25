@@ -1,6 +1,8 @@
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import contextual_parsing as cp  # noqa: E402
 

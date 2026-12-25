@@ -141,6 +141,12 @@ final class AriaService: ObservableObject {
     /// The on-device 911 / triage decision for a chat turn, or nil for
     /// ordinary coaching. Plain refer-out keeps each path's own wording.
     func safetyDecision(for text: String, store: AppStore) -> AriaSafetyDecision? {
+        if let emergency = store.health.activeCardiacEmergency {
+            return AriaCardiacEmergencyEvaluator.safetyDecision(
+                for: emergency,
+                relationshipLevel: contextStore.context.relationshipLevel
+            )
+        }
         guard let decision = AriaSafetyTriage.assess(
             text,
             triageTopic: store.pendingTriageTopic,
@@ -260,7 +266,9 @@ final class AriaService: ObservableObject {
             voiceMode: voiceMode || store.chat.ariaVoiceMode,
             mode: mode,
             agent: agent.backendId,
-            agents: agents
+            agents: agents,
+            cardiacEmergency: store.health.activeCardiacEmergency != nil,
+            cardiacEmergencyKind: store.health.activeCardiacEmergency?.kind.rawValue
         )
 
         // Deliberately not `try?`. A transport failure means the user is
@@ -286,6 +294,7 @@ final class AriaService: ObservableObject {
                 contextStore.applyUpdates(updates)
             }
             var response = remote
+            store.handleCardiacEmergencyResponse(response)
             if response.memoryReference == nil {
                 response.memoryReference = contextStore.memoryReference(for: text)
             }

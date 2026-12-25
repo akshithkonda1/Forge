@@ -14,6 +14,7 @@ from __future__ import annotations
 import builtins
 import json
 import os
+import tempfile
 import threading
 import urllib.error
 import urllib.request
@@ -23,7 +24,10 @@ from urllib.parse import urlparse
 
 
 COUNTER_PATH = Path(
-    os.environ.get("FORGE_LOADTEST_GUARD_FILE", "/tmp/forge-loadtest-guard.json")
+    os.environ.get(
+        "FORGE_LOADTEST_GUARD_FILE",
+        str(Path(tempfile.gettempdir()) / "forge-loadtest-guard.json"),
+    )
 )
 
 _LOCK = threading.Lock()

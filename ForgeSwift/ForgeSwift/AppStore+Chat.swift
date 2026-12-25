@@ -596,7 +596,8 @@ extension AppStore {
             )
             // Voice-first safety: a triage question stays open for exactly one
             // answer; anything else closes it.
-            let safety = aria.safety
+            handleCardiacEmergencyResponse(aria)
+            let safety = aria.safety ?? chat.ariaSafetySession
             chat.ariaSafetySession = safety
             pendingTriageTopic = safety?.isTriage == true ? safety?.replyTopic : nil
             let safetyTurn = safety != nil

@@ -239,6 +239,14 @@ private struct InSessionView: View {
         }
         .tabViewStyle(.verticalPage)
         .navigationBarBackButtonHidden(true)
+        .overlay {
+            if let emergency = WatchCardiacEmergencyStore.shared.active {
+                WatchCardiacEmergencyCountdownView(
+                    emergency: emergency,
+                    remainingSeconds: WatchCardiacEmergencyStore.shared.countdown.remainingSeconds
+                )
+            }
+        }
     }
 }
 

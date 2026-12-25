@@ -33,7 +33,7 @@ export FORGE_ALLOW_ANON_TEST_USER="${FORGE_ALLOW_ANON_TEST_USER:-true}"
 export HOST="${HOST:-127.0.0.1}"
 export PORT="${PORT:-3001}"
 export LOADTEST_RESULTS_DIR="${LOADTEST_RESULTS_DIR:-backend/loadtest/results}"
-export FORGE_LOADTEST_GUARD_FILE="${FORGE_LOADTEST_GUARD_FILE:-/tmp/forge-loadtest-guard.json}"
+export FORGE_LOADTEST_GUARD_FILE="${FORGE_LOADTEST_GUARD_FILE:-${TMPDIR:-/tmp}/forge-loadtest-guard.json}"
 export PYTHONPATH="${ROOT}/backend/loadtest${PYTHONPATH:+:$PYTHONPATH}"
 
 # Baseline keeps a shared test user. Stress passes must not: Dummy JWT

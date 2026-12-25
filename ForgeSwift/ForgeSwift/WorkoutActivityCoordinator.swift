@@ -165,6 +165,70 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
     }
 
     @MainActor
+    func sendCardiacCountdownEvent(_ event: AriaCardiacCountdownLinkEvent, expired: Bool) {
+        guard WCSession.isSupported(),
+              let data = try? JSONEncoder().encode(event) else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        let key = expired ? WorkoutLinkKeys.cardiacCountdownExpired : WorkoutLinkKeys.cardiacCountdownCancel
+        let payload: [String: Any] = [key: data]
+        if session.isReachable {
+            session.sendMessage(payload, replyHandler: { _ in }, errorHandler: { _ in
+                try? session.updateApplicationContext(
+                    WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
+                )
+            })
+        } else {
+            try? session.updateApplicationContext(
+                WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
+            )
+        }
+    }
+
+    private var deliveredCardiacEmergencyIDs: Set<String> = []
+
+    @MainActor
+    func hasDeliveredCardiacEmergency(_ id: String) -> Bool {
+        deliveredCardiacEmergencyIDs.contains(id)
+    }
+
+    @MainActor
+    func sendCardiacEmergencyToWatch(_ emergency: AriaCardiacEmergency) {
+        guard WCSession.isSupported(),
+              let data = try? JSONEncoder().encode(emergency) else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        let payload: [String: Any] = [WorkoutLinkKeys.cardiacEmergency: data]
+        if session.isReachable {
+            session.sendMessage(payload, replyHandler: { [weak self] _ in
+                Task { @MainActor in
+                    self?.deliveredCardiacEmergencyIDs.insert(emergency.id)
+                }
+            }, errorHandler: { [weak self] _ in
+                do {
+                    try session.updateApplicationContext(
+                        WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
+                    )
+                    Task { @MainActor in
+                        self?.deliveredCardiacEmergencyIDs.insert(emergency.id)
+                    }
+                } catch {
+                    // Leave undelivered so a later sample can retry.
+                }
+            })
+        } else {
+            do {
+                try session.updateApplicationContext(
+                    WorkoutLinkKeys.mergingCardiacContext(payload, into: session.applicationContext)
+                )
+                deliveredCardiacEmergencyIDs.insert(emergency.id)
+            } catch {
+                // Leave undelivered so a later sample can retry.
+            }
+        }
+    }
+
+    @MainActor
     func sendPingToWatch() {
         guard WCSession.isSupported() else {
             monitor.recordPingResult(rttMs: nil, error: "WatchConnectivity unavailable")
@@ -220,6 +284,53 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
 
     // MARK: Payload handling
 
+    private func handleCardiacLinkPayload(_ payload: [String: Any]) -> Bool {
+        let cancel = (payload[WorkoutLinkKeys.cardiacCountdownCancel] as? Data)
+            .flatMap { try? JSONDecoder().decode(AriaCardiacCountdownLinkEvent.self, from: $0) }
+        let expiry = (payload[WorkoutLinkKeys.cardiacCountdownExpired] as? Data)
+            .flatMap { try? JSONDecoder().decode(AriaCardiacCountdownLinkEvent.self, from: $0) }
+        let emergency = (payload[WorkoutLinkKeys.cardiacEmergency] as? Data)
+            .flatMap { try? JSONDecoder().decode(AriaCardiacEmergency.self, from: $0) }
+        guard cancel != nil || expiry != nil || emergency != nil else { return false }
+        Task { @MainActor in
+            guard let host = AppStore.cardiacEmergencyHost else { return }
+            if let emergency {
+                if cancel?.emergencyID == emergency.id {
+                    AriaCardiacEmergencyCountdownRunner.shared.handleRemoteCancel(
+                        store: host,
+                        emergencyID: emergency.id
+                    )
+                    return
+                }
+                if expiry?.emergencyID == emergency.id {
+                    AriaCardiacEmergencyCountdownRunner.shared.handleRemoteExpiry(
+                        store: host,
+                        emergency: emergency,
+                        emergencyID: emergency.id
+                    )
+                    return
+                }
+                AriaCardiacEmergencyCoordinator.activate(emergency, store: host)
+                return
+            }
+            if let cancel {
+                AriaCardiacEmergencyCountdownRunner.shared.handleRemoteCancel(
+                    store: host,
+                    emergencyID: cancel.emergencyID
+                )
+                return
+            }
+            if let expiry {
+                AriaCardiacEmergencyCountdownRunner.shared.handleRemoteExpiry(
+                    store: host,
+                    emergency: host.health.activeCardiacEmergency,
+                    emergencyID: expiry.emergencyID
+                )
+            }
+        }
+        return true
+    }
+
     private func handle(_ payload: [String: Any], transport: String = "Context") {
         let kind: String = {
             if payload[WorkoutLinkKeys.ping] != nil { return "Watch heartbeat" }
@@ -228,6 +339,9 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
             if payload[WorkoutLinkKeys.state] != nil { return "Workout tick" }
             if payload[WorkoutLinkKeys.vitals] != nil { return "Vitals snapshot" }
             if payload[WorkoutLinkKeys.sleepSample] != nil { return "Sleep sample" }
+            if payload[WorkoutLinkKeys.cardiacEmergency] != nil { return "Cardiac emergency" }
+            if payload[WorkoutLinkKeys.cardiacCountdownCancel] != nil { return "Cardiac countdown cancel" }
+            if payload[WorkoutLinkKeys.cardiacCountdownExpired] != nil { return "Cardiac countdown expired" }
             return "Payload"
         }()
         let isPing = payload[WorkoutLinkKeys.ping] != nil
@@ -252,6 +366,9 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
             }
             return
         }
+        if handleCardiacLinkPayload(payload) {
+            return
+        }
         if let data = payload[WorkoutLinkKeys.vitals] as? Data,
            let vitals = try? JSONDecoder().decode(WatchVitalsPayload.self, from: data) {
             Task { @MainActor in
@@ -259,6 +376,9 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
                     vitals,
                     quietMode: UserDefaults.standard.bool(forKey: "forge.quiet.mode.v1")
                 )
+                if let host = AppStore.cardiacEmergencyHost {
+                    await AriaCardiacEmergencyCoordinator.refreshFromHealthKit(store: host)
+                }
             }
         }
         if let data = payload[WorkoutLinkKeys.sleepSample] as? Data,

@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from services import coach_context  # noqa: E402
 

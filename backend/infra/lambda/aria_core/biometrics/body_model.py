@@ -338,7 +338,7 @@ class BodyModel:
         all_states: list[MetricState] = []
         derived = self._derived()
 
-        for system in System:
+        for system in tuple(System):
             present = [m for m in metrics_for_system(system) if self.series.get(m)]
             if not present:
                 continue

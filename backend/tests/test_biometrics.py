@@ -1,9 +1,9 @@
-import sys
 import unittest
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine  # noqa: E402
 from aria_core.biometrics import (  # noqa: E402
@@ -15,7 +15,7 @@ from aria_core.biometrics import (  # noqa: E402
 )
 from aria_core.biometrics import statistics as st  # noqa: E402
 from aria_core.biometrics.classify import Reject  # noqa: E402
-from aria_core.biometrics.types import Observation, System, spec  # noqa: E402
+from aria_core.biometrics.types import Observation, spec  # noqa: E402
 
 BASE = datetime(2026, 6, 10, tzinfo=timezone.utc)
 
