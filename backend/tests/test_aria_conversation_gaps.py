@@ -89,6 +89,14 @@ class TopicReplyTests(unittest.TestCase):
                 self.assertIsNone(self.topic(text))
 
 
+class NoDataTests(unittest.TestCase):
+    def test_a_bare_readiness_number_is_not_primed(self):
+        ctx = aria_engine.ARIAContext()
+        ctx.readiness.recovery_score = 100
+        reply = aria_engine.generate_response("I feel incredible today.", ctx)
+        self.assertNotIn("primed", reply["message"].lower())
+
+
 class SectionHeaderTests(unittest.TestCase):
     def test_headers_sit_on_their_own_lines(self):
         self.assertEqual(
