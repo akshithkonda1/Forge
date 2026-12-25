@@ -96,11 +96,15 @@ def handle_post_intelligence_workout_cue(body: dict[str, Any], user_id: str) -> 
 
 
 def handle_post_intelligence_orchestrate(body: dict[str, Any], user_id: str) -> dict:
-    """Unified predictive learning orchestrator endpoint (stateless)."""
+    """Unified predictive learning orchestrator endpoint (stateless).
+
+    Shadow mode is on by default: the hybrid candidate is compared with the
+    logical baseline and promoted only when the outputs agree in-band.
+    """
     try:
         enforce_user_rate_limit(user_id, action="intelligence-orchestrate", limit=120, window_hours=1)
     except PermissionError as exc:
         raise RouteError(429, str(exc) or "Too many requests.") from exc
     if body is not None and not isinstance(body, dict):
         raise RouteError(400, "Request body must be a JSON object.")
-    return ok(predictive_orchestrator.orchestrate(body or {}))
+    return ok(predictive_orchestrator.orchestrate_with_shadow(body or {}))

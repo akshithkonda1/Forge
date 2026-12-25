@@ -207,7 +207,12 @@ final class HealthDataStore {
     /// because Apple Health had nothing. Never set from a real sample.
     var usingTestReadyHealthPack: Bool = false
     /// Ingest sources last seen on `/dashboard/today` (Apple Health, Oura, …).
+    /// Includes connected providers whose metrics have not landed yet.
     var metricSources: [String] = []
+    /// Providers whose metrics have actually landed on `/dashboard/today`.
+    var landedMetricSources: [String] = []
+    /// Connection lifecycle from `/dashboard/today` (`connected`, `syncing`, …).
+    var connectionStatuses: [String: String] = [:]
     /// Server-side sync failures that should not be dressed up as coaching.
     var lastCloudSyncError: String? = nil
     /// Health / calendar ingest failures with a reason, never a silent crash.

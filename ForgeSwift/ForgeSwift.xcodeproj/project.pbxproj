@@ -500,6 +500,7 @@
 		5C953C07E2A3364865863079 /* ForgeChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */; };
 		C7MED0020000000000000001 /* CycleHealthKitPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7MED0010000000000000001 /* CycleHealthKitPolicy.swift */; };
 		C7MED0040000000000000001 /* CycleHealthKitPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7MED0030000000000000001 /* CycleHealthKitPolicyTests.swift */; };
+		1SHAD00200000000000001 /* PredictiveOrchestratorShadowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SHAD00100000000000001 /* PredictiveOrchestratorShadowTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -786,6 +787,7 @@
 		C37F58CA9007655822E7FFE1 /* ForgeChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeChromeTests.swift; sourceTree = "<group>"; };
 		C7MED0010000000000000001 /* CycleHealthKitPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthKitPolicy.swift; sourceTree = "<group>"; };
 		C7MED0030000000000000001 /* CycleHealthKitPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleHealthKitPolicyTests.swift; sourceTree = "<group>"; };
+		1SHAD00100000000000001 /* PredictiveOrchestratorShadowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PredictiveOrchestratorShadowTests.swift; sourceTree = "<group>"; };
 		1TEST04700000000000000A /* SleepSurfacePresenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSurfacePresenceTests.swift; sourceTree = "<group>"; };
 		AA00020000000000000000B2 /* PartnerCycleSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerCycleSharing.swift; sourceTree = "<group>"; };
 		1ARIA0072F9FF867004091AA /* AriaContextStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaContextStore.swift; sourceTree = "<group>"; };
@@ -1677,6 +1679,7 @@
 			children = (
 				1TEST01100000000000000A /* MenstrualCycleEngineTests.swift */,
 				C7MED0030000000000000001 /* CycleHealthKitPolicyTests.swift */,
+				1SHAD00100000000000001 /* PredictiveOrchestratorShadowTests.swift */,
 				1TEST01300000000000000A /* PartnerCycleDigestTests.swift */,
 				C7C1E1070000000000000001 /* CycleVaultAppTests.swift */,
 				C7C1E1150000000000000001 /* IntimacyFlowTests.swift */,
@@ -2489,6 +2492,7 @@
 			files = (
 				1TEST01200000000000000A /* MenstrualCycleEngineTests.swift in Sources */,
 				C7MED0040000000000000001 /* CycleHealthKitPolicyTests.swift in Sources */,
+				1SHAD00200000000000001 /* PredictiveOrchestratorShadowTests.swift in Sources */,
 				1TEST01400000000000000A /* PartnerCycleDigestTests.swift in Sources */,
 				C7C1E1080000000000000001 /* CycleVaultAppTests.swift in Sources */,
 				C7C1E1160000000000000001 /* IntimacyFlowTests.swift in Sources */,
