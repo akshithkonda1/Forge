@@ -33,6 +33,12 @@ public enum WarmUpPlan {
     /// Moves for a session that works these areas, most-used first. Repeats
     /// count toward "most used"; ties keep the order they were first seen in.
     public static func make(areas: [Area]) -> [Move] {
+        [pulseRaiser] + rankedAreas(areas).map(move(for:))
+    }
+
+    /// The areas a session works, most-used first, at most `maxAreaMoves` of them.
+    /// Falls back to `fallbackAreas` when the session names none.
+    public static func rankedAreas(_ areas: [Area]) -> [Area] {
         var order: [Area] = []
         var counts: [Area: Int] = [:]
         for area in areas {
@@ -45,7 +51,7 @@ public enum WarmUpPlan {
             let r = counts[rhs.element] ?? 0
             return l != r ? l > r : lhs.offset < rhs.offset
         }.map(\.element)
-        return [pulseRaiser] + ranked.prefix(maxAreaMoves).map(move(for:))
+        return Array(ranked.prefix(maxAreaMoves))
     }
 
     public static func totalSeconds(_ moves: [Move]) -> Int {

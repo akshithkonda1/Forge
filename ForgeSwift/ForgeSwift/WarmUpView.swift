@@ -4,7 +4,32 @@ import ForgeCore
 /// A skippable warm-up before the first set: one easy move at a time, with a
 /// quiet countdown. Skip is always one tap. Nothing here gates the session.
 struct WarmUpView: View {
+    /// What this screen is for: the same one-move-at-a-time flow serves the
+    /// warm-up before a session and the cooldown after it.
+    struct Style {
+        var heading = "Warm up"
+        var skipTitle = "Skip warm-up"
+        var doneTitle = "All warm"
+        var doneBody = "You're warm. Start whenever you're ready."
+        var finishTitle = "Start session"
+        var finishIcon = "play.fill"
+        /// The warm-up can be turned off for good; a cooldown has no such switch.
+        var offersToTurnOff = true
+
+        static let warmUp = Style()
+        static let cooldown = Style(
+            heading: "Cool down",
+            skipTitle: "Skip cooldown",
+            doneTitle: "All done",
+            doneBody: "That's the session, finished well. Drink some water.",
+            finishTitle: "Done",
+            finishIcon: "checkmark",
+            offersToTurnOff: false
+        )
+    }
+
     let moves: [WarmUpPlan.Move]
+    var style: Style = .warmUp
     /// Called when the person is ready, whether they did the moves or skipped.
     var onStart: () -> Void
 
@@ -14,8 +39,9 @@ struct WarmUpView: View {
     @State private var remaining: Int
     @State private var finished = false
 
-    init(moves: [WarmUpPlan.Move], onStart: @escaping () -> Void) {
+    init(moves: [WarmUpPlan.Move], style: Style = .warmUp, onStart: @escaping () -> Void) {
         self.moves = moves
+        self.style = style
         self.onStart = onStart
         _remaining = State(initialValue: moves.first?.seconds ?? 0)
     }
@@ -27,12 +53,12 @@ struct WarmUpView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             HStack {
-                Text(finished ? "All warm" : "Warm up · \(min(index + 1, moves.count)) of \(moves.count)")
+                Text(finished ? style.doneTitle : "\(style.heading) · \(min(index + 1, moves.count)) of \(moves.count)")
                     .font(HomeType.micro)
                     .foregroundStyle(Color.textTertiary)
                     .monospacedDigit()
                 Spacer()
-                Button("Skip warm-up") { onStart() }
+                Button(style.skipTitle) { onStart() }
                     .font(HomeType.label)
                     .foregroundStyle(Color.textSecondary)
                     .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
@@ -46,7 +72,7 @@ struct WarmUpView: View {
                     Text("Nicely done.")
                         .font(HomeType.greeting)
                         .foregroundStyle(Color.textPrimary)
-                    Text("You're warm. Start whenever you're ready.")
+                    Text(style.doneBody)
                         .font(HomeType.body)
                         .foregroundStyle(Color.textSecondary)
                         .forgeWrapping()
@@ -78,16 +104,18 @@ struct WarmUpView: View {
 
             Spacer(minLength: 0)
 
-            Toggle(isOn: $skipWarmUps) {
-                Text("Don't show warm-ups again")
-                    .font(HomeType.body)
-                    .foregroundStyle(Color.textSecondary)
+            if style.offersToTurnOff {
+                Toggle(isOn: $skipWarmUps) {
+                    Text("Don't show warm-ups again")
+                        .font(HomeType.body)
+                        .foregroundStyle(Color.textSecondary)
+                }
+                .tint(.ember)
+                .frame(minHeight: ForgeUX.minTap)
             }
-            .tint(.ember)
-            .frame(minHeight: ForgeUX.minTap)
 
             if finished {
-                ForgePrimaryButton(title: "Start session", icon: "play.fill") { onStart() }
+                ForgePrimaryButton(title: style.finishTitle, icon: style.finishIcon) { onStart() }
             } else {
                 ForgeSecondaryButton(title: "Next move", icon: "forward.fill", accent: .steel) { advance() }
             }
