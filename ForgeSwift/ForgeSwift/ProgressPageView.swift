@@ -4,6 +4,7 @@ import ForgeCore
 struct ProgressPageView: View {
     @EnvironmentObject var store: AppStore
     @State private var showShareSheet = false
+    @State private var showYourDay = false
     @State private var selectedTimeRange: TimeRange = .month
 
     enum TimeRange: String, CaseIterable {
@@ -35,6 +36,13 @@ struct ProgressPageView: View {
                 ) {
                     askAriaButton
                     ForgeIconButton(
+                        systemImage: "clock",
+                        accent: Color.steel,
+                        accessibilityLabel: "Your day"
+                    ) {
+                        showYourDay = true
+                    }
+                    ForgeIconButton(
                         systemImage: "square.and.arrow.up",
                         accent: Color.steel,
                         accessibilityLabel: "Share progress"
@@ -58,6 +66,7 @@ struct ProgressPageView: View {
         .sheet(isPresented: $showShareSheet) {
             ShareProgressView()
         }
+        .sheet(isPresented: $showYourDay) { YourDayView() }
     }
 
     /// The ARIA mark is 28 pt (the still pose) inside a 44 pt tap area.
