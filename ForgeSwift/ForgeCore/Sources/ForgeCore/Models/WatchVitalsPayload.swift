@@ -12,6 +12,10 @@ public struct WatchVitalsPayload: Codable, Sendable, Equatable {
     public var hrvMs: Double?
     public var hrvBaselineMs: Double?
     public var hoursSinceLastWorkout: Double?
+    public var bodyTemperatureSampledAt: Date?
+    public var wristTemperatureSampledAt: Date?
+    public var restingHeartRateSampledAt: Date?
+    public var hrvSampledAt: Date?
     /// `watch` or `iphone`. Never a user identifier.
     public var source: String
 
@@ -24,6 +28,10 @@ public struct WatchVitalsPayload: Codable, Sendable, Equatable {
         hrvMs: Double? = nil,
         hrvBaselineMs: Double? = nil,
         hoursSinceLastWorkout: Double? = nil,
+        bodyTemperatureSampledAt: Date? = nil,
+        wristTemperatureSampledAt: Date? = nil,
+        restingHeartRateSampledAt: Date? = nil,
+        hrvSampledAt: Date? = nil,
         source: String
     ) {
         self.sampledAt = sampledAt
@@ -34,6 +42,10 @@ public struct WatchVitalsPayload: Codable, Sendable, Equatable {
         self.hrvMs = hrvMs
         self.hrvBaselineMs = hrvBaselineMs
         self.hoursSinceLastWorkout = hoursSinceLastWorkout
+        self.bodyTemperatureSampledAt = bodyTemperatureSampledAt
+        self.wristTemperatureSampledAt = wristTemperatureSampledAt
+        self.restingHeartRateSampledAt = restingHeartRateSampledAt
+        self.hrvSampledAt = hrvSampledAt
         self.source = source
     }
 
@@ -46,7 +58,11 @@ public struct WatchVitalsPayload: Codable, Sendable, Equatable {
             restingHeartRateBaseline: restingHeartRateBaseline,
             hrvMs: hrvMs,
             hrvBaselineMs: hrvBaselineMs,
-            hoursSinceLastWorkout: hoursSinceLastWorkout
+            hoursSinceLastWorkout: hoursSinceLastWorkout,
+            bodyTemperatureSampledAt: bodyTemperatureSampledAt,
+            wristTemperatureSampledAt: wristTemperatureSampledAt,
+            restingHeartRateSampledAt: restingHeartRateSampledAt,
+            hrvSampledAt: hrvSampledAt
         )
     }
 

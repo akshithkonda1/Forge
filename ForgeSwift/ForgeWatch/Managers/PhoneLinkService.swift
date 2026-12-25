@@ -199,6 +199,46 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
         sendStreamPayload(payload, label: "Workout end")
     }
 
+    private var deliveredCardiacEmergencyIDs: Set<String> = []
+
+    func hasDeliveredCardiacEmergency(_ id: String) -> Bool {
+        deliveredCardiacEmergencyIDs.contains(id)
+    }
+
+    func sendCardiacEmergency(_ emergency: AriaCardiacEmergency) {
+        guard canTalkToPhone,
+              let data = try? JSONEncoder().encode(emergency) else { return }
+        let envelope: [String: Any] = [WorkoutLinkKeys.cardiacEmergency: data]
+        let session = WCSession.default
+        if session.isReachable {
+            session.sendMessage(envelope, replyHandler: { [weak self] _ in
+                Task { @MainActor in
+                    self?.deliveredCardiacEmergencyIDs.insert(emergency.id)
+                }
+            }, errorHandler: { [weak self] _ in
+                let delivered = self?.pushMergedApplicationContext(
+                    envelope,
+                    label: "Cardiac emergency",
+                    isFallback: true
+                ) ?? false
+                if delivered {
+                    Task { @MainActor in
+                        self?.deliveredCardiacEmergencyIDs.insert(emergency.id)
+                    }
+                }
+            })
+        } else if pushMergedApplicationContext(envelope, label: "Cardiac emergency") {
+            deliveredCardiacEmergencyIDs.insert(emergency.id)
+        }
+    }
+
+    func sendCardiacCountdownEvent(_ event: AriaCardiacCountdownLinkEvent, expired: Bool) {
+        guard canTalkToPhone,
+              let data = try? JSONEncoder().encode(event) else { return }
+        let key = expired ? WorkoutLinkKeys.cardiacCountdownExpired : WorkoutLinkKeys.cardiacCountdownCancel
+        sendStreamPayload([key: data], label: expired ? "Cardiac countdown expired" : "Cardiac countdown cancel")
+    }
+
     func sendVitals(_ payload: WatchVitalsPayload) {
         guard canTalkToPhone,
               let data = try? JSONEncoder().encode(payload) else { return }
@@ -303,10 +343,13 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
 
     /// Preserve companion config keys when streaming workout state so
     /// ARIA base URL / name survive a long session.
-    private func pushMergedApplicationContext(_ payload: [String: Any], label: String = "Context", isFallback: Bool = false) {
-        guard canTalkToPhone else { return }
-        var merged = WCSession.default.applicationContext
-        for (k, v) in payload { merged[k] = v }
+    @discardableResult
+    private func pushMergedApplicationContext(_ payload: [String: Any], label: String = "Context", isFallback: Bool = false) -> Bool {
+        guard canTalkToPhone else { return false }
+        var merged = WorkoutLinkKeys.mergingCardiacContext(
+            payload,
+            into: WCSession.default.applicationContext
+        )
         if payload[Self.workoutEndedKey] != nil {
             merged.removeValue(forKey: Self.workoutStateKey)
         } else if payload[Self.workoutStateKey] != nil {
@@ -317,10 +360,12 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
             Task { @MainActor [weak self] in
                 self?.telemetry.recordOutbound(label: label, transport: "Context", acked: false, isFallback: isFallback)
             }
+            return true
         } catch {
             Task { @MainActor [weak self] in
                 self?.telemetry.recordFailure(label: label, error: error.localizedDescription)
             }
+            return false
         }
     }
 
@@ -345,6 +390,38 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
 
     // MARK: Inbound companion config (from iPhone)
 
+    private func handleCardiacLinkPayload(_ message: [String: Any]) -> Bool {
+        let cancel = (message[WorkoutLinkKeys.cardiacCountdownCancel] as? Data)
+            .flatMap { try? JSONDecoder().decode(AriaCardiacCountdownLinkEvent.self, from: $0) }
+        let expiry = (message[WorkoutLinkKeys.cardiacCountdownExpired] as? Data)
+            .flatMap { try? JSONDecoder().decode(AriaCardiacCountdownLinkEvent.self, from: $0) }
+        let emergency = (message[WorkoutLinkKeys.cardiacEmergency] as? Data)
+            .flatMap { try? JSONDecoder().decode(AriaCardiacEmergency.self, from: $0) }
+        guard cancel != nil || expiry != nil || emergency != nil else { return false }
+        Task { @MainActor in
+            if let emergency {
+                if cancel?.emergencyID == emergency.id {
+                    WatchCardiacEmergencyBridge.handleRemoteCancel(emergencyID: emergency.id)
+                    return
+                }
+                if expiry?.emergencyID == emergency.id {
+                    WatchCardiacEmergencyBridge.handleRemoteExpiry(emergencyID: emergency.id)
+                    return
+                }
+                WatchCardiacEmergencyBridge.present(emergency)
+                return
+            }
+            if let cancel {
+                WatchCardiacEmergencyBridge.handleRemoteCancel(emergencyID: cancel.emergencyID)
+                return
+            }
+            if let expiry {
+                WatchCardiacEmergencyBridge.handleRemoteExpiry(emergencyID: expiry.emergencyID)
+            }
+        }
+        return true
+    }
+
     private func ingest(_ message: [String: Any], transport: String = "Context") {
         let label: String
         if message[WorkoutLinkKeys.ping] != nil {
@@ -356,6 +433,10 @@ final class PhoneLinkService: NSObject, WCSessionDelegate {
         }
         Task { @MainActor [weak self] in
             self?.telemetry.recordInbound(label: label, transport: transport)
+        }
+
+        if handleCardiacLinkPayload(message) {
+            return
         }
 
         let flags = SleepNudgePolicy.nudgeFlags(from: message)

@@ -87,4 +87,61 @@ public enum WorkoutLinkKeys {
     public static let ping = "forge.link.ping"
     public static let pong = "forge.link.pong"
     public static let pingSeq = "forge.link.seq"
+    public static let cardiacEmergency = "forge.cardiac.emergency"
+    public static let cardiacCountdownCancel = "forge.cardiac.countdown.cancel"
+    public static let cardiacCountdownExpired = "forge.cardiac.countdown.expired"
+
+    /// Application context is sticky. A new emergency must drop an earlier
+    /// cancel/expiry, and a cancel must drop the emergency it closed.
+    public static func mergingCardiacContext(
+        _ payload: [String: Any],
+        into existing: [String: Any]
+    ) -> [String: Any] {
+        var merged = existing
+        for (key, value) in payload { merged[key] = value }
+        if payload[cardiacEmergency] != nil {
+            merged.removeValue(forKey: cardiacCountdownCancel)
+            merged.removeValue(forKey: cardiacCountdownExpired)
+        }
+        if payload[cardiacCountdownCancel] != nil || payload[cardiacCountdownExpired] != nil {
+            merged.removeValue(forKey: cardiacEmergency)
+        }
+        return merged
+    }
+}
+
+/// Durable workout identity for cardiac emergency ids. View recreation
+/// before the first logged set must reuse the same session clock.
+public enum WorkoutCardiacSession {
+    public static let storageKey = "forge.workout.cardiacSessionID"
+    public static let initializedKey = "forge.workout.cardiacSessionInitialized"
+
+    public static func begin(startedAt: Date, defaults: UserDefaults = .standard) -> String {
+        let id = String(Int(startedAt.timeIntervalSince1970))
+        defaults.set(id, forKey: storageKey)
+        defaults.set(false, forKey: initializedKey)
+        return id
+    }
+
+    public static func hasInitialized(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: initializedKey)
+    }
+
+    public static func markInitialized(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: initializedKey)
+    }
+
+    public static func current(defaults: UserDefaults = .standard) -> String? {
+        defaults.string(forKey: storageKey)
+    }
+
+    public static func startedAt(defaults: UserDefaults = .standard) -> Date? {
+        guard let raw = current(defaults: defaults), let seconds = TimeInterval(raw) else { return nil }
+        return Date(timeIntervalSince1970: seconds)
+    }
+
+    public static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: initializedKey)
+    }
 }

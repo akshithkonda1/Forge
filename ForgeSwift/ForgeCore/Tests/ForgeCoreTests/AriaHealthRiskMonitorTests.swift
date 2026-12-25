@@ -71,6 +71,20 @@ final class AriaHealthRiskMonitorTests: XCTestCase {
         XCTAssertTrue(AriaHealthRiskMonitor.evaluate(reading).isEmpty)
     }
 
+    func testStaleRestingHRDoesNotBorrowFreshTemperatureTimestamp() {
+        let now = Date()
+        let reading = AriaVitalReading(
+            sampledAt: now,
+            bodyTemperatureF: 98.4,
+            restingHeartRate: 78,
+            restingHeartRateBaseline: 55,
+            bodyTemperatureSampledAt: now,
+            restingHeartRateSampledAt: now.addingTimeInterval(-2 * 24 * 3600)
+        )
+        let kinds = Set(AriaHealthRiskMonitor.evaluate(reading, now: now).map(\.kind))
+        XCTAssertFalse(kinds.contains(.restingHeartRateSpike))
+    }
+
     func testCooldown() {
         XCTAssertTrue(AriaHealthRiskCooldown.shouldNotify(lastNotified: nil))
         XCTAssertFalse(

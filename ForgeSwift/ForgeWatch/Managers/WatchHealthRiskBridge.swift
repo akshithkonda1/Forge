@@ -5,9 +5,13 @@ import ForgeCore
 /// Wrist-side presenter for `AriaHealthRiskMonitor`. Same copy as iPhone;
 /// HealthKit samples never leave the watch except the compact vitals
 /// payload PhoneLinkService already sends.
+@MainActor
 enum WatchHealthRiskBridge {
 
     static func consider(_ payload: WatchVitalsPayload) {
+        if WatchCardiacEmergencyStore.shared.active != nil {
+            return
+        }
         let findings = AriaHealthRiskMonitor.evaluate(payload.asReading())
         guard let finding = AriaHealthRiskMonitor.primary(findings) else { return }
         let key = AriaHealthRiskCooldown.storageKey(for: finding.kind)

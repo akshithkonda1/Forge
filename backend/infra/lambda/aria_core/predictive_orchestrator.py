@@ -731,6 +731,9 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
     raw = body if isinstance(body, dict) else {}
     instant = now or _parse_dt(raw.get("now")) or datetime.now(timezone.utc)
 
+    if _cardiac_emergency_active(raw):
+        return _cardiac_emergency_override(raw, instant)
+
     readiness = _opt_int(raw.get("currentReadiness") if raw.get("currentReadiness") is not None else raw.get("readiness")) or 0
     sleep_minutes = _opt_int(raw.get("sleepMinutes")) or 0
     sleep_need_minutes = _opt_int(raw.get("sleepNeedMinutes")) or 480
@@ -1083,6 +1086,77 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         "cycle": cycle_out,
         "trainingGuidance": workout_obj.to_dict(),
         "learnerState": learner_out,
+        "inferenceLog": {
+            "rulesFired": logical_out.get("rulesFired", []),
+            "guardrailActive": logical_out.get("guardrailActive", False),
+            "cardiacEmergency": False,
+        },
+    }
+
+
+def _cardiac_emergency_active(raw: dict[str, Any]) -> bool:
+    if raw.get("cardiacEmergency") is True or raw.get("cardiac_emergency") is True:
+        return True
+    if raw.get("activeCardiacEmergency") is True:
+        return True
+    events = raw.get("cardiacEvents") or raw.get("cardiac_events")
+    return bool(events)
+
+
+def _cardiac_emergency_override(raw: dict[str, Any], instant: datetime) -> dict[str, Any]:
+    kind = str(raw.get("cardiacEmergencyKind") or raw.get("cardiac_emergency_kind") or "cardiac")
+    provenance = raw.get("cardiacEmergencyProvenance") or raw.get("emergency_provenance") or {}
+    action = (
+        "Stop training. A confirmed cardiac or vitals alert is active. "
+        "Tap Call 911 if you need help; iPhone asks you to confirm. Forge never auto-dials."
+    )
+    inference = {
+        "rulesFired": ["cardiac_emergency_override", "posture:REST", "guardrail:halt_training"],
+        "guardrailActive": True,
+        "cardiacEmergency": True,
+        "kind": kind,
+        "provenance": provenance,
+    }
+    return {
+        "schemaVersion": "1.1",
+        "generatedAt": instant.isoformat(),
+        "executionMode": "logical_only",
+        "modelsActive": ["cardiac_emergency_override"],
+        "overallConfidence": 1.0,
+        "unifiedHeadline": "Cardiac alert — rest and get help if you feel unsafe.",
+        "prioritizedAction": action,
+        "gatheredSources": {"sourceCount": 0, "sources": []},
+        "neuralGate": {"active": False, "reason": "cardiac_emergency_override", "sourcesCount": 0},
+        "neuralPrediction": None,
+        "logicalInference": {
+            "rulesFired": inference["rulesFired"],
+            "guardrailActive": True,
+            "logicalPosture": "REST",
+        },
+        "agenticHarness": {
+            "executionTrace": ["cardiac_emergency_override"],
+            "stepsExecuted": 1,
+        },
+        "readinessForecast": {
+            "posture": "REST",
+            "recommendation": action,
+            "predictedScore": 0,
+            "confidence": "high",
+        },
+        "tomorrowBudgets": {},
+        "circadian": None,
+        "cycle": None,
+        "trainingGuidance": {
+            "reason": "Training halted during an active cardiac/vitals emergency.",
+            "suggested": None,
+        },
+        "learnerState": {},
+        "inferenceLog": inference,
+        "emergency": {
+            "escalate": True,
+            "client_action": "trigger_emergency_sos",
+            "wants_escalation": True,
+        },
     }
 
 

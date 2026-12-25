@@ -3169,6 +3169,8 @@ def generate_response(
     triage_topic: str | None = None,
     relationship_level: int | None = None,
     shared_page: dict[str, Any] | None = None,
+    cardiac_emergency: bool = False,
+    cardiac_provenance: str | None = None,
 ) -> dict[str, Any]:
     """Top-level entry: message + context (+ permissions) -> response envelope.
 
@@ -3196,6 +3198,8 @@ def generate_response(
         band=guidance_band,
         triage_topic=triage_topic,
         relationship_level=relationship_level or 1,
+        cardiac_emergency=cardiac_emergency,
+        cardiac_provenance=cardiac_provenance,
     )
     if guardrail is not None:
         envelope = _envelope(
@@ -3211,6 +3215,11 @@ def generate_response(
         envelope["restricted_domains"] = restricted
         envelope["guidance_band"] = guardrail.band
         envelope["emergency_escalation"] = guardrail.wants_escalation
+        envelope["wants_escalation"] = guardrail.wants_escalation
+        if guardrail.wants_escalation:
+            envelope["client_action"] = "trigger_emergency_sos"
+        if cardiac_provenance:
+            envelope["emergency_provenance"] = {"summary": cardiac_provenance}
         if guardrail.safety is not None:
             # Voice on/off + triage questions + relationship check-in.
             envelope["safety"] = guardrail.safety
@@ -3854,6 +3863,8 @@ def generate_response_live(
     triage_topic: str | None = None,
     relationship_level: int | None = None,
     shared_page: dict[str, Any] | None = None,
+    cardiac_emergency: bool = False,
+    cardiac_provenance: str | None = None,
 ) -> dict[str, Any]:
     """Top-level entry for the live path: deterministic reasoning, then a real
     Claude pass overlaid on top. Falls back to the deterministic envelope on any
@@ -3872,6 +3883,8 @@ def generate_response_live(
         triage_topic=triage_topic,
         relationship_level=relationship_level,
         shared_page=shared_page,
+        cardiac_emergency=cardiac_emergency,
+        cardiac_provenance=cardiac_provenance,
     )
     caller = converse or _default_converse
     roster = normalize_coach_agents(agents, agent)

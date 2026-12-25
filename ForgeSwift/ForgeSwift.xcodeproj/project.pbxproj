@@ -206,6 +206,13 @@
 		360F19AC28ADAB2674DCB893 /* ForgeLocalData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */; };
 		C7C1E1160000000000000001 /* IntimacyFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1150000000000000001 /* IntimacyFlowTests.swift */; };
 		C7C1E1180000000000000001 /* AriaHealthRiskBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C1E1170000000000000001 /* AriaHealthRiskBridge.swift */; };
+		C8CARD012F9FF867004091AA /* AriaCardiacEmergencyCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARD011F9FF867004091AA /* AriaCardiacEmergencyCoordinator.swift */; };
+		C8CARD032F9FF867004091AA /* AppStore+CardiacEmergency.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARD031F9FF867004091AA /* AppStore+CardiacEmergency.swift */; };
+		C8CARD052F9FF867004091AA /* AriaCardiacEmergencySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARD051F9FF867004091AA /* AriaCardiacEmergencySheet.swift */; };
+		C8CARD072F9FF867004091AA /* AriaCardiacEmergencyHandlingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARD071F9FF867004091AA /* AriaCardiacEmergencyHandlingTests.swift */; };
+		C8CARDW02F9FF867004091AA /* WatchCardiacEmergencyBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARDW01F9FF867004091AA /* WatchCardiacEmergencyBridge.swift */; };
+		C8CARD092F9FF867004091AA /* AriaCardiacEmergencyCountdownRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARD091F9FF867004091AA /* AriaCardiacEmergencyCountdownRunner.swift */; };
+		C8CARDW04F9FF867004091AA /* WatchCardiacEmergencyCountdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CARDW03F9FF867004091AA /* WatchCardiacEmergencyCountdownView.swift */; };
 		1ARIA0422F9FF867004091AA /* Menstrual/MenstrualHealthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ARIA0432F9FF867004091AA /* Menstrual/MenstrualHealthView.swift */; };
 		9EE00809EB0529B6F52B5C25 /* CycleSupportCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA3C951B0286809343384EDB /* CycleSupportCards.swift */; };
 		16416824CF33C5A419A08AF2 /* CycleFertilityCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31F1B24D2EFD154619C5FB43 /* CycleFertilityCards.swift */; };
@@ -841,6 +848,13 @@
 		C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeLocalData.swift; sourceTree = "<group>"; };
 		C7C1E1150000000000000001 /* IntimacyFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntimacyFlowTests.swift; sourceTree = "<group>"; };
 		C7C1E1170000000000000001 /* AriaHealthRiskBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaHealthRiskBridge.swift; sourceTree = "<group>"; };
+		C8CARD011F9FF867004091AA /* AriaCardiacEmergencyCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaCardiacEmergencyCoordinator.swift; sourceTree = "<group>"; };
+		C8CARD031F9FF867004091AA /* AppStore+CardiacEmergency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+CardiacEmergency.swift"; sourceTree = "<group>"; };
+		C8CARD051F9FF867004091AA /* AriaCardiacEmergencySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaCardiacEmergencySheet.swift; sourceTree = "<group>"; };
+		C8CARD071F9FF867004091AA /* AriaCardiacEmergencyHandlingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaCardiacEmergencyHandlingTests.swift; sourceTree = "<group>"; };
+		C8CARDW01F9FF867004091AA /* WatchCardiacEmergencyBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCardiacEmergencyBridge.swift; sourceTree = "<group>"; };
+		C8CARD091F9FF867004091AA /* AriaCardiacEmergencyCountdownRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaCardiacEmergencyCountdownRunner.swift; sourceTree = "<group>"; };
+		C8CARDW03F9FF867004091AA /* WatchCardiacEmergencyCountdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCardiacEmergencyCountdownView.swift; sourceTree = "<group>"; };
 		1ARIA0432F9FF867004091AA /* Menstrual/MenstrualHealthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Menstrual/MenstrualHealthView.swift; sourceTree = "<group>"; };
 		BA3C951B0286809343384EDB /* CycleSupportCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Menstrual/CycleSupportCards.swift"; sourceTree = "<group>"; };
 		31F1B24D2EFD154619C5FB43 /* CycleFertilityCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Menstrual/CycleFertilityCards.swift"; sourceTree = "<group>"; };
@@ -1181,6 +1195,7 @@
 				1E44AFC730182A1F00D1C14D /* PeriodEndFeedbackView.swift */,
 				1WC0082F9FF867004091AA /* BiologicalSexStepView.swift */,
 				1HCV0012F9FF867004091AA /* HomeCookingView.swift */,
+				C8CARD051F9FF867004091AA /* AriaCardiacEmergencySheet.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -1283,6 +1298,8 @@
 				C7C1E1130000000000000001 /* CycleReportUploadClient.swift */,
 				C40D1B8E75496CE8B2481A1C /* ForgeLocalData.swift */,
 				C7C1E1170000000000000001 /* AriaHealthRiskBridge.swift */,
+				C8CARD011F9FF867004091AA /* AriaCardiacEmergencyCoordinator.swift */,
+				C8CARD091F9FF867004091AA /* AriaCardiacEmergencyCountdownRunner.swift */,
 				1CYC0022F9FF867004091AA /* CycleDataEvaluator.swift */,
 				1CYC0042F9FF867004091AA /* CycleAriaAnalyst.swift */,
 				1ARIA0452F9FF867004091AA /* PartnerSupportCoach.swift */,
@@ -1318,6 +1335,7 @@
 				AA0002000000000000000004 /* AppStore.swift */,
 				698260B3E1373B79E2AC680D /* AppDomainStores.swift */,
 				FCAEF23050E6FCDBAF318A66 /* AppStore+Chat.swift */,
+				C8CARD031F9FF867004091AA /* AppStore+CardiacEmergency.swift */,
 				AF8B2B64DCDEDA8E028DEE31 /* AppStore+Auth.swift */,
 				0080F92CDBCD10A6089E5748 /* AppStore+Workout.swift */,
 				A0EE6500FC7A5AECE65975AE /* AppStore+Readiness.swift */,
@@ -1620,6 +1638,7 @@
 				F0F100000000000000000003 /* MindfulnessView.swift */,
 				F0F100000000000000000004 /* LifestyleContextView.swift */,
 				F0F10000000000000000001C /* WorkoutCoordinatorView.swift */,
+				C8CARDW03F9FF867004091AA /* WatchCardiacEmergencyCountdownView.swift */,
 				F0F100000000000000000026 /* SleepSummaryView.swift */,
 				F0F100000000000000000029 /* OnboardingView.swift */,
 			);
@@ -1653,6 +1672,7 @@
 				F0F100000000000000000027 /* KnownPlacesStore.swift */,
 				F0F100000000000000000028 /* WindDownScheduler.swift */,
 				F0F100000000000000000052 /* WatchHealthRiskBridge.swift */,
+				C8CARDW01F9FF867004091AA /* WatchCardiacEmergencyBridge.swift */,
 			);
 			path = Managers;
 			sourceTree = "<group>";
@@ -1729,6 +1749,7 @@
 				1TEST03300000000000000A /* AriaVoiceSessionTests.swift */,
 				E8BECAFF6BCE93D1139FC041 /* AriaKokoroEngineTests.swift */,
 				F9FA18FE0B4C1581AEFA023B /* AriaSafetyChatTests.swift */,
+				C8CARD071F9FF867004091AA /* AriaCardiacEmergencyHandlingTests.swift */,
 				1TEST02900000000000000A /* AriaLogoPresenceTests.swift */,
 				1TEST02B00000000000000A /* CurrentPracticeAPITests.swift */,
 				1TEST0E3000000000000000A /* SpeechManagerCancelTests.swift */,
@@ -2210,6 +2231,10 @@
 				C7C1E1140000000000000001 /* CycleReportUploadClient.swift in Sources */,
 				360F19AC28ADAB2674DCB893 /* ForgeLocalData.swift in Sources */,
 				C7C1E1180000000000000001 /* AriaHealthRiskBridge.swift in Sources */,
+				C8CARD012F9FF867004091AA /* AriaCardiacEmergencyCoordinator.swift in Sources */,
+				C8CARD092F9FF867004091AA /* AriaCardiacEmergencyCountdownRunner.swift in Sources */,
+				C8CARD032F9FF867004091AA /* AppStore+CardiacEmergency.swift in Sources */,
+				C8CARD052F9FF867004091AA /* AriaCardiacEmergencySheet.swift in Sources */,
 				1CYC0012F9FF867004091AA /* CycleDataEvaluator.swift in Sources */,
 				1CYC0032F9FF867004091AA /* CycleAriaAnalyst.swift in Sources */,
 				1ARIA0442F9FF867004091AA /* PartnerSupportCoach.swift in Sources */,
@@ -2443,6 +2468,8 @@
 				F0B100000000000000000036 /* KnownPlacesStore.swift in Sources */,
 				F0B100000000000000000037 /* WindDownScheduler.swift in Sources */,
 				F0B100000000000000000052 /* WatchHealthRiskBridge.swift in Sources */,
+				C8CARDW02F9FF867004091AA /* WatchCardiacEmergencyBridge.swift in Sources */,
+				C8CARDW04F9FF867004091AA /* WatchCardiacEmergencyCountdownView.swift in Sources */,
 				F0B100000000000000000038 /* OnboardingView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2542,6 +2569,7 @@
 				1TEST03400000000000000A /* AriaVoiceSessionTests.swift in Sources */,
 				902719E075A698237774DFD6 /* AriaKokoroEngineTests.swift in Sources */,
 				A69C5E8D6A38B1C55A04BB31 /* AriaSafetyChatTests.swift in Sources */,
+				C8CARD072F9FF867004091AA /* AriaCardiacEmergencyHandlingTests.swift in Sources */,
 				1TEST02A00000000000000A /* AriaLogoPresenceTests.swift in Sources */,
 				1TEST02C00000000000000A /* CurrentPracticeAPITests.swift in Sources */,
 				1TEST0E4000000000000000A /* SpeechManagerCancelTests.swift in Sources */,
