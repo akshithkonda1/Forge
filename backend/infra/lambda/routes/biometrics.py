@@ -2,8 +2,14 @@
 
 HealthKit ingest, Health Scout completeness, BodyModel, and daily story
 run on-device. This route may still carry a coaching message (voice) so
-ARIA can answer without a health warehouse. ``samples`` / ``vitals`` are
-stripped; nothing is written to METRIC# or ARIA#BODY_SNAPSHOT.
+ARIA can answer without a health warehouse. ``samples`` are stripped and
+never written to METRIC# or ARIA#BODY_SNAPSHOT.
+
+Incoming ``vitals`` and Apple Watch ``cardiac_events`` are evaluated in
+memory by ``services.emergency``. A confirmed emergency writes a decision
+audit (``EMERGENCY#``) with provenance — values, sample count, timestamp,
+source — and returns ``emergency`` / ``trigger_emergency_sos``. Raw sample
+windows are not warehoused.
 """
 
 from __future__ import annotations
@@ -51,14 +57,28 @@ def handle_post_observe(body: dict[str, Any], *, user_id: str | None = None) -> 
     if len(raw) > 500:
         raise RouteError(400, "samples batch too large (max 500).")
 
-    # Health payloads are not accepted or persisted. BodyModel lives on-device.
+    from services import emergency as emergency_svc
+
+    had_emergency_input = (
+        body.get("vitals") is not None
+        or body.get("cardiac_events") is not None
+        or body.get("cardiacEvents") is not None
+    )
+    assessment = emergency_svc.assess_observe_payload(body)
+    intent = None
+    if assessment.escalate:
+        intent = emergency_svc.maybe_escalate(assessment, user_id=uid)
+        if intent is not None:
+            emergency_svc.persist_audit(intent)
+
+    # Health samples are not accepted or persisted. BodyModel lives on-device.
     health_rejected = len(raw)
     if body.get("vitals") is not None:
         health_rejected += 1
     body = {
         k: v
         for k, v in body.items()
-        if k not in ("samples", "vitals", "include_stored")
+        if k not in ("samples", "vitals", "cardiac_events", "cardiacEvents", "include_stored")
     }
     body["include_stored"] = False
 
@@ -96,7 +116,12 @@ def handle_post_observe(body: dict[str, Any], *, user_id: str | None = None) -> 
         "notice": "Health data always stays on device, never goes to a server.",
     }
 
-    # Vitals are health data. Do not persist an emergency audit of them.
+    if had_emergency_input:
+        payload["emergency"] = emergency_svc.emergency_response_block(assessment, intent)
+        if assessment.escalate:
+            payload["client_action"] = emergency_svc.CLIENT_ACTION
+            payload["wants_escalation"] = True
+            payload["trigger_emergency_sos"] = True
 
     from aria_core import contextual_learner
 

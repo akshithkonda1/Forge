@@ -6,7 +6,9 @@ import json
 import unittest
 from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core.biometrics import classify_batch
 from services.open_wearables import adapt_webhook, map_open_wearables_type

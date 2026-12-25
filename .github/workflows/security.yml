@@ -18,8 +18,8 @@
 #                      known high or critical advisory.
 #   python-deps        pip-audit over backend/requirements-dev.txt, which
 #                      includes requirements.txt.
-#   python-sast        bandit over backend/, high severity. CodeQL covers
-#                      the rest.
+#   python-sast        bandit over backend/, scripts/, and .github/scripts,
+#                      including tests. High severity fails the job.
 #   secrets            gitleaks over the commits a push or PR adds. GitHub
 #                      secret scanning with push protection already covers
 #                      provider tokens; gitleaks adds the generic patterns.
@@ -85,7 +85,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [python, actions]  # JS/TS is only k6 load tests + api-contracts.ts; Semgrep still covers them
+        # javascript-typescript stays in the matrix even though it is only the k6
+        # load tests + api-contracts.ts: main has a /language:javascript-typescript
+        # code-scanning configuration, and without a matching analysis GitHub
+        # warns on every PR that it "cannot determine the alerts introduced by this
+        # pull request". Semgrep also covers these files.
+        language: [python, actions, javascript-typescript]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -133,14 +138,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # High severity at medium or high confidence. The medium-severity
-      # findings (urlopen on fixed https URLs, stdlib XML parsing in the
-      # research scouts) were reviewed when this job was added. CodeQL's
-      # security-extended suite covers that ground with fewer false positives.
+      # Scan production, scripts, and tests. Do not exclude test paths.
+      # High severity fails the job; medium/low stay visible in the log.
       - name: bandit
         run: |
           python3 -m pip install --user 'bandit==1.9.4'
-          python3 -m bandit -q -r backend -lll -ii
+          python3 -m bandit -r backend scripts .github/scripts ForgeSwift/Scripts -lll -ii
 
   secrets:
     name: Secret scan (gitleaks)
@@ -312,7 +315,8 @@ jobs:
           fail=0
           grep -rq "aws_cloudwatch_metric_alarm" backend/infra/ || { echo "::error::no CloudWatch alarms in backend/infra"; fail=1; }
           grep -rq "reserved_concurrent_executions" backend/infra/ || echo "::warning::no Lambda reserved concurrency caps found"
-          grep -rq "billing" backend/infra/alarms.tf || echo "::warning::no billing alarm in alarms.tf"
+          # Case-insensitive: the alarm is `estimated_charges` in namespace AWS/Billing.
+          grep -rqiE "aws/billing|estimatedcharges" backend/infra/alarms.tf || echo "::warning::no billing alarm in alarms.tf"
           exit $fail
 
       - name: tfsec

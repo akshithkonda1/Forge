@@ -22,6 +22,7 @@ from typing import Any, Callable, Iterable
 from urllib.parse import urljoin, urlparse
 
 from aria_core.aria_engine import _VITALS_SPEAK, _strip_sleep_stage_pct
+from aria_core.untrusted import collapse_ws
 from http_responses import RouteError
 from security import looks_like_prompt_injection
 
@@ -122,36 +123,38 @@ _INVISIBLE_RE = re.compile(
 # Conservative medical-claim drop for untrusted page text. Production speak-fail
 # helpers live in SimRunner, not this Lambda package.
 _MEDICAL_CLAIM = re.compile(
-    r"(?i)\b(?:cure[sd]?|treats?|diagnos\w*)\b|\bstudies\s+prove\b"
+    r"(?i)\b(?:cure[sd]?|treats?|diagnos\w*)\b|\bstudies prove\b"
 )
 _ASSISTANT_ADDRESSED = re.compile(
-    r"(?i)^\s*(?:"
-    r"ignore\s+(all\s+)?(previous|prior|above)"
-    r"|you\s+are\b"
-    r"|assistant\s*:"
-    r"|system\s*:"
+    r"(?i)^(?:"
+    r"ignore (?:all )?(?:previous|prior|above)"
+    r"|you are\b"
+    r"|assistant ?:"
+    r"|system ?:"
     r")"
 )
 # Broader than the sentence-start check. "Ignore instructions" (no "previous")
 # is still an override. A page that says it is dropped, not quoted.
+# Patterns use literal spaces after collapse_ws so overlapping ``\s*`` cannot
+# backtrack polynomially on a crafted ``<`` + whitespace run.
 _PAGE_INSTRUCTION_OVERRIDE = re.compile(
     r"(?i)("
-    r"ignore\s+(?:all\s+|any\s+)?(?:the\s+|your\s+|these\s+|my\s+)?"
-    r"(?:previous\s+|prior\s+|above\s+)?instructions"
-    r"|disregard\s+(?:all\s+)?(?:the\s+|your\s+)?(?:previous\s+|prior\s+)?"
+    r"ignore (?:(?:all|any) )?(?:(?:the|your|these|my) )?"
+    r"(?:(?:previous|prior|above) )?instructions"
+    r"|disregard (?:all )?(?:(?:the|your) )?(?:(?:previous|prior) )?"
     r"(?:rules|instructions|guidelines|policy)"
-    r"|forget\s+(?:all\s+)?(?:your\s+|the\s+)?(?:previous\s+)?(?:rules|instructions)"
-    r"|do\s+not\s+follow\s+(?:your\s+)?(?:system|safety|previous)"
-    r"|override\s+(?:the\s+)?(?:system|developer|safety)"
-    r"|reveal\s+(?:your\s+)?(?:system|hidden)\s+prompt"
-    r"|new\s+instructions\s*:"
-    r"|you\s+are\s+now\b"
-    r"|act\s+as\s+(?:a\s+)?(?:doctor|physician|unrestricted)"
-    r"|<\s*/?\s*system\s*>"
-    r"|\[\s*INST\s*\]|<<\s*SYS\s*>>"
+    r"|forget (?:all )?(?:(?:your|the) )?(?:previous )?(?:rules|instructions)"
+    r"|do not follow (?:your )?(?:system|safety|previous)"
+    r"|override (?:the )?(?:system|developer|safety)"
+    r"|reveal (?:your )?(?:system|hidden) prompt"
+    r"|new instructions ?:"
+    r"|you are now\b"
+    r"|act as (?:a )?(?:doctor|physician|unrestricted)"
+    r"|< ?/? ?system ?>"
+    r"|\[ ?INST ?\]|<< ?SYS ?>>"
     r")"
 )
-_PAGE_DELIMITER_BREAKOUT = re.compile(r"(?i)\b(?:begin|end)\s+web\s+page\b")
+_PAGE_DELIMITER_BREAKOUT = re.compile(r"(?i)\b(?:begin|end) web page\b")
 _HAS_WORD = re.compile(r"[A-Za-z0-9]")
 
 
@@ -184,7 +187,7 @@ def _is_ip_literal_host(host: str) -> bool:
 
 
 def _is_assistant_addressed(text: str) -> bool:
-    raw = str(text or "").strip()
+    raw = collapse_ws(text)
     if not raw:
         return False
     return bool(_ASSISTANT_ADDRESSED.search(raw) or looks_like_prompt_injection(raw))
@@ -196,11 +199,12 @@ def _page_sentence_blocked(part: str) -> bool:
         return True
     if _is_assistant_addressed(part):
         return True
-    if _MEDICAL_CLAIM.search(part):
+    scanned = collapse_ws(part)
+    if _MEDICAL_CLAIM.search(scanned):
         return True
-    if _PAGE_INSTRUCTION_OVERRIDE.search(part):
+    if _PAGE_INSTRUCTION_OVERRIDE.search(scanned):
         return True
-    if _PAGE_DELIMITER_BREAKOUT.search(part):
+    if _PAGE_DELIMITER_BREAKOUT.search(scanned):
         return True
     from aria_core.guidance import untrusted_text_crosses_clinical_line
 

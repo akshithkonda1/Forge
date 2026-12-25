@@ -1440,6 +1440,7 @@ struct YourPeopleSheet: View {
     private var addCard: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             TextField("First name", text: $draft)
+                .submitLabel(.done)
                 .textInputAutocapitalization(.words)
                 .font(HomeType.status)
                 .foregroundStyle(Color.textPrimary)

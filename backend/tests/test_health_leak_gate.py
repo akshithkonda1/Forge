@@ -7,7 +7,9 @@ import os
 import re
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from handler import handler
 from services import health_leak_guard

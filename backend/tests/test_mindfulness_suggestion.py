@@ -9,7 +9,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_day_brief  # noqa: E402
 from aria_core import mindfulness_suggestion as ms  # noqa: E402

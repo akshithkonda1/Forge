@@ -6,7 +6,6 @@ from http_responses import RouteError, ok
 from security import assert_body_user_matches_auth, demo_data_enabled
 from seed_data import default_sleep
 import validation
-from aria_core import aria_engine
 from storage import dynamodb, keys
 
 

@@ -40,7 +40,15 @@ import os
 import re
 from html import unescape
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode, urlparse
 from urllib.request import Request, urlopen
+
+
+def _safe_urlopen(request: Request, *, timeout: float):
+    scheme = urlparse(request.full_url).scheme.lower()
+    if scheme not in {"http", "https"}:
+        raise URLError(f"refusing URL scheme {scheme!r}")
+    return urlopen(request, timeout=timeout)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- scheme is restricted to http/https above
 
 # Duplicated from ``dummy_orchestrator.py`` on purpose, same reasoning as
 # that module's own duplicated ``_NEEDLES``: this check is structurally
@@ -201,7 +209,7 @@ def look_up(kind: str) -> str | None:
 
     request = Request(url, headers={"User-Agent": "Forge-SimRunner/1.0"})
     try:
-        with urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
+        with _safe_urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
             if response.status != 200:
                 return None
             raw = response.read()
@@ -304,7 +312,7 @@ def _get(url: str, *, accept: str = "application/json", timeout: float = _TIMEOU
         return None
     request = Request(url, headers={"User-Agent": "Forge-SimRunner/1.0", "Accept": accept})
     try:
-        with urlopen(request, timeout=timeout) as response:
+        with _safe_urlopen(request, timeout=timeout) as response:
             if response.status != 200:
                 return None
             return response.read(1024 * 1024)
@@ -325,6 +333,9 @@ def _clip(text: str, limit: int = _MAX_EVIDENCE_CHARS) -> str:
 
 def parse_medlineplus(body: bytes) -> list[dict]:
     """MedlinePlus health-topic search XML → [{title, url, summary}]."""
+    probe = body[:8192].upper()
+    if b"<!DOCTYPE" in probe or b"<!ENTITY" in probe:
+        return []
     try:
         root = ET.fromstring(body)
     except (ET.ParseError, DefusedXmlException):
@@ -478,7 +489,7 @@ def _scout_remote(need: ResearchNeed) -> Evidence | None:
         headers["x-scout-key"] = key
     body = json.dumps({"query": need.query, "topic": need.topic}).encode()
     try:
-        with urlopen(Request(url, data=body, headers=headers, method="POST"), timeout=28) as response:
+        with _safe_urlopen(Request(url, data=body, headers=headers, method="POST"), timeout=28) as response:
             if response.status != 200:
                 return None
             brief = json.loads(response.read(512 * 1024))

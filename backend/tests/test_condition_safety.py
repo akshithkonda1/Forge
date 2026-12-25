@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core.condition_safety import contains_banned, decide, training_line
 

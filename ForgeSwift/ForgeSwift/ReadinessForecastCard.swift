@@ -78,13 +78,18 @@ struct ReadinessForecastCard: View {
                 }
             }
 
-            if let orchestrated = store.health.orchestratedPredictions, !compact {
+            if let orchestrated = store.health.orchestratedPredictions,
+               orchestrated.agreesWithPredictiveCoach(
+                predictedScore: forecast.predictedScore,
+                posture: forecast.posture.rawValue
+               ),
+               !compact {
                 let neuralOn = orchestrated.neuralGate?.active == true
                 VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
                     HStack {
-                        Text(neuralOn ? "ARIA · NEURAL + LOGIC" : "ARIA · LOGIC ENGINE")
+                        Text(orchestratedShadowLabel(orchestrated, neuralOn: neuralOn))
                             .font(HomeType.micro)
-                            .foregroundColor(neuralOn ? .vitality : .steel)
+                            .foregroundColor(neuralOn && orchestrated.shadowComparison?.promoted != false ? .vitality : .steel)
                             .tracking(0.8)
                         Spacer()
                         Text("\(orchestrated.modelsActive.count) models · \(Int((orchestrated.overallConfidence * 100).rounded()))%")
@@ -92,7 +97,7 @@ struct ReadinessForecastCard: View {
                             .monospacedDigit()
                             .foregroundColor(.textTertiary)
                     }
-                    Text(orchestrated.prioritizedAction)
+                    Text(orchestrated.homePriorityAction)
                         .font(HomeType.body)
                         .foregroundColor(.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -123,6 +128,16 @@ struct ReadinessForecastCard: View {
         .forgeContentCard(padding: compact ? ForgeLayout.compactCardPadding : ForgeLayout.cardPadding)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(forecastScoreLabel(forecast)) \(forecast.recommendation) \(budgets.headline). \(budgets.coachingLine)")
+    }
+
+    private func orchestratedShadowLabel(
+        _ orchestrated: PredictiveOrchestrationResponse,
+        neuralOn: Bool
+    ) -> String {
+        if orchestrated.shadowComparison?.promoted == false {
+            return "ARIA · BASELINE"
+        }
+        return neuralOn ? "ARIA · NEURAL + LOGIC" : "ARIA · LOGIC ENGINE"
     }
 
     private func forecastScoreLabel(_ forecast: ReadinessForecastEngine.Forecast) -> String {

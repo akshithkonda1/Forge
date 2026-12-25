@@ -3,7 +3,9 @@ import os
 import pathlib
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine  # noqa: E402
 from services import provider_capabilities as caps  # noqa: E402

@@ -39,6 +39,11 @@ struct AriaResponse: Codable, Equatable {
     /// Voice-first safety session: voice on/off, the triage question's reply
     /// topic, and the relationship check-in. Nil on ordinary coaching.
     var safety: AriaSafetySession? = nil
+    /// Backend / chat escalation. `trigger_emergency_sos` opens the tap-to-call sheet.
+    var wantsEscalation: Bool? = nil
+    var clientAction: String? = nil
+    var emergencyEscalation: Bool? = nil
+    var emergencyProvenance: AriaVitalProvenance? = nil
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version"
@@ -60,6 +65,10 @@ struct AriaResponse: Codable, Equatable {
         case toolCallsMadeCamel = "toolCallsMade"
         case guidanceBand = "guidance_band"
         case safety
+        case wantsEscalation = "wants_escalation"
+        case clientAction = "client_action"
+        case emergencyEscalation = "emergency_escalation"
+        case emergencyProvenance = "emergency_provenance"
     }
 
     init(
@@ -141,6 +150,11 @@ struct AriaResponse: Codable, Equatable {
         guidanceBand = try c.decodeIfPresent(String.self, forKey: .guidanceBand)
         // A malformed safety block must never cost the user the reply itself.
         safety = try? c.decodeIfPresent(AriaSafetySession.self, forKey: .safety)
+        wantsEscalation = try c.decodeIfPresent(Bool.self, forKey: .wantsEscalation)
+        clientAction = try c.decodeIfPresent(String.self, forKey: .clientAction)
+        emergencyEscalation = try c.decodeIfPresent(Bool.self, forKey: .emergencyEscalation)
+        emergencyProvenance = try? c.decodeIfPresent(AriaVitalProvenance.self, forKey: .emergencyProvenance)
+        if wantsEscalation == nil { wantsEscalation = emergencyEscalation }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -162,6 +176,10 @@ struct AriaResponse: Codable, Equatable {
         try c.encodeIfPresent(toolCallsMade, forKey: .toolCallsMade)
         try c.encodeIfPresent(guidanceBand, forKey: .guidanceBand)
         try c.encodeIfPresent(safety, forKey: .safety)
+        try c.encodeIfPresent(wantsEscalation, forKey: .wantsEscalation)
+        try c.encodeIfPresent(clientAction, forKey: .clientAction)
+        try c.encodeIfPresent(emergencyEscalation, forKey: .emergencyEscalation)
+        try c.encodeIfPresent(emergencyProvenance, forKey: .emergencyProvenance)
     }
 
     /// Best single line for the voice orb: the dedicated prose summary when the
@@ -304,6 +322,10 @@ struct AriaChatRequest: Codable {
     var agent: String? = nil
     /// Every specialist on this turn. One live call covers the list.
     var agents: [String]? = nil
+    /// Boolean flag only — never raw HealthKit samples.
+    var cardiacEmergency: Bool? = nil
+    var cardiacEmergencyKind: String? = nil
+    var cardiacEmergencyProvenance: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
@@ -315,6 +337,9 @@ struct AriaChatRequest: Codable {
         case mode
         case agent
         case agents
+        case cardiacEmergency = "cardiac_emergency"
+        case cardiacEmergencyKind = "cardiac_emergency_kind"
+        case cardiacEmergencyProvenance = "cardiac_emergency_provenance"
     }
 }
 

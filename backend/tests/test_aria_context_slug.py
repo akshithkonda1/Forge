@@ -11,7 +11,9 @@ import hashlib
 import inspect
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from services.aria_context import _slug  # noqa: E402
 

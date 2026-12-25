@@ -726,6 +726,16 @@ struct NutritionTargetsEditorView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save(); dismiss() }.foregroundColor(.ember)
                 }
+                // Number pads have no Return key, so give them a way down.
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder),
+                            to: nil, from: nil, for: nil
+                        )
+                    }
+                }
             }
             .onAppear { load() }
         }

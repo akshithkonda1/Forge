@@ -104,6 +104,12 @@ public enum ForgeHealthQueries {
     }
 
     public static func latestRestingHR(store: HKHealthStore) async -> Double? {
+        await latestRestingHRSample(store: store)?.value
+    }
+
+    /// Resting HR with the sample's own `endDate`. Callers that evaluate
+    /// freshness must use this date — never a temperature timestamp or `Date()`.
+    public static func latestRestingHRSample(store: HKHealthStore) async -> (value: Double, date: Date)? {
         let samples = await quantitySamples(
             store: store,
             type: HKQuantityType(.restingHeartRate),
@@ -111,7 +117,11 @@ public enum ForgeHealthQueries {
             limit: 1,
             ascending: false
         )
-        return samples.first?.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
+        guard let sample = samples.first else { return nil }
+        return (
+            sample.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute())),
+            sample.endDate
+        )
     }
 
     public static func restingHRBaseline(store: HKHealthStore, days: Int = 30) async -> Double? {

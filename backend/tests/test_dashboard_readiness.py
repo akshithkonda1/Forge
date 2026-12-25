@@ -10,7 +10,9 @@ from __future__ import annotations
 import unittest
 from datetime import date
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import readiness_calculator as rc  # noqa: E402
 from services import readiness, scoring  # noqa: E402

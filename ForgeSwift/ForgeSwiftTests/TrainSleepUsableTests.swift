@@ -668,6 +668,7 @@ final class TrainSleepUsableTests: XCTestCase {
     }
 }
 
+@MainActor
 final class LifestyleWellbeingHeroTests: XCTestCase {
 
     func testQualityOfLifeAverageRounds() {

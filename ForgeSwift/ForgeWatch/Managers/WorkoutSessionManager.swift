@@ -51,6 +51,7 @@ final class WorkoutSessionManager {
     private(set) var countdownRemaining: Int?
     /// Latest coaching cue — shown quietly under the metrics, never modal.
     private(set) var coachingCue: String?
+    private(set) var cardiacSafetyPrompt: String?
     private(set) var summary: Summary?
 
     static let countdownSeconds = 3
@@ -164,6 +165,7 @@ final class WorkoutSessionManager {
             // disagree, and the second one is what everything downstream reads.
             let startedAt = Date()
             sessionStartedAt = startedAt
+            _ = WorkoutCardiacSession.begin(startedAt: startedAt)
             session.startActivity(with: startedAt)
             try await builder.beginCollection(at: startedAt)
             countdownRemaining = nil
@@ -174,6 +176,7 @@ final class WorkoutSessionManager {
             // Session couldn't start (auth, simulator quirks). Land back
             // in idle with a calm cue rather than a dead screen.
             WatchHKLiveSession.workoutRunning = false
+            WorkoutCardiacSession.clear()
             sessionStartedAt = nil
             countdownRemaining = nil
             phase = .idle
@@ -196,6 +199,21 @@ final class WorkoutSessionManager {
             let previous = currentZone?.zone
             currentZone = zone
             maybeCoach(zone: zone, previousZone: previous)
+            if (phase == .active || phase == .resting || phase == .paused),
+               let sessionID = WorkoutCardiacSession.current() ?? sessionStartedAt.map({
+                WorkoutCardiacSession.begin(startedAt: $0)
+            }) {
+                WatchCardiacEmergencyBridge.considerWorkoutHistory(
+                    hrSamples.map { Int($0.rounded()) },
+                    ageYears: WatchCardiacEmergencyBridge.ageYears(),
+                    sampledAt: Date(),
+                    sessionID: sessionID
+                )
+            }
+            if let emergency = WatchCardiacEmergencyStore.shared.active {
+                cardiacSafetyPrompt = emergency.title
+                coachingCue = "Stop. \(emergency.honestLimitation)"
+            }
         }
         if let calories = update.activeCalories {
             activeCalories = calories
@@ -358,6 +376,8 @@ final class WorkoutSessionManager {
                 saved = false
             }
         }
+        WatchCardiacEmergencyBridge.resetAfterWorkout()
+        WorkoutCardiacSession.clear()
         session = nil
         builder = nil
         builderDelegate = nil
@@ -377,6 +397,7 @@ final class WorkoutSessionManager {
             debrief: debriefText(dominantZone: dominantZone, duration: duration),
             savedToHealth: saved
         )
+        hrSamples = []
         phase = .summary
         WKInterfaceDevice.current().play(.success)
 
@@ -493,6 +514,9 @@ final class WorkoutSessionManager {
         // The builder knows when it really started; deriving it from elapsed
         // would place the start after every pause the session already took.
         sessionStartedAt = builder.startDate ?? Date().addingTimeInterval(-builder.elapsedTime)
+        if let sessionStartedAt {
+            _ = WorkoutCardiacSession.begin(startedAt: sessionStartedAt)
+        }
         phase = recovered.state == .paused ? .paused : .active
         coachingCue = "Picked your session back up where it left off."
         startTicker()

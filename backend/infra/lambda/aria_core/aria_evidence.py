@@ -395,7 +395,6 @@ def detect_pattern(
 
     # --- Negative cluster without a named clinical pattern ------------------
     if negative and stance in ("", "protect", "proceed"):
-        driver = negative[0]
         candidates.append(
             EvidencePattern(
                 key="protect_cluster",

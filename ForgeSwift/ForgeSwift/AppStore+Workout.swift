@@ -57,6 +57,8 @@ extension AppStore {
         self.workout.currentExerciseIndex = 0
         self.workout.currentSet = 1
         self.workout.isWorkoutActive = true
+        // A new session must not inherit a clock left behind by a killed workout.
+        _ = WorkoutCardiacSession.begin(startedAt: Date())
     }
 
     /// Open Train on today's plan without starting the session. Home and empty
@@ -97,6 +99,7 @@ extension AppStore {
         setLog: [PersistedSetLog] = []
     ) {
         self.workout.isWorkoutActive = false
+        WorkoutCardiacSession.clear()
         self.workout.currentExerciseIndex = 0
         self.workout.currentSet = 1
         

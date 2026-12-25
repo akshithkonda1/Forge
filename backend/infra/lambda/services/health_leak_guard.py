@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from http_responses import RouteError
-from storage import dynamodb, keys
+from storage import dynamodb
 
 HEALTH_KEYS = frozenset(
     {
@@ -36,7 +36,9 @@ HEALTH_KEYS = frozenset(
 
 CANARIES = frozenset({"188", "177", "11.7", "702", "99.3", "27", "ZeldaCanaryQuill"})
 
-HEALTH_SK_PREFIXES = ("METRIC#", "EMERGENCY#", "ARIA#BODY_SNAPSHOT")
+# EMERGENCY# rows are decision audits (severity, reasons, provenance). They
+# must not carry raw vital windows. METRIC# and body snapshots stay forbidden.
+HEALTH_SK_PREFIXES = ("METRIC#", "ARIA#BODY_SNAPSHOT")
 
 AUDIT_PK = "LEAK#AUDIT"
 BLOCK_KEY = {"pk": "LEAK#QUARANTINE", "sk": "BLOCK"}

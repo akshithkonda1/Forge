@@ -8,7 +8,7 @@ carries at least one actionable recommendation.
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 from ..backend_simulator.data_generator import ARIAContext
 from .aria_engine import ARIAResponse

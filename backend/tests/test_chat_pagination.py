@@ -7,7 +7,9 @@ import time
 import unittest
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from _dynamo import DynamoBackedMixin  # noqa: E402
 from handler import handler  # noqa: E402

@@ -22,7 +22,9 @@ import datetime as dt
 import json
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from handler import handler  # noqa: E402
 from aria_core import aria_engine  # noqa: E402

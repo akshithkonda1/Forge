@@ -6,7 +6,9 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from cycle_crypto import (  # noqa: E402
     CIPHER,

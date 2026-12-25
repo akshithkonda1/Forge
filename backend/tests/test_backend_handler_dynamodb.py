@@ -17,7 +17,9 @@ import unittest
 from unittest.mock import patch
 from decimal import Decimal
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 import test_backend_handler as base  # noqa: E402
 from _dynamo import DynamoBackedMixin  # noqa: E402
