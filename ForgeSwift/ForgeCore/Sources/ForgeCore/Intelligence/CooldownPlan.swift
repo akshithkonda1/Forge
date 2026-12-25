@@ -21,6 +21,25 @@ public enum CooldownPlan {
         WarmUpPlan.rankedAreas(areas).map(hold(for:)) + [breathing]
     }
 
+    /// Holds for the areas that carried the most load, so a chest-heavy session
+    /// opens on the chest even if more small muscles were used elsewhere.
+    /// Loads for the same area add up; non-finite or non-positive loads are ignored.
+    public static func make(loads: [(area: Area, load: Double)]) -> [Move] {
+        var order: [Area] = []
+        var total: [Area: Double] = [:]
+        for entry in loads where entry.load.isFinite && entry.load > 0 {
+            if total[entry.area] == nil { order.append(entry.area) }
+            total[entry.area, default: 0] += entry.load
+        }
+        let ranked = order.enumerated().sorted { lhs, rhs in
+            let l = total[lhs.element] ?? 0
+            let r = total[rhs.element] ?? 0
+            return l != r ? l > r : lhs.offset < rhs.offset
+        }.map(\.element)
+        guard !ranked.isEmpty else { return make(areas: []) }
+        return Array(ranked.prefix(WarmUpPlan.maxAreaMoves)).map(hold(for:)) + [breathing]
+    }
+
     public static func totalSeconds(_ moves: [Move]) -> Int { WarmUpPlan.totalSeconds(moves) }
 
     public static func hold(for area: Area) -> Move {

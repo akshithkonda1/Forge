@@ -33,11 +33,10 @@ struct WorkoutSummaryView: View {
     }
 
     private var cooldownMoves: [WarmUpPlan.Move] {
-        let ranked = data.muscleVolume
-            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
-            .compactMap { TargetMuscle(rawValue: $0.key) }
-            .map(WarmUpPreference.area(for:))
-        return CooldownPlan.make(areas: ranked)
+        let loads: [(area: WarmUpPlan.Area, load: Double)] = data.muscleVolume.compactMap { key, load in
+            TargetMuscle(rawValue: key).map { (area: WarmUpPreference.area(for: $0), load: load) }
+        }
+        return CooldownPlan.make(loads: loads.sorted { $0.load != $1.load ? $0.load > $1.load : $0.area.rawValue < $1.area.rawValue })
     }
 
     private var cooldownButton: some View {

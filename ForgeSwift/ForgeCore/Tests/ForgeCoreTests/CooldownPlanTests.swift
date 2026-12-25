@@ -46,4 +46,25 @@ final class CooldownPlanTests: XCTestCase {
     func testWarmUpStillRanksTheSameWay() {
         XCTAssertEqual(WarmUpPlan.make(areas: [.hips, .back, .core]).map(\.id), ["pulse", "hips", "back", "core"])
     }
+
+    func testTheHeaviestAreaComesFirstNoMatterHowManyMusclesMapToIt() {
+        // One chest muscle with a big load, three small arm muscles.
+        let loads: [(area: WarmUpPlan.Area, load: Double)] = [
+            (.arms, 1), (.arms, 1), (.arms, 1), (.chest, 9),
+        ]
+        XCTAssertEqual(CooldownPlan.make(loads: loads).map(\.id), ["chest", "arms", "breathe"])
+    }
+
+    func testLoadsForOneAreaAddUpAndTheListIsCappedAtThree() {
+        let loads: [(area: WarmUpPlan.Area, load: Double)] = [
+            (.legs, 2), (.core, 3), (.back, 4), (.arms, 5), (.legs, 4),
+        ]
+        XCTAssertEqual(CooldownPlan.make(loads: loads).map(\.id), ["legs", "arms", "back", "breathe"])
+    }
+
+    func testBadLoadsAreIgnoredAndNothingLeftFallsBack() {
+        let bad: [(area: WarmUpPlan.Area, load: Double)] = [(.chest, .nan), (.back, -2), (.legs, 0), (.core, .infinity)]
+        XCTAssertEqual(CooldownPlan.make(loads: bad).map(\.id), ["shoulders", "hips", "breathe"])
+        XCTAssertEqual(CooldownPlan.make(loads: []).map(\.id), ["shoulders", "hips", "breathe"])
+    }
 }

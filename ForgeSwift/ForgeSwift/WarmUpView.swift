@@ -9,6 +9,7 @@ struct WarmUpView: View {
     struct Style {
         var heading = "Warm up"
         var skipTitle = "Skip warm-up"
+        var skipHint = "Starts your session now."
         var doneTitle = "All warm"
         var doneBody = "You're warm. Start whenever you're ready."
         var finishTitle = "Start session"
@@ -20,6 +21,7 @@ struct WarmUpView: View {
         static let cooldown = Style(
             heading: "Cool down",
             skipTitle: "Skip cooldown",
+            skipHint: "Closes the cooldown and returns to your summary.",
             doneTitle: "All done",
             doneBody: "That's the session, finished well. Drink some water.",
             finishTitle: "Done",
@@ -62,7 +64,7 @@ struct WarmUpView: View {
                     .font(HomeType.label)
                     .foregroundStyle(Color.textSecondary)
                     .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
-                    .accessibilityHint("Starts your session now.")
+                    .accessibilityHint(style.skipHint)
             }
 
             Spacer(minLength: 0)
