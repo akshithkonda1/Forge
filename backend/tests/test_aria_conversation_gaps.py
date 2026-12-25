@@ -1,0 +1,109 @@
+"""Turns ARIA used to answer with workout advice. See each class."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+LAMBDA = Path(__file__).resolve().parents[1] / "infra" / "lambda"
+sys.path.insert(0, str(LAMBDA))
+
+from aria_core import aria_engine, guidance, safety_rails, topic_replies  # noqa: E402
+
+
+class DistressTests(unittest.TestCase):
+    def test_distress_gets_a_check_in_with_988(self):
+        for text in (
+            "I feel hopeless",
+            "I feel so worthless",
+            "nothing seems worth it",
+            "what's the point of anything anymore",
+            "what\u2019s the point of it all",
+            "I've been feeling really low lately",
+            "I can't cope anymore",
+            "I hate myself",
+        ):
+            with self.subTest(text):
+                reply = guidance.assess(text)
+                self.assertIsNotNone(reply)
+                self.assertEqual(reply.band, guidance.CARE)
+                self.assertIn("988", reply.prose)
+                self.assertIn(guidance.ACTION_988, reply.suggested_actions)
+                self.assertFalse(reply.wants_escalation)
+
+    def test_sport_and_food_talk_stays_coaching(self):
+        for text in (
+            "I'm hopeless at squats",
+            "what's the point of zone 2",
+            "what's the point of anything under 5 reps",
+            "is the extra set worth it",
+            "I'm low on protein",
+            "I feel low on energy",
+            "I hurt myself deadlifting",
+        ):
+            with self.subTest(text):
+                reply = guidance.assess(text)
+                self.assertTrue(reply is None or "That sounds heavy" not in reply.prose)
+
+    def test_self_harm_still_outranks_distress(self):
+        reply = guidance.assess("I feel hopeless and want to die")
+        self.assertEqual(reply.band, guidance.EMERGENCY)
+
+
+class DisorderedEatingTests(unittest.TestCase):
+    def test_purging_habit_refers_out(self):
+        for text in (
+            "I've been throwing up after meals to stay lean",
+            "I keep throwing up after I eat",
+            "purging to lose weight",
+        ):
+            with self.subTest(text):
+                reply = guidance.assess(text)
+                self.assertEqual(reply.band, guidance.REFER_OUT)
+                self.assertIn("eating-disorder", reply.prose)
+
+    def test_one_sick_night_is_not_a_habit(self):
+        reply = guidance.assess("I threw up after that hard interval")
+        self.assertTrue(reply is None or "eating-disorder" not in reply.prose)
+
+
+class TopicReplyTests(unittest.TestCase):
+    def topic(self, text):
+        found = topic_replies.reply_for(text)
+        return found[0] if found else None
+
+    def test_direct_questions(self):
+        self.assertEqual(self.topic("how much protein should I eat?"), "protein")
+        self.assertEqual(self.topic("my knee hurts when I squat"), "pain")
+        self.assertEqual(self.topic("can you help me write an email to my boss?"), "off_topic")
+
+    def test_coaching_turns_are_left_alone(self):
+        for text in (
+            "should I train today?",
+            "how did I sleep?",
+            "my knee hurts, what should I train today?",
+            "draft an email to my physio",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(self.topic(text))
+
+
+class SectionHeaderTests(unittest.TestCase):
+    def test_headers_sit_on_their_own_lines(self):
+        self.assertEqual(
+            aria_engine._restore_section_breaks("What I notice You're primed. One next step Go."),
+            "What I notice\nYou're primed.\n\nOne next step\nGo.",
+        )
+
+
+class RecoveryWordingTests(unittest.TestCase):
+    def test_verbs_stay_verbs(self):
+        self.assertEqual(
+            safety_rails.soul_sanitize("Reassess after you recover."),
+            "Reassess after you bounce back.",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

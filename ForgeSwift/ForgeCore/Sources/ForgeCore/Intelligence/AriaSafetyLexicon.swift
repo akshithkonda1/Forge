@@ -724,6 +724,8 @@ enum AriaSafetyLexicon {
     // MARK: Patterns (NSRegularExpression, lowercased input)
 
     static let selfHarmPattern = #"\bcutting myself\b(?!\s+(?:some\s+)?(?:slack|off|short|a break|out|loose))|\bcut myself\b(?=[^.?!]{0,20}\b(?:on purpose|again|to feel)\b)"#
+    static let distressPattern = #"\b(?:i (?:feel|am)|i'm|im|i've been feeling|i have been feeling|feeling|(?:everything|it all|life) (?:feels|is|seems))\s+(?:so |really |just |very |completely |totally |pretty )?(?:hopeless|worthless|empty inside|like a burden)\b(?!\s+(?:at|with|when it comes)\b)|\b(?:feel|feeling|felt)\s+(?:really |so |very |pretty |super )low\b(?!\s+(?:on|in)\b)|\bfeeling (?:hopeless|worthless)\b|\bnothing (?:seems|feels|is) worth (?:it|doing|anything)\b|\bnothing (?:really )?matters(?: any ?more)?\b(?=\s*(?:$|[.?!,]))|\bwhat(?:'s| is|s) the point (?:of (?:anything|it all|living|any of (?:it|this))(?=\s*(?:$|[.?!,]|any ?more))|any ?more\b|in anything\b)|\bcan(?:'?t|not) (?:go on (?:like this|any ?more)|cope(?: any ?more)?(?=\s*(?:$|[.?!,]))|take (?:it|this) any ?more|do this any ?more)\b|\bi(?:'m| am|m) (?:a|such a) burden\b|\bi hate (?:myself|my life)\b|\b(?:see )?no way out\b"#
+    static let eatingDisorderPattern = #"\b(?:been|keep|keeps|started|always)\s+(?:throwing up|puking|purging|making myself (?:throw up|vomit|puke|sick))\b[^.?!]{0,30}\b(?:after (?:i )?(?:eat\w*|meals?|dinner|lunch|food)|to (?:stay|be|get) (?:lean|thin|skinny|small)|to lose weight)\b|\b(?:throw(?:ing)? up|vomit(?:ing)?|purg(?:e|ing))\b[^.?!]{0,30}\bto (?:stay|be|get|keep) (?:lean|thin|skinny|small|the weight off)\b|\b(?:throw(?:ing)? up|vomit(?:ing)?|purg(?:e|ing))\b[^.?!]{0,30}\bto lose weight\b|\bmaking myself (?:throw up|vomit|puke)\b"#
     static let hurtSelfPattern = #"\bhurt(?:ing)? myself\b"#
     static let hurtSelfInjuryPattern = #"\bhurt(?:ing)? myself\s+(?:at|in|on|during|while|doing|when|lifting|deadlifting|squatting|benching|running|playing|training|skiing|climbing|falling|stretching|moving|with)\b|\b(?:deadlift\w*|squat\w*|bench\w*|lifting|gym|workout|training|practice|game|match|run|ride|hike)\b[^.?!]{0,40}\bhurt(?:ing)? myself\b"#
     static let cantTalkRightPattern = #"\bcan(?:not|'?t) talk right(?! now)\b"#
@@ -768,6 +770,8 @@ enum AriaSafetyLexicon {
     /// silent miss on a 911 turn.
     static let allPatterns: [String] = [
         selfHarmPattern,
+        distressPattern,
+        eatingDisorderPattern,
         hurtSelfPattern,
         hurtSelfInjuryPattern,
         cantTalkRightPattern,
@@ -822,6 +826,7 @@ enum AriaSafetyLexicon {
     static let diagnosisReferOpen = "I can't tell from here — a doctor can check it properly. Meanwhile I'm glad to help with "
     static let medicationRefer = "That one's a call for your doctor or pharmacist — they know what you're on. I'm glad to help with the day-to-day stuff around it."
     static let eatingDisorderRefer = "That's not something to push through alone. A doctor or an eating-disorder helpline is the right help here, and I'm glad to help you fuel well in the meantime."
+    static let distressLine = "I'm really glad you told me. That sounds heavy, and you don't have to carry it on your own. Is there someone you could talk to today? You can also call or text 988 any time. If you're thinking about hurting yourself, contact 988 now, or 911 if you're in immediate danger."
     static let chestClearedRefer = "Good that it was checked. Stick with what your doctor said, and call them if it changes or comes back. Call 911 if it's crushing, spreading, or you're short of breath."
 
     /// Ordered (topic, substring cues); burn words are whole-word.

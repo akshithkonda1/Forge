@@ -53,6 +53,19 @@ _REPLACEMENTS = (
 )
 
 _RECOVERY_WORD = re.compile(r"(?i)\brecover(?:y|ies|ed|ing)?\b")
+_RECOVERY_SWAPS = {
+    "recover": "bounce back",
+    "recovers": "bounces back",
+    "recovered": "rested",
+    "recovering": "resting",
+}
+
+
+def _plain_recovery_word(match: re.Match[str]) -> str:
+    """The noun becomes "readiness"; verb forms stay verbs."""
+    return _RECOVERY_SWAPS.get(match.group(0).lower(), "readiness")
+
+
 _DIAGNOSE_WORD = re.compile(r"(?i)\bdiagnos\w*")
 _PRESCRIBE_WORD = re.compile(r"(?i)\bprescribe\w*")
 _TREAT_CURE = re.compile(r"(?i)\b(?:treat(?:ment)?|cure)\b")
@@ -160,7 +173,7 @@ def soul_sanitize(line: str) -> str:
         text = re.compile(re.escape(src), re.IGNORECASE).sub(dst, text)
     text = _DIAGNOSE_WORD.sub("notice", text)
     text = _PRESCRIBE_WORD.sub("suggest with a doctor", text)
-    text = _RECOVERY_WORD.sub("readiness", text)
+    text = _RECOVERY_WORD.sub(_plain_recovery_word, text)
     text = _restore_denials(text, held)
     return re.sub(r" {2,}", " ", text).strip()
 

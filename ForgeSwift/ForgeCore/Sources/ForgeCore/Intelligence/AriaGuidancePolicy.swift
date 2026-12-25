@@ -147,6 +147,12 @@ public enum AriaGuidancePolicy {
             )
         }
 
+        // Distress with no self-harm words: careful band, with the safety copy.
+        if safetyBand == AriaSafetyBand.care, AriaSafetyTriage.isDistress(lower),
+           let decision = AriaSafetyTriage.assess(text) {
+            return AriaGuidanceDecision(band: .coachWithCare, matched: "distress", line: decision.prose)
+        }
+
         for entry in referOut where lower.contains(entry.needle) {
             return AriaGuidanceDecision(band: .referOut, matched: entry.needle, line: entry.line)
         }
