@@ -6,6 +6,8 @@ import ForgeCore
 /// something to say.
 struct WeeklyLookBackCard: View {
     @EnvironmentObject var store: AppStore
+    @State private var goals = WeeklyGoalStore.load()
+    @State private var showGoals = false
 
     private var week: WeeklyLookBack {
         Self.lookBack(sleep: store.health.sleepData, workouts: store.health.workoutHistory)
@@ -44,12 +46,36 @@ struct WeeklyLookBackCard: View {
                             }
                         )
                     }
+                    ForEach(goals.progress(sessions: current.sessions, minutes: current.activeMinutes)) { item in
+                        VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
+                            Text(item.kind == .sessions ? "Sessions goal" : "Active minutes goal")
+                                .font(HomeType.micro)
+                                .foregroundStyle(Color.textTertiary)
+                            ProgressView(value: item.fraction)
+                                .tint(item.isReached ? Color.vitality : Color.ember)
+                                .accessibilityHidden(true)
+                            Text(item.line)
+                                .font(HomeType.body)
+                                .foregroundStyle(Color.textSecondary)
+                                .forgeWrapping()
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    ForgeSecondaryButton(
+                        title: goals.isEmpty ? "Set a goal" : "Change goals",
+                        icon: "target",
+                        accent: .steel
+                    ) {
+                        showGoals = true
+                    }
                     ForgeSecondaryButton(title: "Talk it through with ARIA", icon: "bubble.left", accent: .steel) {
                         store.openChat(with: "Look back at my week with me, gently.", voice: false)
                     }
                 }
                 .forgeContentCard()
             }
+            .sheet(isPresented: $showGoals) { WeeklyGoalsSheet(goals: $goals) }
+            .onChange(of: goals) { _, new in WeeklyGoalStore.save(new) }
         }
     }
 
