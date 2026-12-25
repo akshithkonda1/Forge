@@ -65,6 +65,66 @@ final class ForgeTutorialTests: XCTestCase {
         XCTAssertEqual(state.beat, .home)
     }
 
+    func testEveryChapterOpensTheScreenItIsAbout() {
+        XCTAssertEqual(ForgeTutorial.Beat.welcome.place, .home)
+        XCTAssertEqual(ForgeTutorial.Beat.cycle.place, .home)
+        XCTAssertEqual(ForgeTutorial.Beat.hydration.place, .lifestyle)
+        XCTAssertEqual(ForgeTutorial.Beat.train.place, .train)
+        XCTAssertEqual(ForgeTutorial.Beat.aria.place, .aria)
+        XCTAssertEqual(ForgeTutorial.Beat.you.place, .you)
+        // The watch chapter and the close leave the person where they are.
+        XCTAssertEqual(ForgeTutorial.Beat.watchWidgets.place, .none)
+        XCTAssertEqual(ForgeTutorial.Beat.done.place, .none)
+    }
+
+    func testTryItTicksOffAndNeverMovesTheChapter() {
+        var state = ForgeTutorial.State(beat: .progress)
+        XCTAssertFalse(state.didTryIt(.progress))
+        let wrong = apply(state, .askedAria, 1)
+        XCTAssertFalse(wrong.state.didTryIt(.progress))
+        let done = apply(state, .focusedTile, 1)
+        XCTAssertTrue(done.state.didTryIt(.progress))
+        XCTAssertEqual(done.state.beat, .progress)
+        XCTAssertTrue(done.rewarded)
+        state = done.state
+        let again = apply(state, .focusedTile, 1)
+        XCTAssertEqual(again.state.doneTryIts, [.progress])
+        XCTAssertFalse(again.rewarded)
+        // Next still works whether or not the try-it was done.
+        XCTAssertEqual(apply(state, .acknowledge, 1).state.beat, .lifestyle)
+        XCTAssertEqual(apply(ForgeTutorial.State(beat: .progress), .acknowledge, 1).state.beat, .lifestyle)
+    }
+
+    func testOnlyAFewChaptersAskForAnything() {
+        let asked = ForgeTutorial.Beat.allCases.filter { $0.tryIt != nil }
+        XCTAssertEqual(asked, [.progress, .aria])
+        for beat in asked {
+            let tryIt = beat.tryIt!
+            for line in [tryIt.instruction, tryIt.doneLine] {
+                XCTAssertFalse(line.lowercased().contains("recovery"))
+                XCTAssertFalse(ForgeHealthPotential.containsBanned(line))
+            }
+        }
+    }
+
+    func testATourSavedBeforeTryItsExistedStillLoads() throws {
+        let old = """
+        {"beat":"sleep","nailStreak":0,"hesitateStreak":0,"usingDemoMosaic":false,
+         "rehint":false,"winPulse":3,"opening":"everyday","ariaPaused":false}
+        """
+        let state = try JSONDecoder().decode(ForgeTutorial.State.self, from: Data(old.utf8))
+        XCTAssertEqual(state.beat, .sleep)
+        XCTAssertEqual(state.doneTryIts, [])
+        var finished = try JSONDecoder().decode(
+            ForgeTutorial.State.self,
+            from: Data(old.replacingOccurrences(of: "\"sleep\"", with: "\"done\"").utf8)
+        )
+        XCTAssertTrue(finished.isComplete)
+        finished.doneTryIts = [.aria]
+        let round = try JSONDecoder().decode(ForgeTutorial.State.self, from: JSONEncoder().encode(finished))
+        XCTAssertEqual(round, finished)
+    }
+
     func testSkipNeverBlocksAndCompletesFromAnyBeat() {
         let mid = ForgeTutorial.State(beat: .train)
         let outcome = ForgeTutorial.apply(state: mid, gesture: .skip, latency: 0)

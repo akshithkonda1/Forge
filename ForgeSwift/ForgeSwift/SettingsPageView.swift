@@ -1195,7 +1195,7 @@ struct SettingsPageView: View {
                     icon: "square.grid.2x2",
                     iconColor: .vitality,
                     label: "Replay the tour",
-                    hint: "Walks each part of Forge once. Skip anytime."
+                    hint: "Shows a short card on each screen as you use it. Skip anytime."
                 ) { store.replayMosaicTutorial() }
                 if showsBackendURL {
                     SettingsHairline()
