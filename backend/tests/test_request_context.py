@@ -7,7 +7,9 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 import request_context  # noqa: E402
 import seed_data  # noqa: E402

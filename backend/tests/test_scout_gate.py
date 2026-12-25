@@ -6,7 +6,9 @@ import re
 import unittest
 from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from backend.scout.gate import (
     ACTION_911,

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from http_responses import RouteError
-from storage import dynamodb, keys
+from storage import dynamodb
 
 HEALTH_KEYS = frozenset(
     {

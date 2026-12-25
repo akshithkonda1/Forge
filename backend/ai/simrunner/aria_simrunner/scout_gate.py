@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 # Ported from AriaWebResearch.researchPhrases (Swift) — kept identical on
 # purpose so the two platforms trigger on the same turns. One list, ported

@@ -917,20 +917,50 @@ struct PredictiveOrchestrationRequest: Codable, Sendable {
         let asleepHours: Double
     }
 
+    struct CycleInput: Codable, Sendable {
+        let cycleLengths: [Int]
+        let bleedDurations: [Int]
+        let dayInCycle: Int?
+        let lastPeriodStart: String?
+        let asOfDate: String?
+        let isBleeding: Bool?
+        let hormonalContraception: Bool
+    }
+
+    struct LearnerInput: Codable, Sendable {
+        let tdAlpha: Double
+        let calibration: Double
+    }
+
+    struct CharacterProfileInput: Codable, Sendable {
+        let stance: String?
+        let experience: String?
+        let peopleEnergy: String?
+        let preferredSurfaces: [String]?
+        let quietMode: Bool?
+    }
+
     let sources: [String]
+    let sourceStatus: [String: String]?
     let neuralEnabled: Bool?
+    let shadowMode: Bool?
+    let privacyLocalOnly: Bool?
     let currentReadiness: Int
     let sleepMinutes: Int
     let sleepNeedMinutes: Int
     let hrvMs: Int
+    let hrvBaselineMs: Int?
     let restingHr: Int
+    let restingHrBaseline: Int?
     let todayStrain: Double
     let plannedStrain: Double
+    let acwr: Double?
     let stressLevel: Int?
     let isLutealPhase: Bool?
     let sleepNights: [SleepNightInput]
-    var cardiacEmergency: Bool? = nil
-    var cardiacEmergencyKind: String? = nil
+    let cycle: CycleInput?
+    let learner: LearnerInput?
+    let characterProfile: CharacterProfileInput?
 }
 
 struct PredictiveOrchestrationResponse: Codable, Sendable, Equatable {
@@ -969,7 +999,87 @@ struct PredictiveOrchestrationResponse: Codable, Sendable, Equatable {
         let melatoninOnsetHour: Double
     }
 
+    struct ReadinessForecastPayload: Codable, Sendable, Equatable {
+        let predictedScore: Int
+        let confidence: String
+        let posture: String
+    }
+
+    struct ShadowMetricsPayload: Codable, Sendable, Equatable {
+        let confidenceDelta: Double?
+        let predictedScoreDelta: Int?
+        let postureAgreement: Bool?
+        let actionAgreement: Bool?
+        let guardrailAlignment: Bool?
+    }
+
+    struct ShadowComparisonPayload: Codable, Sendable, Equatable {
+        let mode: String
+        let schemaVersion: String?
+        let agreement: Bool
+        let promoted: Bool
+        let promotionDecision: String
+        let divergenceReasons: [String]
+        let metrics: ShadowMetricsPayload?
+        let neuralContribution: String?
+    }
+
+    struct HomeDirectivePayload: Codable, Sendable, Equatable {
+        let headline: String?
+        let posture: String?
+        let predictedScore: Int?
+        let priorityAction: String?
+        let guardrail: String?
+    }
+
+    struct TrainDirectivePayload: Codable, Sendable, Equatable {
+        let sessionType: String?
+        let targetZone: Int?
+        let intensityCap: String?
+        let directive: String?
+        let guardrail: String?
+    }
+
+    struct SleepDirectivePayload: Codable, Sendable, Equatable {
+        let action: String?
+        let directive: String?
+        let guardrail: String?
+    }
+
+    struct ChatDirectivePayload: Codable, Sendable, Equatable {
+        let posture: String?
+        let focus: String?
+        let stance: String?
+        let guardrailActive: Bool?
+        let privacySafe: Bool?
+    }
+
+    struct SurfaceDirectivesPayload: Codable, Sendable, Equatable {
+        let home: HomeDirectivePayload?
+        let train: TrainDirectivePayload?
+        let sleep: SleepDirectivePayload?
+        let chat: ChatDirectivePayload?
+    }
+
+    struct ProactiveTaskPayload: Codable, Sendable, Equatable {
+        let id: String
+        let kind: String
+        let surface: String
+        let agent: String
+        let priority: Int
+        let action: String?
+        let guardrail: String?
+        let reason: String?
+    }
+
+    struct AgenticHarnessPayload: Codable, Sendable, Equatable {
+        let directives: SurfaceDirectivesPayload?
+        let proactiveTasks: [ProactiveTaskPayload]?
+    }
+
     let schemaVersion: String
+    let orchestratorVersion: String?
+    let neuralWeightVersion: String?
     let executionMode: String?
     let modelsActive: [String]
     let overallConfidence: Double
@@ -980,6 +1090,32 @@ struct PredictiveOrchestrationResponse: Codable, Sendable, Equatable {
     let logicalInference: LogicalInferencePayload?
     let circadian: CircadianPayload?
     let learnerState: LearnerStatePayload
+    let readinessForecast: ReadinessForecastPayload?
+    let shadowComparison: ShadowComparisonPayload?
+    let agenticHarness: AgenticHarnessPayload?
+
+    var homePriorityAction: String {
+        if let home = agenticHarness?.directives?.home?.priorityAction, !home.isEmpty {
+            return home
+        }
+        if let homeTask = agenticHarness?.proactiveTasks?.first(where: { $0.surface == "home" })?.action,
+           !homeTask.isEmpty {
+            return homeTask
+        }
+        return prioritizedAction
+    }
+
+    /// Client-side promotion safety: keep PredictiveCoach authoritative unless
+    /// the orchestrated forecast stays inside the same score/posture band.
+    func agreesWithPredictiveCoach(
+        predictedScore: Int,
+        posture: String,
+        maxScoreDelta: Int = 3
+    ) -> Bool {
+        guard let forecast = readinessForecast else { return true }
+        if forecast.posture != posture { return false }
+        return abs(forecast.predictedScore - predictedScore) <= maxScoreDelta
+    }
 }
 
 extension AriaService {

@@ -1,10 +1,10 @@
 import json
 import os
-import sys
 import unittest
-from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine  # noqa: E402
 from aria_core.aria_engine import (  # noqa: E402

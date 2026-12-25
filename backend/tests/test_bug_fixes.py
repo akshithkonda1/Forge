@@ -8,13 +8,13 @@ import inspect
 import json
 import os
 import re
-import sys
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine  # noqa: E402
 from aria_core.aria_engine import (  # noqa: E402

@@ -211,6 +211,7 @@ struct NutritionDatabaseView: View {
                 .foregroundStyle(Color.textTertiary)
                 .accessibilityHidden(true)
             TextField("Search restaurants or items…", text: $searchText)
+                .submitLabel(.search)
                 .font(HomeType.body)
                 .foregroundStyle(Color.textPrimary)
                 .textInputAutocapitalization(.never)

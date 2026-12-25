@@ -25,7 +25,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 BACKEND = Path(__file__).resolve().parents[1]
 LAMBDA_ROOT = BACKEND / "infra" / "lambda"

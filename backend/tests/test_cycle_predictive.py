@@ -7,7 +7,9 @@ import os
 import re
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import predictive  # noqa: E402
 from handler import handler  # noqa: E402

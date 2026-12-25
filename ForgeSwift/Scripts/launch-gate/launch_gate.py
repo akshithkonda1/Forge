@@ -38,11 +38,11 @@ Checks (thresholds in thresholds.env only):
 
 Any failed check, or any measurement that cannot be taken, fails the gate.
 """
-import json, math, os, plistlib, re, struct, subprocess, sys, threading, time, zlib
+import json, math, os, plistlib, re, struct, subprocess, sys, tempfile, threading, time, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUNDLE = "com.forge.ForgeSwift"
-OUT = os.environ.get("LAUNCH_GATE_OUT", "/tmp/launch-gate")
+OUT = os.environ.get("LAUNCH_GATE_OUT", os.path.join(tempfile.gettempdir(), "launch-gate"))
 # Only the kernel traps themselves; wrappers (mach_msg_overwrite, mach_msg2_internal)
 # sit above the trap in the same stack and would double-count idle.
 IDLE_FRAMES = ("mach_msg2_trap", "mach_msg_trap")

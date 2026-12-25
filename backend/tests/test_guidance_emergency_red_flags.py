@@ -16,7 +16,9 @@ from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import state_read  # noqa: E402
 from aria_core import aria_engine  # noqa: E402

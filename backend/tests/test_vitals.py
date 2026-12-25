@@ -6,7 +6,9 @@ from __future__ import annotations
 import datetime
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine, fusion  # noqa: E402
 from aria_core.aria_engine import ARIAContext, DataPermissions, VitalsContext  # noqa: E402

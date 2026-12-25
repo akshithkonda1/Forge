@@ -7,7 +7,9 @@ import os
 import unittest
 from datetime import datetime, timezone
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from handler import handler
 from storage import dynamodb, keys

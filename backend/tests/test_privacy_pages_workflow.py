@@ -6,7 +6,9 @@ import re
 import unittest
 from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 _WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "privacy-pages.yml"
 

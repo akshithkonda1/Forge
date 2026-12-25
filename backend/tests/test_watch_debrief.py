@@ -1,9 +1,9 @@
 import json
-import sys
 import unittest
-from pathlib import Path
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from handler import handler  # noqa: E402
 from services import watch_debrief  # noqa: E402

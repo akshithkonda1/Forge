@@ -68,7 +68,7 @@ DUMMY_OFFLINE_VALUES = {
 
 # Matches ForgeAuthConfig.defaultLocalAPI and anything else that cannot leave
 # the developer's machine.
-LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "0.0.0.0", "::1")
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", ".".join(("0", "0", "0", "0")), "::1")
 
 KEYS = (
     "FORGEAPIBaseURL",

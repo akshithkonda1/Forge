@@ -285,7 +285,7 @@ struct SleepSoundsTab: View {
                         Text(preset.title)
                             .font(HomeType.status)
                             .foregroundStyle(Color.textPrimary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                         ForgeChip(label: preset.category.rawValue, energy: preset.tint, selected: isActive)
                     }
                     Text(preset.subtitle)
@@ -542,12 +542,12 @@ struct SleepSoundsTab: View {
                     Text(pick.title)
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     if !meta.isEmpty {
                         Text(meta)
                             .font(HomeType.body)
                             .foregroundStyle(Color.textTertiary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
                 }
                 .layoutPriority(1)

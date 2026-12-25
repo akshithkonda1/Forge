@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import json
 import logging
 import os
@@ -277,9 +276,6 @@ class DummyOfflineEnforcementTests(unittest.TestCase):
             patches.append(patch.object(boto, "resource", side_effect=boom))
         else:
             patches.append(patch.dict(sys.modules, {"boto3": _Boto()}))
-        stacked = patches[0]
-        for extra in patches[1:]:
-            stacked = stacked
         with patch("socket.socket", side_effect=boom), patch(
             "socket.create_connection", side_effect=boom
         ), patch("socket.getaddrinfo", side_effect=boom):

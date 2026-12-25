@@ -519,6 +519,7 @@ extension AppStore {
     /// Send a message through ARIA (remote when available, local fallback).
     func sendMessage(_ text: String, ariaPayload: String? = nil) async {
         guard !chat.isGeneratingResponse else { return }
+        recordTutorial(.askedAria)
         if session.isInAriaFirstBond, !session.hasCompletedAriaUseOnboarding {
             let turn = AriaFirstBond.advance(
                 beat: ariaFirstBondBeat,

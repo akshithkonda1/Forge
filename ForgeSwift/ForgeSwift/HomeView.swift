@@ -596,11 +596,11 @@ private struct HomeStudioSheet: View {
                             Text(aura.title)
                                 .font(HomeType.status)
                                 .foregroundStyle(Color.textPrimary)
-                                .lineLimit(1)
+                                .lineLimit(2)
                             Text(aura.subtitle)
                                 .font(HomeType.micro)
                                 .foregroundStyle(Color.textTertiary)
-                                .lineLimit(1)
+                                .lineLimit(2)
                         }
                         .padding(FDS.Spacing.sm)
                         .frame(maxWidth: .infinity, alignment: .leading)

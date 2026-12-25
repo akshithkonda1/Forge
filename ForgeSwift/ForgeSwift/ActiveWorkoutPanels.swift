@@ -443,7 +443,7 @@ struct PainLoggerPanel: View {
                 Text(exerciseName)
                     .font(HomeType.status)
                     .foregroundStyle(Color.textPrimary)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             ForgeIconButton(

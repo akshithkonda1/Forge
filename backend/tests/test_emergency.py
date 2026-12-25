@@ -12,7 +12,9 @@ import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from services import emergency as E  # noqa: E402
 from storage import dynamodb, keys  # noqa: E402

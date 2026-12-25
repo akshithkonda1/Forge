@@ -6,7 +6,9 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timezone
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine  # noqa: E402
 from services import daily_story  # noqa: E402

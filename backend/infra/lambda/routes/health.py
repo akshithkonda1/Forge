@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 from http_responses import RouteError, ok
-from services import normalization
-from storage import dynamodb, keys
 
 _VALID_METRIC_TYPES = {
     "steps",

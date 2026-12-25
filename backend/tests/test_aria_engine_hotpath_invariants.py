@@ -9,7 +9,9 @@ These are behavior locks, not timing assertions, so they are stable in CI.
 """
 import unittest
 
-import _bootstrap  # noqa: F401
+import _bootstrap
+
+_bootstrap.load()
 
 from aria_core import aria_engine as A  # noqa: E402
 

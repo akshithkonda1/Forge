@@ -210,12 +210,13 @@ extension AppStore {
         }
         learnFromFirstHealthConnectIfNeeded()
         health.lastMetricsRefresh = Date()
-        invalidatePredictiveCoachPicture()
-        Task { @MainActor in
-            await refreshOrchestratedPredictions()
-        }
         if !workout.isWorkoutActive, let plan = computed.plan {
             workout.todayWorkout = plan
+        }
+        invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
+        Task { @MainActor in
+            await refreshOrchestratedPredictions()
         }
         health.currentStreak = computed.streak
         DailyRefreshTrace.loadStates.append(.loaded)
@@ -226,12 +227,15 @@ extension AppStore {
     }
 
     func refreshOrchestratedPredictions() async {
+        orchestratedPredictionsGeneration += 1
+        let generation = orchestratedPredictionsGeneration
+        dropStaleOrchestratedPredictions()
         let sleepMinutes = health.dailyMetrics.totalSleep
         let iso = ISO8601DateFormatter()
         let sleepNights: [PredictiveOrchestrationRequest.SleepNightInput] = health.sleepData.prefix(14).compactMap { night -> PredictiveOrchestrationRequest.SleepNightInput? in
             guard night.totalHours > 0 else { return nil }
-            let end = night.wakeTime ?? ForgeDates.parse(night.date) ?? Date()
-            let start = night.bedTime ?? end.addingTimeInterval(-night.totalHours * 3600)
+            let end = night.wake ?? ForgeDates.parse(night.date) ?? Date()
+            let start = night.onset ?? end.addingTimeInterval(-night.totalHours * 3600)
             return PredictiveOrchestrationRequest.SleepNightInput(
                 start: iso.string(from: start),
                 end: iso.string(from: end),
@@ -239,29 +243,191 @@ extension AppStore {
             )
         }
         let cycle = MenstrualHealthStore.shared
-        let isLuteal: Bool? = cycle.settings.enabled ? (cycle.snapshot.phase == .luteal) : nil
+        // Match PredictiveCoach: luteal only when cycle sharing is on, and do
+        // not treat readiness.stressLevel (100 − recovery) as a self-report.
+        let isLuteal: Bool? = (cycle.settings.enabled && cycle.settings.shareWithAria)
+            ? (cycle.snapshot.phase == .luteal)
+            : nil
+        let sessions = health.workoutHistory.compactMap { entry -> TrainingLoadModel.Session? in
+            guard let date = WorkoutHistoryWindow.parseDate(entry.date) else { return nil }
+            return TrainingLoadModel.Session(
+                date: date,
+                durationMinutes: entry.duration,
+                intensityLevel: Self.strainIntensityLevel(entry.intensity)
+            )
+        }
+        let loadPicture = TrainingLoadModel.picture(sessions: sessions)
+        let todayStrain = loadPicture.days.last?.strain ?? 0
+        let plannedStrain: Double = {
+            guard let plan = workout.todayWorkout, !didTrainToday else { return 0 }
+            return TrainingLoadModel.Session(
+                date: Date(),
+                durationMinutes: plan.duration,
+                intensityLevel: Self.strainIntensityLevel(plan.intensity)
+            ).strain
+        }()
+        let hrvBaseline: Int? = {
+            if let personal = readinessHealthContext.hrvBaseline?.mean, personal > 0 {
+                return Int(personal.rounded())
+            }
+            guard let base = AriaContextStore.shared.lastObservedContext?.readiness.hrv30DayBaseline,
+                  base > 0 else { return nil }
+            return Int(base)
+        }()
+        let cycleInput: PredictiveOrchestrationRequest.CycleInput? = {
+            guard cycle.settings.enabled, cycle.settings.shareWithAria else { return nil }
+            let lengths = Array(cycle.snapshot.recentCycleLengths.suffix(12))
+            guard !lengths.isEmpty || cycle.snapshot.dayInCycle != nil else { return nil }
+            return PredictiveOrchestrationRequest.CycleInput(
+                cycleLengths: lengths,
+                bleedDurations: [],
+                dayInCycle: cycle.snapshot.dayInCycle,
+                lastPeriodStart: cycle.snapshot.lastPeriodStartDayKey,
+                asOfDate: cycle.snapshot.asOfDayKey,
+                isBleeding: cycle.snapshot.isCurrentlyBleeding,
+                hormonalContraception: cycle.settings.usesHormonalContraception
+            )
+        }()
+        let pictureForPersona = predictiveCoachPicture()
+        let sourceStatus = Self.orchestrationSourceStatus(
+            metricSources: health.metricSources,
+            landedMetricSources: health.landedMetricSources,
+            connectedDevices: profile.userProfile.connectedDevices,
+            connectionStatuses: health.connectionStatuses,
+            healthKitLive: health.healthKitLive
+        )
         let req = PredictiveOrchestrationRequest(
-            sources: health.metricSources,
+            sources: Self.orchestrationGrantedSources(sourceStatus),
+            sourceStatus: sourceStatus,
             neuralEnabled: !profile.quietMode,
+            shadowMode: true,
+            privacyLocalOnly: profile.quietMode,
             currentReadiness: health.readiness.hasScore ? health.readiness.overall : 0,
             sleepMinutes: sleepMinutes,
             sleepNeedMinutes: 480,
             hrvMs: health.dailyMetrics.hrv,
+            hrvBaselineMs: hrvBaseline,
             restingHr: health.dailyMetrics.restingHR,
-            todayStrain: workout.todayWorkout.map { Double($0.duration) / 10.0 } ?? 0,
-            plannedStrain: 0,
-            stressLevel: health.readiness.hasScore ? health.readiness.stressLevel : nil,
+            restingHrBaseline: readinessHealthContext.restingHRBaseline.map { Int($0.mean.rounded()) },
+            todayStrain: todayStrain,
+            plannedStrain: plannedStrain,
+            acwr: loadPicture.acwr,
+            stressLevel: nil,
             isLutealPhase: isLuteal,
             sleepNights: sleepNights,
-            cardiacEmergency: health.activeCardiacEmergency != nil,
-            cardiacEmergencyKind: health.activeCardiacEmergency?.kind.rawValue
+            cycle: cycleInput,
+            learner: health.orchestratedPredictions.map {
+                PredictiveOrchestrationRequest.LearnerInput(
+                    tdAlpha: $0.learnerState.tdAlpha,
+                    calibration: $0.learnerState.calibration
+                )
+            },
+            characterProfile: PredictiveOrchestrationRequest.CharacterProfileInput(
+                stance: pictureForPersona.working.stance.rawValue,
+                experience: profile.userProfile.experienceLevel.rawValue,
+                peopleEnergy: pictureForPersona.hobby.peopleEnergy.rawValue,
+                preferredSurfaces: ["home", "train", "sleep", "chat"],
+                quietMode: profile.quietMode
+            )
         )
-        if health.activeCardiacEmergency != nil {
-            health.orchestratedPredictions = nil
-            return
+        let res = await AriaService.shared.orchestratePredictions(req)
+        guard generation == orchestratedPredictionsGeneration else { return }
+        if let res {
+            let picture = predictiveCoachPicture()
+            if res.agreesWithPredictiveCoach(
+                predictedScore: picture.forecast.predictedScore,
+                posture: picture.forecast.posture.rawValue
+            ) {
+                health.orchestratedPredictions = res
+            } else {
+                health.orchestratedPredictions = nil
+            }
+        } else {
+            dropStaleOrchestratedPredictions()
         }
-        if let res = await AriaService.shared.orchestratePredictions(req) {
-            health.orchestratedPredictions = res
+    }
+
+    /// Ready sources are the ones whose metrics have landed. A connected
+    /// provider that is only listed, or still syncing, stays held out of
+    /// neural fusion until it becomes ready.
+    static func orchestrationSourceStatus(
+        metricSources: [String],
+        landedMetricSources: [String] = [],
+        connectedDevices: [String],
+        connectionStatuses: [String: String] = [:],
+        healthKitLive: Bool
+    ) -> [String: String] {
+        var status: [String: String] = [:]
+        func mark(_ raw: String, as value: String) {
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return }
+            if let existing = status.keys.first(where: { sourceNamesMatch($0, name) }) {
+                if status[existing] == "ready" { return }
+                if value == "ready" || (status[existing] == "ingesting" && value != "ingesting") {
+                    status[existing] = value
+                }
+                return
+            }
+            status[name] = value
+        }
+
+        for source in landedMetricSources {
+            mark(source, as: "ready")
+        }
+        if healthKitLive {
+            mark("apple-health", as: "ready")
+        }
+        for source in metricSources {
+            mark(source, as: "ingesting")
+        }
+        for (provider, rawStatus) in connectionStatuses {
+            mark(provider, as: orchestrationConnectionStatus(rawStatus))
+        }
+        for id in HealthDeviceCatalog.migrateStoredIDs(connectedDevices) {
+            let name = HealthDeviceCatalog.device(matching: id)?.name ?? id
+            let alreadyListed = status.keys.contains {
+                sourceNamesMatch($0, name) || sourceNamesMatch($0, id)
+            }
+            if !alreadyListed {
+                mark(id, as: "ingesting")
+            }
+        }
+        return status
+    }
+
+    static func orchestrationGrantedSources(_ status: [String: String]) -> [String] {
+        let ready = status.keys.filter { status[$0] == "ready" }.sorted()
+        let heldOut = status.keys.filter { status[$0] != "ready" }.sorted()
+        return ready + heldOut
+    }
+
+    private static func sourceNamesMatch(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.caseInsensitiveCompare(rhs) == .orderedSame
+    }
+
+    private static func orchestrationConnectionStatus(_ raw: String?) -> String {
+        switch (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "ready":
+            return "ready"
+        case "pending":
+            return "pending"
+        case "failed", "error":
+            return "failed"
+        default:
+            return "ingesting"
+        }
+    }
+
+    /// Hide a stored orchestration strip once it no longer matches the
+    /// current on-device PredictiveCoach forecast.
+    func dropStaleOrchestratedPredictions() {
+        guard let current = health.orchestratedPredictions else { return }
+        let picture = predictiveCoachPicture()
+        if !current.agreesWithPredictiveCoach(
+            predictedScore: picture.forecast.predictedScore,
+            posture: picture.forecast.posture.rawValue
+        ) {
+            health.orchestratedPredictions = nil
         }
     }
 
@@ -831,6 +997,7 @@ extension AppStore {
             HealthKitManager.shared.installTestReadyHydration(milliliters: today.hydrationMl)
         }
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
         refreshBaselinePicture()
     }
 
@@ -1012,6 +1179,7 @@ extension AppStore {
             experience: profile.userProfile.experienceLevel
         )
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
     }
 
     /// Open a specific weekday (or yesterday) from the walking week.
@@ -1113,9 +1281,19 @@ extension AppStore {
             health.usingTestReadyHealthPack = false
         }
 
-        var sources = dashboard.dailyMetrics?.sources ?? []
+        var landed = dashboard.dailyMetrics?.sources ?? []
+        if health.healthKitLive { landed.insert("apple-health", at: 0) }
+        var landedSeen = Set<String>()
+        health.landedMetricSources = landed.filter { landedSeen.insert($0).inserted }
+
+        var connectionStatuses: [String: String] = [:]
+        for connection in dashboard.connections where !connection.provider.isEmpty {
+            connectionStatuses[connection.provider] = connection.status ?? "connected"
+        }
+        health.connectionStatuses = connectionStatuses
+
+        var sources = health.landedMetricSources
         sources.append(contentsOf: dashboard.connections.map(\.provider).filter { !$0.isEmpty })
-        if health.healthKitLive { sources.insert("apple-health", at: 0) }
         var seen = Set<String>()
         health.metricSources = sources.filter { seen.insert($0).inserted }
 
@@ -1175,6 +1353,7 @@ extension AppStore {
             }
         }
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
     }
 
     func applyCoachWorkoutPlan(_ plan: CloudCoachWorkoutPlan) {
@@ -1255,6 +1434,7 @@ extension AppStore {
         // Recalculate readiness based on new metrics
         recalculateReadiness()
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
         AriaLiveGroundingHub.shared.publish(from: self)
     }
 
@@ -1391,7 +1571,6 @@ extension AppStore {
         }
         health.sleepData = merged.values.sorted { $0.date > $1.date }
         HealthKitSleepService.shared.rememberSleepSignals(from: health.sleepData)
-        invalidatePredictiveCoachPicture()
         if session.isOnboarded, !needsForgePrep {
             Task { await SleepAlarmScheduler.sync(ForgeAlarmStore.shared.alarms, promptIfUndetermined: false) }
         }
@@ -1404,6 +1583,8 @@ extension AppStore {
         } else {
             refreshBaselinePicture()
         }
+        invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
     }
 
     /// Keyed by bedtime (yesterday) or by wake day (today): either is last night.
@@ -1423,6 +1604,7 @@ extension AppStore {
         // Recalculate readiness
         recalculateReadiness()
         invalidatePredictiveCoachPicture()
+        dropStaleOrchestratedPredictions()
     }
     
     // MARK: - Personal Records

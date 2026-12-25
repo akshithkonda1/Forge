@@ -18,7 +18,6 @@ Exit 1 on any finding.
 from __future__ import annotations
 
 import collections
-import glob
 import os
 import re
 import sys
