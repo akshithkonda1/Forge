@@ -301,6 +301,7 @@ struct ClinicalDataNonPHIView: View {
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
                 TextField("Brand, generic, disease, or archetype", text: $query)
+                    .submitLabel(.search)
                     .font(HomeType.body)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -536,7 +537,7 @@ struct ClinicalDataNonPHIView: View {
                             .font(HomeType.body)
                             .foregroundStyle(Color.textSecondary)
                             .multilineTextAlignment(.leading)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
                     if !facts.isEmpty {
                         Text(facts)

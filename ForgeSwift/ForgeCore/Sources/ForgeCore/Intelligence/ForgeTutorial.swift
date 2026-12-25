@@ -1,8 +1,10 @@
 import Foundation
 
-/// One-time tour of Forge. Not a scavenger hunt, and not a conversation.
-/// ARIA reads a fixed line for each chapter. Skip stays available. Replay
-/// lives in Settings.
+/// One-time tour of Forge, given while the person uses the app. Each chapter
+/// is a small card docked above the tab bar, on the real screen it talks
+/// about, so nothing is covered. A few chapters offer one small thing to try.
+/// Not a scavenger hunt, and not a conversation. ARIA reads a fixed line for
+/// each chapter. Skip stays available. Replay lives in Settings.
 public enum ForgeTutorial: Sendable {
 
     public static let storageKey = "forge.tutorial.tour.v4"
@@ -43,7 +45,7 @@ public enum ForgeTutorial: Sendable {
         }
 
         public var welcome: String {
-            "This is Forge. A short tour of each part of the app. Skip anytime."
+            "This is Forge. A short tour, one screen at a time, while you use it. Skip anytime."
         }
     }
 
@@ -164,6 +166,55 @@ public enum ForgeTutorial: Sendable {
         public var target: Target {
             self == .done ? .none : .acknowledge
         }
+
+        /// The screen this chapter talks about. The tour opens it, so the card
+        /// sits on the real thing. `none` leaves the person where they are.
+        public var place: Place {
+            switch self {
+            case .welcome, .home, .cycle: return .home
+            case .sleep: return .sleep
+            case .train: return .train
+            case .progress: return .progress
+            case .lifestyle, .hydration: return .lifestyle
+            case .aria: return .aria
+            case .you: return .you
+            case .watchWidgets, .done: return .none
+            }
+        }
+
+        /// One small thing to try on this screen, if the chapter has one.
+        /// Never required: Next works whether or not it was done.
+        public var tryIt: TryIt? {
+            switch self {
+            case .progress:
+                return TryIt(
+                    instruction: "Tap a square in the mosaic.",
+                    doneLine: "Nice. Each square is one part of your day.",
+                    gesture: .focusedTile
+                )
+            case .aria:
+                return TryIt(
+                    instruction: "Send ARIA anything. A simple hi works.",
+                    doneLine: "That's all it takes.",
+                    gesture: .askedAria
+                )
+            default:
+                return nil
+            }
+        }
+    }
+
+    /// Where a chapter lives in the app.
+    public enum Place: String, Sendable {
+        case home, sleep, train, progress, lifestyle, aria, you, none
+    }
+
+    /// A small optional action that a chapter invites, finished by a gesture
+    /// the app already sees. It never blocks Next.
+    public struct TryIt: Equatable, Sendable {
+        public var instruction: String
+        public var doneLine: String
+        public var gesture: Gesture
     }
 
     public enum Target: String, Sendable {
@@ -205,8 +256,31 @@ public enum ForgeTutorial: Sendable {
         public var winPulse: Int
         public var opening: Opening
         public var ariaPaused: Bool
+        /// Chapters whose "try it" the person did.
+        public var doneTryIts: [Beat]
 
         public var isComplete: Bool { beat == .done }
+
+        public func didTryIt(_ beat: Beat) -> Bool { doneTryIts.contains(beat) }
+
+        private enum CodingKeys: String, CodingKey {
+            case beat, nailStreak, hesitateStreak, usingDemoMosaic, rehint, winPulse, opening, ariaPaused, doneTryIts
+        }
+
+        /// Tours saved before "try it" existed have no `doneTryIts`. They
+        /// still load, so a finished tour does not start over.
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            beat = try c.decode(Beat.self, forKey: .beat)
+            nailStreak = try c.decode(Int.self, forKey: .nailStreak)
+            hesitateStreak = try c.decode(Int.self, forKey: .hesitateStreak)
+            usingDemoMosaic = try c.decode(Bool.self, forKey: .usingDemoMosaic)
+            rehint = try c.decode(Bool.self, forKey: .rehint)
+            winPulse = try c.decode(Int.self, forKey: .winPulse)
+            opening = try c.decode(Opening.self, forKey: .opening)
+            ariaPaused = try c.decode(Bool.self, forKey: .ariaPaused)
+            doneTryIts = try c.decodeIfPresent([Beat].self, forKey: .doneTryIts) ?? []
+        }
 
         public init(
             beat: Beat = .welcome,
@@ -216,7 +290,8 @@ public enum ForgeTutorial: Sendable {
             rehint: Bool = false,
             winPulse: Int = 0,
             opening: Opening = .everyday,
-            ariaPaused: Bool = false
+            ariaPaused: Bool = false,
+            doneTryIts: [Beat] = []
         ) {
             self.beat = beat
             self.nailStreak = nailStreak
@@ -226,6 +301,7 @@ public enum ForgeTutorial: Sendable {
             self.winPulse = winPulse
             self.opening = opening
             self.ariaPaused = ariaPaused
+            self.doneTryIts = doneTryIts
         }
     }
 
@@ -284,6 +360,14 @@ public enum ForgeTutorial: Sendable {
         if gesture == .skip {
             next.beat = .done
             return Outcome(state: next, rewarded: false, skippedAhead: false, rehint: false)
+        }
+
+        // Doing a chapter's small "try it" ticks it off. It never moves the
+        // chapter on its own.
+        if let tryIt = next.beat.tryIt, gesture == tryIt.gesture, !next.didTryIt(next.beat) {
+            next.doneTryIts.append(next.beat)
+            next.winPulse += 1
+            return Outcome(state: next, rewarded: true, skippedAhead: false, rehint: false)
         }
 
         // The tour advances only when the person taps Next. Tab visits,

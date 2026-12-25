@@ -105,6 +105,8 @@ enum TrainingEquipment: String, Codable, CaseIterable, Identifiable {
     case other = "Other"
 
     var id: String { rawValue }
+    /// The name a person sees and the coach reads back, e.g. "Home Gym".
+    var label: String { rawValue }
     var icon: String {
         switch self {
         case .commercialGym: return "building.2.fill"

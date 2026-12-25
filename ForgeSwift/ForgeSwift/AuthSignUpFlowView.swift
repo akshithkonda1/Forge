@@ -721,6 +721,15 @@ struct AuthSignUpFlowView: View {
             }
         }
         .font(ForgeFont.sans(.body))
+        .toolbar {
+            // The one-time code pad has no Return key.
+            if contentType == .oneTimeCode {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { accountFieldFocus = nil }
+                }
+            }
+        }
         .foregroundColor(.textPrimary)
         .padding(.horizontal, ForgeLayout.compactCardPadding)
         .padding(.vertical, ForgeLayout.tilePadding)

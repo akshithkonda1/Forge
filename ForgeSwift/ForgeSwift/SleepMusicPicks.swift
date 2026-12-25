@@ -814,7 +814,7 @@ struct MusicPickSheet: View {
                     Text([item.kindLabel, item.subtitle].compactMap { $0 }.joined(separator: " · "))
                         .font(HomeType.body)
                         .foregroundStyle(Color.textTertiary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
                 Spacer(minLength: ForgeLayout.pairGap)
             }
@@ -924,7 +924,7 @@ struct SleepMusicPickCard: View {
                     Text([pick.kindLabel, pick.subtitle].compactMap { $0 }.joined(separator: " · "))
                         .font(HomeType.body)
                         .foregroundStyle(Color.textTertiary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     if let range = session.countdownRange {
                         Text(timerInterval: range, countsDown: true)
                             .font(HomeType.micro)

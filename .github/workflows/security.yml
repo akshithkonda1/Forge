@@ -85,7 +85,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [python, actions]  # JS/TS is only k6 load tests + api-contracts.ts; Semgrep still covers them
+        # javascript-typescript stays in the matrix even though it is only the k6
+        # load tests + api-contracts.ts: main has a /language:javascript-typescript
+        # code-scanning configuration, and without a matching analysis GitHub
+        # warns on every PR that it "cannot determine the alerts introduced by this
+        # pull request". Semgrep also covers these files.
+        language: [python, actions, javascript-typescript]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -312,7 +317,8 @@ jobs:
           fail=0
           grep -rq "aws_cloudwatch_metric_alarm" backend/infra/ || { echo "::error::no CloudWatch alarms in backend/infra"; fail=1; }
           grep -rq "reserved_concurrent_executions" backend/infra/ || echo "::warning::no Lambda reserved concurrency caps found"
-          grep -rq "billing" backend/infra/alarms.tf || echo "::warning::no billing alarm in alarms.tf"
+          # Case-insensitive: the alarm is `estimated_charges` in namespace AWS/Billing.
+          grep -rqiE "aws/billing|estimatedcharges" backend/infra/alarms.tf || echo "::warning::no billing alarm in alarms.tf"
           exit $fail
 
       - name: tfsec

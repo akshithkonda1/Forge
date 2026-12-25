@@ -286,6 +286,19 @@ and the coach sidecar. It does not replace `readiness_forecast` or
 exposes it as `predictive`. Coach context exposes `predictiveModel` beside
 the existing picture tags.
 
+## Predictive orchestrator shadow mode
+
+`predictive_orchestrator.py` fuses the specialists with a context-gated
+MLP. `/intelligence/orchestrate` runs shadow mode by default: hybrid
+candidate vs `logical_only` baseline, promote only inside the tolerance
+band (`maxConfidenceDelta` 0.08, `maxPredictedScoreDelta` 3, posture /
+action / guardrail / training-guidance agreement). The harness dispatches
+capabilities through `agent_dispatch.py`, emits surface directives and
+proactive tasks, and keeps Claude/Grok slots on a local deterministic
+fallback. Versions: orchestrator `1.3.0`, neural weights `mlp-8-6-3.v1`,
+schema `1.3`, shadow contract `1.1`. Reproduce the side-by-side sample
+benchmark with `python3 backend/tools/benchmark_predictive_orchestrator_shadow.py`.
+
 ## What's still pending
 
 Everything mapped in `ARIA_INTELLIGENCE_PLAN.md` P0-6 has moved.

@@ -608,7 +608,7 @@ private struct AuthHookPageView: View {
         let score = readinessHigh ? 86 : 54
         let accent: Color = readinessHigh ? .vitality : .amber
         let status = readinessHigh ? "Green light" : "Ease off"
-        let sessionTitle = readinessHigh ? "Upper strength · 45 min" : "Active recovery · 25 min"
+        let sessionTitle = readinessHigh ? "Upper strength · 45 min" : "Easy mobility · 25 min"
         let sessionBody = readinessHigh
             ? "7h 42m sleep and steady HRV — cleared for heavy compounds, accessories optional."
             : "5h 18m sleep and elevated strain — heavy loads swapped for mobility and walk."

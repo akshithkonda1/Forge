@@ -78,7 +78,7 @@ struct ForgeAboutView: View {
     private func aboutAriaRow(_ title: String, _ body: String) -> some View {
         HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
             ARIAIdentityMark(state: .idle, mood: .energized, size: 28, amplitude: 0.25)
-                .frame(width: ForgeUX.iconSize, height: ForgeUX.iconSize)
+                .frame(width: ForgeLayout.iconWell, height: ForgeLayout.iconWell)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 Text(title)

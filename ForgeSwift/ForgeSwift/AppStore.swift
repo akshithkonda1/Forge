@@ -111,6 +111,7 @@ final class AppStore: ObservableObject {
             ariaPaused: session.mosaicTutorial.ariaPaused
         )
         persistMosaicTutorial()
+        session.tourAnnouncedBeat = nil
         navigation.activeTab = .home
     }
 
@@ -146,6 +147,9 @@ final class AppStore: ObservableObject {
     /// Bumps when a baseline picture is scheduled so a slower pass cannot
     /// overwrite a newer one. The math itself runs off the main thread.
     var baselineRefreshGeneration = 0
+    /// Bumps when an orchestration refresh starts so a slower response cannot
+    /// overwrite or clear a newer accepted result.
+    var orchestratedPredictionsGeneration = 0
     
     
     // MARK: - Private Properties
