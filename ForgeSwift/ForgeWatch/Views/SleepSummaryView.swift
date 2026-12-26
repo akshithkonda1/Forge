@@ -54,7 +54,7 @@ struct SleepSummaryView: View {
                                 .foregroundStyle(ForgePalette.textPrimary)
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
-                                .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                                .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                                 .foregroundStyle(ForgePalette.textTertiary)
                         }
                         Text(tonightDecision.briefingBeat)

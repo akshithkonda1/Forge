@@ -67,7 +67,7 @@ private struct SleepQualityComplicationView: View {
                 .widgetAccentable()
             } else {
                 Image(systemName: "bed.double.fill")
-                    .font(.system(size: ForgeDS.Icon.md))
+                    .forgeIconFont(ForgeDS.Icon.md)
             }
         }
         .accessibilityLabel(accessibilityText)
@@ -75,7 +75,7 @@ private struct SleepQualityComplicationView: View {
 
     private var corner: some View {
         Image(systemName: "bed.double.fill")
-            .font(.system(size: ForgeDS.Icon.lg, weight: .semibold))
+            .forgeIconFont(ForgeDS.Icon.lg, weight: .semibold)
             .foregroundStyle(ForgePalette.indigo)
             .widgetAccentable()
             .widgetLabel {
@@ -96,7 +96,7 @@ private struct SleepQualityComplicationView: View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "bed.double.fill")
-                    .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(ForgePalette.indigo)
                     .widgetAccentable()
                 Text(durationText.map { "Slept \($0)" } ?? "Sleep")

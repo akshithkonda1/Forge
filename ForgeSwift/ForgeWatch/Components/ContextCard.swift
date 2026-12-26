@@ -38,7 +38,7 @@ struct ContextCard: View {
                         .fill(accent.opacity(0.18))
                         .frame(width: 24, height: 24)
                     Image(systemName: systemImage)
-                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(accent)
                 }
                 Text(title)
@@ -48,7 +48,7 @@ struct ContextCard: View {
                 Spacer(minLength: 0)
                 if action != nil {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                         .foregroundStyle(ForgePalette.textTertiary)
                 }
             }
@@ -65,14 +65,7 @@ struct ContextCard: View {
                 .fill(ForgePalette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [accent.opacity(0.45), ForgePalette.border],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.9
-                        )
+                        .stroke(ForgePalette.border, lineWidth: 0.9)
                 )
         )
     }

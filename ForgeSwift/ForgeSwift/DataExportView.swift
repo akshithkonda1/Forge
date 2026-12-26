@@ -149,7 +149,7 @@ struct DataExportView: View {
     private var shareLabel: some View {
         HStack(spacing: FDS.Spacing.md) {
             Image(systemName: "square.and.arrow.up")
-                .font(.system(size: ForgeUX.icon, weight: .semibold))
+                .forgeIconFont(ForgeUX.icon, weight: .semibold)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Share file")
@@ -163,7 +163,7 @@ struct DataExportView: View {
             }
             Spacer(minLength: FDS.Spacing.sm)
             Image(systemName: "chevron.right")
-                .font(.system(size: FDS.Icon.sm, weight: .bold))
+                .forgeIconFont(FDS.Icon.sm, weight: .bold)
                 .accessibilityHidden(true)
         }
         .foregroundStyle(Color.white)

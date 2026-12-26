@@ -74,7 +74,7 @@ struct ForgeSecondaryButton: View {
                         .tint(accent)
                 } else if let icon {
                     Image(systemName: icon)
-                        .font(.system(size: ForgeUX.icon, weight: .semibold))
+                        .forgeIconFont(ForgeUX.icon, weight: .semibold)
                 }
                 Text(title)
                     // Body-medium like a row title: the small label style
@@ -119,7 +119,7 @@ struct ForgeChip: View {
         HStack(spacing: FDS.Spacing.xs) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .accessibilityHidden(true)
             }
             Text(label)
@@ -159,7 +159,7 @@ struct ForgeStatTile: View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                     .foregroundStyle(energy)
                     .accessibilityHidden(true)
             }
@@ -238,7 +238,7 @@ struct ForgeListRow: View {
             }
             if showChevron {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }
@@ -259,7 +259,7 @@ struct ForgeToast: View {
     var body: some View {
         HStack(spacing: FDS.Spacing.md) {
             Image(systemName: icon)
-                .font(.system(size: ForgeUX.icon, weight: .semibold))
+                .forgeIconFont(ForgeUX.icon, weight: .semibold)
                 .foregroundStyle(energy)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -344,7 +344,7 @@ struct ForgePermissionPrompt: View {
         VStack(alignment: .leading, spacing: FDS.Spacing.md) {
             HStack(spacing: FDS.Spacing.md) {
                 Image(systemName: systemImage)
-                    .font(.system(size: FDS.Icon.xl, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xl, weight: .semibold)
                     .foregroundStyle(accent)
                     .frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
@@ -373,7 +373,7 @@ struct ForgeErrorState: View {
     var body: some View {
         VStack(spacing: FDS.Spacing.md) {
             Image(systemName: "exclamationmark.circle")
-                .font(.system(size: FDS.Icon.xl, weight: .semibold))
+                .forgeIconFont(FDS.Icon.xl, weight: .semibold)
                 .foregroundStyle(ForgeProgressChrome.emberSteel)
             Text(title)
                 .font(ForgeType.title)
@@ -795,7 +795,7 @@ struct ForgeTextLink: View {
                     .font(HomeType.label)
                     .lineLimit(1)
                 Image(systemName: expanded == nil ? "chevron.right" : "chevron.down")
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .rotationEffect(.degrees(expanded == true ? 180 : 0))
                     .animation(reduceMotion ? nil : ForgeMotion.smooth, value: expanded)
                     .accessibilityHidden(true)
@@ -855,6 +855,43 @@ struct ForgeIconWell: View {
             Image(systemName: systemImage)
                 .font(.system(size: size * 0.44, weight: .semibold))
                 .foregroundStyle(tint)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A place's initials on a small tessera, where a logo would sit. Forge has no
+/// rights to other companies' marks, and an emoji standing in for a brand
+/// (a burger for every burger chain) reads as filler. Decorative: the name
+/// beside it is what VoiceOver reads.
+struct ForgeMonogramMark: View {
+    let name: String
+    var side: CGFloat = ForgeLayout.iconWell
+
+    @ScaledMetric(relativeTo: .subheadline) private var typeScale: CGFloat = 1
+
+    /// First letters of the first two words ("Raising Cane's" → "RC",
+    /// "Chipotle" → "C"). Punctuation-only words are skipped.
+    static func initials(for name: String) -> String {
+        let words = name
+            .split(whereSeparator: { $0.isWhitespace || $0 == "-" })
+            .compactMap { word in word.first(where: { $0.isLetter || $0.isNumber }) }
+        return String(words.prefix(2)).uppercased()
+    }
+
+    var body: some View {
+        let size = side * min(max(typeScale, 1), 1.4)
+        let shape = RoundedRectangle(cornerRadius: FDS.Radius.md, style: .continuous)
+        ZStack {
+            shape.fill(Color.surfaceElevated)
+            shape.strokeBorder(Color.borderHairline, lineWidth: ForgeUX.hairline)
+            Text(Self.initials(for: name))
+                .font(ForgeType.headline)
+                .foregroundStyle(Color.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(FDS.Spacing.xs)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -1430,7 +1467,7 @@ struct ForgeSegmentedControl<Value: Hashable>: View {
             HStack(spacing: FDS.Spacing.xs) {
                 if let icon = option.icon {
                     Image(systemName: icon)
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(isOn ? accent : Color.textTertiary)
                         .accessibilityHidden(true)
                 }
@@ -1496,7 +1533,7 @@ struct ForgeSheetHeader: View {
                 onClose()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: FDS.Icon.sm, weight: .bold))
+                    .forgeIconFont(FDS.Icon.sm, weight: .bold)
                     .foregroundStyle(Color.textSecondary)
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(Color.chipFill))

@@ -49,7 +49,7 @@ struct HydrationWidgetView: View {
                         .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     Image(systemName: "drop.fill")
-                        .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                         .foregroundStyle(tint)
                 }
                 .frame(width: 24, height: 24)

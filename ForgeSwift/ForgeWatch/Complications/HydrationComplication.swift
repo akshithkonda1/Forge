@@ -89,7 +89,7 @@ private struct HydrationComplicationView: View {
                     .rotationEffect(.degrees(-90))
                     .widgetAccentable()
                 Image(systemName: "drop.fill")
-                    .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(ForgePalette.steel)
             }
             .frame(width: 28, height: 28)
@@ -107,7 +107,7 @@ private struct HydrationComplicationView: View {
             Spacer(minLength: 0)
 
             Image(systemName: "drop.fill")
-                .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
+                .forgeIconFont(ForgeDS.Icon.sm, weight: .semibold)
                 .foregroundStyle(ForgePalette.steel)
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(Color.white.opacity(0.12)))

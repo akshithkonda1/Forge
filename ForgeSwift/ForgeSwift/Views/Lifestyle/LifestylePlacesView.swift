@@ -202,7 +202,7 @@ struct LifestylePlacesView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             HStack(alignment: .firstTextBaseline, spacing: ForgeLayout.rowGap) {
                 Image(systemName: location.isAuthorized ? "location.fill" : "location.slash")
-                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                     .foregroundStyle(location.isAuthorized ? Color.vitality : Color.warning)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
@@ -366,7 +366,7 @@ struct LifestylePlacesView: View {
                     .lineLimit(2)
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: showCatalog ? "chevron.up" : "chevron.down")
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }
@@ -682,7 +682,7 @@ private struct NearbyPlaceSheet: View {
                 .layoutPriority(1)
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: FDS.Icon.xl, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xl, weight: .semibold)
                     .foregroundStyle(Color.ember)
                     .accessibilityHidden(true)
             }

@@ -564,7 +564,7 @@ struct WakeReliabilityBanner: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: iconName)
-                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                     .foregroundStyle(Color.warning)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
@@ -686,7 +686,7 @@ struct AlarmTab: View {
                 .layoutPriority(1)
                 Spacer(minLength: ForgeLayout.pairGap)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
             }
@@ -773,7 +773,7 @@ struct NextAlarmHero: View {
                         .forgeWrapping()
                     HStack(spacing: FDS.Spacing.xs) {
                         Image(systemName: alarm.customTone?.icon ?? alarm.sound.icon)
-                            .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                            .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                             .foregroundStyle(Color.steel)
                             .accessibilityHidden(true)
                         Text(soundTitle)
@@ -1288,7 +1288,7 @@ struct AlarmEditorSheet: View {
             action()
         } label: {
             Image(systemName: playing ? "stop.circle.fill" : "play.circle.fill")
-                .font(.system(size: FDS.Icon.md))
+                .forgeIconFont(FDS.Icon.md)
                 .foregroundStyle(Color.steel)
                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                 .contentShape(Rectangle())
@@ -1315,7 +1315,7 @@ struct AlarmEditorSheet: View {
                     Spacer(minLength: ForgeLayout.pairGap)
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: FDS.Icon.md, weight: .semibold))
+                            .forgeIconFont(FDS.Icon.md, weight: .semibold)
                             .foregroundStyle(Color.steel)
                             .accessibilityHidden(true)
                     }

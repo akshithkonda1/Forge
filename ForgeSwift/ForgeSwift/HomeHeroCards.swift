@@ -717,7 +717,7 @@ private struct HomeHeroSecondaryActions: View {
             } label: {
                 HStack(spacing: FDS.Spacing.xs) {
                     Image(systemName: "leaf.fill")
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     Text("Lifestyle")
                         .font(HomeType.label)
                 }

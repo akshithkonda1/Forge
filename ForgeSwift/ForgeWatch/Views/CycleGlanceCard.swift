@@ -47,7 +47,7 @@ struct CycleGlanceCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: ForgeDS.Spacing.sm) {
                         Image(systemName: "circle.hexagonpath.fill")
-                            .font(.system(size: ForgeDS.Icon.xs))
+                            .forgeIconFont(ForgeDS.Icon.xs)
                             .foregroundStyle(ForgePalette.aurora)
                         Text(phase)
                             .font(ForgeFont.sans(12.5, weight: .semibold))

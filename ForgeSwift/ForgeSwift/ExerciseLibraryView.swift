@@ -255,7 +255,7 @@ struct ExerciseLibraryView: View {
                     .background(Capsule().fill(Color.chipFill))
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(Color.textMuted)
                     .rotationEffect(.degrees(open ? 0 : -90))
                     .animation(reduceMotion ? nil : ForgeMotion.smooth, value: open)
@@ -314,7 +314,7 @@ struct ExerciseLibraryView: View {
     private func compactTag(_ text: String, icon: String) -> some View {
         HStack(spacing: FDS.Spacing.xs) {
             Image(systemName: icon)
-                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                 .accessibilityHidden(true)
             Text(text)
                 .font(HomeType.micro)
@@ -502,7 +502,7 @@ struct ExerciseDetailSheet: View {
                     }
                     Spacer(minLength: FDS.Spacing.xs)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                         .foregroundStyle(Color.textMuted)
                         .accessibilityHidden(true)
                 }
@@ -570,7 +570,7 @@ struct ExerciseDetailSheet: View {
                         Text("Video fallback")
                             .font(HomeType.micro)
                         Image(systemName: "chevron.down")
-                            .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                            .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     }
                     .foregroundStyle(Color.textTertiary)
                     .padding(.vertical, FDS.Spacing.xs)

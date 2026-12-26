@@ -186,3 +186,43 @@ public enum ForgeType {
         ForgeFont.serif(size, italic: italic)
     }
 }
+
+
+// MARK: - Icons that follow Dynamic Type
+//
+// SF Symbols set with `.font(.system(size: FDS.Icon.sm))` stay at one size
+// while the text beside them grows with the reader's text size. This modifier
+// keeps the same token sizes at the default text size and scales them with
+// Dynamic Type, relative to `.body`, the way the system text styles do.
+//
+// Growth is capped at `maxScale` (the same 1.6x cap as `ForgeEmojiFont`) so a
+// glyph in a fixed circle or row can't crowd out its label at accessibility
+// sizes. The tab bar keeps its fixed icon on purpose: it uses the Large
+// Content Viewer instead, as the system tab bar does.
+
+public struct ForgeIconFont: ViewModifier {
+    /// Largest growth over the token size, at accessibility text sizes.
+    public static let maxScale: CGFloat = 1.6
+
+    private let base: CGFloat
+    private let weight: Font.Weight
+    @ScaledMetric private var scaled: CGFloat
+
+    public init(size: CGFloat, weight: Font.Weight = .regular) {
+        base = size
+        self.weight = weight
+        _scaled = ScaledMetric(wrappedValue: size, relativeTo: .body)
+    }
+
+    public func body(content: Content) -> some View {
+        content.font(.system(size: min(scaled, base * Self.maxScale), weight: weight))
+    }
+}
+
+extension View {
+    /// An SF Symbol at a Forge icon token (`FDS.Icon` / `ForgeDS.Icon`) that
+    /// grows with Dynamic Type. Use in place of `.font(.system(size:))`.
+    public func forgeIconFont(_ size: CGFloat, weight: Font.Weight = .regular) -> some View {
+        modifier(ForgeIconFont(size: size, weight: weight))
+    }
+}

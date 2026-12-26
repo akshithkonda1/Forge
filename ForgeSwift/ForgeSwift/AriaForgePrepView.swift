@@ -159,7 +159,7 @@ struct AriaForgePrepView: View {
     private func milestoneIndicator(isDone: Bool, isCurrent: Bool) -> some View {
         if isDone {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: FDS.Icon.md, weight: .semibold))
+                .forgeIconFont(FDS.Icon.md, weight: .semibold)
                 .foregroundStyle(Color.vitality)
                 .frame(width: FDS.Icon.lg, height: FDS.Icon.lg)
         } else if isCurrent {

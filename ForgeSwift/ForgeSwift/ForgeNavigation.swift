@@ -207,7 +207,7 @@ struct ForgeIconButton: View {
             action()
         } label: {
             Image(systemName: systemImage)
-                .font(.system(size: ForgeUX.icon, weight: .semibold))
+                .forgeIconFont(ForgeUX.icon, weight: .semibold)
                 .foregroundStyle(tinted ? accent : Color.textSecondary)
                 .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                 .background(tinted ? accent.opacity(0.14) : Color.white.opacity(0.06))
@@ -288,7 +288,7 @@ struct ForgePrimaryButton: View {
         HStack(spacing: FDS.Spacing.md) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: ForgeUX.icon, weight: .semibold))
+                    .forgeIconFont(ForgeUX.icon, weight: .semibold)
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {
@@ -309,7 +309,7 @@ struct ForgePrimaryButton: View {
                     .tint(.white)
             } else {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: FDS.Icon.sm, weight: .bold))
+                    .forgeIconFont(FDS.Icon.sm, weight: .bold)
                     .accessibilityHidden(true)
             }
         }
@@ -338,7 +338,7 @@ struct ForgePrimaryButton: View {
             Spacer(minLength: 0)
             if let icon, !isLoading {
                 Image(systemName: icon)
-                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                     .accessibilityHidden(true)
             }
         }

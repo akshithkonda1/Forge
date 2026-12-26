@@ -42,7 +42,7 @@ struct ProactiveCardView: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .foregroundColor(.textMuted)
                     .accessibilityHidden(true)
             }
