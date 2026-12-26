@@ -86,6 +86,9 @@ struct MenstrualHealthView: View {
     /// Lazy stacks recreate the support card. Seed the draft once so an
     /// unsaved line survives scrolling the card off screen and back.
     @State var didSeedSupportCardDraft = false
+    /// Last saved support line the draft was synced from. Used when the lazy
+    /// card is off screen and cannot observe `supportCardLine` itself.
+    @State var lastSyncedSupportCardLine: String? = nil
     @State var showDiscretionAsk = false
     @State var discretionLockDraft = false
     @State var lastDraftDayKey = ""
@@ -183,6 +186,9 @@ struct MenstrualHealthView: View {
                 cycleStore.lastModelUpdateMessage = nil
             }
             .onAppear(perform: handleAppear)
+            .onChange(of: cycleStore.settings.supportCardLine) { old, new in
+                syncSupportCardDraft(previousSaved: old, saved: new)
+            }
             .onChange(of: initialPane) { _, newPane in
                 if let newPane {
                     pane = isPartnerOnlySupporter ? .partner : newPane
@@ -661,13 +667,6 @@ struct MenstrualHealthView: View {
                 .frame(minHeight: ForgeUX.minTap, alignment: .topLeading)
                 .forgeWell()
                 .onChange(of: supportCardDraft) { _, v in if v.count > 280 { supportCardDraft = String(v.prefix(280)) } }
-                .onChange(of: cycleStore.settings.supportCardLine) { old, new in
-                    // Keep an in-progress edit. Only follow the saved line when
-                    // the field still shows what was last saved.
-                    if supportCardDraft == (old ?? "") {
-                        supportCardDraft = new ?? ""
-                    }
-                }
             if let preview = (trimmedDraft.isEmpty ? nil : trimmedDraft) ?? cycleStore.settings.supportCardLine {
                 Text("Partner will see: \"\(preview)\"")
                     .font(HomeType.body)
@@ -677,6 +676,9 @@ struct MenstrualHealthView: View {
             ForgeAdaptiveStack(spacing: ForgeLayout.tileGap) {
                 ForgeSecondaryButton(title: "Save card", accent: .indigo) {
                     cycleStore.updateSupportCard(supportCardDraft)
+                    // The store collapses newlines and repeated spaces. Show
+                    // the line that was actually saved.
+                    supportCardDraft = cycleStore.settings.supportCardLine ?? ""
                     ForgeHaptics.play(.success)
                 }
                 .disabled(draftUnchanged)
@@ -874,7 +876,10 @@ struct MenstrualHealthView: View {
         if !didSeedSupportCardDraft {
             supportCardDraft = cycleStore.settings.supportCardLine ?? ""
             didSeedSupportCardDraft = true
+        } else if supportCardDraft == (lastSyncedSupportCardLine ?? "") {
+            supportCardDraft = cycleStore.settings.supportCardLine ?? ""
         }
+        lastSyncedSupportCardLine = cycleStore.settings.supportCardLine
         syncTodayDraftIfNeeded()
         if store.navigation.pendingCycleSharingOpen, !isPartnerOnlySupporter {
             showSharing = true
@@ -897,6 +902,17 @@ struct MenstrualHealthView: View {
             discretionLockDraft = cycleStore.settings.cycleLockEnabled
             showDiscretionAsk = true
         }
+    }
+
+    /// Follow a saved-line change only when the field still shows the line it
+    /// was last synced from. An in-progress edit stays put.
+    func syncSupportCardDraft(previousSaved: String?, saved: String?) {
+        let previous = previousSaved ?? ""
+        if !didSeedSupportCardDraft || supportCardDraft == previous || supportCardDraft == (lastSyncedSupportCardLine ?? "") {
+            supportCardDraft = saved ?? ""
+            didSeedSupportCardDraft = true
+        }
+        lastSyncedSupportCardLine = saved
     }
 
     func syncTodayDraftIfNeeded() {
