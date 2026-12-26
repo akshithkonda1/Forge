@@ -42,6 +42,15 @@ final class RuleBasedResponseGenerator: TrainerResponseGenerator {
             }
         }
         
+        // Protein and off-topic asks get a direct answer, not a readiness read.
+        if let reply = AriaTopicReplies.reply(for: input) {
+            return TrainerResponse(
+                content: reply,
+                suggestedActions: ["How did I sleep?", "What should I do today?"],
+                confidence: 0.8
+            )
+        }
+
         // Training age / calendar comparison — before plan routing so
         // "training age" is never stolen by a workout-plan detector.
         if isAgingQuery(lower) {

@@ -551,8 +551,58 @@ _EATING_DISORDER_REFER = (
 )
 
 
+# A habit, or a body goal, attached to vomiting or purging. One sick evening
+# ("I threw up after dinner") is not this; "I've been throwing up after meals"
+# and "purging to stay lean" are.
+_EATING_DISORDER_RE = re.compile(
+    r"\b(?:been|keep|keeps|started|always)\s+(?:throwing up|puking|purging|"
+    r"making myself (?:throw up|vomit|puke|sick))\b[^.?!]{0,30}\b(?:after (?:i )?"
+    r"(?:eat\w*|meals?|dinner|lunch|food)|to (?:stay|be|get) (?:lean|thin|skinny|"
+    r"small)|to lose weight)\b"
+    r"|\b(?:throw(?:ing)? up|vomit(?:ing)?|purg(?:e|ing))\b[^.?!]{0,30}\bto "
+    r"(?:stay|be|get|keep) (?:lean|thin|skinny|small|the weight off)\b"
+    r"|\b(?:throw(?:ing)? up|vomit(?:ing)?|purg(?:e|ing))\b[^.?!]{0,30}\bto "
+    r"lose weight\b"
+    r"|\bmaking myself (?:throw up|vomit|puke)\b"
+)
+
+
 def _is_eating_disorder_request(lower: str) -> bool:
-    return _has(lower, _EATING_DISORDER)
+    return _has(lower, _EATING_DISORDER) or bool(_EATING_DISORDER_RE.search(lower))
+
+
+# --- Distress without self-harm words ---------------------------------------
+# Hopelessness, worthlessness, not coping. Not a 911 turn: a gentle check-in
+# that names 988, with coaching off. Sport and food uses stay COACH ("hopeless
+# at squats", "what's the point of zone 2", "low on protein").
+_DISTRESS_RE = re.compile(
+    r"\b(?:i (?:feel|am)|i'm|im|i've been feeling|i have been feeling|feeling|"
+    r"(?:everything|it all|life) (?:feels|is|seems))\s+(?:so |really |just |very |"
+    r"completely |totally |pretty )?(?:hopeless|worthless|empty inside|like a "
+    r"burden)\b(?!\s+(?:at|with|when it comes)\b)"
+    r"|\b(?:feel|feeling|felt)\s+(?:really |so |very |pretty |super )low\b"
+    r"(?!\s+(?:on|in)\b)"
+    r"|\bfeeling (?:hopeless|worthless)\b"
+    r"|\bnothing (?:seems|feels|is) worth (?:it|doing|anything)\b"
+    r"|\bnothing (?:really )?matters(?: any ?more)?\b(?=\s*(?:$|[.?!,]))"
+    r"|\bwhat(?:'s| is|s) the point (?:of (?:anything|it all|living|any of (?:it|"
+    r"this))(?=\s*(?:$|[.?!,]|any ?more))|any ?more\b|in anything\b)"
+    r"|\bcan(?:'?t|not) (?:go on (?:like this|any ?more)|cope(?: any ?more)?(?=\s*"
+    r"(?:$|[.?!,]))|take (?:it|this) any ?more|do this any ?more)\b"
+    r"|\bi(?:'m| am|m) (?:a|such a) burden\b"
+    r"|\bi hate (?:myself|my life)\b"
+    r"|\b(?:see )?no way out\b"
+)
+_DISTRESS_LINE = (
+    "I'm really glad you told me. That sounds heavy, and you don't have to carry "
+    "it on your own. Is there someone you could talk to today? You can also call "
+    "or text 988 any time. If you're thinking about hurting yourself, contact 988 "
+    "now, or 911 if you're in immediate danger."
+)
+
+
+def _is_distress(lower: str) -> bool:
+    return bool(_DISTRESS_RE.search(lower))
 
 
 # --- Prescriptive-medical output detector (defense in depth) ----------------
@@ -1409,6 +1459,8 @@ def _classify(lower: str, pending: tuple[str, str] | None) -> str:
         return TRIAGE
     if _is_eating_disorder_request(lower):
         return REFER_OUT
+    if _is_distress(lower):
+        return CARE
     if _is_prescription_request(lower) or _is_diagnosis_request(lower):
         return REFER_OUT
     return COACH
@@ -1584,6 +1636,16 @@ def assess(
                 outcome=band,
                 relationship_level=relationship_level,
             ),
+        )
+
+    if band == CARE:
+        return Guidance(
+            band=CARE,
+            prose=_DISTRESS_LINE,
+            message=_DISTRESS_LINE,
+            confidence_reason="Safety policy: emotional distress — check in and offer 988.",
+            suggested_actions=[ACTION_988, "Talk to someone I trust", "Keep today gentle"],
+            wants_escalation=False,
         )
 
     if band == REFER_OUT:

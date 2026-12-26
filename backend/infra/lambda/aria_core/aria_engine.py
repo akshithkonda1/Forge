@@ -2329,6 +2329,8 @@ def _structured_message(notice: str, next_step: str, why: str | None = None) -> 
 
 
 def _clarification_response(ctx: ARIAContext, restricted: list[str], voice_mode: bool) -> dict[str, Any]:
+    # Clinical records are off by default and are not why coaching lacks data.
+    restricted = [domain for domain in restricted if domain != "clinical_data"]
     if restricted:
         question = (
             f"I can only see what you've shared — {', '.join(restricted)} "
@@ -2376,10 +2378,13 @@ def _strip_sleep_stage_pct(text: str) -> str:
     cleaned = _SLEEP_STAGE_PCT.sub("", str(text or ""))
     cleaned = re.sub(r"(?:(?<=\s)|^)is in a healthy band", "", cleaned, flags=re.I)
     cleaned = re.sub(r"\bsleep:[ \t]*;[ \t]*", "", cleaned, flags=re.I)
-    cleaned = " ".join(cleaned.split())
-    cleaned = re.sub(r" ([ ,.;:])", r"\1", cleaned)
-    cleaned = re.sub(r" ?[—–-] ?([,.;])", r"\1", cleaned)
-    return cleaned.strip(" ,;:—–-")
+    # Line by line, so scrubbing a message does not glue its headers on.
+    lines = []
+    for line in cleaned.split("\n"):
+        line = " ".join(line.split())
+        line = re.sub(r" ([ ,.;:])", r"\1", line)
+        lines.append(re.sub(r" ?[—–-] ?([,.;])", r"\1", line))
+    return "\n".join(lines).strip(" \n,;:—–-")
 
 
 def _speak_without_vitals(*candidates: str) -> str:
@@ -3225,6 +3230,31 @@ def generate_response(
             envelope["safety"] = guardrail.safety
         return _attach_shared_intelligence(envelope, ctx, message)
 
+    # Direct questions get direct answers before the signal-driven paths.
+    from . import topic_replies
+
+    topical = topic_replies.reply_for(message)
+    if topical is not None:
+        topic, reply, actions = topical
+        envelope = _envelope(
+            response_type="insight",
+            confidence=0.8,
+            confidence_reason=f"direct answer: {topic}",
+            prose_summary=reply,
+            card=None,
+            message=reply,
+            suggested_actions=actions,
+            voice_mode=voice_mode,
+        )
+        envelope["restricted_domains"] = restricted
+        from . import aria_guidance_policy
+
+        # "Sharp pain" and "for weeks" keep their care line here too.
+        envelope = aria_guidance_policy.with_care_line(
+            envelope, message, safety_band=guidance.COACH
+        )
+        return _attach_shared_intelligence(envelope, ctx, message)
+
     from . import contextual_learner
     from . import fusion as fusion_mod
 
@@ -3474,7 +3504,23 @@ def _finish_spoken_envelope(
     )
     from .rails import apply_to_envelope
 
-    return apply_to_envelope(envelope)
+    envelope = apply_to_envelope(envelope)
+    if envelope.get("message"):
+        envelope["message"] = _restore_section_breaks(str(envelope["message"]))
+    return envelope
+
+
+def _restore_section_breaks(message: str) -> str:
+    """Put section headers back on their own lines.
+
+    The speak rewrites collapse whitespace, which leaves "What I notice You're
+    primed". Runs last, and only on a message that opens with a header.
+    """
+    if not message.startswith("What I notice"):
+        return message
+    text = re.sub(r"^What I notice\s+", "What I notice\n", message)
+    text = re.sub(r"\s+One next step\s+", "\n\nOne next step\n", text)
+    return re.sub(r"(?<=[.!?])\s+Why\s+(?=[A-Z])", "\n\nWhy\n", text)
 
 
 def _attach_shared_intelligence(envelope: dict[str, Any], ctx: ARIAContext, message: str) -> dict[str, Any]:

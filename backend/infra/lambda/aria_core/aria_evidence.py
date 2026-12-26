@@ -413,6 +413,9 @@ def detect_pattern(
     if (
         lead is not None
         and getattr(lead, "direction", "") == "positive"
+        # "Primed" is a claim about this person: it needs sleep, HRV, or vitals
+        # behind it, not a readiness number on its own.
+        and (ctx.has_sleep or ctx.has_hrv or ctx.has_vitals)
         and not derived.is_overtrained
         and (derived.readiness is None or derived.readiness >= READINESS_GREEN)
         and (derived.acwr is None or derived.acwr < ACWR_SWEET_HIGH)

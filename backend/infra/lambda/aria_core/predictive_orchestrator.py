@@ -1008,6 +1008,9 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         cycle_phase = cycle_out.get("currentPhase") or cycle_out.get("phase") or "unknown"
 
     inference_log = {
+        "rulesFired": logical_out.get("rulesFired", []),
+        "guardrailActive": logical_out.get("guardrailActive", False),
+        "cardiacEmergency": False,
         "coldStart": readiness <= 0,
         "forecastConfidence": forecast_obj.confidence,
         "cyclePhase": cycle_phase,
@@ -1086,11 +1089,6 @@ def orchestrate(body: dict[str, Any] | None = None, *, now: datetime | None = No
         "cycle": cycle_out,
         "trainingGuidance": workout_obj.to_dict(),
         "learnerState": learner_out,
-        "inferenceLog": {
-            "rulesFired": logical_out.get("rulesFired", []),
-            "guardrailActive": logical_out.get("guardrailActive", False),
-            "cardiacEmergency": False,
-        },
     }
 
 

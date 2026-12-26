@@ -96,15 +96,19 @@ final class AriaCardiacEmergencyCountdownRunner {
             store.health.cardiacEmergencySheetPresented = store.health.activeCardiacEmergency != nil
         }
         store.health.unacknowledgedCardiacEscalation = true
-        expire(store: store, notifyWatch: false)
+        task?.cancel()
+        expire(store: store, notifyWatch: false, emergencyID: id)
     }
 
-    private func expire(store: AppStore, notifyWatch: Bool = true) {
+    /// `emergencyID` matters when the Watch's countdown expired and this iPhone
+    /// never started one: without it the latch holds nothing, and the next
+    /// activation would count down, and open the dialer, a second time.
+    private func expire(store: AppStore, notifyWatch: Bool = true, emergencyID: String? = nil) {
         task = nil
         state = AriaCardiacCountdownState(
             phase: .expired,
             remainingSeconds: 0,
-            emergencyID: state.emergencyID,
+            emergencyID: emergencyID ?? state.emergencyID,
             startedAt: state.startedAt
         )
         store.health.cardiacCountdownRemaining = 0
