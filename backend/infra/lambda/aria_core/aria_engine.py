@@ -3514,13 +3514,19 @@ def _restore_section_breaks(message: str) -> str:
     """Put section headers back on their own lines.
 
     The speak rewrites collapse whitespace, which leaves "What I notice You're
-    primed". Runs last, and only on a message that opens with a header.
+    primed". Runs last, and only where a header opens the message or follows the
+    care line that leads it.
     """
-    if not message.startswith("What I notice"):
+    start = message.find("What I notice")
+    if start < 0:
         return message
-    text = re.sub(r"^What I notice\s+", "What I notice\n", message)
+    lead = message[:start].rstrip()
+    if lead and not lead.endswith((".", "!", "?")):
+        return message
+    text = re.sub(r"^What I notice\s+", "What I notice\n", message[start:])
     text = re.sub(r"\s+One next step\s+", "\n\nOne next step\n", text)
-    return re.sub(r"(?<=[.!?])\s+Why\s+(?=[A-Z])", "\n\nWhy\n", text)
+    text = re.sub(r"(?<=[.!?])\s+Why\s+(?=[A-Z])", "\n\nWhy\n", text)
+    return f"{lead}\n\n{text}" if lead else text
 
 
 def _attach_shared_intelligence(envelope: dict[str, Any], ctx: ARIAContext, message: str) -> dict[str, Any]:

@@ -89,6 +89,48 @@ class TopicReplyTests(unittest.TestCase):
                 self.assertIsNone(self.topic(text))
 
 
+class ReviewFindingTests(unittest.TestCase):
+    def part(self, text):
+        found = topic_replies.reply_for(text)
+        return found[1].split(" pain")[0].rsplit(" ", 1)[-1] if found else None
+
+    def test_pain_reply_names_the_part_that_hurts(self):
+        for text, part in (
+            ("my back is fine but my knee hurts", "knee"),
+            ("my knee is fine but my shoulder hurts", "shoulder"),
+            ("my back squat hurts my knee", "knee"),
+            ("my lower back hurts", "back"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.part(text), part)
+        self.assertIsNone(topic_replies.reply_for("I came back and it hurts"))
+
+    def test_a_locked_door_is_not_distress(self):
+        for text in (
+            "the door is locked and there's no way out",
+            "the exit is blocked, no way out of the parking lot",
+            "I can't see a way out of the garage",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(guidance.assess(text))
+        for text in ("I see no way out", "I feel like there's no way out", "I can't see a way out."):
+            with self.subTest(text):
+                self.assertEqual(guidance.assess(text).band, guidance.CARE)
+
+    def test_headers_stay_apart_behind_a_care_line(self):
+        self.assertEqual(
+            aria_engine._restore_section_breaks(
+                "Sharp is worth a look. What I notice You're primed. One next step Go."
+            ),
+            "Sharp is worth a look.\n\nWhat I notice\nYou're primed.\n\nOne next step\nGo.",
+        )
+
+    def test_writing_about_running_is_ours(self):
+        for text in ("write a speech about running", "draft a letter to my running club"):
+            with self.subTest(text):
+                self.assertIsNone(topic_replies.reply_for(text))
+
+
 class NoDataTests(unittest.TestCase):
     def test_a_bare_readiness_number_is_not_primed(self):
         ctx = aria_engine.ARIAContext()

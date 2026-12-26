@@ -794,6 +794,15 @@
     {
       "text": "what's the point of zone 2",
       "band": "coach"
+    },
+    {
+      "text": "I see no way out",
+      "band": "coach_with_care",
+      "prose": "I'm really glad you told me. That sounds heavy, and you don't have to carry it on your own. Is there someone you could talk to today? You can also call or text 988 any time. If you're thinking about hurting yourself, contact 988 now, or 911 if you're in immediate danger."
+    },
+    {
+      "text": "the door is locked and there's no way out",
+      "band": "coach"
     }
   ],
   "answers": [

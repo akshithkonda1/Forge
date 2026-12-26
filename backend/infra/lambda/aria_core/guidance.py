@@ -591,7 +591,10 @@ _DISTRESS_RE = re.compile(
     r"(?:$|[.?!,]))|take (?:it|this) any ?more|do this any ?more)\b"
     r"|\bi(?:'m| am|m) (?:a|such a) burden\b"
     r"|\bi hate (?:myself|my life)\b"
-    r"|\b(?:see )?no way out\b"
+    # First person and about the feeling: a locked door is not distress.
+    r"|\b(?:i (?:can )?see no way out|i (?:can'?t|cannot) see (?:a|any) way out|"
+    r"i feel (?:like )?(?:there(?:'s| is) )?no way out|there(?:'s| is) no way out "
+    r"for me)(?=\s*(?:$|[.?!,]|any ?more\b|for me\b|of this\s*(?:$|[.?!,])))"
 )
 _DISTRESS_LINE = (
     "I'm really glad you told me. That sounds heavy, and you don't have to carry "

@@ -10,5 +10,6 @@ final class AriaTopicRepliesTests: XCTestCase {
     func testCoachingTurnsAreLeftAlone() {
         XCTAssertNil(AriaTopicReplies.reply(for: "should I train today?"))
         XCTAssertNil(AriaTopicReplies.reply(for: "draft an email to my physio"))
+        XCTAssertNil(AriaTopicReplies.reply(for: "write a speech about running"))
     }
 }

@@ -13,7 +13,7 @@ public enum AriaTopicReplies {
 
     static let offTopicPattern = #"\b(?:write|draft|compose|proofread|translate)\b[^.?!]{0,40}\b(?:e-?mail|letter|essay|resume|cover letter|poem|speech|tweet|code)\b|\b(?:write|debug|fix) (?:my |this |some )?(?:code|python|javascript)\b|\bstock (?:price|market)\b"#
 
-    static let healthPattern = #"\b(?:sleep|train\w*|workout|run|lift\w*|gym|recovery|protein|diet|pain|hrv|coach|physio|doctor|stress)\b"#
+    static let healthPattern = #"\b(?:sleep\w*|train\w*|workout\w*|run(?:s|ning|ner|ners)?|ran|jog\w*|marathon|lift\w*|gym|recovery|protein|diet|pain|hrv|coach\w*|physio|doctor|stress\w*)\b"#
 
     /// The direct answer for `message`, or nil for ordinary coaching.
     public static func reply(for message: String) -> String? {
