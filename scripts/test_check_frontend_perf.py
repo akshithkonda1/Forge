@@ -36,6 +36,7 @@ class FrontendPerfGateTests(unittest.TestCase):
             "SleepAlarmTab.swift",
             "eager VStack",
             "partner pane must stay flattened",
+            "scrollTo(edge: .bottom)",
         ):
             self.assertIn(needle, text)
 

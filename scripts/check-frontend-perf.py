@@ -56,6 +56,8 @@ def main() -> int:
         findings.append(f"{CHAT_VIEWS.relative_to(ROOT)}: chat transcript must use LazyVStack as the scroll content")
     if "ForEach(rows)" not in chat_views:
         findings.append(f"{CHAT_VIEWS.relative_to(ROOT)}: transcript rows must be direct LazyVStack children")
+    if "scrollTo(edge: .bottom)" not in chat_views or "defaultScrollAnchor(.bottom)" not in chat_views:
+        findings.append(f"{CHAT_VIEWS.relative_to(ROOT)}: lazy chat must scroll to the bottom edge, not an unrealized id")
 
     chat_models = read(CHAT_MODELS)
     if "static func runPositions(" not in chat_models:

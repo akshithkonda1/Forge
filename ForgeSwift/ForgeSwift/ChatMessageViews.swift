@@ -24,6 +24,9 @@ struct MessageListView<TopContent: View>: View {
     let onReactionBurst:  (CGPoint) -> Void
     /// Cards that scroll away with the transcript (weekly review, proactive insight).
     let topContent: TopContent
+    /// Edge scrolling, not an id. A lazy transcript does not create the
+    /// off-screen bottom marker, so `scrollTo("bottom")` can miss.
+    @State private var scrollPosition = ScrollPosition(edge: .bottom)
 
     init(
         isTyping: Binding<Bool>,
@@ -48,50 +51,49 @@ struct MessageListView<TopContent: View>: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                // LazyVStack is the scroll content. An eager stack around it
-                // would measure every bubble before the first paint.
-                LazyVStack(spacing: 0) {
-                    topContent
-                    if store.chat.chatMessages.isEmpty {
-                        ChatEmptyStateView(mood: ariaMood, onQuickActionTap: onQuickAction, onVoiceTap: onVoiceTap)
-                    } else {
-                        let messages = store.chat.chatMessages
-                        let rows = transcriptRows(messages)
-                        ForEach(rows) { row in
-                            messageRow(row)
-                                .padding(.horizontal, ForgeLayout.screenInset)
-                                .padding(.top, row.index == 0 ? FDS.Spacing.sm : 0)
-                        }
-
-                        if isTyping {
-                            TypingIndicatorView(mood: ariaMood)
-                                .id("typing")
-                                .padding(.top, typingTopGap(messages))
-                                .padding(.horizontal, ForgeLayout.screenInset)
-                                .transition(.opacity)
-                        }
-
-                        Color.clear
-                            .frame(height: 1)
-                            .id("bottom")
-                            .padding(.bottom, FDS.Spacing.lg)
+        ScrollView(showsIndicators: false) {
+            // LazyVStack is the scroll content. An eager stack around it
+            // would measure every bubble before the first paint.
+            LazyVStack(spacing: 0) {
+                topContent
+                if store.chat.chatMessages.isEmpty {
+                    ChatEmptyStateView(mood: ariaMood, onQuickActionTap: onQuickAction, onVoiceTap: onVoiceTap)
+                } else {
+                    let messages = store.chat.chatMessages
+                    let rows = transcriptRows(messages)
+                    ForEach(rows) { row in
+                        messageRow(row)
+                            .padding(.horizontal, ForgeLayout.screenInset)
+                            .padding(.top, row.index == 0 ? FDS.Spacing.sm : 0)
                     }
+
+                    if isTyping {
+                        TypingIndicatorView(mood: ariaMood)
+                            .id("typing")
+                            .padding(.top, typingTopGap(messages))
+                            .padding(.horizontal, ForgeLayout.screenInset)
+                            .transition(.opacity)
+                    }
+
+                    Color.clear
+                        .frame(height: 1)
+                        .padding(.bottom, FDS.Spacing.lg)
                 }
-                .frame(maxWidth: .infinity)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: store.chat.chatMessages.count) { _, _ in scrollToBottom(proxy) }
-            .onChange(of: isTyping) { _, typing in if typing { scrollToBottom(proxy) } }
-            .onChange(of: store.chat.streamingVisibleCount) { _, _ in
-                if store.chat.streamingMessageId != nil { scrollToBottom(proxy, animated: false) }
-            }
-            .task {
-                try? await Task.sleep(for: .milliseconds(100))
-                guard !Task.isCancelled else { return }
-                scrollToBottom(proxy, animated: false)
-            }
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollPosition($scrollPosition)
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: store.chat.chatMessages.count) { _, _ in scrollToBottom() }
+        .onChange(of: isTyping) { _, typing in if typing { scrollToBottom() } }
+        .onChange(of: store.chat.streamingVisibleCount) { _, _ in
+            if store.chat.streamingMessageId != nil { scrollToBottom(animated: false) }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            scrollToBottom(animated: false)
         }
     }
 
@@ -146,10 +148,12 @@ struct MessageListView<TopContent: View>: View {
         ChatTranscriptChrome.typingTopGap(lastIsTrainer: messages.last.map { $0.role == .trainer })
     }
 
-    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
+    private func scrollToBottom(animated: Bool = true) {
         if animated && !reduceMotion {
-            withAnimation(.easeOut(duration: 0.26)) { proxy.scrollTo("bottom", anchor: .bottom) }
-        } else { proxy.scrollTo("bottom", anchor: .bottom) }
+            withAnimation(.easeOut(duration: 0.26)) { scrollPosition.scrollTo(edge: .bottom) }
+        } else {
+            scrollPosition.scrollTo(edge: .bottom)
+        }
     }
 }
 

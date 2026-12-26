@@ -914,23 +914,34 @@ struct MenstrualHealthView: View {
     }
 
     /// Follow saved partner fields only when the drafts still match what was
-    /// last loaded. An in-progress name, label, or role stays put.
+    /// last loaded, or already match what was just saved. An in-progress
+    /// name, label, or role stays put. Last-synced values move only when the
+    /// drafts are refreshed, so a normalized save cannot leave them dirty.
     func syncPartnerDrafts(force: Bool = false) {
         let name = cycleStore.partnerSettings.partnerName
         let rel = cycleStore.partnerSettings.relationshipLabel
         let role = cycleStore.partnerSettings.resolvedRole
+        let draftsMatchSaved = partnerNameDraft == name
+            && partnerRelDraft == rel
+            && supportRole == role
         let draftsUnchanged = partnerNameDraft == lastSyncedPartnerName
             && partnerRelDraft == lastSyncedPartnerRel
             && supportRole == lastSyncedSupportRole
-        if force || !didSeedPartnerDrafts || draftsUnchanged {
+        if force || !didSeedPartnerDrafts || draftsUnchanged || draftsMatchSaved {
             partnerNameDraft = name
             partnerRelDraft = rel
             supportRole = role
             didSeedPartnerDrafts = true
+            lastSyncedPartnerName = name
+            lastSyncedPartnerRel = rel
+            lastSyncedSupportRole = role
         }
-        lastSyncedPartnerName = name
-        lastSyncedPartnerRel = rel
-        lastSyncedSupportRole = role
+    }
+
+    /// After Save, show the values the store kept. An empty relationship
+    /// label becomes the role’s suggested label.
+    func adoptSavedPartnerDrafts() {
+        syncPartnerDrafts(force: true)
     }
 
     /// Follow a saved-line change only when the field still shows the line it

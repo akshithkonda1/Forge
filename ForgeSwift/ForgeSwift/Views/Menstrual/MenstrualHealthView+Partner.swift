@@ -475,6 +475,7 @@ extension MenstrualHealthView {
                         : partnerRelDraft
                     $0.shareWithAria = false
                 }
+                adoptSavedPartnerDrafts()
                 ForgeHaptics.play(.success)
             }
         }
@@ -647,6 +648,7 @@ extension MenstrualHealthView {
                         ? (supportRole.suggestedLabels.first ?? "partner")
                         : partnerRelDraft
                 }
+                adoptSavedPartnerDrafts()
             }
             partnerSettingToggles
             ForgeSecondaryButton(
