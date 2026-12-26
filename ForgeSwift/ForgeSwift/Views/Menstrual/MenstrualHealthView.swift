@@ -34,6 +34,12 @@ struct MenstrualHealthView: View {
     @State var partnerNameDraft = ""
     @State var partnerRelDraft = "partner"
     @State var supportRole: CycleSupportRole = .romantic
+    /// Seed partner drafts once. Reappearing used to overwrite an unsaved
+    /// name, label, or role the person was still typing.
+    @State var didSeedPartnerDrafts = false
+    @State var lastSyncedPartnerName = ""
+    @State var lastSyncedPartnerRel = "partner"
+    @State var lastSyncedSupportRole: CycleSupportRole = .romantic
     @State var logExpanded = true
     // Presentation-only disclosure and event state.
     @State var showAllSymptoms = false
@@ -189,6 +195,9 @@ struct MenstrualHealthView: View {
             .onChange(of: cycleStore.settings.supportCardLine) { old, new in
                 syncSupportCardDraft(previousSaved: old, saved: new)
             }
+            .onChange(of: cycleStore.partnerSettings) { _, _ in
+                syncPartnerDrafts()
+            }
             .onChange(of: initialPane) { _, newPane in
                 if let newPane {
                     pane = isPartnerOnlySupporter ? .partner : newPane
@@ -235,14 +244,16 @@ struct MenstrualHealthView: View {
                     partnerNameDraft = person.settings.partnerName
                     partnerRelDraft = person.settings.relationshipLabel
                     supportRole = person.role
+                    lastSyncedPartnerName = partnerNameDraft
+                    lastSyncedPartnerRel = partnerRelDraft
+                    lastSyncedSupportRole = supportRole
+                    didSeedPartnerDrafts = true
                     showAddPerson = false
                 }
                 .preferredColorScheme(.dark)
             }
             .onChange(of: cycleStore.selectedPersonId) { _, _ in
-                partnerNameDraft = cycleStore.partnerSettings.partnerName
-                partnerRelDraft = cycleStore.partnerSettings.relationshipLabel
-                supportRole = cycleStore.partnerSettings.resolvedRole
+                syncPartnerDrafts(force: true)
             }
             .confirmationDialog(
                 "Remove \(cycleStore.partnerSettings.displayName)?",
@@ -868,9 +879,7 @@ struct MenstrualHealthView: View {
         } else if isPartnerOnlySupporter {
             pane = .partner
         }
-        partnerNameDraft = cycleStore.partnerSettings.partnerName
-        partnerRelDraft = cycleStore.partnerSettings.relationshipLabel
-        supportRole = cycleStore.partnerSettings.resolvedRole
+        syncPartnerDrafts()
         privacyAccepted = cycleStore.settings.privacyAcknowledged
         greetingNameDraft = cycleStore.settings.personalGreetingName ?? ""
         if !didSeedSupportCardDraft {
@@ -902,6 +911,26 @@ struct MenstrualHealthView: View {
             discretionLockDraft = cycleStore.settings.cycleLockEnabled
             showDiscretionAsk = true
         }
+    }
+
+    /// Follow saved partner fields only when the drafts still match what was
+    /// last loaded. An in-progress name, label, or role stays put.
+    func syncPartnerDrafts(force: Bool = false) {
+        let name = cycleStore.partnerSettings.partnerName
+        let rel = cycleStore.partnerSettings.relationshipLabel
+        let role = cycleStore.partnerSettings.resolvedRole
+        let draftsUnchanged = partnerNameDraft == lastSyncedPartnerName
+            && partnerRelDraft == lastSyncedPartnerRel
+            && supportRole == lastSyncedSupportRole
+        if force || !didSeedPartnerDrafts || draftsUnchanged {
+            partnerNameDraft = name
+            partnerRelDraft = rel
+            supportRole = role
+            didSeedPartnerDrafts = true
+        }
+        lastSyncedPartnerName = name
+        lastSyncedPartnerRel = rel
+        lastSyncedSupportRole = role
     }
 
     /// Follow a saved-line change only when the field still shows the line it

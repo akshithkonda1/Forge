@@ -50,12 +50,33 @@ struct MessageListView<TopContent: View>: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
+                // LazyVStack is the scroll content. An eager stack around it
+                // would measure every bubble before the first paint.
+                LazyVStack(spacing: 0) {
                     topContent
                     if store.chat.chatMessages.isEmpty {
                         ChatEmptyStateView(mood: ariaMood, onQuickActionTap: onQuickAction, onVoiceTap: onVoiceTap)
                     } else {
-                        transcript
+                        let messages = store.chat.chatMessages
+                        let rows = transcriptRows(messages)
+                        ForEach(rows) { row in
+                            messageRow(row)
+                                .padding(.horizontal, ForgeLayout.screenInset)
+                                .padding(.top, row.index == 0 ? FDS.Spacing.sm : 0)
+                        }
+
+                        if isTyping {
+                            TypingIndicatorView(mood: ariaMood)
+                                .id("typing")
+                                .padding(.top, typingTopGap(messages))
+                                .padding(.horizontal, ForgeLayout.screenInset)
+                                .transition(.opacity)
+                        }
+
+                        Color.clear
+                            .frame(height: 1)
+                            .id("bottom")
+                            .padding(.bottom, FDS.Spacing.lg)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -72,28 +93,6 @@ struct MessageListView<TopContent: View>: View {
                 scrollToBottom(proxy, animated: false)
             }
         }
-    }
-
-    private var transcript: some View {
-        let messages = store.chat.chatMessages
-        let rows = transcriptRows(messages)
-        return LazyVStack(spacing: 0) {
-            ForEach(rows) { row in
-                messageRow(row)
-            }
-
-            if isTyping {
-                TypingIndicatorView(mood: ariaMood)
-                    .id("typing")
-                    .padding(.top, typingTopGap(messages))
-                    .transition(.opacity)
-            }
-
-            Color.clear.frame(height: 1).id("bottom")
-        }
-        .padding(.horizontal, ForgeLayout.screenInset)
-        .padding(.top, FDS.Spacing.sm)
-        .padding(.bottom, FDS.Spacing.lg)
     }
 
     private func transcriptRows(_ messages: [ChatMessage]) -> [TranscriptRowModel] {

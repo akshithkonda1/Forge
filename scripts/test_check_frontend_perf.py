@@ -32,6 +32,10 @@ class FrontendPerfGateTests(unittest.TestCase):
             "ENABLE_PREVIEWS = YES",
             "ProgressPageView.swift",
             "MenstrualHealthView.swift",
+            "SleepSoundsTab.swift",
+            "SleepAlarmTab.swift",
+            "eager VStack",
+            "partner pane must stay flattened",
         ):
             self.assertIn(needle, text)
 
