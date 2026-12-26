@@ -100,6 +100,9 @@ class ReviewFindingTests(unittest.TestCase):
             ("my knee is fine but my shoulder hurts", "shoulder"),
             ("my back squat hurts my knee", "knee"),
             ("my lower back hurts", "back"),
+            ("knee hurts when I squat", "knee"),
+            ("my knee, the left one, hurts", "knee"),
+            ("it hurts in my shoulder", "shoulder"),
         ):
             with self.subTest(text):
                 self.assertEqual(self.part(text), part)
@@ -113,7 +116,13 @@ class ReviewFindingTests(unittest.TestCase):
         ):
             with self.subTest(text):
                 self.assertIsNone(guidance.assess(text))
-        for text in ("I see no way out", "I feel like there's no way out", "I can't see a way out."):
+        for text in (
+            "I see no way out",
+            "I feel like there's no way out",
+            "I can't see a way out.",
+            "I see no way out and I'm exhausted",
+            "I can't see a way out of this situation",
+        ):
             with self.subTest(text):
                 self.assertEqual(guidance.assess(text).band, guidance.CARE)
 
@@ -124,6 +133,11 @@ class ReviewFindingTests(unittest.TestCase):
             ),
             "Sharp is worth a look.\n\nWhat I notice\nYou're primed.\n\nOne next step\nGo.",
         )
+
+    def test_ran_is_not_a_health_word(self):
+        for text in ("write an email saying I ran late", "write an email, I'm running out of time"):
+            with self.subTest(text):
+                self.assertEqual(topic_replies.reply_for(text)[0], "off_topic")
 
     def test_writing_about_running_is_ours(self):
         for text in ("write a speech about running", "draft a letter to my running club"):
