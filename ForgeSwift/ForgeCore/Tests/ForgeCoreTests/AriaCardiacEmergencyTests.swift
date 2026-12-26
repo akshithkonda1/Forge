@@ -96,21 +96,28 @@ final class AriaCardiacEmergencyTests: XCTestCase {
         XCTAssertEqual(emergency?.kind, .workoutExtremeTachycardia)
         XCTAssertEqual(emergency?.provenance.sampleCount, AriaWorkoutCardiacSafety.sustainedSampleCount)
         XCTAssertEqual(emergency?.provenance.source, "watch-workout")
+        // A later evaluation happens at a later time, so `now` moves with the
+        // sample. A sample dated after `now` is never fresh.
+        let laterAt = Date().addingTimeInterval(2)
         let later = AriaWorkoutCardiacSafety.evaluate(
             history: history,
             ageYears: 30,
             source: "watch-workout",
-            sampledAt: Date().addingTimeInterval(2),
-            sessionID: "session-a"
+            sampledAt: laterAt,
+            sessionID: "session-a",
+            now: laterAt
         )
+        XCTAssertNotNil(later)
         XCTAssertEqual(emergency?.id, later?.id)
         let nextWorkout = AriaWorkoutCardiacSafety.evaluate(
             history: history,
             ageYears: 30,
             source: "watch-workout",
-            sampledAt: Date().addingTimeInterval(2),
-            sessionID: "session-b"
+            sampledAt: laterAt,
+            sessionID: "session-b",
+            now: laterAt
         )
+        XCTAssertNotNil(nextWorkout)
         XCTAssertNotEqual(emergency?.id, nextWorkout?.id)
     }
 
@@ -132,6 +139,66 @@ final class AriaCardiacEmergencyTests: XCTestCase {
             sampledAt: Date()
         )
         XCTAssertEqual(emergency?.kind, .workoutSevereBradycardia)
+    }
+
+    func testASampleDatedInTheFutureIsNeverFresh() {
+        let history = Array(repeating: AriaWorkoutCardiacSafety.safeCeilingBPM(ageYears: 30) + 2, count: AriaWorkoutCardiacSafety.sustainedSampleCount)
+        XCTAssertNil(
+            AriaWorkoutCardiacSafety.evaluate(
+                history: history,
+                ageYears: 30,
+                source: "watch-workout",
+                sampledAt: Date().addingTimeInterval(60),
+                sessionID: "session-a"
+            )
+        )
+    }
+
+    func testSlowDeclineIntoLowReadingsIsNotASuddenDrop() {
+        let slow = [120, 100, 80, 60, 50, 44, 43, 42]
+        XCTAssertNil(
+            AriaWorkoutCardiacSafety.evaluate(
+                history: slow,
+                ageYears: 40,
+                source: "iphone-workout",
+                sampledAt: Date()
+            )
+        )
+    }
+
+    func testSuddenDropNeedsEnoughLowReadingsAfterIt() {
+        // Fell from 140 to 42, but only two low readings so far.
+        let tooSoon = [150, 148, 145, 142, 140, 42, 41]
+        XCTAssertNil(
+            AriaWorkoutCardiacSafety.evaluate(
+                history: tooSoon,
+                ageYears: 40,
+                source: "iphone-workout",
+                sampledAt: Date()
+            )
+        )
+        let confirmed = [150, 148, 145, 142, 140, 42, 41, 40]
+        XCTAssertEqual(
+            AriaWorkoutCardiacSafety.evaluate(
+                history: confirmed,
+                ageYears: 40,
+                source: "iphone-workout",
+                sampledAt: Date()
+            )?.kind,
+            .workoutSevereBradycardia
+        )
+    }
+
+    func testSensorDropoutZerosAreNotLowReadings() {
+        let dropout = [140, 138, 136, 0, 0, 0, 0]
+        XCTAssertNil(
+            AriaWorkoutCardiacSafety.evaluate(
+                history: dropout,
+                ageYears: 40,
+                source: "iphone-workout",
+                sampledAt: Date()
+            )
+        )
     }
 
     func testDeduperRejectsSeenUUIDAndHonorsCooldown() {
