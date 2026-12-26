@@ -83,6 +83,9 @@ struct MenstrualHealthView: View {
     @State var showRhythmReport = false
     @State var calendarMonth = Date()
     @State var supportCardDraft = ""
+    /// Lazy stacks recreate the support card. Seed the draft once so an
+    /// unsaved line survives scrolling the card off screen and back.
+    @State var didSeedSupportCardDraft = false
     @State var showDiscretionAsk = false
     @State var discretionLockDraft = false
     @State var lastDraftDayKey = ""
@@ -658,8 +661,13 @@ struct MenstrualHealthView: View {
                 .frame(minHeight: ForgeUX.minTap, alignment: .topLeading)
                 .forgeWell()
                 .onChange(of: supportCardDraft) { _, v in if v.count > 280 { supportCardDraft = String(v.prefix(280)) } }
-                .onAppear { supportCardDraft = cycleStore.settings.supportCardLine ?? "" }
-                .onChange(of: cycleStore.settings.supportCardLine) { _, v in supportCardDraft = v ?? "" }
+                .onChange(of: cycleStore.settings.supportCardLine) { old, new in
+                    // Keep an in-progress edit. Only follow the saved line when
+                    // the field still shows what was last saved.
+                    if supportCardDraft == (old ?? "") {
+                        supportCardDraft = new ?? ""
+                    }
+                }
             if let preview = (trimmedDraft.isEmpty ? nil : trimmedDraft) ?? cycleStore.settings.supportCardLine {
                 Text("Partner will see: \"\(preview)\"")
                     .font(HomeType.body)
@@ -863,6 +871,10 @@ struct MenstrualHealthView: View {
         supportRole = cycleStore.partnerSettings.resolvedRole
         privacyAccepted = cycleStore.settings.privacyAcknowledged
         greetingNameDraft = cycleStore.settings.personalGreetingName ?? ""
+        if !didSeedSupportCardDraft {
+            supportCardDraft = cycleStore.settings.supportCardLine ?? ""
+            didSeedSupportCardDraft = true
+        }
         syncTodayDraftIfNeeded()
         if store.navigation.pendingCycleSharingOpen, !isPartnerOnlySupporter {
             showSharing = true
