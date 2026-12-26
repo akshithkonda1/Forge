@@ -219,6 +219,8 @@ public enum AriaWorkoutCardiacSafety {
     public static let bradycardiaBPM = 40
     public static let suddenDropBPM = 50
     public static let dropFloorBPM = 45
+    /// Consecutive low readings that confirm a sudden drop.
+    public static let dropConfirmCount = 3
     public static let priorWorkoutFloorBPM = 90
 
     /// Age-adjusted danger ceiling. Coaching still warns at 175; this is the
@@ -275,20 +277,32 @@ public enum AriaWorkoutCardiacSafety {
                     sessionID: sessionID
                 )
             }
-            if let last = history.last, let previous = history.dropLast().last,
-               previous - last >= suddenDropBPM, last <= dropFloorBPM,
-               tail.suffix(3).allSatisfy({ $0 <= dropFloorBPM }) {
-                return makeEmergency(
-                    kind: .workoutSevereBradycardia,
-                    title: "Heart rate dropped sharply",
-                    body: "Live workout heart rate fell by \(previous - last) bpm to \(last) bpm and stayed low across the latest readings. Stop and check how you feel. \(AriaCardiacEmergencyCopy.symptomCheck)",
-                    source: source,
-                    sampledAt: sampledAt,
-                    values: Array(tail.suffix(3)).map(Double.init),
-                    unit: "bpm",
-                    rule: "Escalated only after a sudden drop of at least \(suddenDropBPM) bpm to \(dropFloorBPM) bpm or below, confirmed by 3 consecutive low readings.",
-                    sessionID: sessionID
-                )
+            // A sudden drop is a run of low readings that began sharply. Measure
+            // the fall from the reading just before the run to the first low one,
+            // not between the last two readings: once the drop is confirmed by
+            // several low readings in a row, the last two sit side by side and
+            // can never differ by `suddenDropBPM`.
+            var runStart = history.count
+            while runStart > 0, history[runStart - 1] > 0, history[runStart - 1] <= dropFloorBPM {
+                runStart -= 1
+            }
+            let runLength = history.count - runStart
+            if runLength >= dropConfirmCount, runStart > 0, let last = history.last {
+                let baseline = history[runStart - 1]
+                let firstLow = history[runStart]
+                if baseline - firstLow >= suddenDropBPM {
+                    return makeEmergency(
+                        kind: .workoutSevereBradycardia,
+                        title: "Heart rate dropped sharply",
+                        body: "Live workout heart rate fell by \(baseline - firstLow) bpm to \(firstLow) bpm and stayed low across the latest readings (now \(last) bpm). Stop and check how you feel. \(AriaCardiacEmergencyCopy.symptomCheck)",
+                        source: source,
+                        sampledAt: sampledAt,
+                        values: Array(history.suffix(dropConfirmCount)).map(Double.init),
+                        unit: "bpm",
+                        rule: "Escalated only after a sudden drop of at least \(suddenDropBPM) bpm to \(dropFloorBPM) bpm or below, confirmed by \(dropConfirmCount) consecutive low readings.",
+                        sessionID: sessionID
+                    )
+                }
             }
         }
         return nil
