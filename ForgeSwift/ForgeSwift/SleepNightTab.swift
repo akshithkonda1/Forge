@@ -15,7 +15,7 @@ struct SleepDayTab: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                 if isInitialLoading {
                     ForgeSkeletonBlock(height: 88, cornerRadius: FDS.Radius.xl)
                     ForgeSkeletonBlock(height: 160, cornerRadius: FDS.Radius.xl)
@@ -137,7 +137,7 @@ struct SleepNightTab: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                 SleepSourceStrip(presence: store.sleepSurface)
                 if !store.sleepSurface.isPredictionReady {
                     SleepLearningCalibrationCard()

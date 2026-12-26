@@ -3,15 +3,15 @@ import ForgeCore
 
 // MARK: - Transcript
 
-/// Where one message sits inside a run of same-speaker messages. Presentation
-/// only: it drives spacing, the avatar and the bubble tail.
-private struct MessageRunPosition {
-    var isFirst: Bool
-    var isLast: Bool
-    var startsNewDay: Bool
+/// One transcript row, with the run position computed once for the whole list.
+private struct TranscriptRowModel: Identifiable {
+    var id: String { message.id }
+    let index: Int
+    let message: ChatMessage
+    let position: ChatTranscriptChrome.RunPosition
 }
 
-struct MessageListView: View {
+struct MessageListView<TopContent: View>: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var isTyping:          Bool
@@ -23,7 +23,29 @@ struct MessageListView: View {
     var onReaction: ((String, String) -> Void)? = nil
     let onReactionBurst:  (CGPoint) -> Void
     /// Cards that scroll away with the transcript (weekly review, proactive insight).
-    var topContent: AnyView = AnyView(EmptyView())
+    let topContent: TopContent
+
+    init(
+        isTyping: Binding<Bool>,
+        showQuickActions: Binding<Bool>,
+        ariaMood: ARIAMood,
+        swipeReply: Binding<ChatMessage?>,
+        onQuickAction: @escaping (String) -> Void,
+        onVoiceTap: (() -> Void)? = nil,
+        onReaction: ((String, String) -> Void)? = nil,
+        onReactionBurst: @escaping (CGPoint) -> Void,
+        @ViewBuilder topContent: () -> TopContent
+    ) {
+        _isTyping = isTyping
+        _showQuickActions = showQuickActions
+        self.ariaMood = ariaMood
+        _swipeReply = swipeReply
+        self.onQuickAction = onQuickAction
+        self.onVoiceTap = onVoiceTap
+        self.onReaction = onReaction
+        self.onReactionBurst = onReactionBurst
+        self.topContent = topContent()
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -54,9 +76,10 @@ struct MessageListView: View {
 
     private var transcript: some View {
         let messages = store.chat.chatMessages
+        let rows = transcriptRows(messages)
         return LazyVStack(spacing: 0) {
-            ForEach(Array(messages.enumerated()), id: \.element.id) { index, msg in
-                messageRow(index: index, message: msg, messages: messages)
+            ForEach(rows) { row in
+                messageRow(row)
             }
 
             if isTyping {
@@ -73,13 +96,24 @@ struct MessageListView: View {
         .padding(.bottom, FDS.Spacing.lg)
     }
 
+    private func transcriptRows(_ messages: [ChatMessage]) -> [TranscriptRowModel] {
+        let turns = messages.map {
+            ChatTranscriptChrome.Turn(date: $0.timestamp, isTrainer: $0.role == .trainer)
+        }
+        let positions = ChatTranscriptChrome.runPositions(in: turns)
+        return zip(messages.indices, zip(messages, positions)).map { index, pair in
+            TranscriptRowModel(index: index, message: pair.0, position: pair.1)
+        }
+    }
+
     @ViewBuilder
-    private func messageRow(index: Int, message msg: ChatMessage, messages: [ChatMessage]) -> some View {
-        let position = runPosition(at: index, in: messages)
+    private func messageRow(_ row: TranscriptRowModel) -> some View {
+        let msg = row.message
+        let position = row.position
         VStack(spacing: 0) {
             if position.startsNewDay {
                 DateSeparatorView(date: msg.timestamp)
-                    .padding(.top, index == 0 ? 0 : ForgeLayout.sectionGap)
+                    .padding(.top, row.index == 0 ? 0 : ForgeLayout.sectionGap)
                     .padding(.bottom, ForgeLayout.sectionGap)
             }
             MessageBubbleView(
@@ -94,7 +128,7 @@ struct MessageListView: View {
                     Task { await store.retryFailedReply(id: msg.id) }
                 }
             )
-            .padding(.top, bubbleTopGap(index: index, position: position))
+            .padding(.top, ChatTranscriptChrome.bubbleTopGap(index: row.index, position: position))
         }
         .id(msg.id)
         .animation(streamAnimation, value: streamTick(for: msg))
@@ -107,29 +141,6 @@ struct MessageListView: View {
     /// Only the message being streamed reacts to the reveal counter.
     private func streamTick(for msg: ChatMessage) -> Int {
         store.chat.streamingMessageId == msg.id ? store.chat.streamingVisibleCount : 0
-    }
-
-    private func runPosition(at index: Int, in messages: [ChatMessage]) -> MessageRunPosition {
-        let turns = messages.map {
-            ChatTranscriptChrome.Turn(date: $0.timestamp, isTrainer: $0.role == .trainer)
-        }
-        let position = ChatTranscriptChrome.runPosition(at: index, in: turns)
-        return MessageRunPosition(
-            isFirst: position.isFirst,
-            isLast: position.isLast,
-            startsNewDay: position.startsNewDay
-        )
-    }
-
-    private func bubbleTopGap(index: Int, position: MessageRunPosition) -> CGFloat {
-        ChatTranscriptChrome.bubbleTopGap(
-            index: index,
-            position: ChatTranscriptChrome.RunPosition(
-                isFirst: position.isFirst,
-                isLast: position.isLast,
-                startsNewDay: position.startsNewDay
-            )
-        )
     }
 
     private func typingTopGap(_ messages: [ChatMessage]) -> CGFloat {
