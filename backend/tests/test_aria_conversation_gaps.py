@@ -103,10 +103,19 @@ class ReviewFindingTests(unittest.TestCase):
             ("knee hurts when I squat", "knee"),
             ("my knee, the left one, hurts", "knee"),
             ("it hurts in my shoulder", "shoulder"),
+            ("back hurts when I deadlift", "back"),
+            ("my back is fine, the squat hurts my knee", "knee"),
         ):
             with self.subTest(text):
                 self.assertEqual(self.part(text), part)
-        self.assertIsNone(topic_replies.reply_for("I came back and it hurts"))
+        for text in (
+            "I came back and it hurts",
+            "coming back hurts more than I expected",
+            "being back at the gym hurts",
+            "my back is good, the squat hurts",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(topic_replies.reply_for(text))
 
     def test_a_locked_door_is_not_distress(self):
         for text in (
@@ -140,7 +149,11 @@ class ReviewFindingTests(unittest.TestCase):
                 self.assertEqual(topic_replies.reply_for(text)[0], "off_topic")
 
     def test_writing_about_running_is_ours(self):
-        for text in ("write a speech about running", "draft a letter to my running club"):
+        for text in (
+            "write a speech about running",
+            "draft a letter to my running club",
+            "write a poem about the race I ran",
+        ):
             with self.subTest(text):
                 self.assertIsNone(topic_replies.reply_for(text))
 

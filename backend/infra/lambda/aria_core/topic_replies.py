@@ -24,12 +24,17 @@ _PARTS = (
 _NOT_A_LIFT = r"(?!\s+(?:squat|squats|day|workout|session|extension|raise)\b)"
 # Nothing between a part and its symptom may name another part or turn the
 # sentence around ("my knee is fine but my shoulder hurts").
-_SAME_CLAUSE = rf"(?:(?!\b(?:{_PARTS}|but|fine|okay|ok)s?\b)[^.?!]){{0,30}}"
-# "I came back and it hurts" is not about a back.
-_NOT_A_RETURN = r"(?<!came )(?<!come )(?<!went )(?<!get )(?<!got )"
+# A comma is crossed only by a closed aside ("my knee, the left one, hurts").
+_WORD = rf"(?:(?!\b(?:{_PARTS}|but|fine|okay|ok)s?\b)[^.?!,;])"
+_SAME_CLAUSE = rf"(?:,{_WORD}{{0,20}},)?{_WORD}{{0,20}}"
+# Bare "back" is also a direction ("coming back hurts"), so without "my",
+# "lower" or "upper" it counts only where it opens a clause.
+_NOT_A_DIRECTION = (
+    r"(?:(?<=my )|(?<=lower )|(?<=upper )|(?<![^.?!,;] )(?<!\w)|(?<=\band )|(?!back))"
+)
 _PAIN_RE = re.compile(
-    rf"\b{_NOT_A_RETURN}(?:my )?(?:(?:left|right|lower|upper) )?"
-    rf"(?P<part>{_PARTS})s?\b{_NOT_A_LIFT}"
+    rf"\b(?:my )?(?:(?:left|right|lower|upper) )?"
+    rf"{_NOT_A_DIRECTION}(?P<part>{_PARTS})s?\b{_NOT_A_LIFT}"
     rf"{_SAME_CLAUSE}\b(?:hurts|hurting|aches|aching|is sore when|pinches|is painful)\b"
     rf"|\b(?:pain in|hurts in|hurting in|hurts|hurting|bothers) my "
     rf"(?:(?:left|right|lower|upper) )?"
@@ -45,7 +50,7 @@ _OFF_TOPIC_RE = re.compile(
 )
 # A health word means it is ours after all ("draft an email to my physio").
 _HEALTH_RE = re.compile(
-    r"\b(?:sleep\w*|train\w*|workout\w*|run(?:s|ning|ner|ners)?(?!\s+(?:out|into)\b)|jog\w*|marathon|"
+    r"\b(?:sleep\w*|train\w*|workout\w*|run(?:s|ning|ner|ners)?(?!\s+(?:out|into)\b)|ran(?!\s+(?:out|into|late|a)\b)|jog\w*|marathon|"
     r"lift\w*|gym|recovery|protein|diet|pain|hrv|coach\w*|physio|doctor|stress\w*)\b"
 )
 
