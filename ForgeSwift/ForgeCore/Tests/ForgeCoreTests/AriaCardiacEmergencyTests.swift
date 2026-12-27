@@ -86,32 +86,37 @@ final class AriaCardiacEmergencyTests: XCTestCase {
     func testWorkoutSustainedExtremeTachycardiaEscalates() {
         let ceiling = AriaWorkoutCardiacSafety.safeCeilingBPM(ageYears: 30)
         let history = Array(repeating: ceiling + 2, count: AriaWorkoutCardiacSafety.sustainedSampleCount)
+        let sampledAt = Date()
         let emergency = AriaWorkoutCardiacSafety.evaluate(
             history: history,
             ageYears: 30,
             source: "watch-workout",
-            sampledAt: Date(),
-            sessionID: "session-a"
+            sampledAt: sampledAt,
+            sessionID: "session-a",
+            now: sampledAt
         )
         XCTAssertEqual(emergency?.kind, .workoutExtremeTachycardia)
         XCTAssertEqual(emergency?.provenance.sampleCount, AriaWorkoutCardiacSafety.sustainedSampleCount)
         XCTAssertEqual(emergency?.provenance.source, "watch-workout")
+        // Freshness rejects a sample timestamped after `now`, so the later
+        // check has to advance the clock with the sample.
+        let laterAt = sampledAt.addingTimeInterval(2)
         let later = AriaWorkoutCardiacSafety.evaluate(
             history: history,
             ageYears: 30,
             source: "watch-workout",
-            sampledAt: Date().addingTimeInterval(2),
+            sampledAt: laterAt,
             sessionID: "session-a",
-            now: Date().addingTimeInterval(3)
+            now: laterAt
         )
         XCTAssertEqual(emergency?.id, later?.id)
         let nextWorkout = AriaWorkoutCardiacSafety.evaluate(
             history: history,
             ageYears: 30,
             source: "watch-workout",
-            sampledAt: Date().addingTimeInterval(2),
+            sampledAt: laterAt,
             sessionID: "session-b",
-            now: Date().addingTimeInterval(3)
+            now: laterAt
         )
         XCTAssertNotEqual(emergency?.id, nextWorkout?.id)
     }

@@ -203,7 +203,7 @@ struct TodayWidgetView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(tint)
                 Text(title.uppercased())
                     .font(ForgeFont.sans(9, weight: .bold))

@@ -28,7 +28,8 @@ chrome, scanlines, tick dials, brackets, a reticle, or a suit overlay.
 Build on the card-based structure. Every screen uses the same anatomy:
 
 - **Page** — `ForgeScreenStack` + `ForgePageHeader` (Home's greeting is the
-  personal exception, still on the same spacing rhythm).
+  personal exception, still on the same spacing rhythm). Long pages pass
+  `lazy: true` so cards below the fold are not built on first paint.
 - **Card** — `forgeContentCard`: `ForgeLayout.cardPadding` (24) inside a
   tessera at `Radius.xl`, hairline edge, no wash, no halo. Compact banners
   pass `ForgeLayout.compactCardPadding`.

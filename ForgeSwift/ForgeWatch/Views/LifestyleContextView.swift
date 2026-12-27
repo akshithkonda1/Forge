@@ -84,7 +84,7 @@ struct LifestyleContextView: View {
         } label: {
             HStack {
                 Image(systemName: mode.symbolName)
-                    .font(.system(size: ForgeDS.Icon.sm))
+                    .forgeIconFont(ForgeDS.Icon.sm)
                     .foregroundStyle(mode.accentColor)
                     .frame(width: 22)
                 Text(mode.displayName)
@@ -92,7 +92,7 @@ struct LifestyleContextView: View {
                 Spacer()
                 if isCurrent {
                     Image(systemName: "checkmark")
-                        .font(.system(size: ForgeDS.Icon.xxs, weight: .bold))
+                        .forgeIconFont(ForgeDS.Icon.xxs, weight: .bold)
                         .foregroundStyle(mode.accentColor)
                 }
             }
@@ -117,7 +117,7 @@ struct LifestyleContextView: View {
         } label: {
             HStack {
                 Image(systemName: label.suggestedMode.symbolName)
-                    .font(.system(size: ForgeDS.Icon.xs))
+                    .forgeIconFont(ForgeDS.Icon.xs)
                     .foregroundStyle(label.suggestedMode.accentColor)
                     .frame(width: 22)
                 Text(saved ? "\(label.displayName) saved" : "Save \(label.displayName.lowercased()) here")
@@ -127,7 +127,7 @@ struct LifestyleContextView: View {
                     ProgressView().controlSize(.mini)
                 } else if saved {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: ForgeDS.Icon.xxs))
+                        .forgeIconFont(ForgeDS.Icon.xxs)
                         .foregroundStyle(ForgePalette.success)
                 }
             }

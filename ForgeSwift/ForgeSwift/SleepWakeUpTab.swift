@@ -594,7 +594,7 @@ struct NextWakePlanCard: View {
             if let line = smartHardLine {
                 HStack(spacing: ForgeLayout.rowGap) {
                     Image(systemName: "sunrise.fill")
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(Color.steel)
                         .accessibilityHidden(true)
                     Text(line)
@@ -609,7 +609,7 @@ struct NextWakePlanCard: View {
             if !store.sleepSurface.isPredictionReady {
                 HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                     Image(systemName: "waveform.path.ecg")
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(Color.steel)
                         .padding(.top, 2)
                         .accessibilityHidden(true)
@@ -665,7 +665,7 @@ struct NextWakePlanCard: View {
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
             }
@@ -802,7 +802,7 @@ struct SmartWakeCard: View {
             .forgeAnimation(ForgeMotion.snappy, value: adaptedMinutes)
             VStack(spacing: ForgeLayout.labelValueGap) {
                 Image(systemName: "alarm.fill")
-                    .font(.system(size: FDS.Icon.xs))
+                    .forgeIconFont(FDS.Icon.xs)
                     .foregroundStyle(Color.steel)
                 Text("Alarm")
                     .font(HomeType.micro)
@@ -863,7 +863,7 @@ struct VolumeRampCard: View {
                 Spacer(minLength: FDS.Spacing.xs)
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: FDS.Icon.lg))
+                        .forgeIconFont(FDS.Icon.lg)
                         .foregroundStyle(Color.steel)
                         .accessibilityHidden(true)
                 }
@@ -1205,7 +1205,7 @@ struct ChronotypeBadge: View {
                 .layoutPriority(1)
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
             }

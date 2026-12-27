@@ -129,7 +129,7 @@ private struct WorkoutStartView: View {
                                         .fill(type.accentColor.opacity(0.18))
                                         .frame(width: 28, height: 28)
                                     Image(systemName: type.symbolName)
-                                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                                        .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                                         .foregroundStyle(type.accentColor)
                                 }
                                 Text(type.displayName)
@@ -147,14 +147,7 @@ private struct WorkoutStartView: View {
                                     .fill(ForgePalette.surface)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
-                                            .stroke(
-                                                LinearGradient(
-                                                    colors: [type.accentColor.opacity(0.35), ForgePalette.border],
-                                                    startPoint: .top,
-                                                    endPoint: .bottom
-                                                ),
-                                                lineWidth: 0.75
-                                            )
+                                            .stroke(ForgePalette.border, lineWidth: 0.75)
                                     )
                             )
                         }
@@ -317,7 +310,7 @@ private struct SessionControlsPage: View {
                         .frame(width: 52, height: 52)
                         .overlay(Circle().stroke(tint.opacity(0.6), lineWidth: 1))
                     Image(systemName: systemImage)
-                        .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.md, weight: .semibold)
                         .foregroundStyle(tint)
                 }
                 Text(title)
@@ -446,7 +439,7 @@ private struct SessionMetricsPage: View {
             // Hint row
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "hand.tap.fill")
-                    .font(.system(size: ForgeDS.Icon.xxs))
+                    .forgeIconFont(ForgeDS.Icon.xxs)
                     .foregroundStyle(ForgePalette.textTertiary)
                 Text("Tap metric to cycle")
                     .font(ForgeType.Compact.micro)
@@ -559,7 +552,7 @@ private struct SessionExercisePage: View {
             } else if workout.planIsComplete {
                 VStack(spacing: ForgeDS.Spacing.sm) {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: ForgeDS.Icon.xl))
+                        .forgeIconFont(ForgeDS.Icon.xl)
                         .foregroundStyle(ForgePalette.success)
                     Text("Plan complete — end whenever you're ready.")
                         .font(ForgeFont.sans(12.5))
@@ -677,7 +670,7 @@ private struct SessionExercisePage: View {
 
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
-                    .font(.system(size: ForgeDS.Icon.xxs))
+                    .forgeIconFont(ForgeDS.Icon.xxs)
                     .foregroundStyle(ForgePalette.textTertiary)
                 Text("Crown to skip")
                     .font(ForgeType.Compact.micro)

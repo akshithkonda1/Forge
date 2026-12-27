@@ -127,16 +127,7 @@ struct MacroRingsCard: View {
             Circle()
                 .trim(from: 0, to: activeSweep)
                 .stroke(
-                    AngularGradient(
-                        gradient: Gradient(colors: [
-                            macro.color.opacity(0.68),
-                            macro.color,
-                            macro.color.opacity(0.95)
-                        ]),
-                        center: .center,
-                        startAngle: .degrees(-90),
-                        endAngle: .degrees(-90 + Double(activeSweep) * 360)
-                    ),
+                    macro.color,
                     style: StrokeStyle(lineWidth: Self.ringStroke, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
@@ -203,31 +194,13 @@ struct MacroRingsCard: View {
                         let revealFactor: CGFloat = shown ? 1 : 0.05
                         HStack(spacing: 2.5) {
                             Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [FoodMacroPalette.protein.opacity(0.75), FoodMacroPalette.protein],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
+                                .fill(FoodMacroPalette.protein)
                                 .frame(width: max(4, geo.size.width * CGFloat(pCal / sum) * revealFactor))
                             Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [FoodMacroPalette.carbs.opacity(0.75), FoodMacroPalette.carbs],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
+                                .fill(FoodMacroPalette.carbs)
                                 .frame(width: max(4, geo.size.width * CGFloat(cCal / sum) * revealFactor))
                             Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [FoodMacroPalette.fat.opacity(0.75), FoodMacroPalette.fat],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
+                                .fill(FoodMacroPalette.fat)
                                 .frame(width: max(4, geo.size.width * CGFloat(fCal / sum) * revealFactor))
                         }
                         .animation(reduceMotion ? nil : ForgeMotion.sweep, value: appeared)
@@ -524,7 +497,7 @@ struct AIMealSuggestionsCard: View {
     private func ariaNote(_ note: String) -> some View {
         HStack(alignment: .top, spacing: FDS.Spacing.sm) {
             Image(systemName: "text.bubble")
-                .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                 .foregroundStyle(Color.amber)
                 .accessibilityHidden(true)
             Text(note)
@@ -580,7 +553,7 @@ struct AIMealRow: View {
                 .foregroundStyle(Color.textSecondary)
                 .forgeSingleLine()
             Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
         }
@@ -756,7 +729,7 @@ struct WaterIntakeCard: View {
                     .foregroundStyle(FoodMacroPalette.water)
                     .lineLimit(1)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }
@@ -792,7 +765,7 @@ struct WaterIntakeCard: View {
     private func dropGlyph(_ index: Int) -> some View {
         let filled = index < consumed
         return Image(systemName: filled ? "drop.fill" : "drop")
-            .font(.system(size: FDS.Icon.xl))
+            .forgeIconFont(FDS.Icon.xl)
             .foregroundStyle(filled ? FoodMacroPalette.water : Color.white.opacity(0.22))
             .scaleEffect(filled ? 1 : 0.85)
             .animation(reduceMotion ? nil : ForgeMotion.snappy, value: consumed)

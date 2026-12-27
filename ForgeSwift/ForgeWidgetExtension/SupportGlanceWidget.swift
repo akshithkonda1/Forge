@@ -97,7 +97,7 @@ private struct SupportGlanceWidgetView: View {
                             .fill(tint.opacity(0.18))
                             .frame(width: 28, height: 28)
                         Image(systemName: "heart.fill")
-                            .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                            .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                             .foregroundStyle(tint)
                     }
                     Text(glance.firstName.isEmpty ? "Someone you support" : glance.firstName)

@@ -217,7 +217,7 @@ struct ChatInputAreaView: View {
                         ? AnyShapeStyle(FDS.Gradient.ember)
                         : AnyShapeStyle(Color.wellFill))
                 Image(systemName: "arrow.up")
-                    .font(.system(size: FDS.Icon.md, weight: .bold))
+                    .forgeIconFont(FDS.Icon.md, weight: .bold)
                     .foregroundColor(canSend ? .white : .textMuted)
             }
             .frame(width: sendDiameter, height: sendDiameter)

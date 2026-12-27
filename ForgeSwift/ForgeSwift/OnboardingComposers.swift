@@ -126,12 +126,12 @@ private struct OnboardingOptionRow: View {
     private var accessory: some View {
         if let selection {
             Image(systemName: selection ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: FDS.Icon.xl, weight: .regular))
+                .forgeIconFont(FDS.Icon.xl, weight: .regular)
                 .foregroundStyle(selection ? tint : Color.textMuted)
                 .accessibilityHidden(true)
         } else if showsChevron {
             Image(systemName: "chevron.right")
-                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
         }
@@ -376,7 +376,7 @@ struct DetailsComposer: View {
                         .foregroundStyle(Color.textPrimary)
                     Spacer()
                     Image(systemName: "calendar")
-                        .font(.system(size: FDS.Icon.md, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.md, weight: .semibold)
                         .foregroundStyle(Color.ember)
                         .accessibilityHidden(true)
                 }
@@ -613,7 +613,7 @@ struct DictationMicButton: View {
                         .frame(width: 44 + CGFloat(dictation.amplitude) * 10, height: 44 + CGFloat(dictation.amplitude) * 10)
                 }
                 Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
-                    .font(.system(size: FDS.Icon.lg, weight: .bold))
+                    .forgeIconFont(FDS.Icon.lg, weight: .bold)
                     .foregroundStyle(dictation.isListening ? Color.ember : Color.textSecondary)
                     .symbolEffect(.variableColor.iterative, isActive: dictation.isListening && !reduceMotion)
             }
@@ -1345,7 +1345,7 @@ struct ReadyComposer: View {
         } label: {
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: agreed ? "checkmark.square.fill" : "square")
-                    .font(.system(size: FDS.Icon.xl, weight: .regular))
+                    .forgeIconFont(FDS.Icon.xl, weight: .regular)
                     .foregroundStyle(agreed ? Color.ember : Color.textTertiary)
                     .accessibilityHidden(true)
                 Text(onboardingTermsCopy)
@@ -1399,7 +1399,7 @@ struct MessageBubble: View {
                 .forgeWrapping()
             if onTap != nil {
                 Image(systemName: "speaker.wave.2")
-                    .font(.system(size: FDS.Icon.xs, weight: .medium))
+                    .forgeIconFont(FDS.Icon.xs, weight: .medium)
                     .foregroundStyle(Color.textTertiary)
                     .padding(.top, 3)
                     .accessibilityHidden(true)
@@ -1586,7 +1586,7 @@ struct ScheduleComposer: View {
             ))
         } label: {
             Image(systemName: systemImage)
-                .font(.system(size: FDS.Icon.xl, weight: .regular))
+                .forgeIconFont(FDS.Icon.xl, weight: .regular)
                 .foregroundStyle(tint)
                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                 .contentShape(Rectangle())

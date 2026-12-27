@@ -75,7 +75,7 @@ struct WeekView: View {
                         .background(Capsule().fill(ForgePalette.steel.opacity(0.16)))
                 }
                 Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
-                    .font(.system(size: ForgeDS.Icon.xxs))
+                    .forgeIconFont(ForgeDS.Icon.xxs)
                     .foregroundStyle(ForgePalette.textTertiary.opacity(crownFocused ? 0.9 : 0.35))
             }
 
@@ -262,13 +262,7 @@ struct WeekView: View {
                                 Capsule()
                                     .fill(ForgePalette.surfaceElevated)
                                 Capsule()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [ForgePalette.indigo, ForgePalette.steelLight],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                    )
+                                    .fill(ForgePalette.indigo)
                                     .frame(width: max(6, geo.size.width * CGFloat(goalFraction)))
                             }
                         }
@@ -327,11 +321,7 @@ private struct Sparkline: View {
             areaPath.closeSubpath()
             context.fill(
                 areaPath,
-                with: .linearGradient(
-                    Gradient(colors: [ForgePalette.steel.opacity(0.28), Color.clear]),
-                    startPoint: CGPoint(x: 0, y: 0),
-                    endPoint: CGPoint(x: 0, y: size.height)
-                )
+                with: .color(ForgePalette.steel.opacity(0.18))
             )
 
             var path = Path()

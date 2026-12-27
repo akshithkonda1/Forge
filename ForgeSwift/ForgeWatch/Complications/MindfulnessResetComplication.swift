@@ -50,7 +50,7 @@ private struct MindfulnessResetComplicationView: View {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
                 Image(systemName: practice?.symbolName ?? "leaf.fill")
-                    .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
+                    .forgeIconFont(ForgeDS.Icon.md, weight: .semibold)
                     .foregroundStyle(tint)
                     .widgetAccentable()
                 if !durationLabel.isEmpty {
@@ -64,7 +64,7 @@ private struct MindfulnessResetComplicationView: View {
 
     private var corner: some View {
         Image(systemName: practice?.symbolName ?? "leaf.fill")
-            .font(.system(size: ForgeDS.Icon.lg, weight: .semibold))
+            .forgeIconFont(ForgeDS.Icon.lg, weight: .semibold)
             .foregroundStyle(tint)
             .widgetAccentable()
             .widgetLabel {
@@ -77,7 +77,7 @@ private struct MindfulnessResetComplicationView: View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: practice?.symbolName ?? "leaf.fill")
-                    .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(tint)
                     .widgetAccentable()
                 Text(practice.map { "\(durationLabel) \($0.displayName)" } ?? "Mindful reset")

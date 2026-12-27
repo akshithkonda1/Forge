@@ -136,7 +136,7 @@ struct HomeView: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "waveform.path.ecg")
-                    .font(.system(size: ForgeDS.Icon.xxs))
+                    .forgeIconFont(ForgeDS.Icon.xxs)
                     .foregroundStyle(linkTint)
             }
             .padding(.horizontal, ForgeDS.Spacing.sm)
@@ -233,14 +233,7 @@ struct HomeView: View {
                     .fill(ForgePalette.surface)
                     .overlay(
                         RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [tint.opacity(0.38), ForgePalette.border],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 0.75
-                            )
+                            .stroke(ForgePalette.border, lineWidth: 0.75)
                     )
             )
         }
@@ -267,7 +260,7 @@ struct HomeView: View {
                         .font(ForgeType.Compact.micro)
                         .foregroundStyle(ForgePalette.textTertiary)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                         .foregroundStyle(ForgePalette.textTertiary)
                 }
 
@@ -355,7 +348,7 @@ struct HomeView: View {
                         .fill(mode.accentColor.opacity(0.2))
                         .frame(width: 24, height: 24)
                     Image(systemName: mode.symbolName)
-                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(mode.accentColor)
                 }
                 Text("Looks like \(mode.displayName.lowercased())?")
@@ -392,14 +385,7 @@ struct HomeView: View {
                 .fill(ForgePalette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [mode.accentColor.opacity(0.45), ForgePalette.border],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.75
-                        )
+                        .stroke(ForgePalette.border, lineWidth: 0.75)
                 )
         )
     }
@@ -460,7 +446,7 @@ struct HomeView: View {
                         .fill(tint.opacity(0.18))
                         .frame(width: 30, height: 30)
                     Image(systemName: systemImage)
-                        .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.sm, weight: .semibold)
                         .foregroundStyle(tint)
                 }
                 Text(title)
@@ -502,7 +488,7 @@ struct HomeView: View {
                             .fill(ForgePalette.indigo.opacity(0.18))
                             .frame(width: 24, height: 24)
                         Image(systemName: "bed.double.fill")
-                            .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                            .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                             .foregroundStyle(ForgePalette.indigo)
                     }
                     Text(health.sleepSummary.map(sleepLine) ?? "Sleep summary")
@@ -510,7 +496,7 @@ struct HomeView: View {
                         .foregroundStyle(ForgePalette.textPrimary)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                         .foregroundStyle(ForgePalette.textTertiary)
                 }
 
@@ -545,14 +531,7 @@ struct HomeView: View {
                     .fill(ForgePalette.surface)
                     .overlay(
                         RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [ForgePalette.indigo.opacity(0.35), ForgePalette.border],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 0.75
-                            )
+                            .stroke(ForgePalette.border, lineWidth: 0.75)
                     )
             )
         }
@@ -577,7 +556,7 @@ struct HomeView: View {
                         .fill(ForgePalette.steel.opacity(0.16))
                         .frame(width: 22, height: 22)
                     Image(systemName: "chart.line.uptrend.xyaxis")
-                        .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                         .foregroundStyle(ForgePalette.steelLight)
                 }
                 Text("This week")
@@ -593,7 +572,7 @@ struct HomeView: View {
                         .background(Capsule().fill(ForgePalette.steel.opacity(0.14)))
                 }
                 Image(systemName: "chevron.right")
-                    .font(.system(size: ForgeDS.Icon.xxs))
+                    .forgeIconFont(ForgeDS.Icon.xxs)
                     .foregroundStyle(ForgePalette.textTertiary)
             }
             .padding(.horizontal, ForgeDS.Spacing.md)

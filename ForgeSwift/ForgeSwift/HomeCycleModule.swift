@@ -177,7 +177,7 @@ struct HomeCycleModule: View {
                             .rotationEffect(.degrees(-90))
                             .animation(reduceMotion ? nil : ForgeMotion.sweep, value: progress)
                         Image(systemName: ringIcon)
-                            .font(.system(size: FDS.Icon.lg, weight: .semibold))
+                            .forgeIconFont(FDS.Icon.lg, weight: .semibold)
                             .foregroundStyle(accent)
                     }
                     .accessibilityHidden(true)
@@ -197,7 +197,7 @@ struct HomeCycleModule: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     Image(systemName: "chevron.right")
-                        .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                         .foregroundStyle(Color.textMuted)
                         .accessibilityHidden(true)
                 }
@@ -214,7 +214,7 @@ struct HomeCycleModule: View {
 
                 HStack(spacing: FDS.Spacing.xs) {
                     Image(systemName: "lock.shield.fill")
-                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                         .foregroundStyle(Color.vitality)
                         .accessibilityHidden(true)
                     Text(CyclePrivacy.shortPromise)
@@ -478,7 +478,7 @@ struct HomeSupportPulseCard: View {
         } label: {
             HStack(spacing: FDS.Spacing.md) {
                 Image(systemName: iconName)
-                    .font(.system(size: FDS.Icon.md, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.md, weight: .semibold)
                     .foregroundStyle(accent)
                     .frame(width: badgeSize, height: badgeSize)
                     .background(accent.opacity(0.15))
@@ -500,7 +500,7 @@ struct HomeSupportPulseCard: View {
                 }
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }

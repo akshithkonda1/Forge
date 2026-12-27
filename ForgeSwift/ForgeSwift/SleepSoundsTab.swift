@@ -83,7 +83,7 @@ struct SleepSoundsTab: View {
     var body: some View {
         @Bindable var player = player
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                 if player.isPlaying {
                     nowPlaying(player)
                 }
@@ -297,7 +297,7 @@ struct SleepSoundsTab: View {
                 .layoutPriority(1)
                 Spacer(minLength: ForgeLayout.pairGap)
                 Image(systemName: isActive ? "stop.circle.fill" : "play.circle.fill")
-                    .font(.system(size: FDS.Icon.lg))
+                    .forgeIconFont(FDS.Icon.lg)
                     .foregroundStyle(isActive ? preset.tint : Color.textTertiary)
                     .accessibilityHidden(true)
             }
@@ -361,7 +361,7 @@ struct SleepSoundsTab: View {
                 deletePlaylist(id: list.id)
             } label: {
                 Image(systemName: "trash")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(Color.textTertiary)
                     .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                     .contentShape(Rectangle())
@@ -456,7 +456,7 @@ struct SleepSoundsTab: View {
         if selectedFilter == .appleMusic {
             HStack(spacing: ForgeLayout.rowGap) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
                 TextField("Search Apple Music playlists, albums, songs…", text: $appleMusicQuery)
@@ -553,7 +553,7 @@ struct SleepSoundsTab: View {
                 .layoutPriority(1)
                 Spacer(minLength: ForgeLayout.pairGap)
                 Image(systemName: isCurrent && musicSession.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: FDS.Icon.lg))
+                    .forgeIconFont(FDS.Icon.lg)
                     .foregroundStyle(isCurrent ? Color.steel : Color.textTertiary)
                     .accessibilityHidden(true)
             }
@@ -703,7 +703,7 @@ struct SleepSoundsTab: View {
             if hasBinaural {
                 HStack(spacing: FDS.Spacing.xs) {
                     Image(systemName: "headphones")
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(Color.aurora)
                         .accessibilityHidden(true)
                     Text("True stereo binaural active — headphones give the cleanest beat.")
@@ -743,7 +743,7 @@ struct SleepSoundsTab: View {
                 }
                 HStack(spacing: ForgeLayout.rowGap) {
                     Image(systemName: "speaker.fill")
-                        .font(.system(size: FDS.Icon.xs))
+                        .forgeIconFont(FDS.Icon.xs)
                         .foregroundStyle(Color.textTertiary)
                         .accessibilityHidden(true)
                     Slider(value: $player.volume, in: 0...1)
@@ -751,7 +751,7 @@ struct SleepSoundsTab: View {
                         .accessibilityLabel("Volume")
                         .accessibilityValue("\(volumePercent) percent")
                     Image(systemName: "speaker.wave.3.fill")
-                        .font(.system(size: FDS.Icon.xs))
+                        .forgeIconFont(FDS.Icon.xs)
                         .foregroundStyle(Color.textTertiary)
                         .accessibilityHidden(true)
                 }
@@ -794,7 +794,7 @@ struct PremiumSoundTrackRow: View {
                             .lineLimit(2)
                         if track.isStereoBinaural {
                             Image(systemName: "headphones")
-                                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                                .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                                 .foregroundStyle(track.tint)
                                 .accessibilityLabel("Stereo binaural")
                         }
@@ -809,7 +809,7 @@ struct PremiumSoundTrackRow: View {
                 Spacer(minLength: ForgeLayout.pairGap)
                 if isActive {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: FDS.Icon.md, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.md, weight: .semibold)
                         .foregroundStyle(track.tint)
                         .accessibilityHidden(true)
                 }
@@ -923,7 +923,7 @@ struct SoundLibraryRow: View {
                 Spacer(minLength: ForgeLayout.pairGap)
                 if isActive {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: FDS.Icon.md, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.md, weight: .semibold)
                         .foregroundStyle(sound.color)
                         .accessibilityHidden(true)
                 }

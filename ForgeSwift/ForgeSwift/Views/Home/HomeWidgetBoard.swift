@@ -101,7 +101,7 @@ private struct HomePinnedWidgetCard: View {
                             .fill(accent.opacity(0.18))
                             .frame(width: 24, height: 24)
                         Image(systemName: kind.systemImage)
-                            .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                            .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                             .foregroundStyle(accent)
                     }
                     Text(kind.title.uppercased())
@@ -111,7 +111,7 @@ private struct HomePinnedWidgetCard: View {
                     Spacer(minLength: 0)
                     if !editing {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                            .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                             .foregroundStyle(Color.textTertiary)
                             .accessibilityHidden(true)
                     }
@@ -130,7 +130,7 @@ private struct HomePinnedWidgetCard: View {
             if editing {
                 Button(action: onRemove) {
                     Image(systemName: "minus.circle.fill")
-                        .font(.system(size: FDS.Icon.lg, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.lg, weight: .semibold)
                         .foregroundStyle(Color.alert)
                         .frame(width: ForgeUX.minTap, height: ForgeUX.minTap)
                         .contentShape(Rectangle())

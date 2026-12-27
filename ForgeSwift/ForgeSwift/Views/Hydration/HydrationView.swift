@@ -30,7 +30,7 @@ struct HydrationView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: ForgeLayout.sectionGap) {
+            LazyVStack(spacing: ForgeLayout.sectionGap) {
                 hero
                 if !health.isAuthorized { permissionNotice }
                 presets
