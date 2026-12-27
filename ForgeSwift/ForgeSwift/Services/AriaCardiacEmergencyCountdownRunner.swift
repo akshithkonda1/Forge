@@ -96,15 +96,18 @@ final class AriaCardiacEmergencyCountdownRunner {
             store.health.cardiacEmergencySheetPresented = store.health.activeCardiacEmergency != nil
         }
         store.health.unacknowledgedCardiacEscalation = true
-        expire(store: store, notifyWatch: false)
+        expire(store: store, notifyWatch: false, emergencyID: id)
     }
 
-    private func expire(store: AppStore, notifyWatch: Bool = true) {
+    private func expire(store: AppStore, notifyWatch: Bool = true, emergencyID: String? = nil) {
         task = nil
+        // Remote expiry can arrive before this phone ever started the
+        // countdown. Keep the emergency id so a later activate cannot open a
+        // second 30-second check-in for the same alert.
         state = AriaCardiacCountdownState(
             phase: .expired,
             remainingSeconds: 0,
-            emergencyID: state.emergencyID,
+            emergencyID: emergencyID ?? state.emergencyID,
             startedAt: state.startedAt
         )
         store.health.cardiacCountdownRemaining = 0

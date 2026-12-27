@@ -610,7 +610,7 @@ struct AlarmTab: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                 if store.delivery.needsAttention {
                     WakeReliabilityBanner(delivery: store.delivery)
                 }
