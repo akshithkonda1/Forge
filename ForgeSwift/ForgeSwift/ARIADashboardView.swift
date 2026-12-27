@@ -17,7 +17,7 @@ struct ARIADashboardView: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                ForgeScreenStack(top: ForgeLayout.screenTop) {
+                ForgeScreenStack(top: ForgeLayout.screenTop, lazy: true) {
                     hero
                     muscleBalanceCard
                     muscleEmphasisCard

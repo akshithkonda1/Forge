@@ -83,7 +83,7 @@ struct SleepSoundsTab: View {
     var body: some View {
         @Bindable var player = player
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                 if player.isPlaying {
                     nowPlaying(player)
                 }

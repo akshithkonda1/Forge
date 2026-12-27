@@ -236,7 +236,7 @@ struct WorkoutHistoryListView: View {
     }
 
     private var weekList: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+        LazyVStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForEach(weekGroups) { group in
                 VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                     ForgeCardHeader(group.title, meta: weekMeta(for: group.workouts))
