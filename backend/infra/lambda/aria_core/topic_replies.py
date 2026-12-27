@@ -67,7 +67,7 @@ _HURTS_MY_RE = re.compile(
     rf"(?:(?:left|right|lower|upper) )?(?P<part>{_PART_ALT})s?\b"
 )
 _HURTS_MY_AFTER = re.compile(
-    rf"^\s+my (?:(?:left|right|lower|upper) )?(?:{_PART_ALT})s?\b"
+    rf"^\s+(?:in\s+)?my (?:(?:left|right|lower|upper) )?(?:{_PART_ALT})s?\b"
 )
 _WORD_RE = re.compile(r"[a-z0-9']+")
 _CLAUSE_WINDOW = 30
@@ -76,7 +76,7 @@ _ASIDE_WINDOW = 20
 # Bare "what should I do?" and "after the session" stay pain turns.
 _PLANNING_RE = re.compile(
     r"\b(?:what should i (?:train|lift|squat|run|deadlift)|"
-    r"(?:which|what) session|train today|plan|program|instead)\b"
+    r"(?:which|what) session should i|train today|plan|program|instead)\b"
 )
 _OFF_TOPIC_RE = re.compile(
     r"\b(?:write|draft|compose|proofread|translate)\b[^.?!]{0,40}\b(?:e-?mail|letter|"

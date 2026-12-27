@@ -237,6 +237,8 @@ class ReviewFindingTests(unittest.TestCase):
         ):
             with self.subTest(text):
                 self.assertIsNone(topic_replies.reply_for(text))
+        self.assertEqual(self.part("my knee hurts, what session caused this?"), "knee")
+        self.assertEqual(self.part("my knee hurts, which session was it?"), "knee")
 
     def test_running_late_is_not_training_talk(self):
         for text in (
@@ -254,6 +256,8 @@ class ReviewFindingTests(unittest.TestCase):
         self.assertEqual(self.part("my knee hurts but the bar hurts my neck"), "knee")
         self.assertEqual(self.part("my shoulder hurts, not pain in my knee"), "shoulder")
         self.assertEqual(self.part("my knee hurts, no pain in my shoulder"), "knee")
+        self.assertEqual(self.part("my hip flexor hurts in my knee"), "knee")
+        self.assertEqual(self.part("my hip hurting in my knee"), "knee")
 
 
 class NoDataTests(unittest.TestCase):
