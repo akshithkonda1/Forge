@@ -234,6 +234,8 @@ class ReviewFindingTests(unittest.TestCase):
             "my knee hurts, what should I squat?",
             "my knee hurts, what should I run?",
             "my knee hurts, which session should I do?",
+            "my knee hurts, which session to do?",
+            "my knee hurts, what session to do today?",
         ):
             with self.subTest(text):
                 self.assertIsNone(topic_replies.reply_for(text))
@@ -258,6 +260,8 @@ class ReviewFindingTests(unittest.TestCase):
         self.assertEqual(self.part("my knee hurts, no pain in my shoulder"), "knee")
         self.assertEqual(self.part("my hip flexor hurts in my knee"), "knee")
         self.assertEqual(self.part("my hip hurting in my knee"), "knee")
+        self.assertEqual(self.part("my knee hurts in my back squat"), "knee")
+        self.assertEqual(self.part("my shoulder hurts in my neck brace"), "shoulder")
 
 
 class NoDataTests(unittest.TestCase):

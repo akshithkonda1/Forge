@@ -37,6 +37,9 @@ _PART_ALT = "|".join(_PARTS)
 _LIFT_AFTER = frozenset(
     {"squat", "squats", "day", "workout", "session", "extension", "raise"}
 )
+_GEAR_AFTER = frozenset(
+    {"sleeve", "sleeves", "brace", "braces", "shoe", "shoes", "strap", "wrap", "pad", "pads", "belt"}
+)
 _CONTRAST = frozenset({"but", "fine", "okay", "ok"})
 # Return and direction uses of "back", not the body part.
 _BACK_RETURN = frozenset(
@@ -76,7 +79,8 @@ _ASIDE_WINDOW = 20
 # Bare "what should I do?" and "after the session" stay pain turns.
 _PLANNING_RE = re.compile(
     r"\b(?:what should i (?:train|lift|squat|run|deadlift)|"
-    r"(?:which|what) session should i|train today|plan|program|instead)\b"
+    r"(?:which|what) session (?:should i|to do|can i|do i)|"
+    r"train today|plan|program|instead)\b"
 )
 _OFF_TOPIC_RE = re.compile(
     r"\b(?:write|draft|compose|proofread|translate)\b[^.?!]{0,40}\b(?:e-?mail|letter|"
@@ -125,8 +129,9 @@ def _prev_word(text: str, index: int) -> str:
     return words[-1] if words else ""
 
 
-def _is_lift(text: str, end: int) -> bool:
-    return _next_word(text, end) in _LIFT_AFTER
+def _part_is_modifier(text: str, end: int) -> bool:
+    nxt = _next_word(text, end)
+    return nxt in _LIFT_AFTER or nxt in _GEAR_AFTER
 
 
 def _back_is_direction(text: str, start: int, end: int) -> bool:
@@ -158,17 +163,26 @@ def _gap_allows_symptom(gap: str) -> bool:
     return True
 
 
+def _named_part_end(lower: str, start: int) -> int | None:
+    match = _PART_RE.search(lower, start)
+    return match.end() if match else None
+
+
 def _symptom_names_another_part(lower: str, symptom: re.Match[str]) -> bool:
     if symptom.group(0) not in {"hurts", "hurting"}:
         return False
-    return bool(_HURTS_MY_AFTER.match(lower[symptom.end() :]))
+    after = _HURTS_MY_AFTER.match(lower[symptom.end() :])
+    if not after:
+        return False
+    part_end = _named_part_end(lower, symptom.end())
+    return part_end is not None and not _part_is_modifier(lower, part_end)
 
 
 def _pain_part(lower: str) -> str | None:
     for match in _PART_RE.finditer(lower):
         part = match.group("part")
         start, end = match.span()
-        if _is_lift(lower, end):
+        if _part_is_modifier(lower, end):
             continue
         if part == "back" and _back_is_direction(lower, start, end):
             continue
@@ -182,7 +196,7 @@ def _pain_part(lower: str) -> str | None:
     hurts_my = _HURTS_MY_RE.search(lower)
     # "hurts my knee" names the part that hurts, even if an earlier body
     # word sits in the same clause ("my hip flexor hurts my knee").
-    if hurts_my and not _is_lift(lower, hurts_my.end()):
+    if hurts_my and not _part_is_modifier(lower, hurts_my.end()):
         return hurts_my.group("part")
     return None
 
