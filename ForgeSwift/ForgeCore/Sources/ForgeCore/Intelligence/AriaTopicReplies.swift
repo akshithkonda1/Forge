@@ -9,11 +9,11 @@ public enum AriaTopicReplies {
 
     public static let offTopicReply = "That one is outside what I do. I'm your coach for training, sleep, recovery, and daily habits. Want to look at any of those?"
 
-    static let proteinPattern = #"\b(?:how much|how many grams of)\b[^.?!]{0,20}\bprotein\b[^.?!]{0,40}\b(?:should|do|need)\b|\bprotein (?:target|goal|intake)\b.{0,20}\?|\bwhat should my protein\b"#
+    static let proteinPattern = #"\b(?:how much|how many grams of)\b[^.?!]{0,20}\bprotein\b[^.?!]{0,40}\b(?:should|do|need)\s+i\b|\bprotein (?:target|goal|intake)\b.{0,20}\?|\bwhat should my protein\b"#
 
     static let offTopicPattern = #"\b(?:write|draft|compose|proofread|translate)\b[^.?!]{0,40}\b(?:e-?mail|letter|essay|resume|cover letter|poem|speech|tweet|code)\b|\b(?:write|debug|fix) (?:my |this |some )?(?:code|python|javascript)\b|\bstock (?:price|market)\b"#
 
-    static let healthPattern = #"\b(?:sleep\w*|train\w*|workout\w*|run(?:s|ning|ner|ners)?(?!\s+(?:out|into)\b)|jog\w*|marathon|lift\w*|gym|recovery|protein|diet|pain|hrv|coach\w*|physio|doctor|stress\w*)\b"#
+    static let healthPattern = #"\b(?:sleep\w*|train\w*|workout\w*|run(?:s|ning|ner|ners)?(?!\s+(?:out|into|late)\b)|jog\w*|marathon|lift\w*|gym|recovery|protein|diet|pain|hrv|coach\w*|physio|doctor|stress\w*)\b"#
 
     static let ranPattern = #"\bran\b"#
 

@@ -209,6 +209,41 @@ class ReviewFindingTests(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(topic_replies.reply_for(text)[0], "off_topic")
 
+    def test_food_protein_content_is_not_a_daily_target(self):
+        self.assertEqual(topic_replies.reply_for("how much protein should I eat?")[0], "protein")
+        self.assertEqual(topic_replies.reply_for("how much protein do I need?")[0], "protein")
+        for text in (
+            "how much protein do eggs have?",
+            "how many grams of protein do eggs have?",
+            "how much protein does chicken have?",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(topic_replies.reply_for(text))
+
+    def test_pain_questions_are_not_dropped_as_planning(self):
+        for text, part in (
+            ("my knee hurts, what should I do?", "knee"),
+            ("my knee hurts after the session", "knee"),
+            ("my shoulder hurts after that session", "shoulder"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.part(text), part)
+        self.assertIsNone(topic_replies.reply_for("my knee hurts, what should I train today?"))
+
+    def test_running_late_is_not_training_talk(self):
+        for text in (
+            "write an email saying I am running late",
+            "write a letter saying the bus runs late",
+            "write an email, I run late",
+        ):
+            with self.subTest(text):
+                self.assertEqual(topic_replies.reply_for(text)[0], "off_topic")
+        self.assertIsNone(topic_replies.reply_for("write a speech about running"))
+
+    def test_hurts_my_names_the_part_that_hurts(self):
+        self.assertEqual(self.part("my hip flexor hurts my knee"), "knee")
+        self.assertEqual(self.part("my back squat hurts my knee"), "knee")
+
 
 class NoDataTests(unittest.TestCase):
     def test_a_bare_readiness_number_is_not_primed(self):

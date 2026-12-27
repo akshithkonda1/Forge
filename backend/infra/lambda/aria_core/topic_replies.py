@@ -14,7 +14,7 @@ import re
 
 _PROTEIN_RE = re.compile(
     r"\b(?:how much|how many grams of)\b[^.?!]{0,20}\bprotein\b[^.?!]{0,40}"
-    r"\b(?:should|do|need)\b|\bprotein (?:target|goal|intake)\b.{0,20}\?"
+    r"\b(?:should|do|need)\s+i\b|\bprotein (?:target|goal|intake)\b.{0,20}\?"
     r"|\bwhat should my protein\b"
 )
 _PARTS = (
@@ -70,7 +70,10 @@ _WORD_RE = re.compile(r"[a-z0-9']+")
 _CLAUSE_WINDOW = 30
 _ASIDE_WINDOW = 20
 # "My knee hurts, what should I train?" is a planning turn, not this one.
-_PLANNING_RE = re.compile(r"\b(?:what should|plan|program|session|train today|instead)\b")
+# Bare "what should" and "session" are ordinary pain wording, not a plan.
+_PLANNING_RE = re.compile(
+    r"\b(?:what should i train|train today|plan|program|instead)\b"
+)
 _OFF_TOPIC_RE = re.compile(
     r"\b(?:write|draft|compose|proofread|translate)\b[^.?!]{0,40}\b(?:e-?mail|letter|"
     r"essay|resume|cover letter|poem|speech|tweet|code)\b"
@@ -80,7 +83,7 @@ _OFF_TOPIC_RE = re.compile(
 # A health word means it is ours after all ("draft an email to my physio").
 # "ran" counts as training unless it is an off-topic verb phrase.
 _HEALTH_RE = re.compile(
-    r"\b(?:sleep\w*|train\w*|workout\w*|run(?:s|ning|ner|ners)?(?!\s+(?:out|into)\b)|"
+    r"\b(?:sleep\w*|train\w*|workout\w*|run(?:s|ning|ner|ners)?(?!\s+(?:out|into|late)\b)|"
     r"jog\w*|marathon|lift\w*|gym|recovery|protein|diet|pain|hrv|coach\w*|physio|"
     r"doctor|stress\w*)\b"
 )
@@ -153,6 +156,10 @@ def _gap_allows_symptom(gap: str) -> bool:
 
 def _pain_part(lower: str) -> str | None:
     hurts_my = _HURTS_MY_RE.search(lower)
+    # "hurts my knee" names the part that hurts, even if an earlier body
+    # word sits in the same clause ("my hip flexor hurts my knee").
+    if hurts_my and not _is_lift(lower, hurts_my.end()):
+        return hurts_my.group("part")
     for match in _PART_RE.finditer(lower):
         part = match.group("part")
         start, end = match.span()
@@ -163,8 +170,6 @@ def _pain_part(lower: str) -> str | None:
         symptom = _SYMPTOM_RE.search(lower, end)
         if symptom and _gap_allows_symptom(lower[end : symptom.start()]):
             return part
-    if hurts_my and not _is_lift(lower, hurts_my.end()):
-        return hurts_my.group("part")
     return None
 
 
