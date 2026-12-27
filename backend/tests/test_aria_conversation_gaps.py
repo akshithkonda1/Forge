@@ -263,6 +263,8 @@ class ReviewFindingTests(unittest.TestCase):
         self.assertEqual(self.part("my knee hurts in my back squat"), "knee")
         self.assertEqual(self.part("my shoulder hurts in my neck brace"), "shoulder")
         self.assertEqual(self.part("my shoulder hurts in my knee wraps"), "shoulder")
+        self.assertEqual(self.part("my knee hurts in my back-squat"), "knee")
+        self.assertEqual(self.part("my shoulder hurts in my neck-brace"), "shoulder")
         self.assertEqual(self.part("my shoulder hurts in my ankle straps"), "shoulder")
         self.assertEqual(self.part("it hurts in my shoulder. Brace yourself."), "shoulder")
         self.assertEqual(self.part("my hip flexor hurts in my knee. Session over."), "knee")
