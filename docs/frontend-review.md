@@ -19,7 +19,7 @@ stay. HUD chrome, glass cards, and generic SaaS dashboards stay banned.
 | [impeccable](https://github.com/pbakaus/impeccable) | Self review | Native audit axes: VoiceOver, 44 pt taps, Reduce Motion, lazy lists, launch cost | Browser screenshot CLI, web Core Web Vitals |
 | [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | UX rules | Touch size, loading/empty/error already in ForgeChrome, reduced motion | Palette/font search that would replace Forge tokens |
 | [taste-skill](https://github.com/Leonxlnx/taste-skill) | Landing pages | First-run welcome already leads with one offer and one CTA; no marketing rebuild | Eight-section marketing sites, browser look checks |
-| [no-slop-ui](https://github.com/LeoStehlik/no-slop-ui) | Dashboards | Progress shows sessions and marks before range stats; long pages lazy-load cards | Operational-tool defaults that would flatten Forge’s mosaic, chips, or serif empty states |
+| [no-slop-ui](https://github.com/LeoStehlik/no-slop-ui) | Dashboards | Progress shows sessions and marks before range stats; long pages lazy-load cards, including chat, Cycle Support, Sleep Sounds, and Alarms | Operational-tool defaults that would flatten Forge’s mosaic, chips, or serif empty states |
 
 ## Review pass
 
@@ -28,7 +28,7 @@ Run this before shipping a SwiftUI change:
 1. **Identity.** New chrome uses `ForgeScreenStack`, `forgeContentCard`, `ForgeCardHeader`, and `ForgeLayout`. No second card API.
 2. **Waiting.** Under a second, show nothing. A known layout uses `ForgeSkeletonWell` / `ForgeSkeletonBlock`. ARIA’s thinking line names ARIA and any specialists actually consulted.
 3. **Hierarchy.** The first screenful answers the page’s job. Metrics stay when they change a decision. History and records are content, not a footer.
-4. **Performance.** Long transcripts and long pages use lazy stacks. Do not rebuild a whole-list model once per row. Release builds leave SwiftUI previews off.
+4. **Performance.** Long transcripts and long pages use lazy stacks. The lazy stack has to be the scroll content, and page cards have to be its direct children — an eager wrapper mounts everything. Do not rebuild a whole-list model once per row. Unsaved field drafts live on the screen, not on a card the lazy stack can recreate. Release builds leave SwiftUI previews off.
 5. **Access.** 44 pt taps, VoiceOver names, Reduce Motion crossfades. Idle screens sit still.
 
 `scripts/check-frontend-perf.py` locks the performance half of this pass in Repo Hygiene.

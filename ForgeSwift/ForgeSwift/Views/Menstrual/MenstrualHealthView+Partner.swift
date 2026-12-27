@@ -9,41 +9,41 @@ extension MenstrualHealthView {
     /// never unshared personal snapshots, raw logs, or unshared predictions.
     @ViewBuilder
     var partnerOnlySupporterContent: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
-            if sharing.receivedDigests.count > 1 {
-                sharedPeopleStrip
-            }
-
-            switch activePartnerSharedState {
-            case .shared(_, let ownerName, let role, let digest, let ariaPartnerGuidance):
-                partnerSharedAriaCard(ownerName: ownerName, guidance: ariaPartnerGuidance)
-                SupporterDigestView(
-                    digest: digest,
-                    lens: PartnerSupportLens(
-                        role: role,
-                        supporterSex: store.profile.userProfile.biologicalSex
-                    ),
-                    personName: ownerName
-                )
-                partnerSharedRefreshCard(
-                    title: "Shared by \(ownerName)",
-                    subtitle: "Only what \(ownerName) chose to share appears here. She can change tiers, pause, or stop sharing anytime."
-                )
-
-            case .sharingPaused(let ownerName):
-                partnerPausedCard(ownerName: ownerName)
-
-            case .waitingForShare:
-                partnerWaitingForShareCard
-            }
-
-            privacyShieldBanner
-
-            Text(PartnerSupportBrief.disclaimer)
-                .font(HomeType.micro)
-                .foregroundStyle(Color.textTertiary)
-                .forgeWrapping()
+        // Direct children of the lazy page stack, so cards below the fold
+        // are not built on first paint.
+        if sharing.receivedDigests.count > 1 {
+            sharedPeopleStrip
         }
+
+        switch activePartnerSharedState {
+        case .shared(_, let ownerName, let role, let digest, let ariaPartnerGuidance):
+            partnerSharedAriaCard(ownerName: ownerName, guidance: ariaPartnerGuidance)
+            SupporterDigestView(
+                digest: digest,
+                lens: PartnerSupportLens(
+                    role: role,
+                    supporterSex: store.profile.userProfile.biologicalSex
+                ),
+                personName: ownerName
+            )
+            partnerSharedRefreshCard(
+                title: "Shared by \(ownerName)",
+                subtitle: "Only what \(ownerName) chose to share appears here. She can change tiers, pause, or stop sharing anytime."
+            )
+
+        case .sharingPaused(let ownerName):
+            partnerPausedCard(ownerName: ownerName)
+
+        case .waitingForShare:
+            partnerWaitingForShareCard
+        }
+
+        privacyShieldBanner
+
+        Text(PartnerSupportBrief.disclaimer)
+            .font(HomeType.micro)
+            .foregroundStyle(Color.textTertiary)
+            .forgeWrapping()
     }
 
     var sharedPeopleStrip: some View {
@@ -247,40 +247,43 @@ extension MenstrualHealthView {
 
     // MARK: Partner / support
 
+    @ViewBuilder
     var partnerContent: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
-            // A digest someone shared with this user comes first, above anything
-            // logged locally. It is the only part of this pane that is actually
-            // *from them* rather than the user's own notes about them, so it
-            // outranks a guess assembled from manual entries.
-            sharedWithMeSection
+        // Direct children of the lazy page stack. Wrapping this pane in one
+        // VStack would mount every support card on first paint.
+        // A digest someone shared with this user comes first, above anything
+        // logged locally. It is the only part of this pane that is actually
+        // *from them* rather than the user's own notes about them, so it
+        // outranks a guess assembled from manual entries.
+        ForEach(sharing.receivedDigests) { received in
+            sharedDigestBlock(received)
+        }
 
-            shareSupportCard
+        shareSupportCard
 
-            if !cycleStore.settings.enabled {
-                myCycleOptInCard
+        if !cycleStore.settings.enabled {
+            myCycleOptInCard
+        }
+
+        peopleStrip
+
+        if cycleStore.supportedPeople.isEmpty {
+            partnerEnableCard
+        } else if !cycleStore.partnerSettings.enabled {
+            partnerEnableCard
+        } else if !cycleStore.partnerSettings.consentAcknowledged {
+            partnerConsentCard
+        } else {
+            partnerPhaseHero
+            if let brief = cycleStore.partnerSupportBrief {
+                partnerSupportCard(brief)
             }
-
-            peopleStrip
-
-            if cycleStore.supportedPeople.isEmpty {
-                partnerEnableCard
-            } else if !cycleStore.partnerSettings.enabled {
-                partnerEnableCard
-            } else if !cycleStore.partnerSettings.consentAcknowledged {
-                partnerConsentCard
-            } else {
-                partnerPhaseHero
-                if let brief = cycleStore.partnerSupportBrief {
-                    partnerSupportCard(brief)
-                }
-                partnerLogger
-                partnerSettingsCard
-                Text(PartnerSupportBrief.disclaimer)
-                    .font(HomeType.body)
-                    .foregroundColor(.textTertiary)
-                    .forgeWrapping()
-            }
+            partnerLogger
+            partnerSettingsCard
+            Text(PartnerSupportBrief.disclaimer)
+                .font(HomeType.body)
+                .foregroundColor(.textTertiary)
+                .forgeWrapping()
         }
     }
 
@@ -343,34 +346,32 @@ extension MenstrualHealthView {
     /// they typed it, so there is nothing to withhold. This section is the other
     /// direction, and it is the one that has to be redacted.
     @ViewBuilder
-    var sharedWithMeSection: some View {
+    func sharedDigestBlock(_ received: PartnerCycleSharing.ReceivedDigest) -> some View {
         // One block per person. A supporter can hold shares from more than one
         // sharer — a partner and a daughter, say — and each gets its own lens,
         // because the role decides whether intimate material appears at all.
-        ForEach(sharing.receivedDigests) { received in
-            VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
-                SupporterDigestView(
-                    digest: received.digest,
-                    // The role comes from the share, not from local settings.
-                    lens: PartnerSupportLens(
-                        role: received.role,
-                        supporterSex: store.profile.userProfile.biologicalSex
-                    ),
-                    personName: received.ownerName
-                )
-                if !received.digest.periodFinished {
-                    ForgeSecondaryButton(
-                        title: "Mark \(received.ownerName)'s period finished",
-                        icon: "checkmark.circle.fill",
-                        accent: .vitality
-                    ) {
-                        cycleStore.adoptReceivedDigests([received])
-                        if let person = cycleStore.personBound(to: received.id) {
-                            cycleStore.selectPerson(person.id)
-                            let msg = cycleStore.logPartnerPeriodEnd(personId: person.id)
-                            cycleStore.refresh(from: store)
-                            showToast(msg, haptic: false)
-                        }
+        VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
+            SupporterDigestView(
+                digest: received.digest,
+                // The role comes from the share, not from local settings.
+                lens: PartnerSupportLens(
+                    role: received.role,
+                    supporterSex: store.profile.userProfile.biologicalSex
+                ),
+                personName: received.ownerName
+            )
+            if !received.digest.periodFinished {
+                ForgeSecondaryButton(
+                    title: "Mark \(received.ownerName)'s period finished",
+                    icon: "checkmark.circle.fill",
+                    accent: .vitality
+                ) {
+                    cycleStore.adoptReceivedDigests([received])
+                    if let person = cycleStore.personBound(to: received.id) {
+                        cycleStore.selectPerson(person.id)
+                        let msg = cycleStore.logPartnerPeriodEnd(personId: person.id)
+                        cycleStore.refresh(from: store)
+                        showToast(msg, haptic: false)
                     }
                 }
             }
@@ -474,6 +475,7 @@ extension MenstrualHealthView {
                         : partnerRelDraft
                     $0.shareWithAria = false
                 }
+                adoptSavedPartnerDrafts()
                 ForgeHaptics.play(.success)
             }
         }
@@ -646,6 +648,7 @@ extension MenstrualHealthView {
                         ? (supportRole.suggestedLabels.first ?? "partner")
                         : partnerRelDraft
                 }
+                adoptSavedPartnerDrafts()
             }
             partnerSettingToggles
             ForgeSecondaryButton(

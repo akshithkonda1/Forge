@@ -29,7 +29,11 @@ LAZY_PAGES = {
     ROOT / "ForgeSwift/ForgeSwift/Views/Menstrual/MenstrualHealthView.swift": "ForgeScreenStack(lazy: true)",
     ROOT / "ForgeSwift/ForgeSwift/SettingsPageView.swift": "LazyVStack(alignment: .leading, spacing: 0)",
     ROOT / "ForgeSwift/ForgeSwift/SleepNightTab.swift": "LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap)",
+    ROOT / "ForgeSwift/ForgeSwift/SleepSoundsTab.swift": "LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap)",
+    ROOT / "ForgeSwift/ForgeSwift/SleepAlarmTab.swift": "LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap)",
 }
+
+PARTNER_PANE = ROOT / "ForgeSwift/ForgeSwift/Views/Menstrual/MenstrualHealthView+Partner.swift"
 
 
 def read(path: Path) -> str:
@@ -46,6 +50,14 @@ def main() -> int:
         findings.append(f"{CHAT_VIEWS.relative_to(ROOT)}: per-row turn mapping is back")
     if "AnyView(transcriptTopCards)" in chat_views or "var topContent: AnyView" in chat_views:
         findings.append(f"{CHAT_VIEWS.relative_to(ROOT)}: transcript top content should stay generic, not AnyView")
+    if re.search(r"ScrollView\(showsIndicators: false\) \{\s*VStack\(spacing: 0\)", chat_views):
+        findings.append(f"{CHAT_VIEWS.relative_to(ROOT)}: chat scroll must not wrap the transcript in an eager VStack")
+    if "LazyVStack(spacing: 0)" not in chat_views:
+        findings.append(f"{CHAT_VIEWS.relative_to(ROOT)}: chat transcript must use LazyVStack as the scroll content")
+    if "ForEach(rows)" not in chat_views:
+        findings.append(f"{CHAT_VIEWS.relative_to(ROOT)}: transcript rows must be direct LazyVStack children")
+    if "scrollTo(edge: .bottom)" not in chat_views or "defaultScrollAnchor(.bottom)" not in chat_views:
+        findings.append(f"{CHAT_VIEWS.relative_to(ROOT)}: lazy chat must scroll to the bottom edge, not an unrealized id")
 
     chat_models = read(CHAT_MODELS)
     if "static func runPositions(" not in chat_models:
@@ -55,6 +67,12 @@ def main() -> int:
         text = read(path)
         if needle not in text:
             findings.append(f"{path.relative_to(ROOT)}: expected lazy container `{needle}`")
+
+    partner = read(PARTNER_PANE)
+    if re.search(r"var partnerContent: some View \{\s*VStack", partner):
+        findings.append(f"{PARTNER_PANE.relative_to(ROOT)}: partner pane must stay flattened for the lazy page stack")
+    if re.search(r"var partnerOnlySupporterContent: some View \{\s*VStack", partner):
+        findings.append(f"{PARTNER_PANE.relative_to(ROOT)}: supporter pane must stay flattened for the lazy page stack")
 
     pbx = read(PBXPROJ)
     # Debug keeps previews. Release configurations for the phone and watch
