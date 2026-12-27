@@ -140,7 +140,11 @@ def _next_word(text: str, index: int) -> str:
 
 
 def _next_word_in_clause(text: str, index: int) -> str:
-    match = re.match(r"[\s-]*([a-z0-9']+)", text[index:])
+    rest = text[index:]
+    compound = re.match(r"-([a-z0-9']+)", rest)
+    if compound:
+        return compound.group(1)
+    match = re.match(r"\s+([a-z0-9']+)", rest)
     return match.group(1) if match else ""
 
 
