@@ -11,5 +11,16 @@ final class AriaTopicRepliesTests: XCTestCase {
         XCTAssertNil(AriaTopicReplies.reply(for: "should I train today?"))
         XCTAssertNil(AriaTopicReplies.reply(for: "draft an email to my physio"))
         XCTAssertNil(AriaTopicReplies.reply(for: "write a speech about running"))
+        XCTAssertNil(AriaTopicReplies.reply(for: "write a letter saying I ran a mile"))
+        XCTAssertNil(AriaTopicReplies.reply(for: "write a letter saying I ran a race"))
+        XCTAssertNil(AriaTopicReplies.reply(for: "write a letter saying I ran a 5k"))
+        XCTAssertNil(AriaTopicReplies.reply(for: "write a poem about the race I ran"))
+    }
+
+    func testOffTopicRanPhrasesStayOffTopic() {
+        XCTAssertEqual(AriaTopicReplies.reply(for: "write an email saying I ran a script"), AriaTopicReplies.offTopicReply)
+        XCTAssertEqual(AriaTopicReplies.reply(for: "write an email saying I ran out"), AriaTopicReplies.offTopicReply)
+        XCTAssertEqual(AriaTopicReplies.reply(for: "write an email saying I ran into my boss"), AriaTopicReplies.offTopicReply)
+        XCTAssertEqual(AriaTopicReplies.reply(for: "write an email saying I ran late"), AriaTopicReplies.offTopicReply)
     }
 }

@@ -157,6 +157,58 @@ class ReviewFindingTests(unittest.TestCase):
             with self.subTest(text):
                 self.assertIsNone(topic_replies.reply_for(text))
 
+    def test_ordinary_back_pain_wording_still_matches(self):
+        for text, part in (
+            ("the back hurts", "back"),
+            ("my sore back hurts", "back"),
+            ("left back hurts", "back"),
+            ("right back hurts", "back"),
+            ("my left back hurts", "back"),
+            ("my right back hurts", "back"),
+            ("this back hurts", "back"),
+            ("a stiff back hurts", "back"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.part(text), part)
+        for text in (
+            "coming back hurts more than I expected",
+            "going back hurts",
+            "being back at the gym hurts",
+            "I came back and it hurts",
+            "I got back and it hurts",
+            "I'm back and it hurts",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(topic_replies.reply_for(text))
+
+    def test_pain_clause_keeps_a_longer_movement_gap(self):
+        for text, part in (
+            ("my knee when I lower into a squat hurts", "knee"),
+            ("my shoulder when I reach overhead hurts", "shoulder"),
+            ("my hip when I sit down after a run hurts", "hip"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.part(text), part)
+        self.assertEqual(self.part("my back is fine, the squat hurts my knee"), "knee")
+        self.assertEqual(self.part("my back is fine but my knee hurts"), "knee")
+
+    def test_ran_a_distance_is_training_talk(self):
+        for text in (
+            "write a letter saying I ran a mile",
+            "write a letter saying I ran a race",
+            "write a letter saying I ran a 5k",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(topic_replies.reply_for(text))
+        for text in (
+            "write an email saying I ran a script",
+            "write an email saying I ran out",
+            "write an email saying I ran into my boss",
+            "write an email saying I ran late",
+        ):
+            with self.subTest(text):
+                self.assertEqual(topic_replies.reply_for(text)[0], "off_topic")
+
 
 class NoDataTests(unittest.TestCase):
     def test_a_bare_readiness_number_is_not_primed(self):
