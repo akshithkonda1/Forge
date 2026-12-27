@@ -98,7 +98,7 @@ struct ForgeTutorialCoach: View {
         let done = state.didTryIt(beat)
         return HStack(alignment: .top, spacing: FDS.Spacing.sm) {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: FDS.Icon.md, weight: .semibold))
+                .forgeIconFont(FDS.Icon.md, weight: .semibold)
                 .foregroundStyle(done ? Color.vitality : Color.textTertiary)
                 .accessibilityHidden(true)
             Text(done ? tryIt.doneLine : "Try it: \(tryIt.instruction)")

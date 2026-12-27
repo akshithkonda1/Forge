@@ -142,7 +142,7 @@ struct LifeBreakdownCard: View {
                 .layoutPriority(1)
                 Spacer(minLength: FDS.Spacing.xs)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(Color.textMuted)
                     .padding(.top, FDS.Spacing.xs)
                     .accessibilityHidden(true)

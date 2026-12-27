@@ -264,7 +264,7 @@ struct HomeHeaderView: View {
                 onOpenStudio()
             } label: {
                 Image(systemName: "sparkles")
-                    .font(.system(size: FDS.Icon.md, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.md, weight: .semibold)
                     .foregroundStyle(Color.textSecondary)
                     .frame(width: 40, height: 40)
                     .background(Color.chipFill)
@@ -282,7 +282,7 @@ struct HomeHeaderView: View {
                 store.setQuietMode(!store.profile.quietMode)
             } label: {
                 Image(systemName: store.profile.quietMode ? "moon.fill" : "moon")
-                    .font(.system(size: FDS.Icon.md, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.md, weight: .semibold)
                     .foregroundStyle(store.profile.quietMode ? Color.steel : Color.textSecondary)
                     .frame(width: 40, height: 40)
                     .background(store.profile.quietMode ? Color.steel.opacity(0.14) : Color.chipFill)
@@ -540,7 +540,7 @@ private struct HomeStudioSheet: View {
             ) {
                 VStack(spacing: 2) {
                     Image(systemName: auraStore.aura.icon)
-                        .font(.system(size: FDS.Icon.lg, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.lg, weight: .semibold)
                         .foregroundStyle(auraStore.aura.primary)
                     Text(auraStore.aura.title)
                         .font(HomeType.micro)
@@ -583,13 +583,13 @@ private struct HomeStudioSheet: View {
                                         .frame(width: 28, height: 28)
                                         .shadow(color: aura.primary.opacity(selected ? 0.55 : 0.2), radius: selected ? 6 : 2)
                                     Image(systemName: aura.icon)
-                                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                                         .foregroundStyle(Color.paper)
                                 }
                                 Spacer()
                                 if selected {
                                     Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                                        .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                                         .foregroundStyle(aura.primary)
                                 }
                             }

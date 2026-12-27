@@ -480,7 +480,7 @@ struct ActiveWorkoutView: View {
                     } label: {
                         HStack(spacing: FDS.Spacing.xxs) {
                             Image(systemName: "list.bullet")
-                                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                                .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                                 .accessibilityHidden(true)
                             Text("Queue")
                                 .font(HomeType.micro)
@@ -769,7 +769,7 @@ struct ActiveWorkoutView: View {
             currentWeight = TrainingWeight.stepped(currentWeight, up: isPlus, units)
         } label: {
             Image(systemName: isPlus ? "plus" : "minus")
-                .font(.system(size: FDS.Icon.xl, weight: .bold))
+                .forgeIconFont(FDS.Icon.xl, weight: .bold)
                 .foregroundStyle(tint)
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .background(fill)
@@ -871,7 +871,7 @@ struct ActiveWorkoutView: View {
             Spacer(minLength: FDS.Spacing.sm)
             if entry.isPersonalRecord {
                 Image(systemName: "crown.fill")
-                    .font(.system(size: FDS.Icon.xs))
+                    .forgeIconFont(FDS.Icon.xs)
                     .foregroundStyle(Color.amber)
                     .accessibilityLabel("Personal record")
             }

@@ -266,7 +266,7 @@ struct AuthWelcomeView: View {
                     HStack(spacing: FDS.Spacing.xs) {
                         Text(page == 0 ? "See how it works" : "Next")
                         Image(systemName: "chevron.right")
-                            .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                            .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                             .accessibilityHidden(true)
                     }
                     .font(HomeType.label)
@@ -294,7 +294,7 @@ struct AuthWelcomeView: View {
             } label: {
                 HStack(spacing: FDS.Spacing.xs) {
                     Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: FDS.Icon.xs, weight: .medium))
+                        .forgeIconFont(FDS.Icon.xs, weight: .medium)
                         .accessibilityHidden(true)
                     Text(page < pages.count - 1 ? "Restore" : "Restore from an export")
                 }
@@ -576,7 +576,7 @@ private struct AuthHookPageView: View {
         } label: {
             HStack(spacing: FDS.Spacing.sm) {
                 Image(systemName: isSpeaking ? "waveform" : "play.fill")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(isSpeaking ? Color.ember : Color.paper)
                     .accessibilityHidden(true)
                 Text(isSpeaking ? "ARIA is speaking · Tap to stop" : "Hear ARIA introduce herself")

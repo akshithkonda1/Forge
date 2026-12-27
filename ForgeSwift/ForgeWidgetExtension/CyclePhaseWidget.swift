@@ -151,7 +151,7 @@ struct CyclePhaseWidgetView: View {
                             .fill(ForgePalette.ember.opacity(0.16))
                             .frame(width: 34, height: 34)
                         Image(systemName: phaseIcon)
-                            .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
+                            .forgeIconFont(ForgeDS.Icon.md, weight: .semibold)
                             .foregroundStyle(ForgePalette.ember)
                     }
                     Text(phaseLabel)

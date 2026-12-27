@@ -46,7 +46,7 @@ struct BiologicalSexStepView: View {
                     .layoutPriority(1)
 
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: ForgeUX.icon, weight: .semibold))
+                    .forgeIconFont(ForgeUX.icon, weight: .semibold)
                     .foregroundStyle(selected ? Color.ember : Color.textMuted)
                     .accessibilityHidden(true)
             }

@@ -245,7 +245,7 @@ struct LifestyleView: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: ForgeUX.icon, weight: .semibold))
+                        .forgeIconFont(ForgeUX.icon, weight: .semibold)
                         .foregroundStyle(Color.ember)
                         .accessibilityHidden(true)
                 }

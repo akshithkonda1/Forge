@@ -20,7 +20,7 @@ struct TodaysStoryCard: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             HStack(spacing: FDS.Spacing.sm) {
                 Image(systemName: "book.pages.fill")
-                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                     .foregroundStyle(Color.aurora)
                     .accessibilityHidden(true)
                 Text("TODAY'S STORY")
@@ -66,7 +66,7 @@ struct TodaysStoryCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(Color.textMuted)
                     .accessibilityHidden(true)
             }

@@ -56,7 +56,7 @@ private struct ActiveWorkoutComplicationView: View {
             if let workout {
                 VStack(spacing: 0) {
                     Image(systemName: workout.workoutType.symbolName)
-                        .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.sm, weight: .semibold)
                         .foregroundStyle(tint)
                         .widgetAccentable()
                     Text(workout.elapsedLabel)
@@ -65,7 +65,7 @@ private struct ActiveWorkoutComplicationView: View {
                 }
             } else {
                 Image(systemName: "figure.run")
-                    .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
+                    .forgeIconFont(ForgeDS.Icon.md, weight: .semibold)
                     .foregroundStyle(ForgePalette.textSecondary)
             }
         }
@@ -74,7 +74,7 @@ private struct ActiveWorkoutComplicationView: View {
 
     private var corner: some View {
         Image(systemName: workout?.workoutType.symbolName ?? "figure.run")
-            .font(.system(size: ForgeDS.Icon.lg, weight: .semibold))
+            .forgeIconFont(ForgeDS.Icon.lg, weight: .semibold)
             .foregroundStyle(tint)
             .widgetAccentable()
             .widgetLabel {
@@ -96,7 +96,7 @@ private struct ActiveWorkoutComplicationView: View {
             if let workout {
                 HStack(spacing: ForgeDS.Spacing.xs) {
                     Image(systemName: workout.workoutType.symbolName)
-                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(tint)
                         .widgetAccentable()
                     Text("\(workout.workoutType.displayName) · \(workout.elapsedLabel)")
@@ -124,7 +124,7 @@ private struct ActiveWorkoutComplicationView: View {
             } else {
                 HStack(spacing: ForgeDS.Spacing.xs) {
                     Image(systemName: "figure.run")
-                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(ForgePalette.textSecondary)
                     Text("No session running")
                         .font(ForgeFont.sans(13, weight: .semibold))

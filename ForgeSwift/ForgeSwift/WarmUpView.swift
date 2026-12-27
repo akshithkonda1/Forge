@@ -82,7 +82,7 @@ struct WarmUpView: View {
             } else if let move {
                 VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                     Image(systemName: move.systemImage)
-                        .font(.system(size: FDS.Icon.xl, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xl, weight: .semibold)
                         .foregroundStyle(Color.ember)
                         .accessibilityHidden(true)
                     Text(move.title)

@@ -605,7 +605,7 @@ private struct ShellCoverCloseButton: View {
             action()
         } label: {
             Image(systemName: "xmark.circle.fill")
-                .font(.system(size: FDS.Icon.xl))
+                .forgeIconFont(FDS.Icon.xl)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(Color.textSecondary)
                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)

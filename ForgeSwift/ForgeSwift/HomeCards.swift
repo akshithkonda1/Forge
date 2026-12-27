@@ -51,7 +51,7 @@ struct HomeWinCard: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundColor(.textMuted)
                     .accessibilityHidden(true)
             }
@@ -183,7 +183,7 @@ struct HomeAgendaCard: View {
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                            .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                             .foregroundColor(.textMuted)
                             .accessibilityHidden(true)
                     }
@@ -258,7 +258,7 @@ struct HomeLifestylePreviewCard: View {
 
                 HStack(spacing: FDS.Spacing.sm) {
                     Image(systemName: "leaf.fill")
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(Color.amber)
                     Text(hobbyPreview)
                         .font(FDS.TypeScale.Dynamic.caption)
@@ -266,7 +266,7 @@ struct HomeLifestylePreviewCard: View {
                         .lineLimit(2)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                         .foregroundColor(.textMuted)
                 }
             }
@@ -308,7 +308,7 @@ struct HomeLifestylePreviewCard: View {
     private func lifestyleChip(icon: String, value: String, label: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             Image(systemName: icon)
-                .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                 .foregroundStyle(color)
             Text(value)
                 .font(FDS.TypeScale.Dynamic.headline)
@@ -402,7 +402,7 @@ private struct HomeMetricTile: View {
         VStack(alignment: .leading, spacing: FDS.Spacing.md) {
             ZStack {
                 Circle().fill(iconColor.opacity(0.16)).frame(width: 36, height: 36)
-                Image(systemName: icon).font(.system(size: FDS.Icon.md)).foregroundColor(iconColor)
+                Image(systemName: icon).forgeIconFont(FDS.Icon.md).foregroundColor(iconColor)
             }
             Text(value)
                 .font(HomeType.metric)
@@ -660,7 +660,7 @@ struct HomeTrendSection: View {
                     .font(HomeType.micro)
                     .foregroundColor(.textTertiary)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundColor(.ember)
                     .rotationEffect(.degrees(isExpanded ? 180 : 0))
             }

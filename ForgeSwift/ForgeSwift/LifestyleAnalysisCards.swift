@@ -277,7 +277,7 @@ struct AnalysisInsightRow: View {
     private var targetLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.xs) {
             Image(systemName: "arrow.right")
-                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
             Text(optimal)
@@ -376,7 +376,7 @@ struct RecommendationCard: View {
     private var categoryLine: some View {
         HStack(spacing: FDS.Spacing.xs) {
             Image(systemName: recommendation.category.icon)
-                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                 .foregroundStyle(impactTint)
                 .accessibilityHidden(true)
             Text(recommendation.category.rawValue)
@@ -387,7 +387,7 @@ struct RecommendationCard: View {
                 .forgeSingleLine(minScale: ForgeLayout.labelMinScale)
             Spacer(minLength: FDS.Spacing.sm)
             Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
         }
@@ -499,7 +499,7 @@ struct GoalProgressItem: View {
             ForgeProgressBar(fraction: progress, tint: color)
             HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.xs) {
                 Image(systemName: "arrow.right")
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(Color.textMuted)
                 Text(target)
                     .font(HomeType.micro)

@@ -259,7 +259,7 @@ struct SetLoggerPanel: View {
     private var rationaleRow: some View {
         HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
             Image(systemName: recommendation.primaryAction.icon)
-                .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                 .foregroundStyle(recommendation.primaryAction.tone)
                 .accessibilityHidden(true)
             Text(recommendation.rationale)

@@ -59,7 +59,7 @@ private struct ReadinessComplicationView: View {
                 .widgetAccentable()
             } else {
                 Image(systemName: "circle.dotted")
-                    .font(.system(size: ForgeDS.Icon.md))
+                    .forgeIconFont(ForgeDS.Icon.md)
             }
         }
         .accessibilityLabel(accessibilityText)
