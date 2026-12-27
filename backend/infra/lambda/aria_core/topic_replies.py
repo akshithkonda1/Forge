@@ -66,13 +66,17 @@ _HURTS_MY_RE = re.compile(
     rf"\b(?:pain in|hurts in|hurting in|hurts|hurting|bothers) my "
     rf"(?:(?:left|right|lower|upper) )?(?P<part>{_PART_ALT})s?\b"
 )
+_HURTS_MY_AFTER = re.compile(
+    rf"^\s+my (?:(?:left|right|lower|upper) )?(?:{_PART_ALT})s?\b"
+)
 _WORD_RE = re.compile(r"[a-z0-9']+")
 _CLAUSE_WINDOW = 30
 _ASIDE_WINDOW = 20
 # "My knee hurts, what should I train?" is a planning turn, not this one.
-# Bare "what should" and "session" are ordinary pain wording, not a plan.
+# Bare "what should I do?" and "after the session" stay pain turns.
 _PLANNING_RE = re.compile(
-    r"\b(?:what should i train|train today|plan|program|instead)\b"
+    r"\b(?:what should i (?:train|lift|squat|run|deadlift)|"
+    r"(?:which|what) session|train today|plan|program|instead)\b"
 )
 _OFF_TOPIC_RE = re.compile(
     r"\b(?:write|draft|compose|proofread|translate)\b[^.?!]{0,40}\b(?:e-?mail|letter|"
@@ -154,12 +158,13 @@ def _gap_allows_symptom(gap: str) -> bool:
     return True
 
 
+def _symptom_names_another_part(lower: str, symptom: re.Match[str]) -> bool:
+    if symptom.group(0) not in {"hurts", "hurting"}:
+        return False
+    return bool(_HURTS_MY_AFTER.match(lower[symptom.end() :]))
+
+
 def _pain_part(lower: str) -> str | None:
-    hurts_my = _HURTS_MY_RE.search(lower)
-    # "hurts my knee" names the part that hurts, even if an earlier body
-    # word sits in the same clause ("my hip flexor hurts my knee").
-    if hurts_my and not _is_lift(lower, hurts_my.end()):
-        return hurts_my.group("part")
     for match in _PART_RE.finditer(lower):
         part = match.group("part")
         start, end = match.span()
@@ -168,8 +173,17 @@ def _pain_part(lower: str) -> str | None:
         if part == "back" and _back_is_direction(lower, start, end):
             continue
         symptom = _SYMPTOM_RE.search(lower, end)
-        if symptom and _gap_allows_symptom(lower[end : symptom.start()]):
+        if (
+            symptom
+            and _gap_allows_symptom(lower[end : symptom.start()])
+            and not _symptom_names_another_part(lower, symptom)
+        ):
             return part
+    hurts_my = _HURTS_MY_RE.search(lower)
+    # "hurts my knee" names the part that hurts, even if an earlier body
+    # word sits in the same clause ("my hip flexor hurts my knee").
+    if hurts_my and not _is_lift(lower, hurts_my.end()):
+        return hurts_my.group("part")
     return None
 
 
