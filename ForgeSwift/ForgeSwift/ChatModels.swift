@@ -174,6 +174,15 @@ enum ChatTranscriptChrome {
         return RunPosition(isFirst: isFirst, isLast: isLast, startsNewDay: startsNewDay)
     }
 
+    /// One pass over the transcript. Calling `runPosition` per row used to
+    /// rebuild the turn list for every bubble, which is quadratic in a long chat.
+    static func runPositions(
+        in turns: [Turn],
+        calendar: Calendar = .current
+    ) -> [RunPosition] {
+        turns.indices.map { runPosition(at: $0, in: turns, calendar: calendar) }
+    }
+
     /// First bubble of a day sits under the date rule with no extra gap.
     static func bubbleTopGap(index: Int, position: RunPosition) -> CGFloat {
         if index == 0 || position.startsNewDay { return 0 }
@@ -207,7 +216,7 @@ enum ChatTranscriptChrome {
         /// Under the 12 Hz decorative ceiling. Pauses off-screen.
         static let tickHz: Double = 5
         static let tickInterval: Double = 1.0 / tickHz
-        static let line = "Thinking"
+        static let line = "ARIA is thinking"
 
         static func isClockPaused(reduceMotion: Bool, sceneActive: Bool, onscreen: Bool) -> Bool {
             ForgeMotion.isDecorativeClockPaused(
@@ -220,8 +229,8 @@ enum ChatTranscriptChrome {
         static func status(workerLabels: [String]) -> String {
             switch workerLabels.count {
             case 0: return line
-            case 1: return "Thinking with \(workerLabels[0])"
-            default: return "Consulting your specialists"
+            case 1: return "ARIA is thinking with \(workerLabels[0])"
+            default: return "ARIA is consulting your specialists"
             }
         }
 

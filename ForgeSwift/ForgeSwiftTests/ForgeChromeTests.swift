@@ -123,6 +123,13 @@ final class ForgeChromeTests: XCTestCase {
         XCTAssertEqual(ChatTranscriptChrome.typingTopGap(lastIsTrainer: nil), 0)
         XCTAssertEqual(ChatTranscriptChrome.typingTopGap(lastIsTrainer: true), ChatTranscriptChrome.runGap)
         XCTAssertEqual(ChatTranscriptChrome.typingTopGap(lastIsTrainer: false), ChatTranscriptChrome.turnGap)
+
+        let batched = ChatTranscriptChrome.runPositions(in: turns, calendar: calendar)
+        XCTAssertEqual(batched.count, turns.count)
+        XCTAssertEqual(batched[0], first)
+        XCTAssertEqual(batched[1], sameRun)
+        XCTAssertEqual(batched[2], reply)
+        XCTAssertEqual(batched[3], newDay)
     }
 
     func testChatThinkingClockAndFriendlyEmptyCopy() {
@@ -136,11 +143,11 @@ final class ForgeChromeTests: XCTestCase {
         XCTAssertTrue(ChatTranscriptChrome.Thinking.isClockPaused(reduceMotion: false, sceneActive: false, onscreen: true))
         XCTAssertTrue(ChatTranscriptChrome.Thinking.isClockPaused(reduceMotion: false, sceneActive: true, onscreen: false))
         XCTAssertFalse(ChatTranscriptChrome.Thinking.isClockPaused(reduceMotion: false, sceneActive: true, onscreen: true))
-        XCTAssertEqual(ChatTranscriptChrome.Thinking.status(workerLabels: []), "Thinking")
-        XCTAssertEqual(ChatTranscriptChrome.Thinking.status(workerLabels: ["Sleep"]), "Thinking with Sleep")
+        XCTAssertEqual(ChatTranscriptChrome.Thinking.status(workerLabels: []), "ARIA is thinking")
+        XCTAssertEqual(ChatTranscriptChrome.Thinking.status(workerLabels: ["Sleep"]), "ARIA is thinking with Sleep")
         XCTAssertEqual(
             ChatTranscriptChrome.Thinking.status(workerLabels: ["Sleep", "Train"]),
-            "Consulting your specialists"
+            "ARIA is consulting your specialists"
         )
         XCTAssertEqual(ChatTranscriptChrome.Thinking.accessibilityLabel(workerLabels: []), "ARIA is thinking")
         XCTAssertEqual(
