@@ -38,7 +38,22 @@ _LIFT_AFTER = frozenset(
     {"squat", "squats", "day", "workout", "session", "extension", "raise"}
 )
 _GEAR_AFTER = frozenset(
-    {"sleeve", "sleeves", "brace", "braces", "shoe", "shoes", "strap", "wrap", "pad", "pads", "belt"}
+    {
+        "sleeve",
+        "sleeves",
+        "brace",
+        "braces",
+        "shoe",
+        "shoes",
+        "strap",
+        "straps",
+        "wrap",
+        "wraps",
+        "pad",
+        "pads",
+        "belt",
+        "belts",
+    }
 )
 _CONTRAST = frozenset({"but", "fine", "okay", "ok"})
 # Return and direction uses of "back", not the body part.
@@ -124,13 +139,18 @@ def _next_word(text: str, index: int) -> str:
     return match.group(0) if match else ""
 
 
+def _next_word_in_clause(text: str, index: int) -> str:
+    match = re.match(r"\s*([a-z0-9']+)", text[index:])
+    return match.group(1) if match else ""
+
+
 def _prev_word(text: str, index: int) -> str:
     words = _WORD_RE.findall(text[:index])
     return words[-1] if words else ""
 
 
 def _part_is_modifier(text: str, end: int) -> bool:
-    nxt = _next_word(text, end)
+    nxt = _next_word_in_clause(text, end)
     return nxt in _LIFT_AFTER or nxt in _GEAR_AFTER
 
 
