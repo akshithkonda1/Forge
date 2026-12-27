@@ -1057,8 +1057,17 @@ struct WeekSessionPicker: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(WeeklySplit.normalized(store.profile.userProfile.weeklySplit)) { slot in
-                    weekRow(slot)
+                let slots = WeeklySplit.normalized(store.profile.userProfile.weeklySplit)
+                let plan = Self.plan(slots: slots, workouts: store.health.workoutHistory)
+                if !plan.summary.isEmpty {
+                    Text(plan.summary)
+                        .font(HomeType.status)
+                        .foregroundStyle(Color.textPrimary)
+                        .listRowBackground(Color.clear)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                ForEach(slots) { slot in
+                    weekRow(slot, state: plan.rows.first { $0.weekday == slot.weekday }?.state)
                         .listRowBackground(Color.wellFill)
                 }
             }
@@ -1080,23 +1089,68 @@ struct WeekSessionPicker: View {
         .presentationDragIndicator(.visible)
     }
 
-    private func weekRow(_ slot: WeeklySplitSlot) -> some View {
+    private func weekRow(_ slot: WeeklySplitSlot, state: WeekPlan.State?) -> some View {
         let isToday = slot.weekday == WeeklySplit.sun0(from: Date())
         let subtitle = slot.isRest ? "Rest · easy core if you want it" : "\(slot.title) · \(slot.exerciseCount) exercises"
+        let done = state == .done
         return Button {
             ForgeHaptics.play(.selection)
             onPick(slot.weekday)
         } label: {
             ForgeListRow(
-                icon: slot.isRest ? "moon.zzz.fill" : "dumbbell.fill",
-                iconColor: slot.isRest ? Color.steel : Color.ember,
+                icon: done ? "checkmark.circle.fill" : (slot.isRest ? "moon.zzz.fill" : "dumbbell.fill"),
+                iconColor: done ? Color.vitality : (slot.isRest ? Color.steel : Color.ember),
                 title: WeeklySplit.dayNames[slot.weekday],
                 subtitle: subtitle,
-                trailing: isToday ? "Today" : nil,
+                trailing: done ? "Done" : (isToday ? "Today" : nil),
                 showChevron: true
             )
         }
         .buttonStyle(.plain)
+    }
+
+    /// The week's states from the saved split and the sessions finished so far.
+    static func plan(
+        slots: [WeeklySplitSlot],
+        workouts: [WorkoutHistory],
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> WeekPlan {
+        WeekPlan.make(
+            days: slots.map { WeekPlan.Day(weekday: $0.weekday, isRest: $0.isRest) },
+            doneWeekdays: doneWeekdays(workouts, now: now, calendar: calendar),
+            todayWeekday: weekday(of: now, calendar: calendar)
+        )
+    }
+
+    /// Days of this week (Sunday = 0) that have a finished session. A bare
+    /// day key comes from Health in UTC, so it is read against the UTC week.
+    static func doneWeekdays(
+        _ workouts: [WorkoutHistory],
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Set<Int> {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        var days: Set<Int> = []
+        for workout in workouts {
+            let isDayKey = workout.date.count == 10 && !workout.date.contains("T")
+            let zone = isDayKey ? utc : calendar
+            guard let date = WorkoutHistoryDate.parse(workout.date, calendar: zone),
+                  let ago = zone.dateComponents(
+                    [.day],
+                    from: zone.startOfDay(for: date),
+                    to: zone.startOfDay(for: now)
+                  ).day,
+                  ago >= 0, ago <= weekday(of: now, calendar: zone) else { continue }
+            days.insert(weekday(of: date, calendar: zone))
+        }
+        return days
+    }
+
+    /// Sunday = 0 ... Saturday = 6, the numbering the saved split uses.
+    private static func weekday(of date: Date, calendar: Calendar) -> Int {
+        calendar.component(.weekday, from: date) - 1
     }
 }
 
