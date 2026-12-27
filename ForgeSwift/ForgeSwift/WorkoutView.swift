@@ -183,7 +183,7 @@ struct WorkoutIdleView: View {
 
     private func scrollContent(workout: WorkoutPlan) -> some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                 idleHero(workout: workout)
 
                 if scaling.isModified {

@@ -26,9 +26,13 @@ struct ProgressPageView: View {
         store.health.dataLoadState == .failed && hasNoProgressData
     }
 
+    private var showsLoadedContent: Bool {
+        !isInitialLoading && !hasFailedWithoutData && !hasNoProgressData
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
-            ForgeScreenStack {
+            ForgeScreenStack(lazy: true) {
                 ForgePageHeader(
                     title: "Progress",
                     subtitle: "History, PRs, streaks — your training story",
@@ -53,10 +57,53 @@ struct ProgressPageView: View {
 
                 StatsMosaicCard()
 
-                // Outside `pageContent` so bests from sleep alone are reachable.
+                // Sleep-only bests stay reachable even when training history is empty.
                 PersonalBestsEntry()
 
-                pageContent
+                if isInitialLoading {
+                    loadingContent
+                } else if hasFailedWithoutData {
+                    ForgeErrorState(
+                        title: "Couldn’t load your progress",
+                        message: "Pull down to refresh, or try again now."
+                    ) {
+                        Task { await store.loadDashboardFromAPI() }
+                    }
+                } else if hasNoProgressData {
+                    ForgeEmptyStateCard(
+                        icon: "chart.line.uptrend.xyaxis",
+                        title: "No sessions yet",
+                        message: "Complete a workout and your history, PRs, and streaks will show up here.",
+                        accent: .ember,
+                        cta: "Ask ARIA to write a session",
+                        action: { store.openChat(with: HomeInsightFlow.todayPlanPrompt, voice: false) }
+                    )
+                }
+
+                // Groups stay small so ViewBuilder's child limit holds, and
+                // each group is still a lazy child instead of one page-sized
+                // wrapper that mounts every card on first paint.
+                if showsLoadedContent {
+                    MonthlySummaryView()
+                        .forgeScrollDepth()
+                    WorkoutHistoryListView()
+                        .forgeScrollDepth()
+                    PersonalRecordsBoardView()
+                        .forgeScrollDepth()
+                }
+                if showsLoadedContent {
+                    CalendarHeatmapView()
+                        .forgeScrollDepth()
+                    TimeRangePicker(selection: $selectedTimeRange)
+                    QuickStatsOverviewView(timeRange: selectedTimeRange)
+                        .forgeScrollDepth()
+                }
+                if showsLoadedContent {
+                    StreaksAndMilestonesView()
+                        .forgeScrollDepth()
+                    BehavioralInsightView()
+                        .forgeScrollDepth()
+                }
             }
         }
         .forgeScreenBackground(accent: Color.steel)
@@ -82,31 +129,6 @@ struct ProgressPageView: View {
         .accessibilityLabel("Ask ARIA about progress")
     }
 
-    @ViewBuilder
-    private var pageContent: some View {
-        if isInitialLoading {
-            loadingContent
-        } else if hasFailedWithoutData {
-            ForgeErrorState(
-                title: "Couldn’t load your progress",
-                message: "Pull down to refresh, or try again now."
-            ) {
-                Task { await store.loadDashboardFromAPI() }
-            }
-        } else if hasNoProgressData {
-            ForgeEmptyStateCard(
-                icon: "chart.line.uptrend.xyaxis",
-                title: "No sessions yet",
-                message: "Complete a workout and your history, PRs, and streaks will show up here.",
-                accent: .ember,
-                cta: "Ask ARIA to write a session",
-                action: { store.openChat(with: HomeInsightFlow.todayPlanPrompt, voice: false) }
-            )
-        } else {
-            loadedContent
-        }
-    }
-
     private var loadingContent: some View {
         VStack(spacing: ForgeLayout.sectionGap) {
             ForgeSkeletonBlock(height: 88, cornerRadius: FDS.Radius.xl)
@@ -118,24 +140,6 @@ struct ProgressPageView: View {
         .accessibilityLabel("Loading your progress")
     }
 
-    @ViewBuilder
-    private var loadedContent: some View {
-        MonthlySummaryView()
-            .forgeScrollDepth()
-        TimeRangePicker(selection: $selectedTimeRange)
-        QuickStatsOverviewView(timeRange: selectedTimeRange)
-            .forgeScrollDepth()
-        CalendarHeatmapView()
-            .forgeScrollDepth()
-        PersonalRecordsBoardView()
-            .forgeScrollDepth()
-        WorkoutHistoryListView()
-            .forgeScrollDepth()
-        StreaksAndMilestonesView()
-            .forgeScrollDepth()
-        BehavioralInsightView()
-            .forgeScrollDepth()
-    }
 }
 
 struct MonthlySummaryView: View {

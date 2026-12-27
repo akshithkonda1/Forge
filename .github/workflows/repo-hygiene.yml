@@ -407,3 +407,22 @@ jobs:
       # script). After removing literals, lower the baseline with --update.
       - name: Compare design literals with the baseline
         run: python3 scripts/check-design-literals.py
+
+  frontend-perf:
+    name: Frontend performance locks
+    needs: health-leak
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Chat row layout, lazy long pages, and Release preview flags compile
+      # clean if they regress. This fails the text, on Linux, before the
+      # macOS job spends a full Swift build finding the same thing.
+      - name: Check frontend performance locks
+        run: python3 scripts/check-frontend-perf.py
+
+      - name: Frontend performance gate tests
+        run: python3 scripts/test_check_frontend_perf.py

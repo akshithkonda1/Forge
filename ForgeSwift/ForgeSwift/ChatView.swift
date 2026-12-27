@@ -123,9 +123,10 @@ struct ChatView: View {
                             )
                         }
                     },
-                    onReactionBurst:  { _ in },
-                    topContent:       AnyView(transcriptTopCards)
-                )
+                    onReactionBurst:  { _ in }
+                ) {
+                    transcriptTopCards
+                }
 
                 // Reply preview
                 if let target = swipeReplyTarget {
