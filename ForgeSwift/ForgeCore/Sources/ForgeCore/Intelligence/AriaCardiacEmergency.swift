@@ -275,9 +275,13 @@ public enum AriaWorkoutCardiacSafety {
                     sessionID: sessionID
                 )
             }
-            if let last = history.last, let previous = history.dropLast().last,
-               previous - last >= suddenDropBPM, last <= dropFloorBPM,
-               tail.suffix(3).allSatisfy({ $0 <= dropFloorBPM }) {
+            // The drop sits where the low run begins. Comparing the last two
+            // readings would miss it: by the time it is confirmed, both are low.
+            let lowRun = history.reversed().prefix { $0 > 0 && $0 <= dropFloorBPM }.count
+            if lowRun >= 3, lowRun < history.count,
+               history[history.count - lowRun - 1] - history[history.count - lowRun] >= suddenDropBPM {
+                let previous = history[history.count - lowRun - 1]
+                let last = history[history.count - 1]
                 return makeEmergency(
                     kind: .workoutSevereBradycardia,
                     title: "Heart rate dropped sharply",

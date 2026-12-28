@@ -151,7 +151,8 @@ final class AriaService: ObservableObject {
             text,
             triageTopic: store.pendingTriageTopic,
             relationshipLevel: contextStore.context.relationshipLevel
-        ), decision.band != AriaSafetyBand.referOut || decision.safety != nil else {
+        ), decision.band != AriaSafetyBand.referOut || decision.safety != nil
+            || AriaSafetyTriage.isEatingDisorderMessage(text) else {
             return nil
         }
         return decision

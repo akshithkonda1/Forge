@@ -89,6 +89,8 @@ NEEDLES = {
 
 PATTERNS = {
     "selfHarm": g._SELF_HARM_RE,
+    "distress": g._DISTRESS_RE,
+    "eatingDisorder": g._EATING_DISORDER_RE,
     "hurtSelf": g._HURT_SELF_RE,
     "hurtSelfInjury": g._HURT_SELF_INJURY_RE,
     "cantTalkRight": g._CANT_TALK_RIGHT_RE,
@@ -142,6 +144,7 @@ COPY = {
     "diagnosisReferOpen": g._DIAGNOSIS_REFER_OPEN,
     "medicationRefer": g._MEDICATION_REFER,
     "eatingDisorderRefer": g._EATING_DISORDER_REFER,
+    "distressLine": g._DISTRESS_LINE,
     "chestClearedRefer": g._CHEST_CLEARED_REFER,
 }
 

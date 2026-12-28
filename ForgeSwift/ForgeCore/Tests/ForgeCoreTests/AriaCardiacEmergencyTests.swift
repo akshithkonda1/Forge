@@ -131,8 +131,7 @@ final class AriaCardiacEmergencyTests: XCTestCase {
                 sampledAt: Date()
             )
         )
-        // Six consecutive readings at or below 40 bpm after a workout baseline.
-        let confirmed = [140, 138, 136, 40, 40, 39, 38, 37, 36]
+        let confirmed = [140, 138, 136, 42, 40, 39, 38, 37, 36]
         let emergency = AriaWorkoutCardiacSafety.evaluate(
             history: confirmed,
             ageYears: 40,
@@ -140,6 +139,17 @@ final class AriaCardiacEmergencyTests: XCTestCase {
             sampledAt: Date()
         )
         XCTAssertEqual(emergency?.kind, .workoutSevereBradycardia)
+    }
+
+    func testWorkoutCoolDownIsNotASuddenDrop() {
+        XCTAssertNil(
+            AriaWorkoutCardiacSafety.evaluate(
+                history: [140, 120, 100, 80, 60, 44, 43, 42],
+                ageYears: 40,
+                source: "iphone-workout",
+                sampledAt: Date()
+            )
+        )
     }
 
     func testDeduperRejectsSeenUUIDAndHonorsCooldown() {

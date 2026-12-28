@@ -300,6 +300,10 @@ class PredictiveOrchestratorTests(unittest.TestCase):
         self.assertEqual(log["sleepUrgencyThreshold"], 0.72)
         self.assertIn("cyclePhase", log)
         self.assertEqual(log["cyclePhase"], "luteal")
+        # The log is one dict: rule and guardrail fields sit beside the neural ones.
+        self.assertIn("rulesFired", log)
+        self.assertIn("guardrailActive", log)
+        self.assertFalse(log["cardiacEmergency"])
         dumped = json.dumps(out)
         self.assertNotIn("2026-12-20T23:00:00Z", dumped)
         self.assertNotIn("cycleLengths", dumped)

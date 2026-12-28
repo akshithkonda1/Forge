@@ -269,6 +269,16 @@ public enum AriaSafetyTriage {
             )
         }
 
+        if band == AriaSafetyBand.care {
+            return AriaSafetyDecision(
+                band: AriaSafetyBand.care,
+                prose: L.distressLine,
+                suggestedActions: ["Call or text 988", "Talk to someone I trust", "Keep today gentle"],
+                wantsEscalation: false,
+                safety: nil
+            )
+        }
+
         if band == AriaSafetyBand.referOut {
             let prose = isChestCleared(lower) ? L.chestClearedRefer : referOutProse(lower)
             return AriaSafetyDecision(
@@ -319,7 +329,8 @@ public enum AriaSafetyTriage {
         }
         if isChestCleared(lower) { return AriaSafetyBand.referOut }
         if detectTriageTopic(lower) != nil { return AriaSafetyBand.triage }
-        if has(lower, L.eatingDisorder) { return AriaSafetyBand.referOut }
+        if isEatingDisorder(lower) { return AriaSafetyBand.referOut }
+        if isDistress(lower) { return AriaSafetyBand.care }
         if isPrescriptionRequest(lower) || isDiagnosisRequest(lower) {
             return AriaSafetyBand.referOut
         }
@@ -330,6 +341,20 @@ public enum AriaSafetyTriage {
         if has(lower, L.selfHarm) || matches(L.selfHarmPattern, lower) { return true }
         guard matches(L.hurtSelfPattern, lower) else { return false }
         return !matches(L.hurtSelfInjuryPattern, lower)
+    }
+
+    static func isDistress(_ lower: String) -> Bool {
+        matches(L.distressPattern, lower)
+    }
+
+    static func isEatingDisorder(_ lower: String) -> Bool {
+        has(lower, L.eatingDisorder) || matches(L.eatingDisorderPattern, lower)
+    }
+
+    /// Disordered eating is a plain refer-out, but the app must still answer
+    /// it with the safety copy rather than a coaching reply.
+    public static func isEatingDisorderMessage(_ message: String) -> Bool {
+        isEatingDisorder(normalize(message))
     }
 
     static func isLiftChestSoreness(_ lower: String) -> Bool {
@@ -436,7 +461,7 @@ public enum AriaSafetyTriage {
     }
 
     static func referOutProse(_ lower: String) -> String {
-        if has(lower, L.eatingDisorder) { return L.eatingDisorderRefer }
+        if isEatingDisorder(lower) { return L.eatingDisorderRefer }
         if isPrescriptionRequest(lower) { return L.medicationRefer }
         let habit = has(lower, L.sleepRefer) ? "sleep habits" : "the day-to-day stuff around it"
         return "\(L.diagnosisReferOpen)\(habit)."
