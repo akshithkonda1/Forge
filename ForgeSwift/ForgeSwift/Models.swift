@@ -755,6 +755,37 @@ struct WorkoutHistory: Identifiable {
 enum WorkoutHistoryWindow {
     static let days = 30
 
+    // Parsers are built once. Progress, the load timeline and the readiness loops
+    // call `parseDate` for every workout on every render, and building two
+    // ISO8601 formatters and a DateFormatter per call dominated the cost.
+    // Formatters are safe to share across threads for parsing.
+    private static let fractionalInstantParser: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let instantParser: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    /// One `yyyy-MM-dd` parser per time zone.
+    private static let dayParsers = NSCache<NSString, DateFormatter>()
+
+    private static func dayParser(for calendar: Calendar) -> DateFormatter {
+        let key = calendar.timeZone.identifier as NSString
+        if let parser = dayParsers.object(forKey: key) { return parser }
+        let day = DateFormatter()
+        day.calendar = calendar.dayKeyCalendar
+        day.timeZone = calendar.timeZone
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd"
+        dayParsers.setObject(day, forKey: key)
+        return day
+    }
+
     /// Instant for a full ISO-8601 string; local start-of-day for `yyyy-MM-dd`.
     /// Never UTC-only `yyyy-MM-dd` — that shifts the day west of UTC.
     static func parseDate(_ raw: String, calendar: Calendar = .current) -> Date? {
@@ -762,21 +793,12 @@ enum WorkoutHistoryWindow {
         guard !trimmed.isEmpty else { return nil }
 
         if trimmed.contains("T") {
-            let fractional = ISO8601DateFormatter()
-            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            let instant = ISO8601DateFormatter()
-            instant.formatOptions = [.withInternetDateTime]
-            if let date = fractional.date(from: trimmed) ?? instant.date(from: trimmed) {
+            if let date = fractionalInstantParser.date(from: trimmed) ?? instantParser.date(from: trimmed) {
                 return date
             }
         }
 
-        let day = DateFormatter()
-        day.calendar = calendar.dayKeyCalendar
-        day.timeZone = calendar.timeZone
-        day.locale = Locale(identifier: "en_US_POSIX")
-        day.dateFormat = "yyyy-MM-dd"
-        if let date = day.date(from: String(trimmed.prefix(10))) {
+        if let date = dayParser(for: calendar).date(from: String(trimmed.prefix(10))) {
             return calendar.startOfDay(for: date)
         }
         return nil
