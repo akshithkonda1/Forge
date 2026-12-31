@@ -398,7 +398,11 @@ struct ForgeSplashScreen: View {
 struct MainTabView: View {
     @EnvironmentObject var store: AppStore
     @ObservedObject private var weeklyReview = WeeklyAriaReviewStore.shared
-    @Namespace private var namespace
+    /// The five tabs on the system tab bar. `store.navigation.activeTab` still
+    /// takes all seven `TabItem` values, so old deep links keep working:
+    /// Stats opens over Train and You opens over the current tab.
+    @State private var shellTab: TabItem = .home
+    @State private var shellCover: ShellCover?
     /// Sole Cycle Health host. Home used to present a second cover on the same
     /// `pendingCycleHealthOpen` flag, which blanked or stuck the page.
     @State private var showCycleHealth = false
@@ -407,7 +411,7 @@ struct MainTabView: View {
     @State private var cycleInitialPane: MenstrualHealthView.Pane = .me
     @ObservedObject private var wakeStore = SleepWakeStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The nav hides while the keyboard is up, as the system tab bar does.
+    /// The tour card hides while the keyboard is up.
     @State private var keyboardVisible = false
 
     private var waitingToMeetAria: Bool {
@@ -423,33 +427,25 @@ struct MainTabView: View {
                 .ignoresSafeArea()
                 .forgeScreenBackground(accent: .ember)
 
-            Group {
-                switch store.navigation.activeTab {
-                case .home:      HomeView()
-                case .workout:   WorkoutView()
-                case .chat:      ChatView()
-                case .lifestyle: LifestyleView()
-                case .sleep:     SleepView()
-                case .progress:  ProgressPageView()
-                case .profile:   ProfileTabView()
+            TabView(selection: tabSelection) {
+                Tab(TabItem.home.shortLabel, systemImage: TabItem.home.systemImage, value: TabItem.home) {
+                    shellTabContent { HomeView() }
+                }
+                Tab(TabItem.workout.shortLabel, systemImage: TabItem.workout.systemImage, value: TabItem.workout) {
+                    shellTabContent { WorkoutView() }
+                }
+                Tab(TabItem.chat.shortLabel, systemImage: TabItem.chat.systemImage, value: TabItem.chat) {
+                    shellTabContent { ChatView() }
+                        // The meet screen covers the whole shell, bar included.
+                        .toolbar(waitingToMeetAria ? .hidden : .automatic, for: .tabBar)
+                }
+                Tab(TabItem.lifestyle.shortLabel, systemImage: TabItem.lifestyle.systemImage, value: TabItem.lifestyle) {
+                    shellTabContent { LifestyleView() }
+                }
+                Tab(TabItem.sleep.shortLabel, systemImage: TabItem.sleep.systemImage, value: TabItem.sleep) {
+                    shellTabContent { SleepView() }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .transition(.opacity)
-            .animation(ForgeMotion.crossfade, value: store.navigation.activeTab)
-            // The tour docks here, above the nav, so the real screen stays visible and usable.
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if store.session.isOnboarded && !waitingToMeetAria && !keyboardVisible {
-                    ForgeTutorialCoach()
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !waitingToMeetAria && !keyboardVisible {
-                    ForgeBottomNav(namespace: namespace)
-                }
-            }
-            // iPad: a centred, readable column for every tab and the nav.
-            .forgeReadableWidth()
 
             if waitingToMeetAria {
                 AriaMeetView(
@@ -481,6 +477,14 @@ struct MainTabView: View {
             case .profile: store.recordTutorial(.openedSettings)
             case .chat: break
             }
+            route(tab)
+        }
+        .onChange(of: shellCover) { _, cover in
+            // Closing Stats or You hands the shell back to the tab underneath,
+            // so the same deep link can open the cover again later.
+            if cover == nil, !TabItem.shellTabs.contains(store.navigation.activeTab) {
+                store.navigation.activeTab = shellTab
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true
@@ -501,6 +505,7 @@ struct MainTabView: View {
             presentClinical()
         }
         .onAppear {
+            route(store.navigation.activeTab)
             if store.navigation.pendingCycleHealthOpen {
                 presentCycleHealth()
             }
@@ -510,6 +515,32 @@ struct MainTabView: View {
             if store.navigation.pendingClinicalOpen {
                 presentClinical()
             }
+        }
+        .fullScreenCover(item: $shellCover) { cover in
+            NavigationStack {
+                Group {
+                    switch cover {
+                    case .progress: ProgressPageView()
+                    case .profile: ProfileTabView()
+                    }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if store.session.isOnboarded && !keyboardVisible {
+                        ForgeTutorialCoach()
+                    }
+                }
+                .forgeReadableWidth()
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        ShellCoverCloseButton(label: cover.closeLabel) {
+                            shellCover = nil
+                        }
+                    }
+                }
+            }
+            .forgeHealthWriteToast()
+            .preferredColorScheme(.dark)
+            .environmentObject(store)
         }
         .fullScreenCover(isPresented: $showCycleHealth) {
             NavigationStack {
@@ -589,7 +620,63 @@ struct MainTabView: View {
         store.navigation.pendingCycleHealthOpen = false
         store.navigation.pendingCyclePane = nil
     }
-    
+
+    /// The bar shows `shellTab`; a tap writes the shared tab so stores,
+    /// the tour and deep links all see the same selection.
+    private var tabSelection: Binding<TabItem> {
+        Binding(
+            get: { shellTab },
+            set: { tab in
+                guard tab != store.navigation.activeTab else { return }
+                ForgeHaptics.play(.selection)
+                store.navigation.activeTab = tab
+            }
+        )
+    }
+
+    /// Five tabs on the bar; Stats and You open as covers.
+    private func route(_ tab: TabItem) {
+        switch tab {
+        case .progress:
+            shellTab = .workout
+            shellCover = .progress
+        case .profile:
+            shellCover = .profile
+        default:
+            shellTab = tab
+            shellCover = nil
+        }
+    }
+
+    /// What every tab shares: the tour card docked above the bar, and the
+    /// readable column on iPad. The system tab bar keeps each tab alive, so
+    /// a tab's place (segment, range, scroll) survives a switch.
+    @ViewBuilder
+    private func shellTabContent<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if store.session.isOnboarded && !waitingToMeetAria && !keyboardVisible && shellCover == nil {
+                    ForgeTutorialCoach()
+                }
+            }
+            .forgeReadableWidth()
+    }
+}
+
+/// Surfaces that left the tab bar and open over it.
+enum ShellCover: String, Identifiable {
+    case progress
+    case profile
+
+    var id: String { rawValue }
+
+    var closeLabel: String {
+        switch self {
+        case .progress: return "Close Stats"
+        case .profile: return "Close You"
+        }
+    }
 }
 
 // MARK: - Cover close button
@@ -615,206 +702,14 @@ private struct ShellCoverCloseButton: View {
     }
 }
 
-// MARK: - Tab bar style
-
-/// Shared look for all seven tabs: one fixed label font (the documented
-/// tab-bar exception, with the Large Content Viewer standing in for scaling),
-/// one inactive color, ember selection with no glow.
-private enum ShellTabStyle {
-    static var labelFont: Font { ForgeFont.sans(10, weight: .semibold) }
-    static let labelTracking: CGFloat = 0.2
-    static let rowHeight: CGFloat = 48
-    static let iconSlotHeight: CGFloat = 26
-    static let inactive = Color.textSecondary
-    static let active = Color.ember
-}
-
-// MARK: - Bottom Navigation
-
-struct ForgeBottomNav: View {
-    @EnvironmentObject var store: AppStore
-    var namespace: Namespace.ID
-
-    /// Home · Train · Life · ARIA (center) · Sleep · Stats · You
-    private let tabs: [TabItem] = [.home, .workout, .lifestyle, .chat, .sleep, .progress, .profile]
-
-    private var barShape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            topLeadingRadius: FDS.Radius.xl,
-            bottomLeadingRadius: 0,
-            bottomTrailingRadius: 0,
-            topTrailingRadius: FDS.Radius.xl,
-            style: .continuous
-        )
-    }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(tabs, id: \.self) { tab in
-                if tab == .chat {
-                    ARIATabButton(namespace: namespace)
-                        .frame(maxWidth: .infinity)
-                } else {
-                    RegularForgeTab(tab: tab, namespace: namespace)
-                }
-            }
-        }
-        // The home-indicator safe area already pads the bottom.
-        .padding(.top, FDS.Spacing.xs)
-        .padding(.bottom, 0)
-        .accessibilityElement(children: .contain)
-        .background { barBackground }
-    }
-
-    private var barBackground: some View {
-        ZStack(alignment: .top) {
-            ForgeMaterialFill(solid: .background).clipShape(barShape)
-            barShape.fill(Color.background.opacity(0.62))
-            Rectangle()
-                .fill(Color.borderHairline)
-                .frame(height: 0.5)
-                .frame(maxHeight: .infinity, alignment: .top)
-        }
-        .ignoresSafeArea(edges: .bottom)
-    }
-}
-
-// MARK: - Regular Tab Button
-
-struct RegularForgeTab: View {
-    let tab: TabItem
-    var namespace: Namespace.ID
-    @EnvironmentObject var store: AppStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var isActive: Bool { store.navigation.activeTab == tab }
-    private var tint: Color { isActive ? ShellTabStyle.active : ShellTabStyle.inactive }
-
-    var body: some View {
-        Button {
-            ForgeHaptics.play(.selection)
-            withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
-                store.navigation.activeTab = tab
-            }
-        } label: {
-            VStack(spacing: 3) {
-                iconSlot
-                Text(tab.shortLabel)
-                    .font(ShellTabStyle.labelFont)
-                    .tracking(ShellTabStyle.labelTracking)
-                    .lineLimit(1)
-                    .foregroundStyle(tint)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: ShellTabStyle.rowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(tab.label)
-        .accessibilityInputLabels([tab.shortLabel, tab.label])
-        .accessibilityAddTraits(isActive ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer {
-            Label(tab.shortLabel, systemImage: isActive ? tab.systemImageFilled : tab.systemImage)
-        }
-    }
-
-    /// Selection reads by color, the filled symbol and the sliding bar. No glow, no scale.
-    private var iconSlot: some View {
-        ZStack(alignment: .bottom) {
-            Image(systemName: isActive ? tab.systemImageFilled : tab.systemImage)
-                .font(.system(size: FDS.Icon.lg, weight: isActive ? .semibold : .regular))
-                .foregroundStyle(tint)
-                .symbolRenderingMode(.hierarchical)
-                .frame(height: ShellTabStyle.iconSlotHeight)
-            if isActive {
-                Capsule()
-                    .fill(Color.ember)
-                    .frame(width: 14, height: 2.5)
-                    .offset(y: 2)
-                    .matchedGeometryEffect(id: "tab-dot", in: namespace)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - ARIA Center Button (Chat + Voice toggle)
-
-struct ARIATabButton: View {
-    var namespace: Namespace.ID
-    @EnvironmentObject var store: AppStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var isActive: Bool { store.navigation.activeTab == .chat }
-    private var isVoiceMode: Bool { store.chat.ariaVoiceMode }
-    private var title: String { isVoiceMode ? "Voice" : "ARIA" }
-
-    var body: some View {
-        Button {
-            ForgeHaptics.play(.selection)
-            withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
-                store.navigation.activeTab = .chat
-            }
-        } label: {
-            VStack(spacing: 3) {
-                orb
-                Text(title)
-                    .font(ShellTabStyle.labelFont)
-                    .tracking(ShellTabStyle.labelTracking)
-                    .lineLimit(1)
-                    .foregroundStyle(isActive ? ShellTabStyle.active : ShellTabStyle.inactive)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: ShellTabStyle.rowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(AriaNestPressStyle(haptic: false))
-        .onLongPressGesture(minimumDuration: 0.55) {
-            toggleVoiceMode()
-        }
-        .accessibilityLabel(isVoiceMode ? "ARIA Voice" : "ARIA")
-        .accessibilityHint("Long-press to switch voice mode")
-        .accessibilityAddTraits(isActive ? .isSelected : [])
-        .accessibilityAction(named: isVoiceMode ? "Switch to chat" : "Switch to voice") {
-            toggleVoiceMode()
-        }
-        .accessibilityShowsLargeContentViewer {
-            Label(title, systemImage: "text.bubble")
-        }
-    }
-
-    /// 32 pt mark in the same 26 pt slot as the other tabs' icons, so every
-    /// label sits on one baseline. No backdrop wash.
-    private var orb: some View {
-        ZStack {
-            ARIAIdentityMark(
-                state: isVoiceMode ? .listening : .idle,
-                mood: isVoiceMode ? .focused : .energized,
-                size: 32,
-                amplitude: isVoiceMode ? 0.4 : 0.2
-            )
-            .environment(\.forgeMinimalAnimation, !isActive && !isVoiceMode)
-        }
-        .frame(height: ShellTabStyle.iconSlotHeight)
-        .accessibilityHidden(true)
-    }
-
-    private func toggleVoiceMode() {
-        ForgeHaptics.play(.press)
-        withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
-            store.chat.ariaVoiceMode.toggle()
-            store.navigation.activeTab = .chat
-            store.chat.ariaVoiceLaunch = store.chat.ariaVoiceMode
-        }
-    }
-}
-
 // MARK: - TabItem extensions
-// Requires TabItem enum to have cases: .home, .chat, .workout, .lifestyle, .sleep, .profile
-// Each needs: label: String, systemImage: String, systemImageFilled: String
 
 extension TabItem {
-    /// Short labels for the 7-tab bar so nothing clips on small phones.
+    /// The five tabs on the system tab bar, in order. Stats (`.progress`)
+    /// opens from Train and You (`.profile`) from Home's photo.
+    static let shellTabs: [TabItem] = [.home, .workout, .chat, .lifestyle, .sleep]
+
+    /// Short labels for the tab bar and covers so nothing clips on small phones.
     var shortLabel: String {
         switch self {
         case .home: return "Home"
