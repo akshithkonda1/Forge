@@ -17,7 +17,7 @@ from pathlib import Path
 try:
     import defusedxml.ElementTree as ET
 except ImportError:  # hygiene CI is stdlib-only; refuse DTD/entity payloads first
-    import xml.etree.ElementTree as ET
+    import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml -- _parse_scheme refuses DTD/entity payloads first
 
 
 def _parse_scheme(scheme_path: Path):
