@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import ForgeCore
 
 // MARK: - Root
@@ -446,6 +447,14 @@ struct MainTabView: View {
                     shellTabContent { SleepView() }
                 }
             }
+            // Hold the ARIA tab to switch voice mode, as the old center button did.
+            .background {
+                TabBarItemLongPress(itemTitle: TabItem.chat.shortLabel) {
+                    toggleVoiceMode()
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
 
             if waitingToMeetAria {
                 AriaMeetView(
@@ -634,6 +643,17 @@ struct MainTabView: View {
         )
     }
 
+    /// Hold the ARIA tab: voice on or off, and land on ARIA. Same steps the
+    /// old center button ran on its long press.
+    private func toggleVoiceMode() {
+        ForgeHaptics.play(.press)
+        withAnimation(reduceMotion ? nil : ForgeMotion.snappy) {
+            store.chat.ariaVoiceMode.toggle()
+            store.navigation.activeTab = .chat
+            store.chat.ariaVoiceLaunch = store.chat.ariaVoiceMode
+        }
+    }
+
     /// Five tabs on the bar; Stats and You open as covers.
     private func route(_ tab: TabItem) {
         switch tab {
@@ -661,6 +681,114 @@ struct MainTabView: View {
                 }
             }
             .forgeReadableWidth()
+    }
+}
+
+/// Press-and-hold on one item of the system tab bar. SwiftUI's `Tab` takes no
+/// gestures, so this finds the window's `UITabBar` and adds one long-press
+/// recognizer that runs only when the press starts on the item whose
+/// accessibility label is `itemTitle` (the tab's own title). It doesn't cancel
+/// touches, so an ordinary tap still selects the tab, and releasing a hold on
+/// ARIA lands on ARIA, as the old button did. If the bar can't be found (iPad's
+/// floating bar, for one), nothing is added and tabs work as usual.
+private struct TabBarItemLongPress: UIViewRepresentable {
+    let itemTitle: String
+    let onLongPress: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(itemTitle: itemTitle, onLongPress: onLongPress)
+    }
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        view.coordinator = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        context.coordinator.onLongPress = onLongPress
+        uiView.coordinator = context.coordinator
+        uiView.installIfNeeded()
+    }
+
+    final class ProbeView: UIView {
+        weak var coordinator: Coordinator?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            installIfNeeded()
+            // The bar can arrive a beat after this view does.
+            Task { @MainActor [weak self] in self?.installIfNeeded() }
+        }
+
+        func installIfNeeded() {
+            guard let coordinator, let root = window?.rootViewController,
+                  let tabBar = Self.tabBar(in: root) else { return }
+            coordinator.install(on: tabBar)
+        }
+
+        /// The shell's tab bar controller, searched through child controllers
+        /// only, so a cover (Stats, You, Cycle Health) is never mistaken for it.
+        private static func tabBar(in controller: UIViewController) -> UITabBar? {
+            if let tabs = controller as? UITabBarController { return tabs.tabBar }
+            for child in controller.children {
+                if let bar = tabBar(in: child) { return bar }
+            }
+            return nil
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        let itemTitle: String
+        var onLongPress: () -> Void
+        private weak var tabBar: UITabBar?
+        private weak var recognizer: UILongPressGestureRecognizer?
+
+        init(itemTitle: String, onLongPress: @escaping () -> Void) {
+            self.itemTitle = itemTitle
+            self.onLongPress = onLongPress
+        }
+
+        func install(on bar: UITabBar) {
+            guard tabBar !== bar else { return }
+            if let recognizer { recognizer.view?.removeGestureRecognizer(recognizer) }
+            let press = UILongPressGestureRecognizer(target: self, action: #selector(handle(_:)))
+            // Same hold as the old ARIA button.
+            press.minimumPressDuration = 0.55
+            press.cancelsTouchesInView = false
+            press.delegate = self
+            bar.addGestureRecognizer(press)
+            tabBar = bar
+            recognizer = press
+        }
+
+        @objc private func handle(_ press: UILongPressGestureRecognizer) {
+            guard press.state == .began, let bar = tabBar,
+                  let item = Self.itemView(titled: itemTitle, in: bar),
+                  item.bounds.contains(press.location(in: item)) else { return }
+            onLongPress()
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+
+        /// The bar's item view for a tab, found by its accessibility label
+        /// (the tab's title) rather than by private view classes.
+        private static func itemView(titled title: String, in view: UIView) -> UIView? {
+            for subview in view.subviews {
+                if subview.isAccessibilityElement, subview.accessibilityLabel == title {
+                    return subview
+                }
+                if let found = itemView(titled: title, in: subview) { return found }
+            }
+            return nil
+        }
     }
 }
 
