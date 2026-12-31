@@ -37,25 +37,23 @@ struct WarmUpView: View {
 
     @AppStorage(WarmUpPreference.key) private var skipWarmUps = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var index = 0
-    @State private var remaining: Int
-    @State private var finished = false
+    @State private var session: WarmUpSession
 
     init(moves: [WarmUpPlan.Move], style: Style = .warmUp, onStart: @escaping () -> Void) {
         self.moves = moves
         self.style = style
         self.onStart = onStart
-        _remaining = State(initialValue: moves.first?.seconds ?? 0)
+        _session = State(initialValue: WarmUpSession(moves: moves))
     }
 
-    private var move: WarmUpPlan.Move? {
-        moves.indices.contains(index) ? moves[index] : nil
-    }
+    private var finished: Bool { session.isFinished }
+    private var move: WarmUpPlan.Move? { session.current }
+    private var remaining: Int { session.remaining }
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             HStack {
-                Text(finished ? style.doneTitle : "\(style.heading) · \(min(index + 1, moves.count)) of \(moves.count)")
+                Text(finished ? style.doneTitle : "\(style.heading) · \(session.position) of \(moves.count)")
                     .font(HomeType.micro)
                     .foregroundStyle(Color.textTertiary)
                     .monospacedDigit()
@@ -124,6 +122,9 @@ struct WarmUpView: View {
         }
         .padding(.horizontal, HomeMetrics.inset)
         .padding(.vertical, FDS.Spacing.lg)
+        // A full-screen cover on iPad would stretch the move and its buttons edge
+        // to edge; keep them in a readable column, with the background still full.
+        .forgeReadableWidth()
         .forgeScreenBackground(accent: .ember)
         // One loop for the life of the screen. A timer publisher built in the
         // initializer would restart whenever the parent rebuilt this view.
@@ -137,22 +138,15 @@ struct WarmUpView: View {
     }
 
     private func tickOnce() {
-        if remaining > 1 {
-            remaining -= 1
-        } else {
-            advance()
-        }
+        let change = session.tick()
+        if change == .movedOn { ForgeHaptics.play(.selection) }
+        if change == .finished { ForgeHaptics.play(.success) }
     }
 
     private func advance() {
-        ForgeHaptics.play(.selection)
-        if index + 1 < moves.count {
-            index += 1
-            remaining = moves[index].seconds
-        } else {
-            finished = true
-            ForgeHaptics.play(.success)
-        }
+        let change = session.next()
+        if change == .movedOn { ForgeHaptics.play(.selection) }
+        if change == .finished { ForgeHaptics.play(.success) }
     }
 }
 
