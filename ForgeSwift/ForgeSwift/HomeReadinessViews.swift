@@ -58,7 +58,7 @@ struct ReadinessInsightRow: View {
         HStack(spacing: FDS.Spacing.md) {
             ZStack {
                 Circle().fill(color.opacity(0.15)).frame(width: 36, height: 36)
-                Image(systemName: icon).font(.system(size: FDS.Icon.md)).foregroundColor(color)
+                Image(systemName: icon).forgeIconFont(FDS.Icon.md).foregroundColor(color)
             }
             Text(title)
                 .font(HomeType.status)
@@ -194,7 +194,7 @@ struct StreakCalendarSection: View {
             HStack {
                 HStack(spacing: FDS.Spacing.xs) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: FDS.Icon.sm))
+                        .forgeIconFont(FDS.Icon.sm)
                         .foregroundColor(.ember)
                     Text("THIS WEEK")
                         .font(HomeType.micro)
@@ -220,7 +220,7 @@ struct StreakCalendarSection: View {
                             if day.hasWorkout {
                                 Circle().stroke(Color.ember.opacity(0.4), lineWidth: 1).frame(width: 34, height: 34)
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                                    .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                                     .foregroundColor(.ember)
                             } else if day.isToday {
                                 Circle().stroke(Color.ember.opacity(0.6), lineWidth: 1.5).frame(width: 34, height: 34)

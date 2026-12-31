@@ -122,7 +122,7 @@ struct HomeARIABriefingCard: View {
                     .foregroundColor(.textPrimary)
                 Spacer()
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundColor(.ember)
             }
         }
@@ -162,7 +162,7 @@ struct HomeARIABriefingCard: View {
                             .fill(Color.ember.opacity(0.15))
                             .frame(width: 36, height: 36)
                         Image(systemName: "mic.fill")
-                            .font(.system(size: FDS.Icon.md))
+                            .forgeIconFont(FDS.Icon.md)
                             .foregroundColor(.ember)
                     }
                     .overlay(Circle().stroke(Color.ember.opacity(0.35), lineWidth: 1))
@@ -241,7 +241,7 @@ struct HomeARIABriefingCard: View {
             action()
         } label: {
             HStack(spacing: FDS.Spacing.xs) {
-                Image(systemName: icon).font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                Image(systemName: icon).forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                 Text(label).font(FDS.TypeScale.Dynamic.caption)
             }
             .foregroundColor(emphasized ? .ember : .textSecondary)

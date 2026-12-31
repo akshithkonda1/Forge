@@ -119,7 +119,7 @@ struct SleepPersonalizationSheet: View {
                 Spacer(minLength: FDS.Spacing.xs)
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: FDS.Icon.lg))
+                        .forgeIconFont(FDS.Icon.lg)
                         .foregroundStyle(Color.steel)
                         .accessibilityHidden(true)
                 }

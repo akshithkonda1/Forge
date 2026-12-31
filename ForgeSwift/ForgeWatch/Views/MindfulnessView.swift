@@ -86,7 +86,7 @@ struct MindfulnessView: View {
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
-                                .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                                .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                                 .foregroundStyle(ForgePalette.textTertiary)
                                 .padding(.top, 2)
                         }
@@ -241,7 +241,7 @@ struct MindfulnessView: View {
 
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "digitalcrown.horizontal.press.fill")
-                    .font(.system(size: ForgeDS.Icon.xxs))
+                    .forgeIconFont(ForgeDS.Icon.xxs)
                     .foregroundStyle(ForgePalette.textTertiary)
                 Text("Crown to adjust · tap to pick")
                     .font(ForgeType.Compact.micro)
@@ -386,7 +386,7 @@ private struct ActiveSessionView: View {
                             .frame(width: 44, height: 44)
                             .overlay(Circle().stroke(ForgePalette.amber.opacity(0.55), lineWidth: 0.9))
                         Image(systemName: session.state == .paused ? "play.fill" : "pause.fill")
-                            .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
+                            .forgeIconFont(ForgeDS.Icon.sm, weight: .semibold)
                             .foregroundStyle(ForgePalette.amber)
                     }
                 }
@@ -402,7 +402,7 @@ private struct ActiveSessionView: View {
                             .frame(width: 44, height: 44)
                             .overlay(Circle().stroke(ForgePalette.success.opacity(0.6), lineWidth: 0.9))
                         Image(systemName: "checkmark")
-                            .font(.system(size: ForgeDS.Icon.sm, weight: .semibold))
+                            .forgeIconFont(ForgeDS.Icon.sm, weight: .semibold)
                             .foregroundStyle(ForgePalette.success)
                     }
                 }
@@ -456,7 +456,7 @@ private struct DebriefView: View {
                     if let line = debrief.biofeedbackLine {
                         HStack(spacing: ForgeDS.Spacing.xs) {
                             Image(systemName: "waveform.path.ecg")
-                                .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                                .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                                 .foregroundStyle(ForgePalette.success)
                             Text(line)
                                 .font(ForgeFont.sans(11.5, weight: .medium))

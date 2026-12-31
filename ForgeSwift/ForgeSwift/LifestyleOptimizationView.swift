@@ -156,7 +156,7 @@ struct LocationMealConfirmationSheet: View {
                     subtitle: "\(item.calories) cal · \(item.protein)g protein"
                 )
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: FDS.Icon.xl, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xl, weight: .semibold)
                     .foregroundStyle(Color.ember)
                     .accessibilityHidden(true)
             }

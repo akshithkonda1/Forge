@@ -34,7 +34,7 @@ enum FDS {
 
     // MARK: - Icon
 
-    /// SF Symbol sizes: `.font(.system(size: FDS.Icon.sm, weight: .semibold))`.
+    /// SF Symbol sizes: `.forgeIconFont(FDS.Icon.sm, weight: .semibold)`.
     enum Icon {
         static let xxs: CGFloat = ForgeDS.Icon.xxs
         static let xs:  CGFloat = ForgeDS.Icon.xs

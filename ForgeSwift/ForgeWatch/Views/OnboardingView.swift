@@ -171,7 +171,7 @@ struct OnboardingView: View {
                     .fill(tint.opacity(0.18))
                     .frame(width: 24, height: 24)
                 Image(systemName: icon)
-                    .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(tint)
             }
             Text(label)
@@ -185,14 +185,7 @@ struct OnboardingView: View {
                 .fill(ForgePalette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: ForgeDS.Radius.md, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [tint.opacity(0.38), ForgePalette.border],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 0.75
-                        )
+                        .stroke(ForgePalette.border, lineWidth: 0.75)
                 )
         )
     }
@@ -283,7 +276,7 @@ struct OnboardingView: View {
     private func permissionBadge(_ title: String, icon: String, tint: Color) -> some View {
         HStack(spacing: 3) {
             Image(systemName: icon)
-                .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                 .foregroundStyle(tint)
             Text(title)
                 .font(ForgeType.Compact.micro)

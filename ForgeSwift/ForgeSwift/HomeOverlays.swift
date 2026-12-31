@@ -84,7 +84,7 @@ struct VoiceQuickLaunchOrb: View {
                 ARIAIdentityMark(state: .idle, mood: .energized, size: 44, amplitude: 0.3)
 
                 Image(systemName: "mic.fill")
-                    .font(.system(size: ForgeDS.Icon.xxs, weight: .bold))
+                    .forgeIconFont(ForgeDS.Icon.xxs, weight: .bold)
                     .foregroundStyle(Color.ink)
                     .padding(4)
                     .background(Circle().fill(Color.ember))

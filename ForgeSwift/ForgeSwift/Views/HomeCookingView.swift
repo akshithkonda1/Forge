@@ -218,7 +218,7 @@ struct HomeCookingView: View {
             ForgeSegmentOption<MealCuisine?>(value: nil, title: "Any")
         ]
         for option in MealCuisine.allCases {
-            options.append(ForgeSegmentOption<MealCuisine?>(value: option, title: "\(option.emoji) \(option.label)"))
+            options.append(ForgeSegmentOption<MealCuisine?>(value: option, title: option.label))
         }
         return options
     }
@@ -403,7 +403,7 @@ private struct CookingSearchField: View {
 
 // MARK: - Row
 
-/// Agenda row: cuisine emoji, name, one meta line, macros, calories and a chevron. No
+/// Agenda row: name, one meta line, macros, calories and a chevron. No
 /// chrome of its own; the results card is the surface.
 struct MealRowCard: View {
     let meal: HomeMeal
@@ -412,10 +412,6 @@ struct MealRowCard: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: ForgeLayout.rowGap) {
-            Text(meal.cuisine.emoji)
-                .forgeEmojiFont(size: 24)
-                .frame(minWidth: ForgeLayout.iconWell)
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 Text(meal.name)
                     .font(HomeType.status)
@@ -438,7 +434,7 @@ struct MealRowCard: View {
                 calories
             }
             Image(systemName: "chevron.right")
-                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                 .foregroundStyle(Color.textMuted)
                 .accessibilityHidden(true)
         }
@@ -540,9 +536,6 @@ struct MealDetailSheet: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.tileGap) {
-            Text(meal.cuisine.emoji)
-                .forgeEmojiFont(size: 40)
-                .accessibilityHidden(true)
             Text(meal.name)
                 .font(FDS.TypeScale.Dynamic.title)
                 .foregroundStyle(Color.textPrimary)

@@ -3,15 +3,15 @@ import ForgeCore
 
 // MARK: - Transcript
 
-/// Where one message sits inside a run of same-speaker messages. Presentation
-/// only: it drives spacing, the avatar and the bubble tail.
-private struct MessageRunPosition {
-    var isFirst: Bool
-    var isLast: Bool
-    var startsNewDay: Bool
+/// One transcript row, with the run position computed once for the whole list.
+private struct TranscriptRowModel: Identifiable {
+    var id: String { message.id }
+    let index: Int
+    let message: ChatMessage
+    let position: ChatTranscriptChrome.RunPosition
 }
 
-struct MessageListView: View {
+struct MessageListView<TopContent: View>: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var isTyping:          Bool
@@ -23,63 +23,98 @@ struct MessageListView: View {
     var onReaction: ((String, String) -> Void)? = nil
     let onReactionBurst:  (CGPoint) -> Void
     /// Cards that scroll away with the transcript (weekly review, proactive insight).
-    var topContent: AnyView = AnyView(EmptyView())
+    let topContent: TopContent
+    /// Edge scrolling, not an id. A lazy transcript does not create the
+    /// off-screen bottom marker, so `scrollTo("bottom")` can miss.
+    @State private var scrollPosition = ScrollPosition(edge: .bottom)
+
+    init(
+        isTyping: Binding<Bool>,
+        showQuickActions: Binding<Bool>,
+        ariaMood: ARIAMood,
+        swipeReply: Binding<ChatMessage?>,
+        onQuickAction: @escaping (String) -> Void,
+        onVoiceTap: (() -> Void)? = nil,
+        onReaction: ((String, String) -> Void)? = nil,
+        onReactionBurst: @escaping (CGPoint) -> Void,
+        @ViewBuilder topContent: () -> TopContent
+    ) {
+        _isTyping = isTyping
+        _showQuickActions = showQuickActions
+        self.ariaMood = ariaMood
+        _swipeReply = swipeReply
+        self.onQuickAction = onQuickAction
+        self.onVoiceTap = onVoiceTap
+        self.onReaction = onReaction
+        self.onReactionBurst = onReactionBurst
+        self.topContent = topContent()
+    }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    topContent
-                    if store.chat.chatMessages.isEmpty {
-                        ChatEmptyStateView(mood: ariaMood, onQuickActionTap: onQuickAction, onVoiceTap: onVoiceTap)
-                    } else {
-                        transcript
+        ScrollView(showsIndicators: false) {
+            // LazyVStack is the scroll content. An eager stack around it
+            // would measure every bubble before the first paint.
+            LazyVStack(spacing: 0) {
+                topContent
+                if store.chat.chatMessages.isEmpty {
+                    ChatEmptyStateView(mood: ariaMood, onQuickActionTap: onQuickAction, onVoiceTap: onVoiceTap)
+                } else {
+                    let messages = store.chat.chatMessages
+                    let rows = transcriptRows(messages)
+                    ForEach(rows) { row in
+                        messageRow(row)
+                            .padding(.horizontal, ForgeLayout.screenInset)
+                            .padding(.top, row.index == 0 ? FDS.Spacing.sm : 0)
                     }
+
+                    if isTyping {
+                        TypingIndicatorView(mood: ariaMood)
+                            .id("typing")
+                            .padding(.top, typingTopGap(messages))
+                            .padding(.horizontal, ForgeLayout.screenInset)
+                            .transition(.opacity)
+                    }
+
+                    Color.clear
+                        .frame(height: 1)
+                        .padding(.bottom, FDS.Spacing.lg)
                 }
-                .frame(maxWidth: .infinity)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: store.chat.chatMessages.count) { _, _ in scrollToBottom(proxy) }
-            .onChange(of: isTyping) { _, typing in if typing { scrollToBottom(proxy) } }
-            .onChange(of: store.chat.streamingVisibleCount) { _, _ in
-                if store.chat.streamingMessageId != nil { scrollToBottom(proxy, animated: false) }
-            }
-            .task {
-                try? await Task.sleep(for: .milliseconds(100))
-                guard !Task.isCancelled else { return }
-                scrollToBottom(proxy, animated: false)
-            }
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollPosition($scrollPosition)
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: store.chat.chatMessages.count) { _, _ in scrollToBottom() }
+        .onChange(of: isTyping) { _, typing in if typing { scrollToBottom() } }
+        .onChange(of: store.chat.streamingVisibleCount) { _, _ in
+            if store.chat.streamingMessageId != nil { scrollToBottom(animated: false) }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            scrollToBottom(animated: false)
         }
     }
 
-    private var transcript: some View {
-        let messages = store.chat.chatMessages
-        return LazyVStack(spacing: 0) {
-            ForEach(Array(messages.enumerated()), id: \.element.id) { index, msg in
-                messageRow(index: index, message: msg, messages: messages)
-            }
-
-            if isTyping {
-                TypingIndicatorView(mood: ariaMood)
-                    .id("typing")
-                    .padding(.top, typingTopGap(messages))
-                    .transition(.opacity)
-            }
-
-            Color.clear.frame(height: 1).id("bottom")
+    private func transcriptRows(_ messages: [ChatMessage]) -> [TranscriptRowModel] {
+        let turns = messages.map {
+            ChatTranscriptChrome.Turn(date: $0.timestamp, isTrainer: $0.role == .trainer)
         }
-        .padding(.horizontal, ForgeLayout.screenInset)
-        .padding(.top, FDS.Spacing.sm)
-        .padding(.bottom, FDS.Spacing.lg)
+        let positions = ChatTranscriptChrome.runPositions(in: turns)
+        return zip(messages.indices, zip(messages, positions)).map { index, pair in
+            TranscriptRowModel(index: index, message: pair.0, position: pair.1)
+        }
     }
 
     @ViewBuilder
-    private func messageRow(index: Int, message msg: ChatMessage, messages: [ChatMessage]) -> some View {
-        let position = runPosition(at: index, in: messages)
+    private func messageRow(_ row: TranscriptRowModel) -> some View {
+        let msg = row.message
+        let position = row.position
         VStack(spacing: 0) {
             if position.startsNewDay {
                 DateSeparatorView(date: msg.timestamp)
-                    .padding(.top, index == 0 ? 0 : ForgeLayout.sectionGap)
+                    .padding(.top, row.index == 0 ? 0 : ForgeLayout.sectionGap)
                     .padding(.bottom, ForgeLayout.sectionGap)
             }
             MessageBubbleView(
@@ -94,7 +129,7 @@ struct MessageListView: View {
                     Task { await store.retryFailedReply(id: msg.id) }
                 }
             )
-            .padding(.top, bubbleTopGap(index: index, position: position))
+            .padding(.top, ChatTranscriptChrome.bubbleTopGap(index: row.index, position: position))
         }
         .id(msg.id)
         .animation(streamAnimation, value: streamTick(for: msg))
@@ -109,37 +144,16 @@ struct MessageListView: View {
         store.chat.streamingMessageId == msg.id ? store.chat.streamingVisibleCount : 0
     }
 
-    private func runPosition(at index: Int, in messages: [ChatMessage]) -> MessageRunPosition {
-        let turns = messages.map {
-            ChatTranscriptChrome.Turn(date: $0.timestamp, isTrainer: $0.role == .trainer)
-        }
-        let position = ChatTranscriptChrome.runPosition(at: index, in: turns)
-        return MessageRunPosition(
-            isFirst: position.isFirst,
-            isLast: position.isLast,
-            startsNewDay: position.startsNewDay
-        )
-    }
-
-    private func bubbleTopGap(index: Int, position: MessageRunPosition) -> CGFloat {
-        ChatTranscriptChrome.bubbleTopGap(
-            index: index,
-            position: ChatTranscriptChrome.RunPosition(
-                isFirst: position.isFirst,
-                isLast: position.isLast,
-                startsNewDay: position.startsNewDay
-            )
-        )
-    }
-
     private func typingTopGap(_ messages: [ChatMessage]) -> CGFloat {
         ChatTranscriptChrome.typingTopGap(lastIsTrainer: messages.last.map { $0.role == .trainer })
     }
 
-    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
+    private func scrollToBottom(animated: Bool = true) {
         if animated && !reduceMotion {
-            withAnimation(.easeOut(duration: 0.26)) { proxy.scrollTo("bottom", anchor: .bottom) }
-        } else { proxy.scrollTo("bottom", anchor: .bottom) }
+            withAnimation(.easeOut(duration: 0.26)) { scrollPosition.scrollTo(edge: .bottom) }
+        } else {
+            scrollPosition.scrollTo(edge: .bottom)
+        }
     }
 }
 

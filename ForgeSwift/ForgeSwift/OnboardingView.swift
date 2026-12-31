@@ -71,7 +71,7 @@ private struct DevSkipButton: View {
                             withForgeMotion(ForgeMotion.snappy) { expanded = false }
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                                .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                                 .foregroundStyle(Color.textSecondary)
                                 .frame(minWidth: ForgeUX.minTap, minHeight: ForgeUX.minTap)
                                 .background(Circle().fill(Color.surfaceElevated).frame(width: 32, height: 32))

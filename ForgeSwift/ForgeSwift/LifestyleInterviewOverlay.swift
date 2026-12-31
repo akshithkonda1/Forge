@@ -257,7 +257,7 @@ struct LifestyleInterviewOverlay: View {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: ForgeUX.icon, weight: .semibold))
+                    .forgeIconFont(ForgeUX.icon, weight: .semibold)
                     .foregroundStyle(selected ? Color.vitality : Color.textMuted)
                     .accessibilityHidden(true)
             }

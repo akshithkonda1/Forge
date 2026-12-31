@@ -325,7 +325,7 @@ private struct ReliabilityActionLabel: View {
     var body: some View {
         HStack(spacing: FDS.Spacing.sm) {
             Image(systemName: icon)
-                .font(.system(size: ForgeUX.icon, weight: .semibold))
+                .forgeIconFont(ForgeUX.icon, weight: .semibold)
                 .accessibilityHidden(true)
             Text(title)
                 .font(HomeType.label)

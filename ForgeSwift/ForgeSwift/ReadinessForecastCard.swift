@@ -115,7 +115,7 @@ struct ReadinessForecastCard: View {
                         .font(FDS.TypeScale.Dynamic.caption)
                     Spacer()
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                 }
                 .foregroundStyle(ForgeProgressChrome.plate)
                 .padding(.vertical, FDS.Spacing.md)
@@ -187,7 +187,7 @@ struct ReadinessForecastCard: View {
                     .fill((driver.impact < 0 ? ForgeProgressChrome.miss : Color.success).opacity(0.14))
                     .frame(width: 32, height: 32)
                 Image(systemName: driver.icon)
-                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                     .foregroundStyle(driver.impact < 0 ? ForgeProgressChrome.miss : Color.success)
             }
             VStack(alignment: .leading, spacing: FDS.Spacing.xxs) {

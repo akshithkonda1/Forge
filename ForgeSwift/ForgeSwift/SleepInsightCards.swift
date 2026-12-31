@@ -142,7 +142,7 @@ struct SleepLearningCalibrationCard: View {
     private func stepPill(title: String, reached: Bool) -> some View {
         HStack(spacing: FDS.Spacing.xxs) {
             Image(systemName: reached ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                 .foregroundStyle(reached ? accent : Color.textTertiary)
                 .accessibilityHidden(true)
             Text(title)
@@ -217,7 +217,7 @@ struct SleepMorningSummaryCard: View {
 
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: "moon.stars.fill")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(Color.ember)
                     .padding(.top, 2)
                     .accessibilityHidden(true)
@@ -319,7 +319,7 @@ struct SleepFeelingCheckIn: View {
                         } label: {
                             HStack(spacing: FDS.Spacing.xs) {
                                 Image(systemName: icon(for: feeling))
-                                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                                     .foregroundStyle(isSelected ? Color.steel : Color.textTertiary)
                                     .accessibilityHidden(true)
                                 Text(feeling.label)
@@ -374,7 +374,7 @@ struct SleepFeelingCheckIn: View {
                                 .foregroundStyle(Color.textPrimary)
                             Spacer(minLength: 0)
                             Image(systemName: "arrow.up.right")
-                                .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                                .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                                 .foregroundStyle(Color.textTertiary)
                                 .accessibilityHidden(true)
                         }
@@ -547,7 +547,7 @@ struct AISleepEnvironmentView: View {
         } else if let error = hkService.environmentCheckError {
             HStack(alignment: .top, spacing: FDS.Spacing.sm) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(Color.warning)
                     .accessibilityHidden(true)
                 Text(error)
@@ -571,7 +571,7 @@ struct AISleepEnvironmentView: View {
     private var pickerLabel: some View {
         HStack(spacing: FDS.Spacing.sm) {
             Image(systemName: "camera.fill")
-                .font(.system(size: ForgeUX.icon, weight: .semibold))
+                .forgeIconFont(ForgeUX.icon, weight: .semibold)
                 .accessibilityHidden(true)
             Text(pickedPreview == nil ? "Show ARIA the room" : "Try another photo")
                 .font(HomeType.label)
@@ -834,7 +834,7 @@ struct SleepMindfulnessCard: View {
             if let completionNote {
                 HStack(spacing: FDS.Spacing.sm) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(Color.vitality)
                         .accessibilityHidden(true)
                     Text(completionNote)

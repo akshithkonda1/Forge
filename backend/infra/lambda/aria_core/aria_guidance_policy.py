@@ -147,6 +147,9 @@ def decide(
             line=assessed.prose if assessed else None,
             safety=assessed.safety if assessed else None,
         )
+    # Distress with no self-harm words: careful band, with guidance's own copy.
+    if band == _safety.CARE and _safety._is_distress(lower):
+        return GuidanceDecision(band=COACH_WITH_CARE, matched="distress", line=_safety._DISTRESS_LINE)
     for needle, line in _REFER_OUT:
         if needle in lower:
             return GuidanceDecision(band=REFER_OUT, matched=needle, line=line)

@@ -86,12 +86,14 @@ final class AriaCardiacEmergencyTests: XCTestCase {
     func testWorkoutSustainedExtremeTachycardiaEscalates() {
         let ceiling = AriaWorkoutCardiacSafety.safeCeilingBPM(ageYears: 30)
         let history = Array(repeating: ceiling + 2, count: AriaWorkoutCardiacSafety.sustainedSampleCount)
+        let sampledAt = Date()
         let emergency = AriaWorkoutCardiacSafety.evaluate(
             history: history,
             ageYears: 30,
             source: "watch-workout",
-            sampledAt: Date(),
-            sessionID: "session-a"
+            sampledAt: sampledAt,
+            sessionID: "session-a",
+            now: sampledAt
         )
         XCTAssertEqual(emergency?.kind, .workoutExtremeTachycardia)
         XCTAssertEqual(emergency?.provenance.sampleCount, AriaWorkoutCardiacSafety.sustainedSampleCount)

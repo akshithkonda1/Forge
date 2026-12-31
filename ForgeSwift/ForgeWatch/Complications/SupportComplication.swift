@@ -69,7 +69,7 @@ private struct SupportComplicationView: View {
             AccessoryWidgetBackground()
             VStack(spacing: 1) {
                 Image(systemName: "heart.fill")
-                    .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                    .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                     .foregroundStyle(tint)
                     .widgetAccentable()
                 Text(glance?.circularLabel ?? "—")
@@ -81,7 +81,7 @@ private struct SupportComplicationView: View {
 
     private var corner: some View {
         Image(systemName: "heart.fill")
-            .font(.system(size: ForgeDS.Icon.md, weight: .semibold))
+            .forgeIconFont(ForgeDS.Icon.md, weight: .semibold)
             .foregroundStyle(tint)
             .widgetAccentable()
             .widgetLabel {
@@ -94,7 +94,7 @@ private struct SupportComplicationView: View {
         VStack(alignment: .leading, spacing: ForgeDS.Spacing.xxs) {
             HStack(spacing: ForgeDS.Spacing.xs) {
                 Image(systemName: "heart.fill")
-                    .font(.system(size: ForgeDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(ForgeDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(tint)
                     .widgetAccentable()
                 Text(glance.map { $0.firstName.isEmpty ? "Support today" : $0.firstName } ?? "Support")

@@ -63,7 +63,7 @@ struct HydrationCard: View {
 
                 HStack(spacing: ForgeDS.Spacing.xs) {
                     Image(systemName: "digitalcrown.horizontal.arrow.counterclockwise.fill")
-                        .font(.system(size: ForgeDS.Icon.xxs))
+                        .forgeIconFont(ForgeDS.Icon.xxs)
                         .foregroundStyle(ForgePalette.textTertiary.opacity(crownFocused ? 1 : 0.45))
                     Text(crownPreset.title)
                         .font(ForgeFont.sans(10, weight: .medium))
@@ -75,7 +75,7 @@ struct HydrationCard: View {
                     Spacer(minLength: 0)
                     Button { showingSizes = true } label: {
                         Image(systemName: "ellipsis.circle")
-                            .font(.system(size: ForgeDS.Icon.xs))
+                            .forgeIconFont(ForgeDS.Icon.xs)
                             .foregroundStyle(ForgePalette.textTertiary)
                     }
                     .buttonStyle(.plain)
@@ -121,14 +121,7 @@ struct HydrationCard: View {
                 .fill(ForgePalette.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: ForgeDS.Radius.lg, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [tint.opacity(0.35), ForgePalette.border],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.75
-                        )
+                        .stroke(ForgePalette.border, lineWidth: 0.75)
                 )
         )
         .sheet(isPresented: $showingSizes) { sizePicker }
@@ -148,7 +141,7 @@ struct HydrationCard: View {
                         .rotationEffect(.degrees(-90))
                         .animation(.easeOut(duration: 0.35), value: fraction)
                     Image(systemName: "drop.fill")
-                        .font(.system(size: ForgeDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(ForgeDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(tint)
                 }
                 .frame(width: 30, height: 30)

@@ -91,13 +91,7 @@ struct StatsMosaicCard: View {
             stepsManual = false
         }
 
-        let today: String = {
-            let f = DateFormatter()
-            f.calendar = Calendar.current.dayKeyCalendar
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.dateFormat = "yyyy-MM-dd"
-            return f.string(from: Date())
-        }()
+        let today = Self.todayKeyFormatter.string(from: Date())
         let contribution = HobbyFit.dayContribution(
             hobbies: store.profile.userProfile.lifestyleProfile.hobbies,
             todayISO: today
@@ -120,6 +114,17 @@ struct StatsMosaicCard: View {
         let live = StatsMosaic.snapshot(input)
         return ForgeTutorial.mosaic(for: store.session.mosaicTutorial, live: live)
     }
+
+    /// Built once: this runs inside the mosaic's body, which re-evaluates on every
+    /// store change. `autoupdatingCurrent` follows a time-zone change.
+    private static let todayKeyFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar.autoupdatingCurrent.dayKeyCalendar
+        f.timeZone = .autoupdatingCurrent
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
 
     private var workoutsThisWeek: Int {
         let calendar = Calendar.current
@@ -655,15 +660,8 @@ struct QuickStatsOverviewView: View {
                                 x: .value("Period", bucket.id),
                                 y: .value("Value", val)
                             )
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: isPeak
-                                        ? [Color.amber, Color.ember, Color.ember.opacity(0.55)]
-                                        : [Color.ember, Color.ember.opacity(0.35)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
+                            // One solid note per bar; the peak is the amber one.
+                            .foregroundStyle(isPeak ? Color.amber : Color.ember.opacity(0.7))
                             .cornerRadius(5)
                         }
                         if let peakBucket, peakValue > 0, (chartRevealed || reduceMotion) {
@@ -779,7 +777,7 @@ struct QuickStatCard: View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
             HStack(alignment: .top, spacing: FDS.Spacing.xs) {
                 Image(systemName: icon)
-                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                     .foregroundStyle(Color.ember)
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
@@ -819,7 +817,7 @@ struct QuickStatCard: View {
     private func trendChip(_ trend: String) -> some View {
         HStack(spacing: 3) {
             Image(systemName: trendUp ? "arrow.up.right" : "arrow.down.right")
-                .font(.system(size: FDS.Icon.xxs, weight: .bold))
+                .forgeIconFont(FDS.Icon.xxs, weight: .bold)
                 .accessibilityHidden(true)
             Text(trend)
                 .font(HomeType.micro)
@@ -987,7 +985,7 @@ struct MilestoneCard: View {
             ForgeAdaptiveStack(spacing: FDS.Spacing.sm, alignment: .firstTextBaseline) {
                 HStack(alignment: .firstTextBaseline, spacing: FDS.Spacing.sm) {
                     Image(systemName: icon)
-                        .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                         .foregroundStyle(color)
                         .accessibilityHidden(true)
                     Text(title)

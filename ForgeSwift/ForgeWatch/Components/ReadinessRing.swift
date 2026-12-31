@@ -30,18 +30,6 @@ struct ReadinessRing<Center: View>: View {
 
     var body: some View {
         ZStack {
-            if glance.measured && !luminanceReduced {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [bandTint.opacity(0.22), Color.clear],
-                            center: .center,
-                            startRadius: 8,
-                            endRadius: CGFloat(WatchHomeReadiness.ringSize) * 0.56
-                        )
-                    )
-            }
-
             // Static instrument bezel ticks (zero clocks, purely structural).
             ZStack {
                 ForEach(0..<24, id: \.self) { tick in

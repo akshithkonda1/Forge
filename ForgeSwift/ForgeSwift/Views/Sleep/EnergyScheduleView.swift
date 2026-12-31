@@ -368,7 +368,7 @@ struct EnergyScheduleCard: View {
             // Actionable next step — the one thing to do tonight, not a number to stare at.
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: "arrow.forward.circle.fill")
-                    .font(.system(size: FDS.Icon.sm, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.sm, weight: .semibold)
                     .foregroundStyle(tint)
                     .accessibilityHidden(true)
                 Text(debtAction(schedule.debtLevel))
@@ -411,42 +411,21 @@ struct EnergyScheduleCard: View {
                     // Melatonin Window band leading into biological night
                     if melatoninWidth > 4 {
                         Rectangle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.indigo.opacity(0.04), Color.indigo.opacity(0.18)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
+                            .fill(Color.indigo.opacity(0.12))
                             .frame(width: melatoninWidth, height: geo.size.height)
                             .offset(x: melatoninStart)
                     }
 
                     sleepShade(schedule, size: geo.size)
                     areaPath(schedule, size: geo.size)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.amber.opacity(0.24),
-                                    Color.steel.opacity(0.18),
-                                    Color.indigo.opacity(0.02)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
+                        .fill(Color.amber.opacity(0.14))
                         .opacity(drawProgress)
                     linePath(schedule, size: geo.size)
                         .trim(from: 0, to: drawProgress)
                         .stroke(
-                            LinearGradient(
-                                colors: [Color.steel, Color.amber, Color.vitality, Color.indigo],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            ),
+                            Color.amber,
                             style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)
                         )
-                        .shadow(color: Color.steel.opacity(0.38), radius: 5, x: 0, y: 2)
                     marker(schedule, size: geo.size)
                         .opacity(drawProgress)
                 }
@@ -460,7 +439,7 @@ struct EnergyScheduleCard: View {
             axis(schedule)
             HStack(alignment: .top, spacing: ForgeLayout.chipGap) {
                 Image(systemName: "hand.draw.fill")
-                    .font(.system(size: FDS.Icon.xxs))
+                    .forgeIconFont(FDS.Icon.xxs)
                     .foregroundStyle(Color.textTertiary)
                     .accessibilityHidden(true)
                 Text("Drag the curve — or tap a time — to see that moment")
@@ -504,7 +483,7 @@ struct EnergyScheduleCard: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: FDS.Icon.xxs, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.xxs, weight: .semibold)
                     .foregroundStyle(tint)
                 Text(label.uppercased())
                     .font(HomeType.micro)
@@ -523,13 +502,7 @@ struct EnergyScheduleCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [tint.opacity(0.12), Color.surface.opacity(0.65)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .fill(tint.opacity(0.10))
         )
         .overlay(
             RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
@@ -701,7 +674,7 @@ struct EnergyScheduleCard: View {
         return VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: point.window.symbolName)
-                    .font(.system(size: FDS.Icon.md, weight: .semibold))
+                    .forgeIconFont(FDS.Icon.md, weight: .semibold)
                     .foregroundStyle(point.window.tint)
                     .frame(width: 22)
                     .accessibilityHidden(true)
@@ -718,7 +691,7 @@ struct EnergyScheduleCard: View {
             if !scrubbing, let upcoming = schedule.upcoming {
                 HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                     Image(systemName: "arrow.turn.down.right")
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(Color.textTertiary)
                         .frame(width: 22)
                         .accessibilityHidden(true)
@@ -857,7 +830,7 @@ struct EnergyScheduleCard: View {
             }
             HStack(alignment: .top, spacing: ForgeLayout.rowGap) {
                 Image(systemName: "bed.double.fill")
-                    .font(.system(size: FDS.Icon.xs))
+                    .forgeIconFont(FDS.Icon.xs)
                     .foregroundStyle(Color.steel)
                     .accessibilityHidden(true)
                 Text("Tip: Tonight → I'm in bed builds the fastest signal")

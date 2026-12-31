@@ -257,9 +257,7 @@ struct RestaurantCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
-            Text(restaurant.logo)
-                .forgeEmojiFont(size: 44)
-                .accessibilityHidden(true)
+            ForgeMonogramMark(name: restaurant.name, side: 44)
 
             Text(restaurant.name)
                 .font(HomeType.status)
@@ -334,9 +332,7 @@ struct RestaurantMenuSheet: View {
 
     private var sheetHero: some View {
         ForgeAdaptiveStack(spacing: ForgeLayout.rowGap) {
-            Text(restaurant.logo)
-                .forgeEmojiFont(size: 48)
-                .accessibilityHidden(true)
+            ForgeMonogramMark(name: restaurant.name, side: 48)
             VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                 Text(restaurant.name)
                     .font(ForgeType.title)
@@ -422,7 +418,7 @@ struct MenuItemCard: View {
             HStack(spacing: ForgeLayout.chipGap) {
                 if item.isHealthy {
                     Image(systemName: "leaf.fill")
-                        .font(.system(size: FDS.Icon.xs, weight: .semibold))
+                        .forgeIconFont(FDS.Icon.xs, weight: .semibold)
                         .foregroundStyle(Color.vitality)
                         .accessibilityLabel("Healthy choice")
                 }
@@ -436,7 +432,7 @@ struct MenuItemCard: View {
         if isLogged {
             HStack(spacing: FDS.Spacing.sm) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: ForgeUX.icon, weight: .semibold))
+                    .forgeIconFont(ForgeUX.icon, weight: .semibold)
                     .accessibilityHidden(true)
                 Text("Logged to Apple Health")
                     .font(HomeType.label)
@@ -555,9 +551,7 @@ struct AIPickCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
             HStack(spacing: FDS.Spacing.sm) {
-                Text(pick.emoji)
-                    .forgeEmojiFont(size: 24)
-                    .accessibilityHidden(true)
+                ForgeMonogramMark(name: pick.restaurant, side: 32)
                 VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
                     Text(pick.restaurant)
                         .font(HomeType.micro)
