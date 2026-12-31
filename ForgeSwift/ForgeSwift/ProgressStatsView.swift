@@ -91,13 +91,7 @@ struct StatsMosaicCard: View {
             stepsManual = false
         }
 
-        let today: String = {
-            let f = DateFormatter()
-            f.calendar = Calendar.current.dayKeyCalendar
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.dateFormat = "yyyy-MM-dd"
-            return f.string(from: Date())
-        }()
+        let today = Self.todayKeyFormatter.string(from: Date())
         let contribution = HobbyFit.dayContribution(
             hobbies: store.profile.userProfile.lifestyleProfile.hobbies,
             todayISO: today
@@ -120,6 +114,17 @@ struct StatsMosaicCard: View {
         let live = StatsMosaic.snapshot(input)
         return ForgeTutorial.mosaic(for: store.session.mosaicTutorial, live: live)
     }
+
+    /// Built once: this runs inside the mosaic's body, which re-evaluates on every
+    /// store change. `autoupdatingCurrent` follows a time-zone change.
+    private static let todayKeyFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar.autoupdatingCurrent.dayKeyCalendar
+        f.timeZone = .autoupdatingCurrent
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
 
     private var workoutsThisWeek: Int {
         let calendar = Calendar.current
