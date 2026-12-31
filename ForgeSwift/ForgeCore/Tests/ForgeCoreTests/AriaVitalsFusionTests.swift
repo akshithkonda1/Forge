@@ -18,14 +18,14 @@ final class AriaVitalsFusionTests: XCTestCase {
     }
 
     func testNoReadingsMeansVitalsCannotBeMeasured() {
-        let status = AriaVitalsFusion.status(series([0, 0], "Watch", .watch), now: now)
+        let status = AriaVitalsFusion.status(series([0, 0], "Watch", .watch), activity: .resting, now: now)
         XCTAssertEqual(status.verdict, .unavailable)
         XCTAssertNil(status.chosen)
     }
 
     func testDisagreementPicksOneRealReadingAndExplains() {
         let readings = series([118], "Oura", .ring, endingAgo: 10) + series([150], "Apple Watch", .watch)
-        let status = AriaVitalsFusion.status(readings, now: now)
+        let status = AriaVitalsFusion.status(readings, activity: .hardExercise, now: now)
         XCTAssertEqual(status.verdict, .disagree)
         XCTAssertEqual(status.chosen?.bpm, 150)
         XCTAssertTrue(status.notes.contains { $0.contains("Oura says 118") && $0.contains("10 seconds older") })
@@ -33,7 +33,24 @@ final class AriaVitalsFusionTests: XCTestCase {
 
     func testCloseReadingsAgree() {
         let readings = series([146], "Oura", .ring) + series([150], "Apple Watch", .watch)
-        XCTAssertEqual(AriaVitalsFusion.status(readings, now: now).verdict, .agree)
+        XCTAssertEqual(AriaVitalsFusion.status(readings, activity: .hardExercise, now: now).verdict, .agree)
+    }
+
+    func testActivityDecidesBetweenFourDifferentReadings() {
+        let readings = series([60], "Chest Strap", .chestStrap) + series([85], "Band", .band)
+            + series([110], "Apple Watch", .watch) + series([92], "Ring", .ring)
+        let working = AriaVitalsFusion.status(readings, activity: .hardExercise, now: now)
+        XCTAssertEqual(working.chosen?.bpm, 110)
+        XCTAssertTrue(working.notes.contains { $0.contains("Chest Strap says 60") && $0.contains("unusual") })
+        XCTAssertEqual(AriaVitalsFusion.status(readings, activity: .resting, now: now).chosen?.bpm, 92)
+    }
+
+    func testAnOldReadingIsExplainedAndNotCounted() {
+        let readings = series([60], "Oura", .ring, endingAgo: 2700) + series([120], "Apple Watch", .watch)
+        let status = AriaVitalsFusion.status(readings, activity: .hardExercise, now: now)
+        XCTAssertEqual(status.verdict, .single)
+        XCTAssertEqual(status.chosen?.bpm, 120)
+        XCTAssertTrue(status.notes.contains { $0.contains("Oura last read 60 bpm 45 minutes ago") })
     }
 
     func testALongSilenceEndsTheRun() {

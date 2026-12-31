@@ -31,6 +31,44 @@ public enum AriaSensorKind: Int, Sendable, Equatable, CaseIterable {
     }
 }
 
+/// What the person is doing, which decides what heart rate is believable.
+/// The ranges are rough guides for picking between devices, not medical limits,
+/// and they never decide whether an emergency alert fires.
+public enum AriaActivity: String, Sendable, Equatable, CaseIterable {
+    case resting, moving, hardExercise
+
+    public var label: String {
+        switch self {
+        case .resting: return "Resting"
+        case .moving: return "Moving around"
+        case .hardExercise: return "Working out hard"
+        }
+    }
+
+    public var expectedBPM: ClosedRange<Int> {
+        switch self {
+        case .resting: return 40...100
+        case .moving: return 70...140
+        case .hardExercise: return 100...200
+        }
+    }
+
+    var phrase: String {
+        switch self {
+        case .resting: return "resting"
+        case .moving: return "moving around"
+        case .hardExercise: return "working out hard"
+        }
+    }
+
+    /// Forge's read of one heart rate for this activity.
+    public func opinion(bpm: Int) -> String {
+        if expectedBPM.contains(bpm) { return "\(bpm) bpm is in the usual range while \(phrase)." }
+        let side = bpm < expectedBPM.lowerBound ? "lower" : "higher"
+        return "\(bpm) bpm is \(side) than usual while \(phrase). Check the fit of your device, and how you feel."
+    }
+}
+
 public struct AriaHeartReading: Sendable, Equatable {
     public var bpm: Int
     public var at: Date
@@ -80,37 +118,85 @@ public enum AriaVitalsFusion {
         return run.reversed()
     }
 
+    /// Picks one real reading for what the person is doing. Only fresh readings
+    /// compete: first those believable for the activity, then the value most
+    /// sources back, then the more trusted sensor, then the newest.
     public static func status(
         _ readings: [AriaHeartReading],
+        activity: AriaActivity,
         now: Date = Date(),
         window: TimeInterval = liveWindow
     ) -> AriaVitalsStatus {
         let valid = readings.filter { plausibleBPM.contains($0.bpm) && $0.at <= now.addingTimeInterval(1) }
-        let newest = Dictionary(grouping: valid, by: \.sourceID)
-            .compactMap { $0.value.max { $0.at < $1.at } }
+        let bySource = Dictionary(grouping: valid, by: \.sourceID)
+        let newest = bySource.compactMap { $0.value.max { $0.at < $1.at } }
+            .sorted { $0.sourceName < $1.sourceName }
         let current = newest.filter { now.timeIntervalSince($0.at) <= window }
-        guard let chosen = current.min(by: { a, b in
-            a.kind == b.kind ? a.at > b.at : a.kind.rawValue < b.kind.rawValue
-        }) else {
-            return AriaVitalsStatus(verdict: .unavailable, chosen: nil, others: [], notes: ["We can't measure vitals right now."])
+        let stale = newest.filter { now.timeIntervalSince($0.at) > window }.map { old in
+            "\(old.sourceName) last read \(old.bpm) bpm \(age(now.timeIntervalSince(old.at))) ago, so it is not counted."
         }
-        let others = current.filter { $0.sourceID != chosen.sourceID }.sorted { $0.sourceName < $1.sourceName }
-        guard !others.isEmpty else {
-            return AriaVitalsStatus(verdict: .single, chosen: chosen, others: [], notes: ["Only \(chosen.sourceName) is reporting, so there is nothing to check it against."])
+
+        func close(_ a: Int, _ b: Int) -> Bool { abs(a - b) <= max(10, max(a, b) / 10) }
+        func backers(_ reading: AriaHeartReading) -> Int {
+            current.filter { close($0.bpm, reading.bpm) }.count
         }
-        let tolerance = max(10, chosen.bpm / 10)
-        let differing = others.filter { abs($0.bpm - chosen.bpm) > tolerance }
-        guard !differing.isEmpty else {
-            return AriaVitalsStatus(verdict: .agree, chosen: chosen, others: others, notes: ["Your sources agree."])
+        let chosen = current.min { a, b in
+            let fitA = activity.expectedBPM.contains(a.bpm), fitB = activity.expectedBPM.contains(b.bpm)
+            if fitA != fitB { return fitA }
+            if backers(a) != backers(b) { return backers(a) > backers(b) }
+            if a.kind != b.kind { return a.kind.rawValue < b.kind.rawValue }
+            return a.at > b.at
         }
-        var notes = ["Going by \(chosen.sourceName), which \(chosen.kind.howItMeasures). A difference does not prove which one is wrong."]
-        for other in differing {
-            var note = "\(other.sourceName) says \(other.bpm) bpm and \(other.kind.howItMeasures)."
-            let lag = Int(chosen.at.timeIntervalSince(other.at))
-            if lag >= 5 { note += " Its reading is \(lag) seconds older." }
-            notes.append(note)
+        guard let chosen else {
+            return AriaVitalsStatus(verdict: .unavailable, chosen: nil, others: [], notes: ["We can't measure vitals right now."] + stale)
         }
-        return AriaVitalsStatus(verdict: .disagree, chosen: chosen, others: others, notes: notes)
+        let others = current.filter { $0.sourceID != chosen.sourceID }
+        var notes = [activity.opinion(bpm: chosen.bpm)]
+        let differing = others.filter { !close($0.bpm, chosen.bpm) }
+        let verdict: AriaVitalsStatus.Verdict
+        if others.isEmpty {
+            verdict = .single
+            notes.append("Only \(chosen.sourceName) is reporting, so there is nothing to check it against.")
+        } else if differing.isEmpty {
+            verdict = .agree
+            notes.append("Your sources agree.")
+        } else {
+            verdict = .disagree
+            notes.append("Going by \(chosen.sourceName), which \(chosen.kind.howItMeasures). A difference does not prove which one is wrong.")
+            for other in differing {
+                notes.append(explain(other, against: chosen, activity: activity, history: bySource[other.sourceID] ?? [], now: now))
+            }
+        }
+        return AriaVitalsStatus(verdict: verdict, chosen: chosen, others: others, notes: notes + stale)
+    }
+
+    /// Only what the data shows about why one source reads differently.
+    private static func explain(
+        _ other: AriaHeartReading,
+        against chosen: AriaHeartReading,
+        activity: AriaActivity,
+        history: [AriaHeartReading],
+        now: Date
+    ) -> String {
+        var reasons: [String] = []
+        if !activity.expectedBPM.contains(other.bpm) {
+            reasons.append("that is unusual while \(activity.phrase)")
+        }
+        let lag = Int(chosen.at.timeIntervalSince(other.at))
+        if lag >= 5 { reasons.append("its reading is \(lag) seconds older") }
+        let recent = history.filter { now.timeIntervalSince($0.at) <= 120 }.sorted { $0.at < $1.at }
+        if recent.count >= 4, Set(recent.map(\.bpm)).count == 1 {
+            reasons.append("it has not changed in its last \(recent.count) readings")
+        }
+        let why = reasons.isEmpty ? "Forge can't tell why it differs" : reasons.joined(separator: ", and ")
+        return "\(other.sourceName) says \(other.bpm) bpm and \(other.kind.howItMeasures): \(why)."
+    }
+
+    private static func age(_ seconds: TimeInterval) -> String {
+        let value = Int(seconds)
+        if value < 90 { return "\(value) seconds" }
+        if value < 5400 { return "\(value / 60) minutes" }
+        return "\(value / 3600) hours"
     }
 
     /// Checks each source on its own, so two devices can never combine into a

@@ -1286,13 +1286,9 @@ struct ActiveWorkoutView: View {
             if let bpm = await HealthKitManager.shared.latestHeartRateBPM(since: liveSince) {
                 applyLiveHeartRate(bpm, warn: false)
             }
-            HealthKitManager.shared.startLiveHeartRateUpdates(since: liveSince, onReadings: { readings in
+            HealthKitManager.shared.startLiveHeartRateUpdates(since: liveSince) { readings in
                 Task { @MainActor in
                     applyLiveReadings(readings)
-                }
-            }) { bpm in
-                Task { @MainActor in
-                    applyLiveHeartRate(bpm, warn: true)
                 }
             }
         }
@@ -1320,6 +1316,10 @@ struct ActiveWorkoutView: View {
             sessionID: sessionID,
             store: store
         )
+        // Show and coach on the reading that fits a workout, not just the newest.
+        if let bpm = AriaVitalsFusion.status(liveReadings, activity: .hardExercise).chosen?.bpm, bpm > 30, bpm < 230 {
+            applyLiveHeartRate(bpm, warn: true)
+        }
     }
 
     // MARK: Session survival

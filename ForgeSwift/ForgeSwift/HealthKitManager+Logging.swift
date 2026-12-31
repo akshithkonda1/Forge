@@ -467,8 +467,7 @@ extension HealthKitManager: CycleHealthKitWriting {
     /// bound, the anchored query's first batch is the whole history.
     func startLiveHeartRateUpdates(
         since start: Date,
-        onReadings: @escaping @Sendable ([AriaHeartReading]) -> Void,
-        _ onBPM: @escaping @Sendable (Int) -> Void
+        onReadings: @escaping @Sendable ([AriaHeartReading]) -> Void
     ) {
         stopLiveHeartRateUpdates()
         let type = HKQuantityType(.heartRate)
@@ -479,10 +478,10 @@ extension HealthKitManager: CycleHealthKitWriting {
             anchor: nil,
             limit: HKObjectQueryNoLimit
         ) { _, samples, _, _, _ in
-            Self.emitHeartRate(samples, since: start, unit: unit, onReadings: onReadings, onBPM: onBPM)
+            Self.emitHeartRate(samples, since: start, unit: unit, onReadings: onReadings)
         }
         query.updateHandler = { _, samples, _, _, _ in
-            Self.emitHeartRate(samples, since: start, unit: unit, onReadings: onReadings, onBPM: onBPM)
+            Self.emitHeartRate(samples, since: start, unit: unit, onReadings: onReadings)
         }
         healthStore.execute(query)
         liveHeartRateQuery = query
@@ -499,17 +498,14 @@ extension HealthKitManager: CycleHealthKitWriting {
         _ samples: [HKSample]?,
         since start: Date,
         unit: HKUnit,
-        onReadings: @escaping @Sendable ([AriaHeartReading]) -> Void,
-        onBPM: @escaping @Sendable (Int) -> Void
+        onReadings: @escaping @Sendable ([AriaHeartReading]) -> Void
     ) {
-        // Every reading, with its device and time. The safety checks need the
-        // very low ones that the display filter below leaves out.
+        // Every reading, with its device and time, so the safety checks also see
+        // very low ones.
         let readings = heartReadings(from: samples ?? [], since: start, unit: unit)
         if !readings.isEmpty {
             Task { @MainActor in onReadings(readings) }
         }
-        guard let bpm = liveHeartRateBPM(from: samples ?? [], since: start, unit: unit) else { return }
-        Task { @MainActor in onBPM(bpm) }
     }
 
     nonisolated static func heartReadings(from samples: [HKSample], since start: Date, unit: HKUnit) -> [AriaHeartReading] {
