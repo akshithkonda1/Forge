@@ -212,6 +212,15 @@ final class AriaCardiacEmergencyTests: XCTestCase {
         ))
     }
 
+    func testSensorDropoutAmongTheLowReadingsStillEscalates() {
+        XCTAssertNotNil(AriaWorkoutCardiacSafety.evaluate(
+            history: [140, 141, 140, 40, 0, 38, 36, 35],
+            ageYears: 40,
+            source: "apple-watch",
+            sampledAt: Date()
+        ))
+    }
+
     func testSensorDropoutZerosAreNotLowReadings() {
         let dropout = [140, 138, 136, 0, 0, 0, 0]
         XCTAssertNil(

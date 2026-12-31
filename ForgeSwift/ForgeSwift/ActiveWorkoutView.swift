@@ -19,6 +19,7 @@ struct ActiveWorkoutView: View {
     @State private var heartRateIsLive = false
     @State private var peakHR:         Int    = 72
     @State private var hrHistory:      [Int]  = []
+    @State private var liveReadings:   [AriaHeartReading] = []
     @State private var estimatedCals:  Double = 0
 
     // Rest
@@ -1285,7 +1286,11 @@ struct ActiveWorkoutView: View {
             if let bpm = await HealthKitManager.shared.latestHeartRateBPM(since: liveSince) {
                 applyLiveHeartRate(bpm, warn: false)
             }
-            HealthKitManager.shared.startLiveHeartRateUpdates(since: liveSince) { bpm in
+            HealthKitManager.shared.startLiveHeartRateUpdates(since: liveSince, onReadings: { readings in
+                Task { @MainActor in
+                    applyLiveReadings(readings)
+                }
+            }) { bpm in
                 Task { @MainActor in
                     applyLiveHeartRate(bpm, warn: true)
                 }
@@ -1304,15 +1309,17 @@ struct ActiveWorkoutView: View {
             didWarnHR = true
             voiceCoach.announceHRWarning(hr: bpm)
         }
-        if warn {
-            AriaCardiacEmergencyCoordinator.considerWorkoutHistory(
-                hrHistory,
-                ageYears: store.profile.userProfile.age,
-                source: "iphone-workout",
-                sessionID: WorkoutCardiacSession.current() ?? "",
-                store: store
-            )
-        }
+    }
+
+    private func applyLiveReadings(_ readings: [AriaHeartReading]) {
+        guard store.workout.isWorkoutActive, let sessionID = WorkoutCardiacSession.current() else { return }
+        liveReadings = Array((liveReadings + readings).suffix(600))
+        AriaCardiacEmergencyCoordinator.considerWorkoutReadings(
+            liveReadings,
+            ageYears: store.profile.userProfile.age,
+            sessionID: sessionID,
+            store: store
+        )
     }
 
     // MARK: Session survival

@@ -81,6 +81,7 @@ struct HomeTodayHero: View {
     @State private var selectedTrackID: String?
     @State private var showWhyDetail = false
     @State private var showDetails = false
+    @State private var showVitals = false
     @State private var glowResetTask: Task<Void, Never>? = nil
 
     private var showInArcMeta: Bool {
@@ -235,6 +236,9 @@ struct HomeTodayHero: View {
                         withForgeMotion(ForgeMotion.smooth) { showScore.toggle() }
                     }
                 }
+
+                ForgeTextLink(title: "Vitals by source", accent: .steel) { showVitals = true }
+                    .sheet(isPresented: $showVitals) { VitalsSourcesView() }
 
                 HomeLifeChipRow(chips: HomeLifeSentence.chips(store: store))
 

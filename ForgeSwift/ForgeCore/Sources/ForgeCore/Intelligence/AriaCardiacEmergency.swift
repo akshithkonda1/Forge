@@ -239,6 +239,9 @@ public enum AriaWorkoutCardiacSafety {
         sessionID: String = "session",
         now: Date = Date()
     ) -> AriaCardiacEmergency? {
+        // A zero is the sensor losing the pulse, not a heart rate. Dropping it
+        // here covers every check below the same way.
+        let history = history.filter { $0 > 0 }
         guard AriaCardiacFreshness.isFresh(sampledAt, now: now, maxAge: AriaCardiacFreshness.liveMaxAge) else {
             return nil
         }
@@ -287,11 +290,8 @@ public enum AriaWorkoutCardiacSafety {
                 runStart -= 1
             }
             let runLength = history.count - runStart
-            // A zero is the sensor losing the pulse, not a heart rate, so the
-            // fall is measured from the last real reading before the run.
-            if runLength >= dropConfirmCount,
-               let baseline = history[..<runStart].last(where: { $0 > 0 }),
-               let last = history.last {
+            if runLength >= dropConfirmCount, runStart > 0, let last = history.last {
+                let baseline = history[runStart - 1]
                 let firstLow = history[runStart]
                 if baseline - firstLow >= suddenDropBPM {
                     return makeEmergency(

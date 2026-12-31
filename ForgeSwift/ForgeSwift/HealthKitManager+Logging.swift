@@ -446,9 +446,30 @@ extension HealthKitManager: CycleHealthKitWriting {
         return Int(bpm.rounded())
     }
 
+    /// Recent heart-rate readings from every source Apple Health holds.
+    func recentHeartReadings(since start: Date) async -> [AriaHeartReading] {
+        let type = HKQuantityType(.heartRate)
+        let unit = HKUnit.count().unitDivided(by: .minute())
+        return await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(
+                sampleType: type,
+                predicate: HKQuery.predicateForSamples(withStart: start, end: nil),
+                limit: 2000,
+                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]
+            ) { _, samples, _ in
+                continuation.resume(returning: Self.heartReadings(from: samples ?? [], since: start, unit: unit))
+            }
+            healthStore.execute(query)
+        }
+    }
+
     /// Streams heart-rate samples that end at or after `start`. Without the
     /// bound, the anchored query's first batch is the whole history.
-    func startLiveHeartRateUpdates(since start: Date, _ onBPM: @escaping @Sendable (Int) -> Void) {
+    func startLiveHeartRateUpdates(
+        since start: Date,
+        onReadings: @escaping @Sendable ([AriaHeartReading]) -> Void,
+        _ onBPM: @escaping @Sendable (Int) -> Void
+    ) {
         stopLiveHeartRateUpdates()
         let type = HKQuantityType(.heartRate)
         let unit = HKUnit.count().unitDivided(by: .minute())
@@ -458,10 +479,10 @@ extension HealthKitManager: CycleHealthKitWriting {
             anchor: nil,
             limit: HKObjectQueryNoLimit
         ) { _, samples, _, _, _ in
-            Self.emitHeartRate(samples, since: start, unit: unit, onBPM: onBPM)
+            Self.emitHeartRate(samples, since: start, unit: unit, onReadings: onReadings, onBPM: onBPM)
         }
         query.updateHandler = { _, samples, _, _, _ in
-            Self.emitHeartRate(samples, since: start, unit: unit, onBPM: onBPM)
+            Self.emitHeartRate(samples, since: start, unit: unit, onReadings: onReadings, onBPM: onBPM)
         }
         healthStore.execute(query)
         liveHeartRateQuery = query
@@ -478,10 +499,35 @@ extension HealthKitManager: CycleHealthKitWriting {
         _ samples: [HKSample]?,
         since start: Date,
         unit: HKUnit,
+        onReadings: @escaping @Sendable ([AriaHeartReading]) -> Void,
         onBPM: @escaping @Sendable (Int) -> Void
     ) {
+        // Every reading, with its device and time. The safety checks need the
+        // very low ones that the display filter below leaves out.
+        let readings = heartReadings(from: samples ?? [], since: start, unit: unit)
+        if !readings.isEmpty {
+            Task { @MainActor in onReadings(readings) }
+        }
         guard let bpm = liveHeartRateBPM(from: samples ?? [], since: start, unit: unit) else { return }
         Task { @MainActor in onBPM(bpm) }
+    }
+
+    nonisolated static func heartReadings(from samples: [HKSample], since start: Date, unit: HKUnit) -> [AriaHeartReading] {
+        samples.compactMap { $0 as? HKQuantitySample }
+            .filter { $0.endDate >= start }
+            .map { sample in
+                let source = sample.sourceRevision.source
+                return AriaHeartReading(
+                    bpm: Int(sample.quantity.doubleValue(for: unit).rounded()),
+                    at: sample.endDate,
+                    sourceID: source.bundleIdentifier,
+                    sourceName: source.name,
+                    kind: AriaSensorKind.classify(
+                        sourceName: source.name,
+                        productType: sample.sourceRevision.productType
+                    )
+                )
+            }
     }
 
     /// Newest plausible bpm among `samples` that ended at or after `start`, or nil.

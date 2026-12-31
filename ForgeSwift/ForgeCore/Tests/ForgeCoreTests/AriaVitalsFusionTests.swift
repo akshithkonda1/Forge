@@ -1,0 +1,64 @@
+import XCTest
+@testable import ForgeCore
+
+final class AriaVitalsFusionTests: XCTestCase {
+    private let now = Date()
+
+    /// Readings five seconds apart, ending `endingAgo` seconds before `now`.
+    private func series(_ values: [Int], _ name: String, _ kind: AriaSensorKind, endingAgo: TimeInterval = 0) -> [AriaHeartReading] {
+        values.enumerated().map { index, bpm in
+            AriaHeartReading(
+                bpm: bpm,
+                at: now.addingTimeInterval(-endingAgo - Double(values.count - 1 - index) * 5),
+                sourceID: name,
+                sourceName: name,
+                kind: kind
+            )
+        }
+    }
+
+    func testNoReadingsMeansVitalsCannotBeMeasured() {
+        let status = AriaVitalsFusion.status(series([0, 0], "Watch", .watch), now: now)
+        XCTAssertEqual(status.verdict, .unavailable)
+        XCTAssertNil(status.chosen)
+    }
+
+    func testDisagreementPicksOneRealReadingAndExplains() {
+        let readings = series([118], "Oura", .ring, endingAgo: 10) + series([150], "Apple Watch", .watch)
+        let status = AriaVitalsFusion.status(readings, now: now)
+        XCTAssertEqual(status.verdict, .disagree)
+        XCTAssertEqual(status.chosen?.bpm, 150)
+        XCTAssertTrue(status.notes.contains { $0.contains("Oura says 118") && $0.contains("10 seconds older") })
+    }
+
+    func testCloseReadingsAgree() {
+        let readings = series([146], "Oura", .ring) + series([150], "Apple Watch", .watch)
+        XCTAssertEqual(AriaVitalsFusion.status(readings, now: now).verdict, .agree)
+    }
+
+    func testALongSilenceEndsTheRun() {
+        let readings = series([140, 141, 142], "Watch", .watch, endingAgo: 120) + series([40, 39, 38], "Watch", .watch)
+        XCTAssertEqual(AriaVitalsFusion.latestRun(readings).map(\.bpm), [40, 39, 38])
+        XCTAssertNil(AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now))
+    }
+
+    func testDropoutsInsideTheRunDoNotHideADrop() {
+        let readings = series([140, 141, 140, 40, 0, 38, 36], "Watch", .watch)
+        XCTAssertEqual(
+            AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now)?.kind,
+            .workoutSevereBradycardia
+        )
+    }
+
+    func testTwoSteadySourcesNeverCombineIntoADrop() {
+        let readings = series([140, 141, 140, 142, 141, 140], "Watch", .watch)
+            + series([42, 41, 40], "Faulty Ring", .ring)
+        XCTAssertNil(AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now))
+    }
+
+    func testAnotherSourceDisagreeingDoesNotSilenceAnAlert() {
+        let readings = series([140, 141, 140, 40, 38, 36], "Ring", .ring)
+            + series([138, 139, 140, 141, 140, 139], "Watch", .watch)
+        XCTAssertNotNil(AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now))
+    }
+}
