@@ -191,6 +191,27 @@ final class AriaCardiacEmergencyTests: XCTestCase {
         )
     }
 
+    func testSensorDropoutBeforeASuddenDropStillEscalates() {
+        for history in [[140, 141, 140, 0, 40, 38, 36], [140, 141, 140, 0, 0, 40, 38, 36]] {
+            let emergency = AriaWorkoutCardiacSafety.evaluate(
+                history: history,
+                ageYears: 40,
+                source: "apple-watch",
+                sampledAt: Date()
+            )
+            XCTAssertEqual(emergency?.kind, .workoutSevereBradycardia, "\(history)")
+        }
+    }
+
+    func testSensorDropoutDoesNotTurnASlowDeclineIntoASuddenDrop() {
+        XCTAssertNil(AriaWorkoutCardiacSafety.evaluate(
+            history: [140, 100, 80, 60, 0, 44, 43, 42],
+            ageYears: 40,
+            source: "apple-watch",
+            sampledAt: Date()
+        ))
+    }
+
     func testSensorDropoutZerosAreNotLowReadings() {
         let dropout = [140, 138, 136, 0, 0, 0, 0]
         XCTAssertNil(
