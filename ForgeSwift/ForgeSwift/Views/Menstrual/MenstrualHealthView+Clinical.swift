@@ -1011,7 +1011,7 @@ extension MenstrualHealthView {
         let snap = cycleStore.snapshot
         let heroColor = phaseColor(snap.phase)
         let ringSize = ForgeLayout.scaledCap(orbitRingSize, base: 168)
-        let percent = Int((cycleProgress(snap) * 100).rounded())
+        let percent = (cycleProgress(snap) * 100).forgeRoundedInt
         return VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
             ForgeCardHeader(title: snap.displayTitle, tint: heroColor) {
                 if cycleStore.isSyncing {
@@ -1047,12 +1047,12 @@ extension MenstrualHealthView {
                     )
                     ForgeStatTile(
                         label: "CYCLE",
-                        value: "\(Int(snap.cycleLengthMedian.rounded()))d",
+                        value: "\(snap.cycleLengthMedian.forgeRoundedInt)d",
                         energy: Color.steel
                     )
                     ForgeStatTile(
                         label: "PERIOD",
-                        value: "~\(Int(snap.periodLengthMedian.rounded()))d",
+                        value: "~\(snap.periodLengthMedian.forgeRoundedInt)d",
                         energy: periodColor
                     )
                 }
@@ -1856,7 +1856,7 @@ extension MenstrualHealthView {
                         Slider(
                             value: Binding(
                                 get: { Double(editPain) },
-                                set: { editPain = Int($0.rounded()) }
+                                set: { editPain = ($0).forgeRoundedInt }
                             ),
                             in: 0...10,
                             step: 1

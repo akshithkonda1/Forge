@@ -210,8 +210,8 @@ struct ReliabilityView: View {
                         value: Self.percent(apple.foregroundCrashFreeRate),
                         detail: "\(apple.foregroundExits.crashLike.formatted()) crash-like of \(apple.foregroundExits.total.formatted()) on-screen exits"
                     )
-                    ForgeMetricRow(label: "Launch, median", value: Self.duration(apple.launchP50Ms.map { Int($0.rounded()) }))
-                    ForgeMetricRow(label: "Resume, median", value: Self.duration(apple.resumeP50Ms.map { Int($0.rounded()) }))
+                    ForgeMetricRow(label: "Launch, median", value: Self.duration(apple.launchP50Ms.map { ($0).forgeRoundedInt }))
+                    ForgeMetricRow(label: "Resume, median", value: Self.duration(apple.resumeP50Ms.map { ($0).forgeRoundedInt }))
                     ForgeMetricRow(
                         label: "Hang time",
                         value: apple.hangSecondsPerHour.map { $0.formatted(.number.precision(.fractionLength(1))) } ?? "—",
@@ -219,7 +219,7 @@ struct ReliabilityView: View {
                     )
                     ForgeMetricRow(
                         label: "Peak memory",
-                        value: apple.peakMemoryMB.map { Int($0.rounded()).formatted() } ?? "—",
+                        value: apple.peakMemoryMB.map { ($0).forgeRoundedInt.formatted() } ?? "—",
                         unit: apple.peakMemoryMB == nil ? nil : "MB"
                     )
                     ForEach(ReliabilityDiagnosticKind.allCases, id: \.self) { kind in

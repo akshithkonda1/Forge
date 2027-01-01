@@ -22,7 +22,7 @@ public enum SleepWindDownNotice: Sendable {
             return (fallbackHour, fallbackMinute)
         }
         var whole = Int(hour)
-        var minute = Int(((hour - Double(whole)) * 60).rounded())
+        var minute = ((hour - Double(whole)) * 60).forgeRoundedInt
         if minute >= 60 {
             minute = 0
             whole = (whole + 1) % 24
@@ -60,7 +60,7 @@ public enum SleepWindDownNotice: Sendable {
             return (caffeineFallbackHour, caffeineFallbackMinute)
         }
         var whole = Int(hour)
-        var minute = Int(((hour - Double(whole)) * 60).rounded())
+        var minute = ((hour - Double(whole)) * 60).forgeRoundedInt
         if minute >= 60 {
             minute = 0
             whole = (whole + 1) % 24

@@ -105,7 +105,7 @@ struct EnergySchedule {
     static func clockLabel(_ hour: Double, calendar: Calendar = .current) -> String {
         let normalized = CircadianRhythm.normalizedHour(hour)
         var whole = Int(normalized)
-        var minute = Int(((normalized - Double(whole)) * 60).rounded())
+        var minute = ((normalized - Double(whole)) * 60).forgeRoundedInt
         // Rounding 7.996 gives 60 minutes, which is 08:00 and not 07:60.
         if minute >= 60 {
             minute = 0

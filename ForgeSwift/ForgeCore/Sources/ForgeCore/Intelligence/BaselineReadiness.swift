@@ -336,7 +336,7 @@ public enum BaselineReadiness {
 
         let weight = scored.reduce(0) { $0 + $1.weight }
         let overall = scored.reduce(0) { $0 + $1.component * $1.weight } / weight
-        let score = Int(overall.rounded())
+        let score = overall.forgeRoundedInt
         let ranked = scored.sorted { lhs, rhs in
             if lhs.influence != rhs.influence { return lhs.influence > rhs.influence }
             return lhs.contributor.signal.sortOrder < rhs.contributor.signal.sortOrder
@@ -377,7 +377,7 @@ public enum BaselineReadiness {
         let z = (log(today) - center) / spread
         let component = clamp(75 + 20 * z, 0, 100)
         let geometric = exp(center)
-        let percent = Int((abs(today / geometric - 1) * 100).rounded())
+        let percent = (abs(today / geometric - 1) * 100).forgeRoundedInt
         let direction = direction(z: z, up: .higher, down: .lower)
         let size = direction == .inLine ? "In line" : "\(percent)% \(direction == .higher ? "higher" : "lower")"
         let sentence: String
@@ -406,7 +406,7 @@ public enum BaselineReadiness {
         let spread = scaledMAD(series.map { abs($0 - center) }, floor: 1.5, ceiling: 8)
         let z = (today - center) / spread
         let component = clamp(80 - 12 * z, 0, 100)
-        let beats = Int(abs(today - center).rounded())
+        let beats = (abs(today - center)).forgeRoundedInt
         let direction = direction(z: z, up: .higher, down: .lower)
         let size = direction == .inLine ? "In line" : "\(beats) beats \(direction == .higher ? "higher" : "lower")"
         let sentence: String
@@ -436,7 +436,7 @@ public enum BaselineReadiness {
         let z = (today - center) / spread
         // Longer than your own usual does not raise the score. A short night does.
         let component = z >= 0 ? 80 : clamp(80 + 18 * z, 0, 100)
-        let minutes = Int(abs(today - center).rounded())
+        let minutes = (abs(today - center)).forgeRoundedInt
         let direction = direction(z: z, up: .longer, down: .shorter)
         let size = direction == .inLine ? "In line" : "\(minutes) min \(direction == .longer ? "longer" : "shorter")"
         let sentence: String

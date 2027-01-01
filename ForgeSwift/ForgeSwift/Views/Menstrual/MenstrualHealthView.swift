@@ -553,7 +553,7 @@ struct MenstrualHealthView: View {
                     ForgeStatTile(
                         label: "RHYTHM",
                         value: forecast.map { String(format: "%.0fd", $0.predictedCycleLength.rounded()) }
-                            ?? "\(Int(snap.cycleLengthMedian.rounded()))d",
+                            ?? "\(snap.cycleLengthMedian.forgeRoundedInt)d",
                         unit: forecast.map { String(format: "±%.0f", max(1, $0.cycleLengthCIDays.rounded())) },
                         energy: Color.steel
                     )

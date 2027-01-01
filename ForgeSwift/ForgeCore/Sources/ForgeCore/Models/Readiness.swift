@@ -274,9 +274,9 @@ public enum ReadinessCalculator {
             : overall
 
         return ReadinessScore(
-            overall: Int(overall.rounded()),
-            sleepQuality: Int((sleepComponent ?? overall).rounded()),
-            recovery: Int(recovery.rounded()),
+            overall: overall.forgeRoundedInt,
+            sleepQuality: (sleepComponent ?? overall).forgeRoundedInt,
+            recovery: recovery.forgeRoundedInt,
             confidence: clamp(totalWeight, 0, 1)
         )
     }

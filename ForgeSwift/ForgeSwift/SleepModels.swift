@@ -382,7 +382,7 @@ enum SleepWakeEngine {
     }
 
     static func minutesUntil(_ date: Date, now: Date = Date()) -> Int {
-        Int((date.timeIntervalSince(now) / 60).rounded())
+        (date.timeIntervalSince(now) / 60).forgeRoundedInt
     }
 
     static func countdownLabel(until date: Date, now: Date = Date()) -> String {
@@ -729,8 +729,8 @@ struct SleepBedtimeCoach: Equatable {
     /// Same bedtime, fresh phase/copy from the clock — used by the Tonight hero tick.
     func advancing(now: Date = Date()) -> SleepBedtimeCoach {
         let windowEnd = bedtime.addingTimeInterval(WindDownPredictor.windowLengthMinutes * 60)
-        let untilBed = Int((bedtime.timeIntervalSince(now) / 60).rounded())
-        let untilWind = Int((windDownStart.timeIntervalSince(now) / 60).rounded())
+        let untilBed = (bedtime.timeIntervalSince(now) / 60).forgeRoundedInt
+        let untilWind = (windDownStart.timeIntervalSince(now) / 60).forgeRoundedInt
         let next: SleepBedtimePhase
         if now >= windowEnd {
             next = .overdue
@@ -798,8 +798,8 @@ struct SleepBedtimeCoach: Equatable {
             )
         }
 
-        let untilBed = Int((plan.bedtimeWindowStart.timeIntervalSince(now) / 60).rounded())
-        let untilWind = Int((plan.windDownStart.timeIntervalSince(now) / 60).rounded())
+        let untilBed = (plan.bedtimeWindowStart.timeIntervalSince(now) / 60).forgeRoundedInt
+        let untilWind = (plan.windDownStart.timeIntervalSince(now) / 60).forgeRoundedInt
         let phase: SleepBedtimePhase
         if now >= plan.bedtimeWindowEnd {
             phase = .overdue
@@ -897,7 +897,7 @@ struct SleepBedtimeCoach: Equatable {
     static func dateTonight(hour: Double, now: Date, calendar: Calendar) -> Date {
         let wrapped = ((hour.truncatingRemainder(dividingBy: 24)) + 24).truncatingRemainder(dividingBy: 24)
         var whole = Int(wrapped)
-        var minute = Int(((wrapped - Double(whole)) * 60).rounded())
+        var minute = ((wrapped - Double(whole)) * 60).forgeRoundedInt
         if minute >= 60 {
             minute = 0
             whole = (whole + 1) % 24

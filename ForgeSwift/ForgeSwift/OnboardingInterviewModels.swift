@@ -296,13 +296,13 @@ enum OnboardingBodyUnits {
     static func kilograms(lbs: Double) -> Double { lbs / lbsPerKg }
 
     static func heightLabel(cm: Double, metric: Bool) -> String {
-        if metric { return "\(Int(cm.rounded())) cm" }
+        if metric { return "\(cm.forgeRoundedInt) cm" }
         let pair = feetAndInches(cm: cm)
         return "\(pair.feet)′\(pair.inches)″"
     }
 
     static func weightLabel(kg: Double, metric: Bool) -> String {
         if metric { return String(format: "%.1f kg", kg) }
-        return "\(Int(pounds(kg: kg).rounded())) lb"
+        return "\((pounds(kg: kg)).forgeRoundedInt) lb"
     }
 }

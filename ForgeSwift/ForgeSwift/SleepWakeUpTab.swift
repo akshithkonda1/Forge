@@ -895,7 +895,7 @@ struct VolumeRampPreview: View {
     }
 
     private var climbLabel: String {
-        curve == .instant ? "Immediate" : "\(Int(curve.rampSeconds.rounded()))s climb"
+        curve == .instant ? "Immediate" : "\(curve.rampSeconds.forgeRoundedInt)s climb"
     }
 
     var body: some View {

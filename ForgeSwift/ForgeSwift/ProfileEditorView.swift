@@ -209,17 +209,17 @@ struct ProfileEditorView: View {
     private func savedWeightText(_ profile: UserProfile) -> String {
         guard let kg = profile.weight else { return "" }
         if profile.measurementSystem == .metric {
-            return String(Int(kg.rounded()))
+            return String(kg.forgeRoundedInt)
         }
-        return String(Int((kg * Self.lbsPerKg).rounded()))
+        return String((kg * Self.lbsPerKg).forgeRoundedInt)
     }
 
     private func savedHeightText(_ profile: UserProfile) -> (feet: String, inches: String) {
         guard let cm = profile.height else { return ("", "") }
         if profile.measurementSystem == .metric {
-            return (String(Int(cm.rounded())), "")
+            return (String(cm.forgeRoundedInt), "")
         }
-        let totalInches = Int((cm / Self.cmPerInch).rounded())
+        let totalInches = (cm / Self.cmPerInch).forgeRoundedInt
         return (String(totalInches / 12), String(totalInches % 12))
     }
 

@@ -163,7 +163,7 @@ public struct HealthIngestLearner: Equatable, Sendable, Codable {
         }
         var bits: [String] = []
         for (key, pair) in overlaps.sorted(by: { $0.key < $1.key }) {
-            bits.append("\(key) overlaps \(pair.count)×, typical offset \(Int(pair.meanOffsetSeconds.rounded()))s")
+            bits.append("\(key) overlaps \(pair.count)×, typical offset \(pair.meanOffsetSeconds.forgeRoundedInt)s")
         }
         for (key, pair) in gaps.sorted(by: { $0.key < $1.key }) {
             bits.append("\(key) missing \(pair.gapCount)×")

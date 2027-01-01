@@ -432,7 +432,7 @@ struct HealthMetricTile: View {
 
     private var percent: Int {
         guard progress.isFinite else { return 0 }
-        return Int((min(1, max(0, progress)) * 100).rounded())
+        return (min(1, max(0, progress)) * 100).forgeRoundedInt
     }
 
     var body: some View {
@@ -665,7 +665,7 @@ struct RecoveryMetricsCard: View {
 
         // Sleep component (30% weight)
         let sleepHours = stats.sleepHours.isFinite ? stats.sleepHours : 0
-        let sleepScore = Int(min(100, max(0, (sleepHours / 8.0) * 100)).rounded())
+        let sleepScore = (min(100, max(0, (sleepHours / 8.0) * 100))).forgeRoundedInt
         score += Int(Double(sleepScore) * 0.3)
 
         return min(score, 100)
@@ -743,7 +743,7 @@ struct RecoveryMetricsCard: View {
             else if stats.hrv > 30 { status = "Steady"; color = Color.steel }
             else { status = "Below typical"; color = ForgeProgressChrome.miss }
         }
-        let caption = baseline.map { "Typical \(Int($0.low.rounded()))–\(Int($0.high.rounded())) ms" }
+        let caption = baseline.map { "Typical \(($0.low).forgeRoundedInt)–\(($0.high).forgeRoundedInt) ms" }
         return Reading(
             value: "\(Int(stats.hrv))",
             unit: "ms",
@@ -1505,7 +1505,7 @@ struct BiologicalAgeCard: View {
     }
 
     private func ageColumn(title: String, value: Double?, emphasis: Bool = false) -> some View {
-        let text = value.map { "\(Int($0.rounded()))" } ?? "—"
+        let text = value.map { "\(($0).forgeRoundedInt)" } ?? "—"
         return VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
             Text(text)
                 .font(emphasis ? HomeType.heroScore : HomeType.metric)

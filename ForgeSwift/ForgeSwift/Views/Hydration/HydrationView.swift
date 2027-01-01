@@ -96,7 +96,7 @@ struct HydrationView: View {
     }
     private var remainingMl: Double { max(0, targetMl - consumedMl) }
     private var progress: Double { targetMl > 0 ? min(1, consumedMl / targetMl) : 0 }
-    private var progressPercent: Int { Int((progress * 100).rounded()) }
+    private var progressPercent: Int { (progress * 100).forgeRoundedInt }
 
     private var cycleAdjustment: HydrationEngine.CycleAdjustment {
         guard cycle.settings.enabled else { return .none }
@@ -582,7 +582,7 @@ struct HydrationView: View {
                 suggested: suggestedMl
             )
             prefs.hydrationTargetMl = clamped
-            prefs.waterGlassesTarget = max(4, Int(HydrationEngine.glasses(fromMilliliters: clamped).rounded()))
+            prefs.waterGlassesTarget = max(4, (HydrationEngine.glasses(fromMilliliters: clamped)).forgeRoundedInt)
         } else {
             prefs.hydrationTargetMl = nil
             prefs.waterGlassesTarget = nil
@@ -616,7 +616,7 @@ struct HydrationView: View {
 
     private func formatMl(_ ml: Double) -> String {
         if ml >= 1_000 { return String(format: "%.2f L", ml / 1_000) }
-        return "\(Int(ml.rounded())) ml"
+        return "\(ml.forgeRoundedInt) ml"
     }
 
     private var weekMaxMl: Double {
@@ -697,7 +697,7 @@ private struct HydrationGoalEditor: View {
                 .foregroundStyle(Color.textPrimary)
                 .forgeSingleLine()
                 .contentTransition(.numericText())
-            Text("\(Int(HydrationEngine.glasses(fromMilliliters: draft).rounded())) glasses · \(Int(HydrationEngine.fluidOunces(fromMilliliters: draft).rounded())) fl oz")
+            Text("\((HydrationEngine.glasses(fromMilliliters: draft)).forgeRoundedInt) glasses · \((HydrationEngine.fluidOunces(fromMilliliters: draft)).forgeRoundedInt) fl oz")
                 .font(HomeType.body)
                 .foregroundStyle(Color.textSecondary)
                 .multilineTextAlignment(.center)

@@ -45,7 +45,7 @@ final class AriaContextStore: ObservableObject {
         var wrapped = hour.truncatingRemainder(dividingBy: 24)
         if wrapped < 0 { wrapped += 24 }
         let h = Int(wrapped)
-        let m = Int(((wrapped - Double(h)) * 60).rounded())
+        let m = ((wrapped - Double(h)) * 60).forgeRoundedInt
         if m >= 60 {
             return String(format: "%02d:%02d", (h + 1) % 24, 0)
         }
@@ -1040,7 +1040,7 @@ final class AriaContextStore: ObservableObject {
         if let stats {
             tags.append("protein:\(Int(stats.protein))g")
             tags.append("steps:\(stats.steps)")
-            let glasses = Int(stats.water.rounded())
+            let glasses = stats.water.forgeRoundedInt
             let need = Int(HydrationEngine.glasses(
                 fromMilliliters: HydrationEngine.targetMilliliters(weightKilograms: nil)
             ).rounded())

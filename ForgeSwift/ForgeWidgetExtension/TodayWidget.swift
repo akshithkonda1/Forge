@@ -47,7 +47,7 @@ struct TodayWidgetView: View {
                     )
                     insetMetric(
                         title: "Water",
-                        value: "\(Int((snap.hydrationFraction * 100).rounded()))%",
+                        value: "\((snap.hydrationFraction * 100).forgeRoundedInt)%",
                         tint: ForgePalette.steel
                     )
                 }
@@ -105,8 +105,8 @@ struct TodayWidgetView: View {
                     icon: "drop.fill",
                     tint: ForgePalette.steel,
                     title: "Water",
-                    value: "\(Int((snap.hydrationFraction * 100).rounded()))%",
-                    detail: "\(Int(snap.hydrationMl.rounded())) ml"
+                    value: "\((snap.hydrationFraction * 100).forgeRoundedInt)%",
+                    detail: "\(snap.hydrationMl.forgeRoundedInt) ml"
                 )
                 if let phase = snap.cyclePhase {
                     pillarTile(

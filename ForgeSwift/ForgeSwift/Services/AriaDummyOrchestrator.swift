@@ -662,7 +662,7 @@ enum AriaDummyOrchestrator {
                 return nil
             }
             if let ml = interpretation.logWaterMl {
-                let ounces = Int((ml / 29.5735).rounded())
+                let ounces = (ml / 29.5735).forgeRoundedInt
                 return AriaDummyBeat(
                     domain: .nutrition,
                     prose: "Logged. That’s about \(ounces) ounces of water on the board.",
@@ -1234,7 +1234,7 @@ enum AriaDummyOrchestrator {
         if let hours = grounding.sleepHours, hours > 0 {
             facts.sleepHours = hours
             facts.deepMinutes = grounding.deepMinutes
-            facts.sleepAvg = Int(hours.rounded())
+            facts.sleepAvg = hours.forgeRoundedInt
         } else if let night = SleepData.lastNight(in: store.health.sleepData), night.totalHours > 0 {
             facts.sleepHours = night.totalHours
             facts.deepMinutes = night.deepMinutes

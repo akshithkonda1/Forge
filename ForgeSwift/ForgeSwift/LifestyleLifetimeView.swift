@@ -110,7 +110,7 @@ struct MetabolicStoryCard: View {
     }
 
     private var glucoseValue: String {
-        snapshot.latestMgdl.map { "\(Int($0.rounded()))" } ?? "—"
+        snapshot.latestMgdl.map { "\(($0).forgeRoundedInt)" } ?? "—"
     }
 
     private var expandTransition: AnyTransition {

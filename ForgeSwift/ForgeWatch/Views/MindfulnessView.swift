@@ -225,7 +225,7 @@ struct MindfulnessView: View {
                 isHapticFeedbackEnabled: true
             )
             .onChange(of: durationCrownIndex) { _, newValue in
-                let idx = min(max(0, Int(newValue.rounded())), durations.count - 1)
+                let idx = min(max(0, newValue.forgeRoundedInt), durations.count - 1)
                 selectedDuration = durations[idx]
             }
             .onChange(of: selectedPractice) { _, _ in
@@ -252,7 +252,7 @@ struct MindfulnessView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Session length")
         .accessibilityAdjustableAction { direction in
-            let idx = min(max(0, Int(durationCrownIndex.rounded())), durations.count - 1)
+            let idx = min(max(0, durationCrownIndex.forgeRoundedInt), durations.count - 1)
             switch direction {
             case .increment:
                 let next = min(durations.count - 1, idx + 1)
@@ -415,7 +415,7 @@ private struct ActiveSessionView: View {
     }
 
     private func timeString(_ interval: TimeInterval) -> String {
-        let total = Int(interval.rounded())
+        let total = interval.forgeRoundedInt
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 }

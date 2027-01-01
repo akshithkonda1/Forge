@@ -335,7 +335,7 @@ public enum HomePinnedWidgetKind: String, Codable, CaseIterable, Identifiable, S
         case .hydration:
             return HomePinnedWidgetLines(
                 primary: Self.formatMilliliters(snapshot.hydrationMl),
-                secondary: "\(Int((snapshot.hydrationFraction * 100).rounded()))% of need"
+                secondary: "\((snapshot.hydrationFraction * 100).forgeRoundedInt)% of need"
             )
         case .sleep:
             if HomeWidgetSleepDisplay.hasHoursToShow(snapshot.sleepHours) {
@@ -390,7 +390,7 @@ public enum HomePinnedWidgetKind: String, Codable, CaseIterable, Identifiable, S
     }
 
     private static func formatMilliliters(_ ml: Double) -> String {
-        ml >= 1_000 ? String(format: "%.2f L", ml / 1_000) : "\(Int(ml.rounded())) ml"
+        ml >= 1_000 ? String(format: "%.2f L", ml / 1_000) : "\(ml.forgeRoundedInt) ml"
     }
 
     public var systemImage: String {

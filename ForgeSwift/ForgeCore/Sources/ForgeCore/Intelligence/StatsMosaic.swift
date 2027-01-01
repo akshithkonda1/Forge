@@ -99,7 +99,7 @@ public enum StatsMosaic: Sendable {
         let tiles = Track.allCases.map { tile(for: $0, input: input) }
         let filled = tiles.filter { $0.source != .empty }
         let mean = filled.isEmpty ? 0 : filled.map(\.progress).reduce(0, +) / Double(filled.count)
-        let percent = Int((mean * 100).rounded())
+        let percent = (mean * 100).forgeRoundedInt
         let done = tiles.filter { $0.progress >= 1 }.count
         let almost = tiles.filter(\.almostThere).count
         let mosaic = mosaicLine(tiles: tiles, percent: percent, done: done, almost: almost)

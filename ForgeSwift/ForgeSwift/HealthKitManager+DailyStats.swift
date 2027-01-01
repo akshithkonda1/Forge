@@ -624,10 +624,10 @@ extension HealthKitManager {
                 calendar: calendar
             ),
             totalHours: night.totalMinutes / 60,
-            deepMinutes: Int(night.deepMinutes.rounded()),
-            remMinutes: Int(night.remMinutes.rounded()),
-            lightMinutes: Int(night.coreMinutes.rounded()),
-            awakeMinutes: Int(night.awakeMinutes.rounded()),
+            deepMinutes: night.deepMinutes.forgeRoundedInt,
+            remMinutes: night.remMinutes.forgeRoundedInt,
+            lightMinutes: night.coreMinutes.forgeRoundedInt,
+            awakeMinutes: night.awakeMinutes.forgeRoundedInt,
             onset: asleep.map(\.start).min(),
             wake: asleep.map(\.end).max()
         )

@@ -368,7 +368,7 @@ struct StatsMosaicCard: View {
         }
         .buttonStyle(ForgePressStyle())
         .accessibilityLabel("\(tile.track.title), \(tile.headline), \(tile.detail)")
-        .accessibilityValue("\(Int((tile.progress * 100).rounded())) percent")
+        .accessibilityValue("\((tile.progress * 100).forgeRoundedInt) percent")
         .accessibilityHint(selected ? "Hides the note" : "Shows what this tile means")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -512,7 +512,7 @@ struct QuickStatsOverviewView: View {
     private var caloriesDelta: (text: String, up: Bool)? {
         let prev = previousWindowWorkouts.reduce(0) { $0 + ($1.duration * 5) }
         guard prev > 0 else { return nil }
-        let pct = Int((Double(caloriesValue - prev) / Double(prev) * 100.0).rounded())
+        let pct = (Double(caloriesValue - prev) / Double(prev) * 100.0).forgeRoundedInt
         guard pct != 0 else { return nil }
         return (pct > 0 ? "+\(pct)%" : "\(pct)%", pct > 0)
     }
@@ -1007,7 +1007,7 @@ struct MilestoneCard: View {
         .padding(.vertical, ForgeLayout.rowVerticalPadding)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title), \(subtitle)")
-        .accessibilityValue("\(Int((min(1, max(0, progress)) * 100).rounded())) percent")
+        .accessibilityValue("\((min(1, max(0, progress)) * 100).forgeRoundedInt) percent")
         .onAppear {
             if reduceMotion {
                 animatedProgress = progress

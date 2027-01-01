@@ -35,7 +35,7 @@ struct WatchCardiacEmergencyCountdownView: View {
     }
 
     private var vitalSummary: String {
-        let values = emergency.provenance.values.map { String(Int($0.rounded())) }.joined(separator: ", ")
+        let values = emergency.provenance.values.map { String(($0).forgeRoundedInt) }.joined(separator: ", ")
         let stamp = ISO8601DateFormatter().string(from: emergency.provenance.sampledAt)
         let valueText = values.isEmpty ? emergency.kind.rawValue : "\(values) \(emergency.provenance.unit)"
         return "\(valueText) · \(emergency.provenance.source) · \(stamp)"

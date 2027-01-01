@@ -334,14 +334,14 @@ private func zipOptional<A, B>(_ a: A?, _ b: B?) -> (A, B)? {
 private func lifestyleComparisonLine(chrono: Double?, bio: Double?, delta: Double?, state: AgingDeltaState, confidence: Double) -> String {
     guard let chrono else { return "" }
     guard let bio, let delta, confidence > 0.25 else {
-        return "\(Int(chrono.rounded())) · calendar age"
+        return "\(chrono.forgeRoundedInt) · calendar age"
     }
     if state == .matched {
-        return "\(Int(bio.rounded())) vs \(Int(chrono.rounded())) · on pace"
+        return "\(bio.forgeRoundedInt) vs \(chrono.forgeRoundedInt) · on pace"
     }
-    let years = Int(abs(delta).rounded())
+    let years = (abs(delta)).forgeRoundedInt
     let word = state == .younger ? "younger" : "older"
-    return "\(Int(bio.rounded())) vs \(Int(chrono.rounded())) · \(years)y \(word)"
+    return "\(bio.forgeRoundedInt) vs \(chrono.forgeRoundedInt) · \(years)y \(word)"
 }
 
 /// Oura-style one sentence. Cardio when VO₂ / fitness age exists.
@@ -378,7 +378,7 @@ private func lifestyleTrainingHint(state: AgingDeltaState, delta: Double?) -> St
     case .younger:
         return "Training age is younger than the calendar. Protect the sleep and aerobic work that got you here."
     case .older:
-        let years = delta.map { Int(abs($0).rounded()) } ?? 2
+        let years = delta.map { (abs($0)).forgeRoundedInt } ?? 2
         return "Training age is running about \(years) years older. Rest, sleep, and easy aerobic work move this more than grinding volume."
     case .matched:
         return "Training age is tracking calendar age. Keep the week honest."

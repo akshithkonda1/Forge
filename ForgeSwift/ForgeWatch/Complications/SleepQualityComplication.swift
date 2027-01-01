@@ -35,7 +35,7 @@ private struct SleepQualityComplicationView: View {
               raw >= 0,
               raw <= 24 * 60
         else { return nil }
-        let minutes = raw >= Double(Int.max) ? Int.max : Int(raw.rounded())
+        let minutes = raw >= Double(Int.max) ? Int.max : raw.forgeRoundedInt
         return "\(minutes / 60)h \(minutes % 60)m"
     }
 

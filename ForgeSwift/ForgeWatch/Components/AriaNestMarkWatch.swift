@@ -445,7 +445,7 @@ struct WatchAriaSheet: View {
             topicReply = "Suggested: \(suggestion.type.displayName) in Zone \(suggestion.targetZone). \(suggestion.reason)"
         case .sleep:
             if let night = health.sleepSummary {
-                topicReply = "Last night: \(night.durationLabel) (\(Int(night.deepMinutes.rounded()))m deep, \(Int(night.remMinutes.rounded()))m REM). Keep wind-down steady tonight."
+                topicReply = "Last night: \(night.durationLabel) (\(night.deepMinutes.forgeRoundedInt)m deep, \(night.remMinutes.forgeRoundedInt)m REM). Keep wind-down steady tonight."
             } else {
                 topicReply = "No recent sleep sample on Watch yet. Keep your watch on overnight for tailored stage guidance."
             }
@@ -455,10 +455,10 @@ struct WatchAriaSheet: View {
                 parts.append("Readiness \(r.overall) (\(r.band.label))")
             }
             if let hrv = health.hrvRecentMs {
-                parts.append("HRV \(Int(hrv.rounded()))ms")
+                parts.append("HRV \(hrv.forgeRoundedInt)ms")
             }
             if let rhr = health.restingHeartRate {
-                parts.append("RHR \(Int(rhr.rounded()))bpm")
+                parts.append("RHR \(rhr.forgeRoundedInt)bpm")
             }
             topicReply = parts.isEmpty
                 ? "Signals are still warming up — check back once Health data syncs."

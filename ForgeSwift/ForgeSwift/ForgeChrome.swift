@@ -1652,7 +1652,7 @@ struct ForgeProgressBar: View {
         .frame(height: height)
         .animation(reduceMotion ? nil : ForgeMotion.smooth, value: clamped)
         .accessibilityElement()
-        .accessibilityValue("\(Int((clamped * 100).rounded())) percent")
+        .accessibilityValue("\((clamped * 100).forgeRoundedInt) percent")
     }
 }
 

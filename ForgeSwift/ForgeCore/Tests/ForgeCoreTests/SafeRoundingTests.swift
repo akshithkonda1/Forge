@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 @testable import ForgeCore
 
 final class SafeRoundingTests: XCTestCase {
@@ -26,5 +29,14 @@ final class SafeRoundingTests: XCTestCase {
         XCTAssertEqual(1.7.forgePercent, 100)
         XCTAssertEqual((-0.2).forgePercent, 0)
         XCTAssertEqual(Double.nan.forgePercent, 0)
+    }
+
+    func testFloatAndGeometryValuesBehaveTheSame() {
+        XCTAssertEqual(Float(2.5).forgeRoundedInt, 3)
+        XCTAssertEqual(Float.nan.forgeRoundedInt, 0)
+        #if canImport(CoreGraphics)
+        XCTAssertEqual(CGFloat(9.6).forgeRoundedInt, 10)
+        XCTAssertEqual(CGFloat.infinity.forgeRoundedInt, 0)
+        #endif
     }
 }

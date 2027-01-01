@@ -22,3 +22,17 @@ public extension Double {
         return min(100, max(0, (self * 100).forgeRoundedInt))
     }
 }
+
+public extension Float {
+    /// Same as `Double.forgeRoundedInt`, for values that arrive as Float.
+    var forgeRoundedInt: Int { Double(self).forgeRoundedInt }
+}
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+
+public extension CGFloat {
+    /// Same as `Double.forgeRoundedInt`, for layout and geometry values.
+    var forgeRoundedInt: Int { Double(self).forgeRoundedInt }
+}
+#endif

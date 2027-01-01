@@ -382,7 +382,7 @@ enum CycleAriaAnalyst {
 
         let anchor = snapshot.lastPeriodStartDayKey
         let earliestDay = max(15, Int(floor(predictedLength - ciDays)) + 1)
-        let likelyDay = Int(predictedLength.rounded()) + 1
+        let likelyDay = predictedLength.forgeRoundedInt + 1
         let latestDay = Int(ceil(predictedLength + ciDays)) + 1
         let dayInCycle = snapshot.dayInCycle
 
@@ -417,7 +417,7 @@ enum CycleAriaAnalyst {
 
         let ovuDay: Int? = suppressFertile ? nil : (
             snapshot.ovulationDayInCycle
-                ?? max(Int(predictedBleed.rounded()) + 2, Int(predictedLength.rounded()) - settings.effectiveLutealDays)
+                ?? max(predictedBleed.forgeRoundedInt + 2, predictedLength.forgeRoundedInt - settings.effectiveLutealDays)
         )
         let ovuUncertainty: Double? = ovuDay == nil ? nil : ((min(5.0, max(1.0, ciDays * 0.75 + 0.6)) * 10).rounded()) / 10
         let ovuConf = suppressFertile ? 0.0 : ((min(0.92, max(0.20, snapshot.ovulationConfidence > 0 ? snapshot.ovulationConfidence : confidenceScore * 0.82)) * 100).rounded()) / 100
@@ -425,8 +425,8 @@ enum CycleAriaAnalyst {
 
         let fertileWindow: CyclePredictedFertileWindow? = {
             guard !suppressFertile, let peak = ovuDay else { return nil }
-            let start = snapshot.fertileStartDayInCycle ?? max(Int(predictedBleed.rounded()) + 1, peak - 5)
-            let end = snapshot.fertileEndDayInCycle ?? min(Int(predictedLength.rounded()) - 1, peak + 1)
+            let start = snapshot.fertileStartDayInCycle ?? max(predictedBleed.forgeRoundedInt + 1, peak - 5)
+            let end = snapshot.fertileEndDayInCycle ?? min(predictedLength.forgeRoundedInt - 1, peak + 1)
             return CyclePredictedFertileWindow(
                 startDay: start,
                 peakDay: peak,
@@ -453,8 +453,8 @@ enum CycleAriaAnalyst {
 
         let phaseProgress: Double = {
             guard let day = dayInCycle else { return snapshot.isCurrentlyBleeding ? 0.25 : 0.0 }
-            let bleedEnd = max(1, Int(predictedBleed.rounded()))
-            let cycleLen = max(15, Int(predictedLength.rounded()))
+            let bleedEnd = max(1, predictedBleed.forgeRoundedInt)
+            let cycleLen = max(15, predictedLength.forgeRoundedInt)
             switch snapshot.phase {
             case .menstruation:
                 return min(1.0, max(0.0, Double(day) / Double(bleedEnd)))

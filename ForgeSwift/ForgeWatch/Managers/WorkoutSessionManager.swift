@@ -204,7 +204,7 @@ final class WorkoutSessionManager {
                 WorkoutCardiacSession.begin(startedAt: $0)
             }) {
                 WatchCardiacEmergencyBridge.considerWorkoutHistory(
-                    hrSamples.map { Int($0.rounded()) },
+                    hrSamples.map { ($0).forgeRoundedInt },
                     ageYears: WatchCardiacEmergencyBridge.ageYears(),
                     sampledAt: Date(),
                     sessionID: sessionID

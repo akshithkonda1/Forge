@@ -97,7 +97,7 @@ struct LifestyleTargets: Equatable {
         computed: Int
     ) -> Int {
         if let ml = overrides?.hydrationTargetMl {
-            return max(4, Int(HydrationEngine.glasses(fromMilliliters: ml).rounded()))
+            return max(4, (HydrationEngine.glasses(fromMilliliters: ml)).forgeRoundedInt)
         }
         return overrides?.waterGlassesTarget ?? computed
     }

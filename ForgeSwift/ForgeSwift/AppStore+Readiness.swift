@@ -268,7 +268,7 @@ extension AppStore {
         }()
         let hrvBaseline: Int? = {
             if let personal = readinessHealthContext.hrvBaseline?.mean, personal > 0 {
-                return Int(personal.rounded())
+                return personal.forgeRoundedInt
             }
             guard let base = AriaContextStore.shared.lastObservedContext?.readiness.hrv30DayBaseline,
                   base > 0 else { return nil }
@@ -308,7 +308,7 @@ extension AppStore {
             hrvMs: health.dailyMetrics.hrv,
             hrvBaselineMs: hrvBaseline,
             restingHr: health.dailyMetrics.restingHR,
-            restingHrBaseline: readinessHealthContext.restingHRBaseline.map { Int($0.mean.rounded()) },
+            restingHrBaseline: readinessHealthContext.restingHRBaseline.map { ($0.mean).forgeRoundedInt },
             todayStrain: todayStrain,
             plannedStrain: plannedStrain,
             acwr: loadPicture.acwr,
@@ -628,10 +628,10 @@ extension AppStore {
                     updateMetrics(
                         steps: snapshot.steps.flatMap { $0 > 0 ? $0 : nil },
                         activeCalories: snapshot.activeCalories.flatMap { $0 > 0 ? $0 : nil },
-                        hrv: snapshot.hrv.flatMap { $0 > 0 ? Int($0.rounded()) : nil },
+                        hrv: snapshot.hrv.flatMap { $0 > 0 ? ($0).forgeRoundedInt : nil },
                         restingHR: snapshot.restingHeartRate.flatMap { $0 > 0 ? $0 : nil },
                         deepSleep: nil,
-                        totalSleep: snapshot.sleepHours.flatMap { $0 > 0 ? Int(($0 * 60).rounded()) : nil }
+                        totalSleep: snapshot.sleepHours.flatMap { $0 > 0 ? ($0 * 60).forgeRoundedInt : nil }
                     )
                     if health.sleepData.isEmpty, let hours = snapshot.sleepHours, hours > 0 {
                         let day = Self.isoDayStamp(Date())
@@ -833,7 +833,7 @@ extension AppStore {
             }()
             let fingerprint = WorkoutHistoryDedupe.Fingerprint(
                 dayKey: WorkoutHistoryDedupe.dayKey(workout.startDate),
-                durationMinutes: max(1, Int((workout.duration / 60).rounded())),
+                durationMinutes: max(1, (workout.duration / 60).forgeRoundedInt),
                 name: name)
             if localFingerprints.contains(fingerprint) { continue }
             let record = WorkoutHistory(
@@ -841,7 +841,7 @@ extension AppStore {
                 date: date,
                 name: name,
                 type: type,
-                duration: max(1, Int((workout.duration / 60).rounded())),
+                duration: max(1, (workout.duration / 60).forgeRoundedInt),
                 volume: volume,
                 intensity: WorkoutIntensity(rawValue: intensityRaw ?? "") ?? .moderate
             )
@@ -949,8 +949,8 @@ extension AppStore {
             activeCalories: today.activeCalories,
             hrv: today.hrvMs,
             restingHR: today.restingHR,
-            deepSleep: Int(today.night.deepMinutes.rounded()),
-            totalSleep: Int(today.night.totalMinutes.rounded())
+            deepSleep: today.night.deepMinutes.forgeRoundedInt,
+            totalSleep: today.night.totalMinutes.forgeRoundedInt
         )
         let score = ReadinessCalculator.score(from: pack.readinessInputs)
         health.readiness = ReadinessData(
@@ -964,10 +964,10 @@ extension AppStore {
             SleepData(
                 date: day.isoDate,
                 totalHours: day.night.totalMinutes / 60,
-                deepMinutes: Int(day.night.deepMinutes.rounded()),
-                remMinutes: Int(day.night.remMinutes.rounded()),
-                lightMinutes: Int(day.night.coreMinutes.rounded()),
-                awakeMinutes: Int(day.night.awakeMinutes.rounded()),
+                deepMinutes: day.night.deepMinutes.forgeRoundedInt,
+                remMinutes: day.night.remMinutes.forgeRoundedInt,
+                lightMinutes: day.night.coreMinutes.forgeRoundedInt,
+                awakeMinutes: day.night.awakeMinutes.forgeRoundedInt,
                 score: day.sleepScore,
                 onset: day.night.start,
                 wake: day.night.end
@@ -1048,7 +1048,7 @@ extension AppStore {
         }()
         let hrvBaseline: Int? = {
             if let personal = readinessHealthContext.hrvBaseline?.mean, personal > 0 {
-                return Int(personal.rounded())
+                return personal.forgeRoundedInt
             }
             guard let base = AriaContextStore.shared.lastObservedContext?.readiness.hrv30DayBaseline,
                   base > 0 else { return nil }
@@ -1065,7 +1065,7 @@ extension AppStore {
             hrvMs: health.dailyMetrics.hrv,
             hrvBaselineMs: hrvBaseline,
             restingHR: health.dailyMetrics.restingHR,
-            restingHRBaseline: readinessHealthContext.restingHRBaseline.map { Int($0.mean.rounded()) },
+            restingHRBaseline: readinessHealthContext.restingHRBaseline.map { ($0.mean).forgeRoundedInt },
             todayStrain: todayStrain,
             plannedStrain: plannedStrain,
             acwr: loadPicture.acwr,

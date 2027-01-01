@@ -62,7 +62,7 @@ enum AccountExportGather {
             guard let day = AccountExportDay.normalized(night.date) else { return nil }
             return AccountExportArchive.Night(
                 dayKey: day,
-                totalMinutes: Int((night.totalHours * 60).rounded())
+                totalMinutes: (night.totalHours * 60).forgeRoundedInt
             )
         }
         let workouts = store.health.workoutHistory.compactMap { session -> AccountExportArchive.Workout? in

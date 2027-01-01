@@ -138,7 +138,7 @@ enum AriaOnDeviceHealthPolicy {
         )
         out.lifestyle.recentPatterns = patternFacts
         let sleepHours = payload.sleep.durationMinutes.map { $0 / 60.0 }
-        let readiness = payload.readiness.recoveryScore.map { Int($0.rounded()) }
+        let readiness = payload.readiness.recoveryScore.map { ($0).forgeRoundedInt }
         let safetyChanged = payload.profile.constraints.contains {
             $0.lowercased().contains("safety rule")
         }

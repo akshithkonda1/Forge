@@ -443,7 +443,7 @@ extension HealthKitManager: CycleHealthKitWriting {
             predicate: HKQuery.predicateForSamples(withStart: start, end: nil)
         )
         guard let bpm, bpm > 30, bpm < 230 else { return nil }
-        return Int(bpm.rounded())
+        return bpm.forgeRoundedInt
     }
 
     /// Streams heart-rate samples that end at or after `start`. Without the
@@ -489,7 +489,7 @@ extension HealthKitManager: CycleHealthKitWriting {
     nonisolated static func liveHeartRateBPM(from samples: [HKSample], since start: Date, unit: HKUnit) -> Int? {
         let recent = samples.compactMap { $0 as? HKQuantitySample }.filter { $0.endDate >= start }
         guard let sample = recent.max(by: { $0.endDate < $1.endDate }) else { return nil }
-        let bpm = Int(sample.quantity.doubleValue(for: unit).rounded())
+        let bpm = (sample.quantity.doubleValue(for: unit)).forgeRoundedInt
         guard bpm > 30, bpm < 230 else { return nil }
         return bpm
     }

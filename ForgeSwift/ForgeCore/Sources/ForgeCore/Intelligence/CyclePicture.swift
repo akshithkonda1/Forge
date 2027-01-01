@@ -86,7 +86,7 @@ public enum CyclePictureMerger {
             let blended = agreed.reduce(0.0) { partial, vote in
                 partial + Double(vote.dayInCycle ?? 0) * vote.confidence
             } / max(weight, 0.01)
-            day = Int(blended.rounded())
+            day = blended.forgeRoundedInt
             method = agreed.map(\.kind).joined(separator: "+")
             confidence = agreed.map(\.confidence).max() ?? 0
             if agreed.count > 1 {

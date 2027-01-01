@@ -499,7 +499,7 @@ extension MenstrualHealthView {
         let heroColor = phaseColor(snap.phase)
         let name = cycleStore.partnerSettings.displayName
         let ringSize = ForgeLayout.scaledCap(partnerRingSize, base: 72)
-        let percent = Int((cycleProgress(snap) * 100).rounded())
+        let percent = (cycleProgress(snap) * 100).forgeRoundedInt
         return VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
             ForgeAdaptiveStack(spacing: ForgeLayout.rowGap) {
                 ForgeProgressRing(progress: percent, energy: heroColor, size: ringSize) {
