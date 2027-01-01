@@ -224,17 +224,22 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         let source = try Self.loadAppSource("AppStore+Workout.swift")
         let body = Self.slice(
             source,
-            from: "nonisolated static func consecutiveWorkoutStreak",
+            from: "streakDayParser",
             until: "func updatePersonalRecord"
         )
         XCTAssertFalse(body.isEmpty, "consecutiveWorkoutStreak must be readable")
+        let streakBody = Self.slice(body, from: "nonisolated static func consecutiveWorkoutStreak", until: "func updatePersonalRecord")
         XCTAssertFalse(
-            body.contains("ISO8601DateFormatter()"),
+            streakBody.contains("ISO8601DateFormatter()"),
             "Train streak must not build ISO8601 parsers on every daily refresh"
         )
         XCTAssertTrue(
-            body.contains("WorkoutHistoryDate.parse") || body.contains("WorkoutHistoryWindow.parseDate"),
-            "Train streak must reuse the shared workout-history parsers"
+            body.contains("withFullDate"),
+            "Train streak must keep the old .withFullDate parse: GMT midnight, then local start of day"
+        )
+        XCTAssertFalse(
+            body.contains("WorkoutHistoryWindow.parseDate"),
+            "WorkoutHistoryWindow.parseDate reads yyyy-MM-dd as local midnight and shifts the streak day"
         )
     }
 
@@ -283,12 +288,115 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
     func testBiometricsObserveServiceReusesDateParsers() throws {
         let source = try Self.loadAppSource("Services/BiometricsObserveService.swift")
         XCTAssertFalse(
-            source.contains("ISO8601DateFormatter()"),
+            source.contains("ISO8601DateFormatter().date(from:"),
             "ARIA ingest must not build an ISO8601DateFormatter per sleep night or sample"
         )
         XCTAssertTrue(
-            source.contains("ForgeDates.parse") || source.contains("ForgeDates.iso8601"),
-            "ARIA ingest must reuse ForgeDates parsers"
+            source.contains("sleepIngestISO8601"),
+            "Sleep ingest must reuse one cached default ISO8601DateFormatter"
+        )
+        XCTAssertTrue(
+            source.contains("sleepIngestStart"),
+            "Sleep ingest must use the shared default ISO parser and Date() fallback"
+        )
+        XCTAssertFalse(
+            source.contains("ForgeDates.parse(night.date)") || source.contains("ForgeDates.parse($0)"),
+            "A yyyy-MM-dd sleep stamp must not become local midnight; the old parser fell back to Date()"
+        )
+    }
+
+    func testMealHydrationMergesAndDoesNotDeleteANewerPersist() throws {
+        let manager = try Self.loadAppSource("HealthKitManager.swift")
+        let hydrate = Self.slice(manager, from: "func hydratePersistedStateOffMain()", until: "func isHealthDataAvailable()")
+        XCTAssertFalse(hydrate.isEmpty, "hydratePersistedStateOffMain must be readable")
+        XCTAssertFalse(
+            hydrate.contains("if loggedMeals.isEmpty"),
+            "Hydration must merge loaded meals with meals logged during the load"
+        )
+        XCTAssertTrue(
+            hydrate.contains("mergeMeals") || manager.contains("mergeMeals"),
+            "Loaded meals and meals logged during hydration must be de-duplicated by id"
+        )
+
+        let logging = try Self.loadAppSource("HealthKitManager+Logging.swift")
+        XCTAssertTrue(
+            logging.contains("mealsHydrationFinished") || logging.contains("mergeMeals"),
+            "persistMeals must not write only the in-memory meals before hydration finishes"
+        )
+        let decode = Self.slice(logging, from: "static func decodePersistedMeals", until: "func persistMeals")
+        XCTAssertTrue(
+            decode.contains("mealsStoreQueue") || decode.contains("stillStale") || decode.contains("observedMeals"),
+            "A stale meals decode must not delete a newer persist"
+        )
+    }
+
+    func testAriaFlushWaitsForMemoryWriteAndInactiveScene() throws {
+        let source = try Self.loadAppSource("Services/AriaContextStore.swift")
+        let flush = Self.slice(source, from: "func flushPendingContextWrites", until: "static func stableUserId()")
+        XCTAssertTrue(
+            flush.contains("memoryWriteQueue"),
+            "Background flush must wait for the ARIA memory write as well as the context write"
+        )
+        XCTAssertTrue(
+            source.contains("willResignActiveNotification"),
+            "Scene inactive must flush ARIA writes before background"
+        )
+        XCTAssertTrue(
+            source.contains("asyncAfter") || source.contains("debounce"),
+            "Normal ARIA persists must coalesce instead of encoding every change immediately"
+        )
+    }
+
+    func testAriaFlushSkipsWhenNothingIsPending() throws {
+        let source = try Self.loadAppSource("Services/AriaContextStore.swift")
+        XCTAssertTrue(
+            source.contains("flushPendingContextWrites(onlyIfPending: true)"),
+            "Resign-active and background must skip the flush write when nothing is pending"
+        )
+        let flush = Self.slice(source, from: "func flushPendingContextWrites", until: "static func stableUserId()")
+        XCTAssertTrue(
+            flush.contains("onlyIfPending"),
+            "A flush with nothing pending must not rewrite the context store after an erase"
+        )
+    }
+
+    func testAriaFlushKeepsPendingWriteWhenEncodingFails() throws {
+        let source = try Self.loadAppSource("Services/AriaContextStore.swift")
+        let flush = Self.slice(source, from: "func flushPendingContextWrites", until: "static func stableUserId()")
+        XCTAssertFalse(
+            flush.contains("guard let data = try? JSONEncoder().encode(snapshot) else { return }"),
+            "A flush encoding failure must not silently drop the pending write"
+        )
+        XCTAssertTrue(
+            flush.contains("lastGoodPendingContext"),
+            "Flush must keep the last good pending context when encoding fails"
+        )
+        XCTAssertTrue(
+            flush.contains("ReliabilityLog.noteFailure"),
+            "A flush encoding failure must be logged without health content"
+        )
+    }
+
+    func testMealHydrationTestLogsWhileLoadIsSuspended() throws {
+        let manager = try Self.loadAppSource("HealthKitManager.swift")
+        XCTAssertTrue(
+            manager.contains("suspendHydrationForTests"),
+            "Hydration must expose a test hook that suspends the load"
+        )
+        let test = try String(
+            contentsOf: Self.appSourceURL("HealthKitManager.swift")
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("ForgeSwiftTests/HealthKitMealHydrationTests.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(
+            test.contains("suspendHydrationForTests"),
+            "The meal test must log while hydration is suspended mid-load"
+        )
+        XCTAssertTrue(
+            test.contains("defer { HealthKitManager.suspendHydrationForTests = nil }"),
+            "The hydration test hook must be cleared with defer"
         )
     }
 

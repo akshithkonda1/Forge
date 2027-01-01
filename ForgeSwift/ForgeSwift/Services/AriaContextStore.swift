@@ -28,6 +28,13 @@ final class AriaContextStore: ObservableObject {
     /// generation stamp drops any snapshot that is no longer the latest.
     private let contextWriteQueue = DispatchQueue(label: "forge.aria.context.write", qos: .utility)
     private let contextWriteState = ContextWriteState()
+    /// Short coalescing window for normal persists. Flush cancels it and writes now.
+    private var contextPersistWork: DispatchWorkItem?
+    private var contextWritePending = false
+    private var memoryWritePending = false
+    /// Last context snapshot queued for disk. Kept if a flush encode fails.
+    private var lastGoodPendingContext: AriaContext?
+    private static let contextPersistDebounce: TimeInterval = 0.05
 
     private init() {
         if let data = defaults.data(forKey: storageKey),
@@ -46,11 +53,18 @@ final class AriaContextStore: ObservableObject {
         #if canImport(UIKit)
         let center = NotificationCenter.default
         center.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.flushPendingContextWrites(onlyIfPending: true)
+        }
+        center.addObserver(
             forName: UIApplication.didEnterBackgroundNotification,
             object: nil,
             queue: nil
         ) { [weak self] _ in
-            self?.flushPendingContextWrites()
+            self?.flushPendingContextWrites(onlyIfPending: true)
         }
         center.addObserver(
             forName: UIApplication.willTerminateNotification,
@@ -62,8 +76,40 @@ final class AriaContextStore: ObservableObject {
         #endif
     }
 
-    func flushPendingContextWrites() {
-        contextWriteQueue.sync {}
+    func flushPendingContextWrites(onlyIfPending: Bool = false) {
+        if onlyIfPending, contextPersistWork == nil, !contextWritePending, !memoryWritePending {
+            return
+        }
+        // Write the latest snapshot now. Encode stays off the main actor.
+        // Keep the last good pending value until that encode succeeds, so a
+        // failed flush cannot cancel the write that was already queued.
+        let snapshot = lastGoodPendingContext ?? context
+        let key = storageKey
+        let defaults = self.defaults
+        let state = contextWriteState
+        var encoded: Data?
+        contextWriteQueue.sync {
+            encoded = try? JSONEncoder().encode(snapshot)
+        }
+        guard let data = encoded else {
+            ReliabilityLog.noteFailure(.persistence, .ariaContextSave, kind: .encoding)
+            return
+        }
+        contextPersistWork?.cancel()
+        contextPersistWork = nil
+        lastGoodPendingContext = nil
+        let generation = contextWriteState.bump()
+        contextWriteQueue.sync {
+            guard state.isCurrent(generation) else { return }
+            defaults.set(data, forKey: key)
+        }
+        contextWritePending = false
+        let memorySnapshot = memory
+        memoryWriteQueue.sync {
+            let compacted = AriaContextMemory.compact(memorySnapshot)
+            _ = AriaContextMemoryStore.save(compacted)
+        }
+        memoryWritePending = false
     }
 
     static func stableUserId() -> String {
@@ -93,6 +139,11 @@ final class AriaContextStore: ObservableObject {
     /// observed payloads. The memory file is deleted on the write queue after
     /// every save already queued, so none of them can write the old memory back.
     func eraseForAccountDeletion() {
+        contextPersistWork?.cancel()
+        contextPersistWork = nil
+        contextWritePending = false
+        memoryWritePending = false
+        lastGoodPendingContext = nil
         contextWriteState.bump()
         contextWriteQueue.sync {
             defaults.removeObject(forKey: storageKey)
@@ -1340,6 +1391,7 @@ final class AriaContextStore: ObservableObject {
     func persist() {
         let generation = contextWriteState.bump()
         let snapshot = context
+        lastGoodPendingContext = snapshot
         let key = storageKey
         let defaults = self.defaults
         let state = contextWriteState
@@ -1354,20 +1406,33 @@ final class AriaContextStore: ObservableObject {
             // rather than writing a torn or stale copy over it.
             guard state.isCurrent(generation) else { return }
             defaults.set(data, forKey: key)
+            DispatchQueue.main.async { [weak self] in
+                self?.contextWritePending = false
+                self?.contextPersistWork = nil
+            }
         }
+        contextWritePending = true
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             contextWriteQueue.sync(execute: write)
+            contextWritePending = false
         } else {
-            contextWriteQueue.async(execute: write)
+            contextPersistWork?.cancel()
+            let work = DispatchWorkItem(block: write)
+            contextPersistWork = work
+            contextWriteQueue.asyncAfter(deadline: .now() + Self.contextPersistDebounce, execute: work)
         }
         persistMemory()
     }
 
     private func persistMemory() {
         let snap = memory
+        memoryWritePending = true
         memoryWriteQueue.async {
             let compacted = AriaContextMemory.compact(snap)
             _ = AriaContextMemoryStore.save(compacted)
+            DispatchQueue.main.async { [weak self] in
+                self?.memoryWritePending = false
+            }
         }
     }
 }

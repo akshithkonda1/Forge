@@ -15,23 +15,69 @@ extension HealthKitManager: CycleHealthKitWriting {
 
     /// UserDefaults + JSON decode. Safe to call off the main actor.
     nonisolated static func decodePersistedMeals(mealsKey: String, dateKey: String) -> [MealLog] {
-        let calendar = Calendar.current
-        let savedDay = UserDefaults.standard.object(forKey: dateKey) as? Date
-        if let savedDay, calendar.isDateInToday(savedDay),
-           let data = UserDefaults.standard.data(forKey: mealsKey),
-           let meals = try? JSONDecoder().decode([MealLog].self, from: data) {
-            return meals
+        mealsStoreQueue.sync {
+            let calendar = Calendar.current
+            let savedDay = UserDefaults.standard.object(forKey: dateKey) as? Date
+            let observedMeals = UserDefaults.standard.data(forKey: mealsKey)
+            if let savedDay, calendar.isDateInToday(savedDay),
+               let data = observedMeals,
+               let meals = try? JSONDecoder().decode([MealLog].self, from: data) {
+                return meals
+            }
+            mealsBeforeStaleDeleteForTests?()
+            // A persist that landed after this read owns the store. Do not
+            // delete it just because the snapshot we decoded was stale.
+            let currentDay = UserDefaults.standard.object(forKey: dateKey) as? Date
+            let currentMeals = UserDefaults.standard.data(forKey: mealsKey)
+            let stillStale = currentDay?.timeIntervalSince1970 == savedDay?.timeIntervalSince1970
+                && currentMeals == observedMeals
+            guard stillStale else {
+                if let currentDay, calendar.isDateInToday(currentDay),
+                   let currentMeals,
+                   let meals = try? JSONDecoder().decode([MealLog].self, from: currentMeals) {
+                    return meals
+                }
+                return []
+            }
+            UserDefaults.standard.set(Date(), forKey: dateKey)
+            UserDefaults.standard.removeObject(forKey: mealsKey)
+            return []
         }
-        UserDefaults.standard.set(Date(), forKey: dateKey)
-        UserDefaults.standard.removeObject(forKey: mealsKey)
-        return []
     }
 
-    private func persistMeals() {
-        UserDefaults.standard.set(Date(), forKey: mealsStorageDateKey)
-        if let data = try? JSONEncoder().encode(loggedMeals) {
-            UserDefaults.standard.set(data, forKey: mealsStorageKey)
+    func persistMeals() {
+        let key = mealsStorageKey
+        let dateKey = mealsStorageDateKey
+        var meals = loggedMeals
+        if !mealsHydrationFinished {
+            let disk = Self.readPersistedMeals(mealsKey: key, dateKey: dateKey)
+            meals = Self.mergeMeals(loaded: disk, loggedDuringHydration: meals)
+            loggedMeals = meals
         }
+        let snapshot = meals
+        Self.mealsStoreQueue.sync {
+            UserDefaults.standard.set(Date(), forKey: dateKey)
+            if let data = try? JSONEncoder().encode(snapshot) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
+        }
+    }
+
+    /// Today's meals already on disk, without deleting a newer write.
+    nonisolated static func readPersistedMeals(mealsKey: String, dateKey: String) -> [MealLog] {
+        mealsStoreQueue.sync {
+            let savedDay = UserDefaults.standard.object(forKey: dateKey) as? Date
+            guard let savedDay, Calendar.current.isDateInToday(savedDay),
+                  let data = UserDefaults.standard.data(forKey: mealsKey),
+                  let meals = try? JSONDecoder().decode([MealLog].self, from: data)
+            else { return [] }
+            return meals
+        }
+    }
+
+    func appendMealAndPersistForTests(_ meal: MealLog) {
+        loggedMeals.append(meal)
+        persistMeals()
     }
     
     // MARK: - Authorization

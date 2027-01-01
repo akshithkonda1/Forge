@@ -223,6 +223,14 @@ final class BiometricsObserveService {
         }
     }
 
+    /// Default `ISO8601DateFormatter` options. A `yyyy-MM-dd` stamp does not
+    /// parse, so callers fall back to `Date()`, matching the pre-cache ingest.
+    private static let sleepIngestISO8601 = ISO8601DateFormatter()
+
+    static func sleepIngestStart(from raw: String) -> Date {
+        sleepIngestISO8601.date(from: raw) ?? Date()
+    }
+
     private func localIngestSamples(from store: AppStore) async -> [HealthIngestSample] {
         var incoming: [HealthIngestSample] = []
         for day in HealthKitManager.shared.weeklyTrends {
@@ -240,7 +248,7 @@ final class BiometricsObserveService {
             }
         }
         for night in store.health.sleepData where night.totalHours > 0 {
-            let start = ForgeDates.parse(night.date) ?? Date()
+            let start = Self.sleepIngestStart(from: night.date)
             incoming.append(HealthIngestSample(
                 metric: .sleep, value: night.totalHours * 60, unit: "min",
                 start: start, source: "apple-health"
@@ -294,7 +302,7 @@ final class BiometricsObserveService {
             }
         case "sleep":
             if let night = store.health.sleepData.first(where: { $0.totalHours > 0 }) {
-                let start = ForgeDates.parse(night.date) ?? Date()
+                let start = sleepIngestStart(from: night.date)
                 return [HealthIngestSample(metric: .sleep, value: night.totalHours * 60, unit: "min", start: start, source: "apple-health")]
             }
             if let day = hk.weeklyTrends.first(where: { $0.sleepHours > 0 }) {
@@ -345,7 +353,7 @@ final class BiometricsObserveService {
         default: metric = nil
         }
         guard let metric, payload.value > 0 else { return nil }
-        let start = payload.timestamp.flatMap { ForgeDates.parse($0) } ?? Date()
+        let start = payload.timestamp.map { sleepIngestStart(from: $0) } ?? Date()
         return HealthIngestSample(
             metric: metric,
             value: payload.value,
