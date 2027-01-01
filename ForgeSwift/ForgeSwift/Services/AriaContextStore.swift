@@ -28,6 +28,9 @@ final class AriaContextStore: ObservableObject {
     /// generation stamp drops any snapshot that is no longer the latest.
     private let contextWriteQueue = DispatchQueue(label: "forge.aria.context.write", qos: .utility)
     private let contextWriteState = ContextWriteState()
+    /// Short coalescing window for normal persists. Flush cancels it and writes now.
+    private var contextPersistWork: DispatchWorkItem?
+    private static let contextPersistDebounce: TimeInterval = 0.05
 
     private init() {
         if let data = defaults.data(forKey: storageKey),
@@ -46,6 +49,13 @@ final class AriaContextStore: ObservableObject {
         #if canImport(UIKit)
         let center = NotificationCenter.default
         center.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.flushPendingContextWrites()
+        }
+        center.addObserver(
             forName: UIApplication.didEnterBackgroundNotification,
             object: nil,
             queue: nil
@@ -63,7 +73,24 @@ final class AriaContextStore: ObservableObject {
     }
 
     func flushPendingContextWrites() {
-        contextWriteQueue.sync {}
+        contextPersistWork?.cancel()
+        contextPersistWork = nil
+        // Write the latest snapshot now. Encode stays off the main actor.
+        let generation = contextWriteState.bump()
+        let snapshot = context
+        let key = storageKey
+        let defaults = self.defaults
+        let state = contextWriteState
+        contextWriteQueue.sync {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            guard state.isCurrent(generation) else { return }
+            defaults.set(data, forKey: key)
+        }
+        let memorySnapshot = memory
+        memoryWriteQueue.sync {
+            let compacted = AriaContextMemory.compact(memorySnapshot)
+            _ = AriaContextMemoryStore.save(compacted)
+        }
     }
 
     static func stableUserId() -> String {
@@ -1358,7 +1385,10 @@ final class AriaContextStore: ObservableObject {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             contextWriteQueue.sync(execute: write)
         } else {
-            contextWriteQueue.async(execute: write)
+            contextPersistWork?.cancel()
+            let work = DispatchWorkItem(block: write)
+            contextPersistWork = work
+            contextWriteQueue.asyncAfter(deadline: .now() + Self.contextPersistDebounce, execute: work)
         }
         persistMemory()
     }

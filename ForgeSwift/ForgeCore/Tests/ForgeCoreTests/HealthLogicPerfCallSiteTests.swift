@@ -330,6 +330,23 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         )
     }
 
+    func testAriaFlushWaitsForMemoryWriteAndInactiveScene() throws {
+        let source = try Self.loadAppSource("Services/AriaContextStore.swift")
+        let flush = Self.slice(source, from: "func flushPendingContextWrites()", until: "static func stableUserId()")
+        XCTAssertTrue(
+            flush.contains("memoryWriteQueue"),
+            "Background flush must wait for the ARIA memory write as well as the context write"
+        )
+        XCTAssertTrue(
+            source.contains("willResignActiveNotification"),
+            "Scene inactive must flush ARIA writes before background"
+        )
+        XCTAssertTrue(
+            source.contains("asyncAfter") || source.contains("debounce"),
+            "Normal ARIA persists must coalesce instead of encoding every change immediately"
+        )
+    }
+
     func testAppStoreReadinessDoesNotTrapOnHealthIntCasts() throws {
         let source = try Self.loadAppSource("AppStore+Readiness.swift")
         let traps = [
