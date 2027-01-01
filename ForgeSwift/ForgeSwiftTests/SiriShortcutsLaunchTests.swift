@@ -163,11 +163,41 @@ final class SiriShortcutsLaunchTests: XCTestCase {
         let readiness = String(source[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(readiness.contains("static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication"))
         XCTAssertTrue(readiness.contains("openAppWhenRun: Bool = false"))
-        // Other iPhone intents open the app; only readiness speaks health data locked.
+        // All five iPhone intents require an unlocked phone.
         XCTAssertEqual(
             source.components(separatedBy: "static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication").count - 1,
-            1
+            5
         )
+    }
+
+    func testWatchLogWaterIntentRequiresAuthentication() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeWatch/Intents/ForgeWatchIntents.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        guard let start = source.range(of: "struct LogWaterIntent"),
+              let end = source.range(of: "enum WaterSize") else {
+            XCTFail("watch log water intent")
+            return
+        }
+        let intent = String(source[start.lowerBound..<end.lowerBound])
+        XCTAssertTrue(intent.contains("static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication"))
+        XCTAssertTrue(intent.contains("openAppWhenRun: Bool = false"))
+    }
+
+    @MainActor
+    func testSignOutClearsThePendingSiriRoute() {
+        let store = makeStore(authenticated: true, onboarded: true)
+        defer { clearPendingRoute() }
+        PendingSiriRoute.store(SiriRoute.logWater.url)
+        XCTAssertNotNil(UserDefaults.standard.data(forKey: PendingSiriRoute.key))
+        store.signOut()
+        XCTAssertNil(
+            UserDefaults.standard.data(forKey: PendingSiriRoute.key),
+            "sign-out must drop the waiting route so the next account cannot receive it"
+        )
+        XCTAssertFalse(store.session.isAuthenticated)
     }
 
     @MainActor
