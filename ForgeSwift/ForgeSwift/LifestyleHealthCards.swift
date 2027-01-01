@@ -73,7 +73,7 @@ struct LiveHealthDashboard: View {
                 HealthMetricTile(
                     icon: "waveform.path.ecg",
                     label: "HRV",
-                    value: stats.hrv > 0 ? "\(Int(stats.hrv))" : "—",
+                    value: stats.hrv > 0 ? "\(stats.hrv.forgeTruncatedInt)" : "—",
                     unit: stats.hrv > 0 ? "ms" : nil,
                     target: "50+",
                     progress: stats.hrv / 50.0,
@@ -96,7 +96,7 @@ struct LiveHealthDashboard: View {
                     HealthMetricTile(
                         icon: "figure.run",
                         label: "Exercise",
-                        value: "\(Int(stats.exerciseMinutes))",
+                        value: "\(stats.exerciseMinutes.forgeTruncatedInt)",
                         unit: "min",
                         target: "30m",
                         progress: stats.exerciseMinutes / 30.0,
@@ -218,10 +218,10 @@ enum TrendMetric: String, CaseIterable, Identifiable {
 
     func format(_ v: Double) -> String {
         switch self {
-        case .steps:          return Int(v).formatted()
-        case .activeCalories: return "\(Int(v)) cal"
+        case .steps:          return v.forgeTruncatedInt.formatted()
+        case .activeCalories: return "\(v.forgeTruncatedInt) cal"
         case .sleep:          return String(format: "%.1f h", v)
-        case .hrv:            return "\(Int(v)) ms"
+        case .hrv:            return "\(v.forgeTruncatedInt) ms"
         }
     }
 }
@@ -653,20 +653,20 @@ struct RecoveryMetricsCard: View {
         // huge finite HRV still traps if min(..., 100) runs after the convert.
         let hrv = stats.hrv.isFinite ? stats.hrv : 0
         let hrvScaled = min(100, max(0, hrv * 1.5)).rounded()
-        let hrvScore = hrvScaled.isFinite ? Int(hrvScaled) : 0
-        score += Int(Double(hrvScore) * 0.4)
+        let hrvScore = hrvScaled.isFinite ? hrvScaled.forgeTruncatedInt : 0
+        score += (Double(hrvScore) * 0.4).forgeTruncatedInt
 
         // Resting HR component (30% weight)
         let resting = stats.restingHeartRate
         let hrScore = resting > 0 && resting.isFinite
             ? max(100 - ((resting - 60) * 2).forgeRoundedInt, 0)
             : 70
-        score += Int(Double(hrScore) * 0.3)
+        score += (Double(hrScore) * 0.3).forgeTruncatedInt
 
         // Sleep component (30% weight)
         let sleepHours = stats.sleepHours.isFinite ? stats.sleepHours : 0
         let sleepScore = (min(100, max(0, (sleepHours / 8.0) * 100))).forgeRoundedInt
-        score += Int(Double(sleepScore) * 0.3)
+        score += (Double(sleepScore) * 0.3).forgeTruncatedInt
 
         return min(score, 100)
     }
@@ -745,7 +745,7 @@ struct RecoveryMetricsCard: View {
         }
         let caption = baseline.map { "Typical \(($0.low).forgeRoundedInt)–\(($0.high).forgeRoundedInt) ms" }
         return Reading(
-            value: "\(Int(stats.hrv))",
+            value: "\(stats.hrv.forgeTruncatedInt)",
             unit: "ms",
             status: status,
             color: color,
@@ -773,7 +773,7 @@ struct RecoveryMetricsCard: View {
             color = Color.amber
         }
         return Reading(
-            value: "\(Int(stats.restingHeartRate))",
+            value: "\(stats.restingHeartRate.forgeTruncatedInt)",
             unit: "bpm",
             status: status,
             color: color,

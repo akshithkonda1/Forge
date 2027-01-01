@@ -29,7 +29,7 @@ struct HomeView: View {
                         HomeHeaderView(onOpenStudio: { showStudio = true })
 
                         HomeTodayHero(action: primaryAction) {
-                            celebrationKey = Int(Date().timeIntervalSince1970)
+                            celebrationKey = Date().timeIntervalSince1970.forgeTruncatedInt
                         }
 
                         AriaCardiacEmergencyBanner()
@@ -400,7 +400,7 @@ private struct HomeDataStatusPill: View {
         }
         if isLive {
             if let updatedAt {
-                let mins = max(0, Int(now.timeIntervalSince(updatedAt) / 60))
+                let mins = max(0, (now.timeIntervalSince(updatedAt) / 60).forgeTruncatedInt)
                 if mins < 1 { return "Apple Health live · just now" }
                 if mins < 60 { return "Apple Health live · \(mins)m ago" }
                 // Past an hour, say how old it is; "live" alone hid an 8h-old read.
