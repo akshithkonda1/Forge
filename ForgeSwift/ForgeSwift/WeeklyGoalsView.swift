@@ -5,15 +5,18 @@ import ForgeCore
 enum WeeklyGoalStore {
     static let key = "forge.weeklyGoals.v1"
 
+    private static let decoder = JSONDecoder()
+    private static let encoder = JSONEncoder()
+
     static func load(from defaults: UserDefaults = .standard) -> WeeklyGoals {
         guard let data = defaults.data(forKey: key),
-              let goals = try? JSONDecoder().decode(WeeklyGoals.self, from: data) else { return WeeklyGoals() }
+              let goals = try? decoder.decode(WeeklyGoals.self, from: data) else { return WeeklyGoals() }
         // Decoding does not go through the clamping init, so clamp here.
         return WeeklyGoals(sessions: goals.sessions, minutes: goals.minutes)
     }
 
     static func save(_ goals: WeeklyGoals, to defaults: UserDefaults = .standard) {
-        guard let data = try? JSONEncoder().encode(goals) else { return }
+        guard let data = try? encoder.encode(goals) else { return }
         defaults.set(data, forKey: key)
     }
 }
