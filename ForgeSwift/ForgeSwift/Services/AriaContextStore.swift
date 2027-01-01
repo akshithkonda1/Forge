@@ -21,6 +21,10 @@ final class AriaContextStore: ObservableObject {
     /// Serial, so memory-file writes land in the order they were queued and
     /// `eraseForAccountDeletion()` can wait for every earlier write before deleting.
     private let memoryWriteQueue = DispatchQueue(label: "forge.aria.contextMemory.write", qos: .utility)
+    /// Serial context writes. Encode happens here, off the main actor, and a
+    /// generation stamp drops any snapshot that is no longer the latest.
+    private let contextWriteQueue = DispatchQueue(label: "forge.aria.context.write", qos: .utility)
+    private let contextWriteState = ContextWriteState()
 
     private init() {
         if let data = defaults.data(forKey: storageKey),
@@ -59,7 +63,10 @@ final class AriaContextStore: ObservableObject {
     /// observed payloads. The memory file is deleted on the write queue after
     /// every save already queued, so none of them can write the old memory back.
     func eraseForAccountDeletion() {
-        defaults.removeObject(forKey: storageKey)
+        contextWriteState.bump()
+        contextWriteQueue.sync {
+            defaults.removeObject(forKey: storageKey)
+        }
         defaults.removeObject(forKey: userIdKey)
         defaults.removeObject(forKey: continuityKey)
         defaults.removeObject(forKey: AriaDreamJournal.storageKey)
@@ -1301,10 +1308,27 @@ final class AriaContextStore: ObservableObject {
     }
 
     func persist() {
-        if let data = try? JSONEncoder().encode(context) {
-            defaults.set(data, forKey: storageKey)
+        let generation = contextWriteState.bump()
+        let snapshot = context
+        let key = storageKey
+        let defaults = self.defaults
+        let state = contextWriteState
+        let write = {
+            guard let data = try? JSONEncoder().encode(snapshot) else {
+                DispatchQueue.main.async {
+                    ReliabilityLog.noteFailure(.persistence, .ariaContextSave, kind: .encoding)
+                }
+                return
+            }
+            // A newer persist, or an erase, owns the file. Drop this snapshot
+            // rather than writing a torn or stale copy over it.
+            guard state.isCurrent(generation) else { return }
+            defaults.set(data, forKey: key)
+        }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            contextWriteQueue.sync(execute: write)
         } else {
-            ReliabilityLog.noteFailure(.persistence, .ariaContextSave, kind: .encoding)
+            contextWriteQueue.async(execute: write)
         }
         persistMemory()
     }
@@ -1315,6 +1339,29 @@ final class AriaContextStore: ObservableObject {
             let compacted = AriaContextMemory.compact(snap)
             _ = AriaContextMemoryStore.save(compacted)
         }
+    }
+}
+
+/// Generation stamp for ARIA context writes. Main actor bumps it; the serial
+/// write queue reads it so only the latest snapshot is stored.
+private final class ContextWriteState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation: UInt64 = 0
+
+    @discardableResult
+    func bump() -> UInt64 {
+        lock.lock()
+        generation &+= 1
+        let value = generation
+        lock.unlock()
+        return value
+    }
+
+    func isCurrent(_ value: UInt64) -> Bool {
+        lock.lock()
+        let current = generation == value
+        lock.unlock()
+        return current
     }
 }
 

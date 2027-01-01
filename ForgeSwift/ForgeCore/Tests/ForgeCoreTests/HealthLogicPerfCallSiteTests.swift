@@ -4,6 +4,29 @@ import XCTest
 /// Each assertion fails if the matching call site is reverted.
 final class HealthLogicPerfCallSiteTests: XCTestCase {
 
+    func testAriaContextPersistEncodesOffMainAndKeepsWriteOrder() throws {
+        let source = try Self.loadAppSource("Services/AriaContextStore.swift")
+        let persist = Self.slice(source, from: "func persist() {", until: "private func persistMemory()")
+        XCTAssertFalse(persist.isEmpty, "AriaContextStore.persist must be readable")
+        XCTAssertTrue(
+            persist.contains("contextWriteQueue"),
+            "Context JSON encode and write must leave the main actor on a serial queue"
+        )
+        XCTAssertFalse(
+            persist.contains("defaults.set(data, forKey: storageKey)"),
+            "persist() must not write UserDefaults on the main actor"
+        )
+        XCTAssertTrue(
+            source.contains("contextWriteState") && persist.contains("isCurrent(generation)"),
+            "A later persist must win over an earlier encode still in flight"
+        )
+        let erase = Self.slice(source, from: "func eraseForAccountDeletion() {", until: "func configure(")
+        XCTAssertTrue(
+            erase.contains("contextWriteQueue.sync"),
+            "Erase must wait for queued context writes so a late snapshot cannot restore deleted data"
+        )
+    }
+
     func testLifestyleViewModelDoesNotTrapOnProteinOrHRVCasts() throws {
         let source = try Self.loadAppSource("LifestyleViewModel.swift")
         let traps = [
