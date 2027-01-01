@@ -125,7 +125,7 @@ struct ForgeReadinessSiriIntent: AppIntent {
         guard maySpeak else {
             return .result(dialog: "Open Forge to continue.")
         }
-        // App Group read + decode off the intent thread. No HealthKit, no network.
+        // App Group read + decode off the intent thread. No health-store access, no network.
         if let line = await SiriReadinessAnswer.spokenLineOffMain() {
             return .result(dialog: IntentDialog(LocalizedStringResource(stringLiteral: line)))
         }
