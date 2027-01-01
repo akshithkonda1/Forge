@@ -163,10 +163,13 @@ final class SiriShortcutsLaunchTests: XCTestCase {
         let readiness = String(source[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(readiness.contains("static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication"))
         XCTAssertTrue(readiness.contains("openAppWhenRun: Bool = false"))
-        // Other iPhone intents open the app; only readiness speaks health data locked.
+        // Every iPhone intent requires an unlocked phone: water and ARIA queue work
+        // that runs as the signed-in person, readiness speaks health data.
+        let intentCount = source.components(separatedBy: ": AppIntent {").count - 1
+        XCTAssertGreaterThan(intentCount, 0)
         XCTAssertEqual(
             source.components(separatedBy: "static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication").count - 1,
-            1
+            intentCount
         )
     }
 
