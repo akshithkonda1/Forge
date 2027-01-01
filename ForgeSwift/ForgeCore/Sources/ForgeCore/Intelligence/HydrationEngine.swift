@@ -210,3 +210,56 @@ public enum HydrationEngine {
         return wrapped < 0 ? wrapped + 24 : wrapped
     }
 }
+
+/// The seven local days `fetchWeeklyWater` has always used: today and the
+/// six days before it, each `[startOfDay, nextStartOfDay)` in `calendar`.
+public enum HydrationWeekWindow {
+    public static func dayStarts(now: Date, calendar: Calendar = .current) -> [Date] {
+        let today = calendar.startOfDay(for: now)
+        return stride(from: 6, through: 0, by: -1).compactMap { offset in
+            calendar.date(byAdding: .day, value: -offset, to: today)
+        }
+    }
+
+    public static func dayEnd(start: Date, calendar: Calendar = .current) -> Date? {
+        calendar.date(byAdding: .day, value: 1, to: start)
+    }
+
+    /// Same buckets as the old one-query-per-day loop. A sample whose start
+    /// lands on `dayEnd` belongs to the next day, matching `.strictStartDate`.
+    public static func totals(
+        samples: [(date: Date, milliliters: Double)],
+        now: Date,
+        calendar: Calendar = .current
+    ) -> [(date: Date, milliliters: Double)] {
+        dayStarts(now: now, calendar: calendar).map { start in
+            let end = dayEnd(start: start, calendar: calendar) ?? start
+            let ml = samples.reduce(0.0) { sum, sample in
+                guard sample.date >= start, sample.date < end else { return sum }
+                return sum + sample.milliliters
+            }
+            return (start, ml)
+        }
+    }
+}
+
+/// One in-flight run. A second caller joins that run instead of starting
+/// another. Used so three hydration refreshes in a row become one fetch.
+public actor InFlightCoalescer {
+    private var task: Task<Void, Never>?
+    public private(set) var startCount = 0
+
+    public init() {}
+
+    public func run(_ work: @escaping @Sendable () async -> Void) async {
+        if let task {
+            await task.value
+            return
+        }
+        startCount += 1
+        let created = Task { await work() }
+        task = created
+        await created.value
+        task = nil
+    }
+}

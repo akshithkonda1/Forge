@@ -46,7 +46,6 @@ extension AppStore {
         guard pending > 0 else { return }
         do {
             try await HealthKitManager.shared.logWater(milliliters: pending)
-            await HealthKitManager.shared.refreshHydration()
             publishHomeWidgets()
             if openHydrationOnSuccess {
                 navigation.pendingHydrationOpen = true
@@ -227,7 +226,6 @@ extension AppStore {
             // Reliability explains a glass that never landed.
             ReliabilityLog.noteFailure(.healthKit, .healthWrite, error: error)
         }
-        await HealthKitManager.shared.refreshHydration()
         publishHomeWidgets()
     }
 
