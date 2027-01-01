@@ -381,10 +381,16 @@ class HealthKitManager: ObservableObject {
     }
     
     private init() {
+        #if DEBUG
+        PrepMark.mark("healthKit.init.start")
+        #endif
         loadPersistedMeals()
         // Today's last numbers, so Home is not blank while Health refreshes.
         // `lastTodayStatsAt` stays nil, so the first fetch still runs.
         todayStats = HealthTodayCache.load()
+        #if DEBUG
+        PrepMark.mark("healthKit.init.end")
+        #endif
     }
 
     

@@ -22,6 +22,9 @@ struct ForgeSwiftApp: App {
     @UIApplicationDelegateAdaptor(ForgeAppDelegate.self) private var appDelegate
 
     init() {
+        #if DEBUG
+        PrepMark.mark("appInit")
+        #endif
         // Finish an erase or a restore the last session started (Delete
         // local data, restoring a departure export) before any store reads
         // its data.
