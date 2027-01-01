@@ -65,9 +65,9 @@ struct MacroRingsCard: View {
     private var macros: [Macro] {
         let stats = vm.healthStats
         return [
-            Macro(label: "Carbs", current: Int(stats?.carbs ?? 0), target: targets.carbGrams, color: FoodMacroPalette.carbs, unit: "g", radius: 92),
-            Macro(label: "Protein", current: Int(stats?.protein ?? 0), target: targets.proteinGrams, color: FoodMacroPalette.protein, unit: "g", radius: 68),
-            Macro(label: "Fats", current: Int(stats?.fat ?? 0), target: targets.fatGrams, color: FoodMacroPalette.fat, unit: "g", radius: 44),
+            Macro(label: "Carbs", current: (stats?.carbs ?? 0).forgeTruncatedInt, target: targets.carbGrams, color: FoodMacroPalette.carbs, unit: "g", radius: 92),
+            Macro(label: "Protein", current: (stats?.protein ?? 0).forgeTruncatedInt, target: targets.proteinGrams, color: FoodMacroPalette.protein, unit: "g", radius: 68),
+            Macro(label: "Fats", current: (stats?.fat ?? 0).forgeTruncatedInt, target: targets.fatGrams, color: FoodMacroPalette.fat, unit: "g", radius: 44),
         ]
     }
 
@@ -274,14 +274,14 @@ struct AINutritionCoachCard: View {
         }
         let targets = store.lifestyleTargets
         var generated: [(icon: String, color: Color, headline: String, body: String)] = []
-        let proteinGap = max(0, Int(Double(targets.proteinGrams) - stats.protein))
+        let proteinGap = max(0, (Double(targets.proteinGrams) - stats.protein).forgeTruncatedInt)
         if proteinGap > 0 {
             generated.append(("bolt.fill", .ember, "Protein gap — act before dinner", "You're \(proteinGap)g short today. Add lean protein to your next meal to hit \(targets.proteinGrams)g."))
         }
-        if Int(stats.water) < max(4, targets.waterGlassesTarget - 2) {
-            generated.append(("drop.fill", .steel, "Hydration needs attention", "Only \(Int(stats.water)) of \(targets.waterGlassesTarget) glasses logged. Open Hydration to catch up — it syncs with Apple Health."))
+        if stats.water.forgeTruncatedInt < max(4, targets.waterGlassesTarget - 2) {
+            generated.append(("drop.fill", .steel, "Hydration needs attention", "Only \(stats.water.forgeTruncatedInt) of \(targets.waterGlassesTarget) glasses logged. Open Hydration to catch up — it syncs with Apple Health."))
         } else {
-            generated.append(("drop.fill", .steel, "Hydration is on track", "\(Int(stats.water)) glasses today toward your \(targets.waterGlassesTarget)-glass target."))
+            generated.append(("drop.fill", .steel, "Hydration is on track", "\(stats.water.forgeTruncatedInt) glasses today toward your \(targets.waterGlassesTarget)-glass target."))
         }
         if stats.sleepHours < 7 {
             generated.append(("moon.stars.fill", Color.aurora, "Sleep is cutting into your rest", "Last night: \(String(format: "%.1f", stats.sleepHours))h. Better sleep improves nutrient partitioning."))
@@ -393,10 +393,10 @@ struct AINutritionCoachCard: View {
         let stats = vm.healthStats
         let targets = store.lifestyleTargets
         return [
-            ("Protein", min(Int((stats?.protein ?? 0) / Double(max(1, targets.proteinGrams)) * 100), 100), FoodMacroPalette.protein),
-            ("Carbs", min(Int((stats?.carbs ?? 0) / Double(max(1, targets.carbGrams)) * 100), 100), FoodMacroPalette.carbs),
-            ("Fats", min(Int((stats?.fat ?? 0) / Double(max(1, targets.fatGrams)) * 100), 100), FoodMacroPalette.fat),
-            ("Cal", min(Int(Double(stats?.totalCalories ?? 0) / Double(max(1, targets.calorieTarget)) * 100), 100), FoodMacroPalette.calories),
+            ("Protein", min(((stats?.protein ?? 0) / Double(max(1, targets.proteinGrams)) * 100).forgeTruncatedInt, 100), FoodMacroPalette.protein),
+            ("Carbs", min(((stats?.carbs ?? 0) / Double(max(1, targets.carbGrams)) * 100).forgeTruncatedInt, 100), FoodMacroPalette.carbs),
+            ("Fats", min(((stats?.fat ?? 0) / Double(max(1, targets.fatGrams)) * 100).forgeTruncatedInt, 100), FoodMacroPalette.fat),
+            ("Cal", min((Double(stats?.totalCalories ?? 0) / Double(max(1, targets.calorieTarget)) * 100).forgeTruncatedInt, 100), FoodMacroPalette.calories),
         ]
     }
 }
@@ -413,7 +413,7 @@ struct AIMealSuggestionsCard: View {
     private var suggestions: [AIMealSuggestion] {
         let stats = vm.healthStats
         let targets = store.lifestyleTargets
-        let proteinGap = max(0, Int(Double(targets.proteinGrams) - (stats?.protein ?? 0)))
+        let proteinGap = max(0, (Double(targets.proteinGrams) - (stats?.protein ?? 0)).forgeTruncatedInt)
         let calRemaining = max(0, targets.calorieTarget - (stats?.totalCalories ?? 0))
 
         let pool = popularRestaurants.flatMap { restaurant in
@@ -446,7 +446,7 @@ struct AIMealSuggestionsCard: View {
     private var basisLine: String {
         let targets = store.lifestyleTargets
         let calLeft = max(0, targets.calorieTarget - (vm.healthStats?.totalCalories ?? 0))
-        let proteinLeft = max(0, Int(Double(targets.proteinGrams) - (vm.healthStats?.protein ?? 0)))
+        let proteinLeft = max(0, (Double(targets.proteinGrams) - (vm.healthStats?.protein ?? 0)).forgeTruncatedInt)
         return "Based on \(calLeft) cal · \(proteinLeft)g protein remaining"
     }
 
@@ -683,7 +683,7 @@ struct MealLogCard: View {
                     iconColor: .amber,
                     title: meal.name,
                     subtitle: meal.date.formatted(.dateTime.hour().minute()),
-                    trailing: "\(Int(meal.calories)) cal"
+                    trailing: "\(meal.calories.forgeTruncatedInt) cal"
                 )
             }
         }
@@ -815,11 +815,11 @@ struct MicronutrientsCard: View {
     }
 
     private func valueText(_ m: Micro) -> String {
-        let target = Int(m.target)
+        let target = m.target.forgeTruncatedInt
         if m.current < 10 {
             return String(format: "%.1f", m.current) + " / \(target) \(m.unit)"
         }
-        return "\(Int(m.current)) / \(target) \(m.unit)"
+        return "\(m.current.forgeTruncatedInt) / \(target) \(m.unit)"
     }
 
     private func microRow(_ m: Micro) -> some View {

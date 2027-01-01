@@ -71,7 +71,7 @@ struct MindfulTrendCard: View {
     /// Plot height grows with Dynamic Type so the micro axis labels keep room.
     @ScaledMetric(relativeTo: .caption) private var trendPlotSize: CGFloat = 96
 
-    private var total: Int { Int(trend.reduce(0) { $0 + $1.minutes }) }
+    private var total: Int { trend.reduce(0) { $0 + $1.minutes }.forgeTruncatedInt }
 
     private var hasSessions: Bool {
         !trend.isEmpty && !trend.allSatisfy({ $0.minutes == 0 })
@@ -787,7 +787,7 @@ struct StressManagementCard: View {
 
     private var stressTip: String {
         if let stats, stats.hrv > 0, stats.hrv < 40 {
-            return "HRV \(Int(stats.hrv))ms — a short breathe or walk helps."
+            return "HRV \(stats.hrv.forgeTruncatedInt)ms — a short breathe or walk helps."
         }
         switch selectedLevel {
         case 0: return "Steady — keep sleep and movement consistent."
@@ -955,7 +955,7 @@ struct AIInsightsModal: View {
             if stats.hrv < 45 {
                 items.append(LifestyleInsight(
                     title: "Recharge Priority",
-                    insight: "HRV at \(Int(stats.hrv))ms suggests elevated stress load. Favor mobility, hydration, and lower-intensity training today.",
+                    insight: "HRV at \(stats.hrv.forgeTruncatedInt)ms suggests elevated stress load. Favor mobility, hydration, and lower-intensity training today.",
                     action: "Adjust intensity",
                     color: .amber
                 ))

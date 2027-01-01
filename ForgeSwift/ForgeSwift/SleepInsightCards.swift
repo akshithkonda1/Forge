@@ -944,7 +944,7 @@ struct SleepMindfulnessCard: View {
                         .frame(width: size * 0.78 * scale, height: size * 0.78 * scale)
 
                     VStack(spacing: ForgeLayout.labelValueGap) {
-                        Text(isRunning ? clockString(remainingSeconds) : clockString(Int(selectedDuration)))
+                        Text(isRunning ? clockString(remainingSeconds) : clockString(selectedDuration.forgeTruncatedInt))
                             .font(HomeType.metric)
                             .foregroundStyle(Color.textPrimary)
                             .monospacedDigit()
@@ -1007,7 +1007,7 @@ struct SleepMindfulnessCard: View {
         ForgeHaptics.play(.press)
         completionNote = nil
         lastPhaseKind = selectedPractice.pattern.phases.first?.kind
-        remainingSeconds = Int(selectedDuration)
+        remainingSeconds = selectedDuration.forgeTruncatedInt
         sessionStartDate = Date()
     }
 
@@ -1050,7 +1050,7 @@ struct SleepMindfulnessCard: View {
     }
 
     private func durationLabel(_ seconds: TimeInterval) -> String {
-        seconds < 120 ? "\(Int(seconds))s" : "\(Int(seconds / 60))m"
+        seconds < 120 ? "\(seconds.forgeTruncatedInt)s" : "\((seconds / 60).forgeTruncatedInt)m"
     }
 
     private func clockString(_ seconds: Int) -> String {
@@ -1060,7 +1060,7 @@ struct SleepMindfulnessCard: View {
     private func cadenceSummary(_ practice: PracticeType) -> String {
         practice.pattern.phases.map { phase in
             let sec = phase.duration == floor(phase.duration)
-                ? "\(Int(phase.duration))s"
+                ? "\(phase.duration.forgeTruncatedInt)s"
                 : String(format: "%.1fs", phase.duration)
             switch phase.kind {
             case .inhale: return "\(sec) in"
