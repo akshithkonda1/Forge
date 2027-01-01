@@ -11,6 +11,9 @@ import ForgeCore
 // reach places a link already reaches. Starting a workout deliberately stops at
 // Train: a session begins with the person's own tap, after the warm-up.
 //
+// Every intent requires the phone to be unlocked: they queue a water write,
+// send a prompt as the signed-in person, or read health numbers aloud.
+//
 // This file is for the iPhone app target only. The Watch target has its own
 // `AppShortcutsProvider`; two providers for one bundle would duplicate phrases.
 
@@ -23,6 +26,7 @@ struct ForgeLogWaterSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Log a glass of water"
     static var description = IntentDescription("Opens Forge and adds one glass to today's water.")
     static var openAppWhenRun: Bool = true
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.logWater)
@@ -34,6 +38,7 @@ struct ForgeOpenWorkoutSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Open today's workout"
     static var description = IntentDescription("Opens Train on today's plan. You start it yourself.")
     static var openAppWhenRun: Bool = true
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.openTodaysWorkout)
@@ -46,6 +51,7 @@ struct ForgeReadinessSiriIntent: AppIntent {
     static var description = IntentDescription("Tells you today's readiness, from what Forge already knows.")
     /// Answers out loud when it has a recent number; opens Forge only when it does not.
     static var openAppWhenRun: Bool = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         if let line = SiriReadinessAnswer.line(snapshot: HomeWidgetSnapshotStore.load()) {
@@ -60,6 +66,7 @@ struct ForgeAskARIASiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Ask ARIA"
     static var description = IntentDescription("Opens ARIA with your question already asked.")
     static var openAppWhenRun: Bool = true
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Question", requestValueDialog: "What do you want to ask ARIA?")
     var question: String
@@ -74,6 +81,7 @@ struct ForgeTonightSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Tonight's wind-down"
     static var description = IntentDescription("Opens Sleep on tonight.")
     static var openAppWhenRun: Bool = true
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.openTonight)
