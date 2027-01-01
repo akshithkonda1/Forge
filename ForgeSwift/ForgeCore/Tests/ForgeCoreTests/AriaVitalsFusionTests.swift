@@ -126,4 +126,16 @@ final class AriaVitalsFusionTests: XCTestCase {
             .workoutSevereBradycardia
         )
     }
+
+    func testReadingsAbovePlausibleRangeStayOutOfTheSafetyCheck() {
+        let ceiling = AriaWorkoutCardiacSafety.safeCeilingBPM(ageYears: 40)
+        let readings = series(Array(repeating: ceiling, count: 7) + [300], "Watch", .watch)
+        XCTAssertEqual(AriaVitalsFusion.latestRun(readings).map(\.bpm), Array(repeating: ceiling, count: 7))
+        XCTAssertNil(AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now))
+    }
+
+    func testFarFutureSampleDoesNotStayFresh() {
+        let readings = series([140, 141, 140, 40, 38, 36], "Watch", .watch, endingAgo: -3600)
+        XCTAssertNil(AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now))
+    }
 }

@@ -104,6 +104,8 @@ public enum AriaVitalsFusion {
     public static let maxGap: TimeInterval = 15
     /// Sources are compared only when their readings are this close in time.
     public static let liveWindow: TimeInterval = 30
+    /// A source clock this far ahead of the phone is still treated as current.
+    public static let futureSkew: TimeInterval = 30
 
     /// How many live workout readings the phone keeps for the safety check.
     public static let liveReadingLimit = 600
@@ -126,11 +128,13 @@ public enum AriaVitalsFusion {
         return merged
     }
 
-    /// One source's newest unbroken run, oldest first. Zeros are dropouts.
-    /// Every other positive reading stays, including values below `plausibleBPM`,
-    /// so a confirmed fall into that range can still reach the safety check.
+    /// One source's newest unbroken run, oldest first. Zeros are dropouts, and
+    /// values above `plausibleBPM` stay sensor faults. Positive readings below
+    /// that range still stay, so a confirmed fall into 1...19 can reach the
+    /// safety check.
     public static func latestRun(_ readings: [AriaHeartReading]) -> [AriaHeartReading] {
-        let valid = uniqued(readings.filter { $0.bpm > 0 }).sorted { $0.at < $1.at }
+        let valid = uniqued(readings.filter { $0.bpm > 0 && $0.bpm <= plausibleBPM.upperBound })
+            .sorted { $0.at < $1.at }
         guard var next = valid.last else { return [] }
         var run = [next]
         for reading in valid.dropLast().reversed() {
@@ -245,12 +249,16 @@ public enum AriaVitalsFusion {
             .sorted { $0[0].kind.rawValue < $1[0].kind.rawValue }
         for run in ordered {
             guard let last = run.last else { continue }
+            // A clock slightly ahead of the phone is current. A clock far ahead
+            // is left as-is, so `isFresh` still rejects it.
+            let sampledAt = last.at > now && last.at.timeIntervalSince(now) <= futureSkew
+                ? now
+                : last.at
             if let emergency = AriaWorkoutCardiacSafety.evaluate(
                 history: run.map(\.bpm),
                 ageYears: ageYears,
                 source: last.sourceName,
-                // A source clock slightly ahead of the phone must not look stale.
-                sampledAt: min(last.at, now),
+                sampledAt: sampledAt,
                 sessionID: sessionID,
                 now: now
             ) {
