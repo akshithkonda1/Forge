@@ -98,6 +98,7 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            LaunchFirstFrame.noteRootPresented()
             if leftoverPrep {
                 revealRoot = true
                 mountHome = true
