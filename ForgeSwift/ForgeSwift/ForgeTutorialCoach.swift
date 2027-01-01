@@ -11,6 +11,7 @@ struct ForgeTutorialCoach: View {
     @ObservedObject private var ariaService = AriaService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var appeared = false
 
     private var state: ForgeTutorial.State { store.session.mosaicTutorial }
@@ -36,18 +37,15 @@ struct ForgeTutorialCoach: View {
                     .accessibilityHint("Leaves the tour. You can replay it in Settings.")
                 }
 
-                if typeSize.isAccessibilitySize {
-                    // Big text scrolls inside the card, so the screen behind stays usable.
+                if scrollsChapterBody {
+                    // Big text and landscape scroll inside the card, so Next stays
+                    // on screen and the page behind stays usable.
                     ScrollView {
-                        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-                            ForgeTourPagePreview(beat: beat)
-                            textBlock
-                        }
+                        chapterBody
                     }
-                    .frame(maxHeight: ForgeLayout.tourTextMaxHeight)
+                    .frame(maxHeight: chapterBodyMaxHeight)
                 } else {
-                    ForgeTourPagePreview(beat: beat)
-                    textBlock
+                    chapterBody
                 }
 
                 ForgePrimaryButton(
@@ -80,6 +78,23 @@ struct ForgeTutorialCoach: View {
                 announceIfNew()
             }
         }
+    }
+
+    private var chapterBody: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            ForgeTourPagePreview(beat: beat)
+            textBlock
+        }
+    }
+
+    private var scrollsChapterBody: Bool {
+        typeSize.isAccessibilitySize || verticalSizeClass == .compact
+    }
+
+    private var chapterBodyMaxHeight: CGFloat {
+        verticalSizeClass == .compact
+            ? ForgeLayout.tourCompactBodyMaxHeight
+            : ForgeLayout.tourTextMaxHeight
     }
 
     private var textBlock: some View {

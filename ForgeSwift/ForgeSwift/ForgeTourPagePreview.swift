@@ -10,8 +10,7 @@ struct ForgeTourPagePreview: View {
     var body: some View {
         preview
             .padding(FDS.Spacing.sm)
-            .frame(maxWidth: .infinity)
-            .frame(height: 132)
+            .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: FDS.Radius.lg, style: .continuous)
                     .fill(Color.surface)
@@ -53,14 +52,9 @@ struct ForgeTourPagePreview: View {
             Text("TODAY")
                 .font(HomeType.micro)
                 .foregroundStyle(Color.textTertiary)
-            HStack(spacing: FDS.Spacing.sm) {
-                tessera("Sleep", lit: true)
-                tessera("Train", lit: true)
-                tessera("Water", lit: false)
-                tessera("Move", lit: true)
-            }
-            .padding(FDS.Spacing.xs)
-            .overlay(highlightStroke)
+            mosaicStrip
+                .padding(FDS.Spacing.xs)
+                .overlay(highlightStroke)
         }
     }
 
@@ -151,18 +145,12 @@ struct ForgeTourPagePreview: View {
 
     private var progressPreview: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
-            Text("THIS WEEK")
+            Text("TODAY’S MOSAIC")
                 .font(HomeType.micro)
                 .foregroundStyle(Color.textTertiary)
-            HStack(spacing: FDS.Spacing.xs) {
-                ForEach(0..<7, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: FDS.Radius.xs, style: .continuous)
-                        .fill(index == 5 ? Color.trackFill : Color.steel.opacity(0.55))
-                        .frame(height: 28)
-                }
-            }
-            .padding(FDS.Spacing.xs)
-            .overlay(highlightStroke)
+            mosaicStrip
+                .padding(FDS.Spacing.xs)
+                .overlay(highlightStroke)
         }
     }
 
@@ -272,16 +260,12 @@ struct ForgeTourPagePreview: View {
             .strokeBorder(Color.steel.opacity(0.7), lineWidth: ForgeUX.hairline)
     }
 
-    private func tessera(_ title: String, lit: Bool) -> some View {
-        VStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: FDS.Radius.sm, style: .continuous)
-                .fill(lit ? Color.steel.opacity(0.7) : Color.trackFill)
-                .frame(height: 28)
-            Text(title)
-                .font(HomeType.micro)
-                .foregroundStyle(Color.textTertiary)
-        }
-        .frame(maxWidth: .infinity)
+    /// The same five tesserae Home and Progress share: Sleep, Train, Water, Move, Habits.
+    private var mosaicStrip: some View {
+        ForgeMosaicStrip(
+            lit: [true, true, false, true, false],
+            size: 22
+        )
     }
 
     private func stageBar(_ color: Color, width: CGFloat) -> some View {
