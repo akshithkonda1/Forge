@@ -105,9 +105,32 @@ public enum AriaVitalsFusion {
     /// Sources are compared only when their readings are this close in time.
     public static let liveWindow: TimeInterval = 30
 
-    /// One source's newest unbroken run, oldest first, without dropouts.
+    /// How many live workout readings the phone keeps for the safety check.
+    public static let liveReadingLimit = 600
+
+    /// Merge a HealthKit batch into the live buffer: drop exact repeats, sort by
+    /// time, and keep the newest `limit` readings.
+    public static func mergedLiveReadings(
+        _ existing: [AriaHeartReading],
+        incoming: [AriaHeartReading],
+        limit: Int = liveReadingLimit
+    ) -> [AriaHeartReading] {
+        var merged = uniqued(existing + incoming)
+        merged.sort {
+            if $0.at != $1.at { return $0.at < $1.at }
+            return $0.sourceID < $1.sourceID
+        }
+        if merged.count > limit {
+            return Array(merged.suffix(limit))
+        }
+        return merged
+    }
+
+    /// One source's newest unbroken run, oldest first. Zeros are dropouts.
+    /// Every other positive reading stays, including values below `plausibleBPM`,
+    /// so a confirmed fall into that range can still reach the safety check.
     public static func latestRun(_ readings: [AriaHeartReading]) -> [AriaHeartReading] {
-        let valid = readings.filter { plausibleBPM.contains($0.bpm) }.sorted { $0.at < $1.at }
+        let valid = uniqued(readings.filter { $0.bpm > 0 }).sorted { $0.at < $1.at }
         guard var next = valid.last else { return [] }
         var run = [next]
         for reading in valid.dropLast().reversed() {
@@ -192,6 +215,14 @@ public enum AriaVitalsFusion {
         return "\(other.sourceName) says \(other.bpm) bpm and \(other.kind.howItMeasures): \(why)."
     }
 
+    private static func uniqued(_ readings: [AriaHeartReading]) -> [AriaHeartReading] {
+        var seen = Set<String>()
+        return readings.filter { reading in
+            let key = "\(reading.sourceID)|\(reading.at.timeIntervalSinceReferenceDate)|\(reading.bpm)"
+            return seen.insert(key).inserted
+        }
+    }
+
     private static func age(_ seconds: TimeInterval) -> String {
         let value = Int(seconds)
         if value < 90 { return "\(value) seconds" }
@@ -218,7 +249,8 @@ public enum AriaVitalsFusion {
                 history: run.map(\.bpm),
                 ageYears: ageYears,
                 source: last.sourceName,
-                sampledAt: last.at,
+                // A source clock slightly ahead of the phone must not look stale.
+                sampledAt: min(last.at, now),
                 sessionID: sessionID,
                 now: now
             ) {

@@ -78,4 +78,52 @@ final class AriaVitalsFusionTests: XCTestCase {
             + series([138, 139, 140, 141, 140, 139], "Watch", .watch)
         XCTAssertNotNil(AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now))
     }
+
+    func testRepeatedCopiesOfAShortHighStretchDoNotMeetTheEmergencyCount() {
+        let ceiling = AriaWorkoutCardiacSafety.safeCeilingBPM(ageYears: 40)
+        let short = series(Array(repeating: ceiling, count: 4), "Watch", .watch)
+        let doubled = short + short
+        XCTAssertEqual(AriaVitalsFusion.latestRun(doubled).map(\.bpm), Array(repeating: ceiling, count: 4))
+        XCTAssertNil(AriaVitalsFusion.emergency(doubled, ageYears: 40, sessionID: "s", now: now))
+    }
+
+    func testLiveBufferKeepsTheNewestReadingsWhenABatchArrivesOutOfOrder() {
+        let newestFirst = (0..<700).map { index in
+            AriaHeartReading(
+                bpm: 120,
+                at: now.addingTimeInterval(-Double(index)),
+                sourceID: "Watch",
+                sourceName: "Watch",
+                kind: .watch
+            )
+        }
+        let kept = AriaVitalsFusion.mergedLiveReadings([], incoming: newestFirst)
+        XCTAssertEqual(kept.count, 600)
+        XCTAssertEqual(kept.last?.at, now)
+        XCTAssertEqual(kept.first?.at, now.addingTimeInterval(-599))
+    }
+
+    func testResumedBatchDoesNotDuplicateReadingsAlreadyHeld() {
+        let held = series([140, 141, 142], "Watch", .watch)
+        let resumed = held + series([143], "Watch", .watch)
+        let merged = AriaVitalsFusion.mergedLiveReadings(held, incoming: resumed)
+        XCTAssertEqual(merged.map(\.bpm), [140, 141, 142, 143])
+    }
+
+    func testVeryLowPositiveReadingsStillReachTheSafetyCheck() {
+        let readings = series([140, 141, 140, 12, 11, 10], "Watch", .watch)
+        XCTAssertEqual(AriaVitalsFusion.latestRun(readings).map(\.bpm), [140, 141, 140, 12, 11, 10])
+        XCTAssertEqual(
+            AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now)?.kind,
+            .workoutSevereBradycardia
+        )
+    }
+
+    func testSlightlyFutureSampleStillAlerts() {
+        let readings = series([140, 141, 140, 40, 38, 36], "Watch", .watch, endingAgo: -2)
+        XCTAssertEqual(
+            AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now)?.kind,
+            .workoutSevereBradycardia
+        )
+    }
 }

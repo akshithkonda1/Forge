@@ -1309,7 +1309,7 @@ struct ActiveWorkoutView: View {
 
     private func applyLiveReadings(_ readings: [AriaHeartReading]) {
         guard store.workout.isWorkoutActive, let sessionID = WorkoutCardiacSession.current() else { return }
-        liveReadings = Array((liveReadings + readings).suffix(600))
+        liveReadings = AriaVitalsFusion.mergedLiveReadings(liveReadings, incoming: readings)
         AriaCardiacEmergencyCoordinator.considerWorkoutReadings(
             liveReadings,
             ageYears: store.profile.userProfile.age,
