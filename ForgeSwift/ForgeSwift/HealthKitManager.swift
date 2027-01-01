@@ -316,6 +316,14 @@ class HealthKitManager: ObservableObject {
     @Published var clinicalSummary: ClinicalRecordsSummary?
     
     @Published var loggedMeals: [MealLog] = []
+    /// False until the off-main meal load has merged. A persist in that window
+    /// must keep meals already on disk.
+    var mealsHydrationFinished = false
+    /// Serializes meal reads, writes, and stale deletes.
+    nonisolated static let mealsStoreQueue = DispatchQueue(label: "forge.health.meals.store")
+    /// Test hook. Nil in production. Called after a stale decode decides to
+    /// delete and before the delete, so a test can land a newer persist first.
+    nonisolated(unsafe) static var mealsBeforeStaleDeleteForTests: (() -> Void)?
     /// Today's dietary-water samples, newest first. HealthKit is the ledger —
     /// Forge-authored drinks and Watch/other-app drinks live in the same list.
     @Published var todayWaterLogs: [WaterLog] = []
@@ -401,12 +409,23 @@ class HealthKitManager: ObservableObject {
         async let stats = HealthTodayCache.loadOffMain()
         let loadedMeals = await meals
         let loadedStats = await stats
-        if loggedMeals.isEmpty {
-            loggedMeals = loadedMeals
-        }
+        loggedMeals = Self.mergeMeals(loaded: loadedMeals, loggedDuringHydration: loggedMeals)
+        mealsHydrationFinished = true
+        persistMeals()
         if todayStats == nil {
             todayStats = loadedStats
         }
+    }
+
+    /// Disk meals first, then meals logged while the load was in flight.
+    /// The same id is kept once.
+    nonisolated static func mergeMeals(loaded: [MealLog], loggedDuringHydration: [MealLog]) -> [MealLog] {
+        var seen = Set<UUID>()
+        var merged: [MealLog] = []
+        for meal in loaded + loggedDuringHydration where seen.insert(meal.id).inserted {
+            merged.append(meal)
+        }
+        return merged
     }
 
     

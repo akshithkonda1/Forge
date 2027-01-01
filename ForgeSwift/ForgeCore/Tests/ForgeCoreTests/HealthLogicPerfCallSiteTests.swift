@@ -292,6 +292,31 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         )
     }
 
+    func testMealHydrationMergesAndDoesNotDeleteANewerPersist() throws {
+        let manager = try Self.loadAppSource("HealthKitManager.swift")
+        let hydrate = Self.slice(manager, from: "func hydratePersistedStateOffMain()", until: "func isHealthDataAvailable()")
+        XCTAssertFalse(hydrate.isEmpty, "hydratePersistedStateOffMain must be readable")
+        XCTAssertFalse(
+            hydrate.contains("if loggedMeals.isEmpty"),
+            "Hydration must merge loaded meals with meals logged during the load"
+        )
+        XCTAssertTrue(
+            hydrate.contains("mergeMeals") || manager.contains("mergeMeals"),
+            "Loaded meals and meals logged during hydration must be de-duplicated by id"
+        )
+
+        let logging = try Self.loadAppSource("HealthKitManager+Logging.swift")
+        XCTAssertTrue(
+            logging.contains("mealsHydrationFinished") || logging.contains("mergeMeals"),
+            "persistMeals must not write only the in-memory meals before hydration finishes"
+        )
+        let decode = Self.slice(logging, from: "static func decodePersistedMeals", until: "func persistMeals")
+        XCTAssertTrue(
+            decode.contains("mealsStoreQueue") || decode.contains("stillStale") || decode.contains("observedMeals"),
+            "A stale meals decode must not delete a newer persist"
+        )
+    }
+
     func testAppStoreReadinessDoesNotTrapOnHealthIntCasts() throws {
         let source = try Self.loadAppSource("AppStore+Readiness.swift")
         let traps = [
