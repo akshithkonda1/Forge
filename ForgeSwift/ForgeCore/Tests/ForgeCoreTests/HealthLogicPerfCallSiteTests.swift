@@ -29,6 +29,24 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         XCTAssertTrue(source.contains("Task.detached"), "Off-main cache I/O must leave the calling actor")
     }
 
+    func testConsecutiveWorkoutStreakReusesSharedDateParsers() throws {
+        let source = try Self.loadAppSource("AppStore+Workout.swift")
+        let body = Self.slice(
+            source,
+            from: "nonisolated static func consecutiveWorkoutStreak",
+            until: "func updatePersonalRecord"
+        )
+        XCTAssertFalse(body.isEmpty, "consecutiveWorkoutStreak must be readable")
+        XCTAssertFalse(
+            body.contains("ISO8601DateFormatter()"),
+            "Train streak must not build ISO8601 parsers on every daily refresh"
+        )
+        XCTAssertTrue(
+            body.contains("WorkoutHistoryDate.parse") || body.contains("WorkoutHistoryWindow.parseDate"),
+            "Train streak must reuse the shared workout-history parsers"
+        )
+    }
+
     func testAriaContextStoreDoesNotTrapOnHealthIntCasts() throws {
         let source = try Self.loadAppSource("Services/AriaContextStore.swift")
         let traps = [

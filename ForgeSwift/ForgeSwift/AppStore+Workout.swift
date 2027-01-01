@@ -261,20 +261,9 @@ extension AppStore {
     /// Pure. `nonisolated` so the daily-refresh compute can run it off the main actor.
     nonisolated static func consecutiveWorkoutStreak(_ history: [WorkoutHistory], now: Date = Date()) -> Int {
         let cal = Calendar.current
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate, .withInternetDateTime, .withFractionalSeconds]
-        let dayFormatter = ISO8601DateFormatter()
-        dayFormatter.formatOptions = [.withFullDate]
 
         func dayStart(_ raw: String) -> Date? {
-            if let date = formatter.date(from: raw) ?? dayFormatter.date(from: String(raw.prefix(10))) {
-                return cal.startOfDay(for: date)
-            }
-            if raw.count >= 10 {
-                return WorkoutHistoryDate.dayKey(String(raw.prefix(10)), calendar: cal)
-                    .map { cal.startOfDay(for: $0) }
-            }
-            return nil
+            WorkoutHistoryWindow.parseDate(raw, calendar: cal).map { cal.startOfDay(for: $0) }
         }
 
         let days = Set(history.compactMap { dayStart($0.date) })
