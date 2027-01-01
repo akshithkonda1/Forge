@@ -321,6 +321,8 @@ class HealthKitManager: ObservableObject {
     @Published var todayWaterLogs: [WaterLog] = []
     @Published var weeklyWaterMilliliters: [DailyWaterTotal] = []
     @Published var todayWaterMilliliters: Double = 0
+    /// Joins overlapping hydration refreshes so one water log fetches once.
+    let hydrationRefresh = InFlightCoalescer()
 
     /// Remembered Test-Ready water so a later empty HealthKit refresh does
     /// not wipe the ForgeCore pack on a simulator.

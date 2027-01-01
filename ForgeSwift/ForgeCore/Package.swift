@@ -320,6 +320,7 @@ let package = Package(
                 "WarmUpPlanTests.swift",
                 "WarmUpSessionTests.swift",
                 "SiriShortcutsTests.swift",
+                "HydrationWeekWindowTests.swift",
                 "CooldownPlanTests.swift",
                 "DayTimelineTests.swift",
                 "WeeklyLookBackTests.swift",

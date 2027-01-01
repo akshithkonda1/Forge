@@ -103,6 +103,12 @@ extension HealthKitManager: CycleHealthKitWriting {
     }
 
     func refreshHydration() async {
+        await hydrationRefresh.run { [weak self] in
+            await self?.performHydrationRefresh()
+        }
+    }
+
+    private func performHydrationRefresh() async {
         await fetchTodayWaterLogs()
         await fetchWeeklyWater()
         await fetchTodayStats()
@@ -179,15 +185,39 @@ extension HealthKitManager: CycleHealthKitWriting {
             return
         }
         let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        var days: [DailyWaterTotal] = []
-        for offset in stride(from: 6, through: 0, by: -1) {
-            guard let start = calendar.date(byAdding: .day, value: -offset, to: today),
-                  let end = calendar.date(byAdding: .day, value: 1, to: start) else { continue }
-            let liters = await fetchDietaryValue(.dietaryWater, unit: .liter(), from: start, to: end) ?? 0
-            days.append(DailyWaterTotal(date: start, milliliters: liters * 1_000))
+        let starts = HydrationWeekWindow.dayStarts(now: Date(), calendar: calendar)
+        guard let first = starts.first,
+              let last = starts.last,
+              let end = HydrationWeekWindow.dayEnd(start: last, calendar: calendar) else {
+            weeklyWaterMilliliters = []
+            return
         }
-        weeklyWaterMilliliters = days
+        // One collection query, daily buckets, same [startOfDay, nextDay)
+        // windows and `.strictStartDate` predicate as the old seven queries.
+        let waterType = HKQuantityType(.dietaryWater)
+        let predicate = HKQuery.predicateForSamples(withStart: first, end: end, options: .strictStartDate)
+        let byDay: [Date: Double] = await withCheckedContinuation { continuation in
+            let query = HKStatisticsCollectionQuery(
+                quantityType: waterType,
+                quantitySamplePredicate: predicate,
+                options: .cumulativeSum,
+                anchorDate: first,
+                intervalComponents: DateComponents(day: 1)
+            )
+            query.initialResultsHandler = { _, collection, _ in
+                var totals: [Date: Double] = [:]
+                collection?.enumerateStatistics(from: first, to: end) { statistics, _ in
+                    let day = calendar.startOfDay(for: statistics.startDate)
+                    let liters = statistics.sumQuantity()?.doubleValue(for: .liter()) ?? 0
+                    totals[day] = liters * 1_000
+                }
+                continuation.resume(returning: totals)
+            }
+            healthStore.execute(query)
+        }
+        weeklyWaterMilliliters = starts.map { start in
+            DailyWaterTotal(date: start, milliliters: byDay[start] ?? 0)
+        }
     }
 
     func fetchMindfulMinutes(from start: Date, to end: Date) async -> Double {

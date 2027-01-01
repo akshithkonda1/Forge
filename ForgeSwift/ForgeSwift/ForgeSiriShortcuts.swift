@@ -11,9 +11,6 @@ import ForgeCore
 // reach places a link already reaches. Starting a workout deliberately stops at
 // Train: a session begins with the person's own tap, after the warm-up.
 //
-// Every intent requires the phone to be unlocked: they queue a water write,
-// send a prompt as the signed-in person, or read health numbers aloud.
-//
 // This file is for the iPhone app target only. The Watch target has its own
 // `AppShortcutsProvider`; two providers for one bundle would duplicate phrases.
 
@@ -22,11 +19,28 @@ private func leaveRoute(_ route: SiriRoute) {
     NotificationCenter.default.post(name: PendingSiriRoute.storedNotification, object: nil)
 }
 
+/// Hands a waiting Siri route to the existing deep-link handler.
+/// UserDefaults and JSON stay off the first-frame main-thread path:
+/// wait for first paint, then consume on a background queue.
+enum SiriRoutePickup {
+    @MainActor
+    static func deliver(to store: AppStore) async {
+        // Keep the route while signed out. Consuming here would drop it
+        // before sign-in, and handleDeepLink would refuse the work anyway.
+        guard store.session.isAuthenticated else { return }
+        guard store.session.isOnboarded, !store.needsForgePrep else { return }
+        await LaunchFirstFrame.afterPaint()
+        guard store.session.isAuthenticated else { return }
+        guard store.session.isOnboarded, !store.needsForgePrep else { return }
+        guard let route = await PendingSiriRoute.consumeOffMain() else { return }
+        store.handleDeepLink(route)
+    }
+}
+
 struct ForgeLogWaterSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Log a glass of water"
     static var description = IntentDescription("Opens Forge and adds one glass to today's water.")
     static var openAppWhenRun: Bool = true
-    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.logWater)
@@ -38,7 +52,6 @@ struct ForgeOpenWorkoutSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Open today's workout"
     static var description = IntentDescription("Opens Train on today's plan. You start it yourself.")
     static var openAppWhenRun: Bool = true
-    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.openTodaysWorkout)
@@ -51,10 +64,14 @@ struct ForgeReadinessSiriIntent: AppIntent {
     static var description = IntentDescription("Tells you today's readiness, from what Forge already knows.")
     /// Answers out loud when it has a recent number; opens Forge only when it does not.
     static var openAppWhenRun: Bool = false
+    /// Speaks readiness and sleep, so the phone must be unlocked first.
+    /// Apple's AppIntent requirement is `static var authenticationPolicy`.
+    /// Akshith can relax this if a lock-screen answer is wanted.
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        if let line = SiriReadinessAnswer.line(snapshot: HomeWidgetSnapshotStore.load()) {
+        // App Group read + decode off the intent thread. No HealthKit, no network.
+        if let line = await SiriReadinessAnswer.spokenLineOffMain() {
             return .result(dialog: IntentDialog(LocalizedStringResource(stringLiteral: line)))
         }
         leaveRoute(.openTonight)
@@ -66,7 +83,6 @@ struct ForgeAskARIASiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Ask ARIA"
     static var description = IntentDescription("Opens ARIA with your question already asked.")
     static var openAppWhenRun: Bool = true
-    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Question", requestValueDialog: "What do you want to ask ARIA?")
     var question: String
@@ -81,7 +97,6 @@ struct ForgeTonightSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Tonight's wind-down"
     static var description = IntentDescription("Opens Sleep on tonight.")
     static var openAppWhenRun: Bool = true
-    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.openTonight)

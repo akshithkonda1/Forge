@@ -46,7 +46,6 @@ extension AppStore {
         guard pending > 0 else { return }
         do {
             try await HealthKitManager.shared.logWater(milliliters: pending)
-            await HealthKitManager.shared.refreshHydration()
             publishHomeWidgets()
             if openHydrationOnSuccess {
                 navigation.pendingHydrationOpen = true
@@ -227,7 +226,6 @@ extension AppStore {
             // Reliability explains a glass that never landed.
             ReliabilityLog.noteFailure(.healthKit, .healthWrite, error: error)
         }
-        await HealthKitManager.shared.refreshHydration()
         publishHomeWidgets()
     }
 
@@ -235,6 +233,10 @@ extension AppStore {
     /// caller can leave the app where it was rather than guessing.
     @discardableResult
     func handleDeepLink(_ url: URL) -> Bool {
+        // Signed-out: do not log water, open ARIA, or follow any other
+        // forge:// route. Siri pickup leaves PendingSiriRoute in place so
+        // the same link can be delivered once after sign-in.
+        guard session.isAuthenticated else { return false }
         guard url.scheme?.lowercased() == "forge" else { return false }
         // forge://cycle/sharing  →  host "cycle", first path component "sharing"
         let segments = ([url.host] + url.pathComponents.filter { $0 != "/" })
