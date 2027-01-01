@@ -165,7 +165,7 @@ final class BiometricsObserveService {
                 metric: sample.metric.rawValue,
                 value: sample.value,
                 unit: sample.unit,
-                timestamp: ISO8601DateFormatter().string(from: sample.start),
+                timestamp: ForgeDates.iso8601(from: sample.start),
                 source: sample.source
             )
         }
@@ -240,7 +240,7 @@ final class BiometricsObserveService {
             }
         }
         for night in store.health.sleepData where night.totalHours > 0 {
-            let start = ISO8601DateFormatter().date(from: night.date) ?? Date()
+            let start = ForgeDates.parse(night.date) ?? Date()
             incoming.append(HealthIngestSample(
                 metric: .sleep, value: night.totalHours * 60, unit: "min",
                 start: start, source: "apple-health"
@@ -294,7 +294,7 @@ final class BiometricsObserveService {
             }
         case "sleep":
             if let night = store.health.sleepData.first(where: { $0.totalHours > 0 }) {
-                let start = ISO8601DateFormatter().date(from: night.date) ?? Date()
+                let start = ForgeDates.parse(night.date) ?? Date()
                 return [HealthIngestSample(metric: .sleep, value: night.totalHours * 60, unit: "min", start: start, source: "apple-health")]
             }
             if let day = hk.weeklyTrends.first(where: { $0.sleepHours > 0 }) {
@@ -345,7 +345,7 @@ final class BiometricsObserveService {
         default: metric = nil
         }
         guard let metric, payload.value > 0 else { return nil }
-        let start = payload.timestamp.flatMap { ISO8601DateFormatter().date(from: $0) } ?? Date()
+        let start = payload.timestamp.flatMap { ForgeDates.parse($0) } ?? Date()
         return HealthIngestSample(
             metric: metric,
             value: payload.value,

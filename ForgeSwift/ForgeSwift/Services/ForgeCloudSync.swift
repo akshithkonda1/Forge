@@ -6,6 +6,13 @@ import ForgeCore
 @MainActor
 final class ForgeCloudSync {
     static let shared = ForgeCloudSync()
+    private static let sharedISO: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+    private static let sharedDecoder = JSONDecoder()
+    private static let sharedEncoder = JSONEncoder()
 
     private init() {}
 
@@ -43,8 +50,7 @@ final class ForgeCloudSync {
 
     static func healthMetrics(from store: AppStore) -> [CloudHealthMetric] {
         var samples: [(type: String, value: Double, unit: String?, timestamp: String?, source: String?)] = []
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
+        let iso = sharedISO
 
         for day in HealthKitManager.shared.weeklyTrends {
             let stamp = iso.string(from: day.date)
@@ -107,14 +113,14 @@ final class ForgeCloudSync {
     private func get<T: Decodable>(_ path: String) async throws -> T {
         let request = try makeRequest(path: path, method: "GET", body: Optional<Data>.none)
         let (data, _) = try await ForgeAPI.send(request)
-        return try JSONDecoder().decode(T.self, from: data)
+        return try Self.sharedDecoder.decode(T.self, from: data)
     }
 
     private func post<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
-        let encoded = try JSONEncoder().encode(body)
+        let encoded = try Self.sharedEncoder.encode(body)
         let request = try makeRequest(path: path, method: "POST", body: encoded)
         let (data, _) = try await ForgeAPI.send(request)
-        return try JSONDecoder().decode(T.self, from: data)
+        return try Self.sharedDecoder.decode(T.self, from: data)
     }
 
     private func makeRequest(path: String, method: String, body: Data?) throws -> URLRequest {

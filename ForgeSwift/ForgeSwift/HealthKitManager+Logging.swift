@@ -7,17 +7,24 @@ import ForgeCore
 extension HealthKitManager: CycleHealthKitWriting {
 
     func loadPersistedMeals() {
+        loggedMeals = Self.decodePersistedMeals(
+            mealsKey: mealsStorageKey,
+            dateKey: mealsStorageDateKey
+        )
+    }
+
+    /// UserDefaults + JSON decode. Safe to call off the main actor.
+    nonisolated static func decodePersistedMeals(mealsKey: String, dateKey: String) -> [MealLog] {
         let calendar = Calendar.current
-        let savedDay = UserDefaults.standard.object(forKey: mealsStorageDateKey) as? Date
+        let savedDay = UserDefaults.standard.object(forKey: dateKey) as? Date
         if let savedDay, calendar.isDateInToday(savedDay),
-           let data = UserDefaults.standard.data(forKey: mealsStorageKey),
+           let data = UserDefaults.standard.data(forKey: mealsKey),
            let meals = try? JSONDecoder().decode([MealLog].self, from: data) {
-            loggedMeals = meals
-        } else {
-            loggedMeals = []
-            UserDefaults.standard.set(Date(), forKey: mealsStorageDateKey)
-            UserDefaults.standard.removeObject(forKey: mealsStorageKey)
+            return meals
         }
+        UserDefaults.standard.set(Date(), forKey: dateKey)
+        UserDefaults.standard.removeObject(forKey: mealsKey)
+        return []
     }
 
     private func persistMeals() {

@@ -50,7 +50,7 @@ extension HealthKitManager {
                     return
                 }
                 let value = sample.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
-                continuation.resume(returning: Int(value))
+                continuation.resume(returning: value.forgeTruncatedInt)
             }
             healthStore.execute(query)
         }
@@ -74,7 +74,7 @@ extension HealthKitManager {
                     return
                 }
                 let calories = sum.doubleValue(for: .kilocalorie())
-                continuation.resume(returning: Int(calories))
+                continuation.resume(returning: calories.forgeTruncatedInt)
             }
             healthStore.execute(query)
         }
@@ -98,7 +98,7 @@ extension HealthKitManager {
                     return
                 }
                 let steps = sum.doubleValue(for: .count())
-                continuation.resume(returning: Int(steps))
+                continuation.resume(returning: steps.forgeTruncatedInt)
             }
             healthStore.execute(query)
         }
@@ -108,7 +108,9 @@ extension HealthKitManager {
         let sleepType = HKCategoryType(.sleepAnalysis)
         
         let now = Date()
-        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now)!
+        guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now) else {
+            return nil
+        }
         let predicate = HKQuery.predicateForSamples(withStart: yesterday, end: now, options: .strictStartDate)
         
         let sortDescriptor = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
@@ -253,7 +255,7 @@ extension HealthKitManager {
             date: Date(),
             steps: activityValues.0 ?? 0,
             activeCalories: activityValues.1 ?? 0,
-            basalCalories: Int(activityValues.2 ?? 0),
+            basalCalories: (activityValues.2 ?? 0).forgeTruncatedInt,
             totalCalories: performanceValues.5?.calories ?? 0,
             distanceWalkingRunningMeters: activityValues.3 ?? 0,
             distanceCyclingMeters: activityValues.4 ?? 0,
@@ -289,7 +291,7 @@ extension HealthKitManager {
         lastTodayStatsAt = Date()
         if let todayStats {
             // Next launch shows these at once while it gathers fresh ones.
-            HealthTodayCache.save(todayStats)
+            HealthTodayCache.saveOffMain(todayStats)
         }
         // RMSSD is ingested on its own BodyModel track. `todayStats.hrv` stays
         // SDNN from `fetchTodayHRV` — never overwritten with RMSSD.
@@ -407,7 +409,7 @@ extension HealthKitManager {
                     return
                 }
                 let value = sample.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
-                continuation.resume(returning: Int(value))
+                continuation.resume(returning: value.forgeTruncatedInt)
             }
             healthStore.execute(query)
         }
@@ -454,7 +456,7 @@ extension HealthKitManager {
         
         if nutritionValues.0 != nil || nutritionValues.1 != nil || nutritionValues.2 != nil || nutritionValues.3 != nil || nutritionValues.4 != nil || nutritionValues.5 != nil || nutritionValues.6 != nil || nutritionValues.7 != nil {
             return (
-                Int(nutritionValues.0 ?? 0),
+                (nutritionValues.0 ?? 0).forgeTruncatedInt,
                 nutritionValues.1 ?? 0,
                 nutritionValues.2 ?? 0,
                 nutritionValues.3 ?? 0,
@@ -495,7 +497,7 @@ extension HealthKitManager {
                     return
                 }
                 let steps = sum.doubleValue(for: .count())
-                continuation.resume(returning: Int(steps))
+                continuation.resume(returning: steps.forgeTruncatedInt)
             }
             healthStore.execute(query)
         }
@@ -516,7 +518,7 @@ extension HealthKitManager {
                     return
                 }
                 let calories = sum.doubleValue(for: .kilocalorie())
-                continuation.resume(returning: Int(calories))
+                continuation.resume(returning: calories.forgeTruncatedInt)
             }
             healthStore.execute(query)
         }
@@ -702,10 +704,10 @@ extension HealthKitManager {
             return SleepNightSample(
                 date: date,
                 totalHours: totalHours,
-                deepMinutes: Int(deep / 60),
-                remMinutes: Int(rem / 60),
-                lightMinutes: Int(light / 60),
-                awakeMinutes: Int(awake / 60),
+                deepMinutes: (deep / 60).forgeTruncatedInt,
+                remMinutes: (rem / 60).forgeTruncatedInt,
+                lightMinutes: (light / 60).forgeTruncatedInt,
+                awakeMinutes: (awake / 60).forgeTruncatedInt,
                 onset: asleepSamples.map(\.startDate).min(),
                 wake: asleepSamples.map(\.endDate).max()
             )

@@ -1,6 +1,9 @@
 import Foundation
 import Combine
 import ForgeCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Local persistent context + live domain assembly for ARIA v1.1.
 @MainActor
@@ -21,6 +24,10 @@ final class AriaContextStore: ObservableObject {
     /// Serial, so memory-file writes land in the order they were queued and
     /// `eraseForAccountDeletion()` can wait for every earlier write before deleting.
     private let memoryWriteQueue = DispatchQueue(label: "forge.aria.contextMemory.write", qos: .utility)
+    /// Serial context writes. Encode happens here, off the main actor, and a
+    /// generation stamp drops any snapshot that is no longer the latest.
+    private let contextWriteQueue = DispatchQueue(label: "forge.aria.context.write", qos: .utility)
+    private let contextWriteState = ContextWriteState()
 
     private init() {
         if let data = defaults.data(forKey: storageKey),
@@ -30,6 +37,33 @@ final class AriaContextStore: ObservableObject {
             context = AriaContext(userId: Self.stableUserId())
         }
         memory = AriaContextMemoryStore.load()
+        observeSuspensionFlush()
+    }
+
+    /// Encode stays off the main actor. A background or terminate flush writes
+    /// the latest snapshot before suspension, so a kill after that point keeps it.
+    private func observeSuspensionFlush() {
+        #if canImport(UIKit)
+        let center = NotificationCenter.default
+        center.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.flushPendingContextWrites()
+        }
+        center.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.flushPendingContextWrites()
+        }
+        #endif
+    }
+
+    func flushPendingContextWrites() {
+        contextWriteQueue.sync {}
     }
 
     static func stableUserId() -> String {
@@ -44,7 +78,7 @@ final class AriaContextStore: ObservableObject {
     private static func clockLabel(_ hour: Double) -> String {
         var wrapped = hour.truncatingRemainder(dividingBy: 24)
         if wrapped < 0 { wrapped += 24 }
-        let h = Int(wrapped)
+        let h = wrapped.forgeTruncatedInt
         let m = ((wrapped - Double(h)) * 60).forgeRoundedInt
         if m >= 60 {
             return String(format: "%02d:%02d", (h + 1) % 24, 0)
@@ -59,7 +93,10 @@ final class AriaContextStore: ObservableObject {
     /// observed payloads. The memory file is deleted on the write queue after
     /// every save already queued, so none of them can write the old memory back.
     func eraseForAccountDeletion() {
-        defaults.removeObject(forKey: storageKey)
+        contextWriteState.bump()
+        contextWriteQueue.sync {
+            defaults.removeObject(forKey: storageKey)
+        }
         defaults.removeObject(forKey: userIdKey)
         defaults.removeObject(forKey: continuityKey)
         defaults.removeObject(forKey: AriaDreamJournal.storageKey)
@@ -687,7 +724,7 @@ final class AriaContextStore: ObservableObject {
         if let day = snap.dayInCycle {
             tags.append("cycle_day:\(day)")
         }
-        tags.append("cycle:confidence:\(Int(snap.confidence * 100))")
+        tags.append("cycle:confidence:\((snap.confidence * 100).forgeTruncatedInt)")
         tags.append("cycle:quality:\(snap.dataQuality)")
         tags.append("cycle:data_grade:\(MenstrualHealthStore.shared.lastEvaluation.qualityGrade.rawValue)")
         // Explicit privacy contract in context so any processor sees the boundary.
@@ -804,7 +841,7 @@ final class AriaContextStore: ObservableObject {
         }
         tags.append("partner_cycle:rel:\(active.0.settings.relationshipLabel.lowercased().replacingOccurrences(of: " ", with: "_"))")
         tags.append("partner_cycle:role:\(role.rawValue)")
-        tags.append("partner_cycle:confidence:\(Int(snap.confidence * 100))")
+        tags.append("partner_cycle:confidence:\((snap.confidence * 100).forgeTruncatedInt)")
         tags.append("partner_cycle:stage:\(snap.stage.rawValue)")
         if snap.periodEndConfirmed {
             tags.append("partner_cycle:period_confirmed_finished")
@@ -1038,12 +1075,12 @@ final class AriaContextStore: ObservableObject {
         tags.append(contentsOf: PeopleDirectoryStore.load().ariaTags)
 
         if let stats {
-            tags.append("protein:\(Int(stats.protein))g")
+            tags.append("protein:\(stats.protein.forgeTruncatedInt)g")
             tags.append("steps:\(stats.steps)")
             let glasses = stats.water.forgeRoundedInt
-            let need = Int(HydrationEngine.glasses(
+            let need = HydrationEngine.glasses(
                 fromMilliliters: HydrationEngine.targetMilliliters(weightKilograms: nil)
-            ).rounded())
+            ).forgeRoundedInt
             tags.append("hydration:\(glasses)/\(need)")
             if stats.hrv > 0, stats.hrv < 40 { tags.append("recovery:low") }
             if stats.protein < 120 { tags.append("protein:deficit") }
@@ -1066,7 +1103,7 @@ final class AriaContextStore: ObservableObject {
             guard sleepNights.count >= 3 else { return nil }
             let hours = sleepNights.prefix(7).map { $0.totalHours }
             guard let maxH = hours.max(), let minH = hours.min() else { return nil }
-            return Int((maxH - minH) * 60)
+            return ((maxH - minH) * 60).forgeTruncatedInt
         }()
         let habitSignals = HabitSignals(
             sleepAverage: metrics.sleepAverage,
@@ -1301,10 +1338,27 @@ final class AriaContextStore: ObservableObject {
     }
 
     func persist() {
-        if let data = try? JSONEncoder().encode(context) {
-            defaults.set(data, forKey: storageKey)
+        let generation = contextWriteState.bump()
+        let snapshot = context
+        let key = storageKey
+        let defaults = self.defaults
+        let state = contextWriteState
+        let write = {
+            guard let data = try? JSONEncoder().encode(snapshot) else {
+                DispatchQueue.main.async {
+                    ReliabilityLog.noteFailure(.persistence, .ariaContextSave, kind: .encoding)
+                }
+                return
+            }
+            // A newer persist, or an erase, owns the file. Drop this snapshot
+            // rather than writing a torn or stale copy over it.
+            guard state.isCurrent(generation) else { return }
+            defaults.set(data, forKey: key)
+        }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            contextWriteQueue.sync(execute: write)
         } else {
-            ReliabilityLog.noteFailure(.persistence, .ariaContextSave, kind: .encoding)
+            contextWriteQueue.async(execute: write)
         }
         persistMemory()
     }
@@ -1315,6 +1369,29 @@ final class AriaContextStore: ObservableObject {
             let compacted = AriaContextMemory.compact(snap)
             _ = AriaContextMemoryStore.save(compacted)
         }
+    }
+}
+
+/// Generation stamp for ARIA context writes. Main actor bumps it; the serial
+/// write queue reads it so only the latest snapshot is stored.
+private final class ContextWriteState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation: UInt64 = 0
+
+    @discardableResult
+    func bump() -> UInt64 {
+        lock.lock()
+        generation &+= 1
+        let value = generation
+        lock.unlock()
+        return value
+    }
+
+    func isCurrent(_ value: UInt64) -> Bool {
+        lock.lock()
+        let current = generation == value
+        lock.unlock()
+        return current
     }
 }
 
