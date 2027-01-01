@@ -377,6 +377,39 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         )
     }
 
+    func testLaunchConfigureDefersContextPersistUntilFirstFrame() throws {
+        let source = try Self.loadAppSource("Services/AriaContextStore.swift")
+        let configure = Self.slice(source, from: "func configure(userId:", until: "func buildARIAContext")
+        XCTAssertFalse(configure.isEmpty, "AriaContextStore.configure must be readable")
+        XCTAssertTrue(
+            configure.contains("if launchPersistReleased") && configure.contains("deferLaunchContextPersist()"),
+            "Launch configure must hold the context write until the first-frame signal"
+        )
+        let release = Self.slice(source, from: "func releaseLaunchPersistAfterFirstFrame()", until: "func configure(")
+        XCTAssertTrue(
+            release.contains("launchPersistReleased"),
+            "The first-frame release must run the deferred persist only once"
+        )
+        XCTAssertFalse(
+            release.contains("asyncAfter") || release.contains("Timer") || release.contains("Task.sleep"),
+            "The deferred persist must be triggered by the first-frame signal, not a timer"
+        )
+        XCTAssertTrue(
+            source.contains("didBecomeActiveNotification") && source.contains("releaseLaunchPersistAfterFirstFrame()"),
+            "Scene activation must release the deferred launch persist"
+        )
+        let content = try Self.loadAppSource("ContentView.swift")
+        XCTAssertTrue(
+            content.contains("releaseLaunchPersistAfterFirstFrame()"),
+            "The first ContentView appearance must release the deferred launch persist"
+        )
+        let flush = Self.slice(source, from: "func flushPendingContextWrites", until: "static func stableUserId()")
+        XCTAssertTrue(
+            flush.contains("launchPersistDeferred"),
+            "A background or terminate flush must still write a launch persist that has not been released"
+        )
+    }
+
     func testMealHydrationTestLogsWhileLoadIsSuspended() throws {
         let manager = try Self.loadAppSource("HealthKitManager.swift")
         XCTAssertTrue(

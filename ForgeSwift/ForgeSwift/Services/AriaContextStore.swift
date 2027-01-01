@@ -35,6 +35,15 @@ final class AriaContextStore: ObservableObject {
     /// Last context snapshot queued for disk. Kept if a flush encode fails.
     private var lastGoodPendingContext: AriaContext?
     private static let contextPersistDebounce: TimeInterval = 0.05
+    /// Launch `configure` updates memory immediately and holds the disk write
+    /// until the first frame or scene activation, so that encode cannot overlap
+    /// the first render. A flush before that signal still writes.
+    private var launchPersistReleased = false
+    private var launchPersistDeferred = false
+    #if DEBUG
+    nonisolated(unsafe) static var launchPersistSignalForTests: (() -> Void)?
+    nonisolated(unsafe) static var contextWriteLandedForTests: (() -> Void)?
+    #endif
 
     private init() {
         if let data = defaults.data(forKey: storageKey),
@@ -52,6 +61,13 @@ final class AriaContextStore: ObservableObject {
     private func observeSuspensionFlush() {
         #if canImport(UIKit)
         let center = NotificationCenter.default
+        center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.releaseLaunchPersistAfterFirstFrame()
+        }
         center.addObserver(
             forName: UIApplication.willResignActiveNotification,
             object: nil,
@@ -102,7 +118,11 @@ final class AriaContextStore: ObservableObject {
         contextWriteQueue.sync {
             guard state.isCurrent(generation) else { return }
             defaults.set(data, forKey: key)
+            #if DEBUG
+            Self.contextWriteLandedForTests?()
+            #endif
         }
+        launchPersistDeferred = false
         contextWritePending = false
         let memorySnapshot = memory
         memoryWriteQueue.sync {
@@ -145,6 +165,7 @@ final class AriaContextStore: ObservableObject {
         memoryWritePending = false
         lastGoodPendingContext = nil
         contextWriteState.bump()
+        launchPersistDeferred = false
         contextWriteQueue.sync {
             defaults.removeObject(forKey: storageKey)
         }
@@ -163,13 +184,44 @@ final class AriaContextStore: ObservableObject {
         }
     }
 
+    /// First ContentView appearance or scene activation. Runs once.
+    func releaseLaunchPersistAfterFirstFrame() {
+        guard !launchPersistReleased else { return }
+        launchPersistReleased = true
+        #if DEBUG
+        Self.launchPersistSignalForTests?()
+        #endif
+        guard launchPersistDeferred else { return }
+        launchPersistDeferred = false
+        persist()
+    }
+
+    #if DEBUG
+    func resetLaunchPersistDeferralForTests() {
+        launchPersistReleased = false
+        launchPersistDeferred = false
+    }
+    #endif
+
     func configure(userId: String? = nil) {
         let trimmed = userId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolved = trimmed.isEmpty ? Self.stableUserId() : trimmed
         guard context.userId != resolved else { return }
         context.userId = resolved
         defaults.set(resolved, forKey: userIdKey)
-        persist()
+        if launchPersistReleased {
+            persist()
+        } else {
+            deferLaunchContextPersist()
+        }
+    }
+
+    /// Keep the new user id in memory. The disk write waits for the first frame
+    /// unless a background flush lands it first.
+    private func deferLaunchContextPersist() {
+        lastGoodPendingContext = context
+        contextWritePending = true
+        launchPersistDeferred = true
     }
 
     func buildARIAContext(from store: AppStore, query: String? = nil) -> ARIAContextPayload {
@@ -1389,6 +1441,7 @@ final class AriaContextStore: ObservableObject {
     }
 
     func persist() {
+        launchPersistDeferred = false
         let generation = contextWriteState.bump()
         let snapshot = context
         lastGoodPendingContext = snapshot
@@ -1406,6 +1459,9 @@ final class AriaContextStore: ObservableObject {
             // rather than writing a torn or stale copy over it.
             guard state.isCurrent(generation) else { return }
             defaults.set(data, forKey: key)
+            #if DEBUG
+            Self.contextWriteLandedForTests?()
+            #endif
             DispatchQueue.main.async { [weak self] in
                 self?.contextWritePending = false
                 self?.contextPersistWork = nil
