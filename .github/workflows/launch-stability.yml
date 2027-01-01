@@ -117,6 +117,7 @@ jobs:
       # cold-launch smoke gate on non-startup iOS PRs.
       LAUNCH_GATE_MODE: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.startup == 'true') && 'full' || 'fast' }}
       LAUNCH_GATE_SCENARIOS: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.startup == 'true') && 'cold,kill_relaunch,prep_wedge' || 'cold' }}
+      LAUNCH_GATE_OUT: /tmp/launch-gate
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
