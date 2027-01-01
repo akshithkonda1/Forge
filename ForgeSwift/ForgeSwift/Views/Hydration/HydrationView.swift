@@ -23,6 +23,7 @@ struct HydrationView: View {
     @FocusState private var customFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .largeTitle) private var hydrationRingSize: CGFloat = 168
     @ScaledMetric(relativeTo: .caption) private var weekPlotSize: CGFloat = 96
 
@@ -66,7 +67,13 @@ struct HydrationView: View {
                 applyGoal(newGoal)
             }
         }
-        .onReceive(tick) { now = $0 }
+        .onReceive(tick) { instant in
+            guard scenePhase == .active else { return }
+            now = instant
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { now = Date() }
+        }
         .task { await health.refreshHydration() }
     }
 

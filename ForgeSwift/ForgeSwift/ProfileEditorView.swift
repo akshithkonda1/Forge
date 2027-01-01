@@ -241,7 +241,7 @@ struct ProfileEditorView: View {
         Task {
             defer { isLoadingPhoto = false }
             guard let data = try? await item.loadTransferable(type: Data.self),
-                  let image = UIImage(data: data) else {
+                  let image = await Task.detached(priority: .userInitiated, operation: { UIImage(data: data) }).value else {
                 errorMessage = "Couldn't read that image."
                 return
             }

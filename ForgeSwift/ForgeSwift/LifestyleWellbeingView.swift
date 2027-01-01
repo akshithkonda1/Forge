@@ -37,7 +37,7 @@ struct WellbeingView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+        LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
             MultiArcQOLCard(metrics: vm.metrics)
             QOLTrendCard(history: vm.qolHistory)
             DailyHabitsCard()
@@ -71,7 +71,7 @@ struct MindfulTrendCard: View {
     /// Plot height grows with Dynamic Type so the micro axis labels keep room.
     @ScaledMetric(relativeTo: .caption) private var trendPlotSize: CGFloat = 96
 
-    private var total: Int { Int(trend.reduce(0) { $0 + $1.minutes }) }
+    private var total: Int { trend.reduce(0) { $0 + $1.minutes }.forgeTruncatedInt }
 
     private var hasSessions: Bool {
         !trend.isEmpty && !trend.allSatisfy({ $0.minutes == 0 })
@@ -787,7 +787,7 @@ struct StressManagementCard: View {
 
     private var stressTip: String {
         if let stats, stats.hrv > 0, stats.hrv < 40 {
-            return "HRV \(Int(stats.hrv))ms — a short breathe or walk helps."
+            return "HRV \(stats.hrv.forgeTruncatedInt)ms — a short breathe or walk helps."
         }
         switch selectedLevel {
         case 0: return "Steady — keep sleep and movement consistent."
@@ -955,7 +955,7 @@ struct AIInsightsModal: View {
             if stats.hrv < 45 {
                 items.append(LifestyleInsight(
                     title: "Recharge Priority",
-                    insight: "HRV at \(Int(stats.hrv))ms suggests elevated stress load. Favor mobility, hydration, and lower-intensity training today.",
+                    insight: "HRV at \(stats.hrv.forgeTruncatedInt)ms suggests elevated stress load. Favor mobility, hydration, and lower-intensity training today.",
                     action: "Adjust intensity",
                     color: .amber
                 ))
@@ -1110,6 +1110,7 @@ struct AIInsightCard: View {
 /// same snapshot Chat / Home send.
 struct HobbyPathCard: View {
     @EnvironmentObject var store: AppStore
+    @State private var suggestionLog: HobbyFit.SuggestionLog = Self.loadLog()
 
     private var hobby: HobbyPathEngine.Snapshot {
         store.predictiveCoachPicture().hobby
@@ -1160,6 +1161,9 @@ struct HobbyPathCard: View {
         .forgeContentCard(tint: .amber)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(snapshot.headline). \(snapshot.coachingLine) \(snapshot.windowLine)")
+        .onAppear {
+            suggestionLog = Self.loadLog()
+        }
     }
 
     /// The timing line introduces the suggestions it qualifies; each
@@ -1178,7 +1182,7 @@ struct HobbyPathCard: View {
                 path: snapshot.path,
                 mentality: store.predictiveCoachPicture().mentality,
                 keepLight: store.predictiveCoachPicture().keepLight,
-                log: Self.loadLog(),
+                log: suggestionLog,
                 todayISO: Self.todayISO()
             ).first(where: { !$0.cooldownLine.isEmpty }) {
                 Text(cooled.cooldownLine)
@@ -1211,16 +1215,20 @@ struct HobbyPathCard: View {
         .overlay(alignment: .trailing) {
             HStack(spacing: FDS.Spacing.xs) {
                 Button("Keep") {
-                    Self.saveLog(HobbyFit.rememberAccepted(Self.loadLog(), id: item.hobby.rawValue, nowISO: Self.todayISO()))
+                    let updated = HobbyFit.rememberAccepted(suggestionLog, id: item.hobby.rawValue, nowISO: Self.todayISO())
+                    suggestionLog = updated
+                    Self.saveLog(updated)
                     ForgeHaptics.play(.selection)
                 }
                 .font(HomeType.micro)
                 Button("Not now") {
-                    Self.saveLog(HobbyFit.rememberIgnored(
-                        Self.loadLog(),
+                    let updated = HobbyFit.rememberIgnored(
+                        suggestionLog,
                         id: item.hobby.rawValue,
                         cooldownUntil: Self.isoDaysFromNow(7)
-                    ))
+                    )
+                    suggestionLog = updated
+                    Self.saveLog(updated)
                     ForgeHaptics.play(.selection)
                 }
                 .font(HomeType.micro)
@@ -1228,33 +1236,36 @@ struct HobbyPathCard: View {
         }
     }
 
-    private static func todayISO() -> String {
+    private static let dayKeyFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.calendar = Calendar.current.dayKeyCalendar
+        f.calendar = Calendar.autoupdatingCurrent.dayKeyCalendar
+        f.timeZone = .autoupdatingCurrent
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: Date())
+        return f
+    }()
+    private static let decoder = JSONDecoder()
+    private static let encoder = JSONEncoder()
+
+    private static func todayISO() -> String {
+        dayKeyFormatter.string(from: Date())
     }
 
     private static func isoDaysFromNow(_ days: Int) -> String {
-        let f = DateFormatter()
-        f.calendar = Calendar.current.dayKeyCalendar
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
         let date = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
-        return f.string(from: date)
+        return dayKeyFormatter.string(from: date)
     }
 
     private static func loadLog() -> HobbyFit.SuggestionLog {
         guard let data = UserDefaults.standard.data(forKey: HobbyFit.SuggestionLog.storageKey),
-              let log = try? JSONDecoder().decode(HobbyFit.SuggestionLog.self, from: data) else {
+              let log = try? decoder.decode(HobbyFit.SuggestionLog.self, from: data) else {
             return HobbyFit.SuggestionLog()
         }
         return log
     }
 
     private static func saveLog(_ log: HobbyFit.SuggestionLog) {
-        if let data = try? JSONEncoder().encode(log) {
+        if let data = try? encoder.encode(log) {
             UserDefaults.standard.set(data, forKey: HobbyFit.SuggestionLog.storageKey)
         }
     }

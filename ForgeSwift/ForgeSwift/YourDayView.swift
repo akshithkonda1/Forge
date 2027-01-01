@@ -158,7 +158,7 @@ struct YourDayView: View {
                 id: "meal-\(meal.id.uuidString)",
                 kind: .meal,
                 title: meal.name,
-                detail: "\(Int(meal.calories)) cal · \(Int(meal.protein)) g protein",
+                detail: "\(meal.calories.forgeTruncatedInt) cal · \(meal.protein.forgeTruncatedInt) g protein",
                 date: meal.date,
                 hasTime: true
             ))
