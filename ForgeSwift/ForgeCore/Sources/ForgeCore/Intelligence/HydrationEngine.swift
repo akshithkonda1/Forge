@@ -278,10 +278,11 @@ public struct WeeklyWaterQueryWindow: Equatable, Sendable {
 /// newer write marks the run dirty and it fetches once more when the current
 /// read finishes. Reads that do not follow a write still join.
 public actor InFlightCoalescer {
-    private var epoch: Task<Void, Never>?
+    private var running = false
     private var writeGeneration = 0
     private var startedGeneration = 0
     private var dirty = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
     public private(set) var startCount = 0
 
     public init() {}
@@ -292,31 +293,40 @@ public actor InFlightCoalescer {
     }
 
     public func run(_ work: @escaping @Sendable () async -> Void) async {
-        if let epoch {
-            if writeGeneration > startedGeneration {
-                dirty = true
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            waiters.append(continuation)
+            if running {
+                // A refresh that follows a newer write must not publish the
+                // read already in flight. Mark dirty and wait for the rerun.
+                if writeGeneration > startedGeneration {
+                    dirty = true
+                }
+                return
             }
-            await epoch.value
-            return
+            // Claim the slot before the first suspension so a second caller joins.
+            running = true
+            startedGeneration = writeGeneration
+            dirty = false
+            Task { await self.drain(work) }
         }
-        // Claim the slot before the first suspension so a second caller joins.
-        startedGeneration = writeGeneration
-        dirty = false
-        let created = Task { await self.runUntilClean(work) }
-        epoch = created
-        await created.value
     }
 
-    private func runUntilClean(_ work: @escaping @Sendable () async -> Void) async {
+    private func drain(_ work: @escaping @Sendable () async -> Void) async {
         while true {
             dirty = false
             startedGeneration = writeGeneration
             startCount += 1
             await work()
-            // Back on the actor with no suspension: a joiner cannot slip in
-            // between this dirty check and closing the epoch.
             if dirty { continue }
-            epoch = nil
+            // Resume joiners only after the last clean read. `running` stays
+            // true until then, so a caller that arrives as the fetch finishes
+            // still joins instead of starting a second fetch.
+            let finished = waiters
+            waiters.removeAll()
+            running = false
+            for waiter in finished {
+                waiter.resume()
+            }
             return
         }
     }

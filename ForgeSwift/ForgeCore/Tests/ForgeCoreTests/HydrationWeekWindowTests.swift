@@ -55,6 +55,8 @@ final class HydrationWeekWindowTests: XCTestCase {
         async let third: Void = coalescer.run {
             XCTFail("a joined refresh must not start its own fetch")
         }
+        // Give the joiners a turn to enter the coalescer while the first fetch is held.
+        for _ in 0..<50 { await Task.yield() }
         release.continuation.yield(())
         release.continuation.finish()
         _ = await (first, second, third)
