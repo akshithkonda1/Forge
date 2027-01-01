@@ -205,6 +205,94 @@ final class SleepSurfacePresenceTests: XCTestCase {
         XCTAssertFalse(text.localizedCaseInsensitiveContains("recovery week"))
     }
 
+    func testNightTabLeadsWithLastNightFlagship() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift/SleepNightTab.swift")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let night = text.range(of: "struct SleepNightTab")!
+        let nightBody = text[night.lowerBound...]
+        let flagship = nightBody.range(of: "SleepNightFlagship()")
+        let tonight = nightBody.range(of: "SleepTonightHero(")
+        XCTAssertNotNil(flagship)
+        XCTAssertNotNil(tonight)
+        if let flagship, let tonight {
+            XCTAssertLessThan(flagship.lowerBound, tonight.lowerBound)
+        }
+        XCTAssertTrue(nightBody.contains("Wind-down, sounds, and in-bed"))
+        XCTAssertTrue(nightBody.contains("Sleep details"))
+        XCTAssertFalse(nightBody.contains("SleepLastNightDetail()"))
+        XCTAssertFalse(text.localizedCaseInsensitiveContains("recovery"))
+    }
+
+    func testDurationOnlyNightDoesNotInventStagesOrEfficiency() {
+        let night = SleepData(
+            date: "2026-12-31",
+            totalHours: 7.1,
+            deepMinutes: 0,
+            remMinutes: 0,
+            lightMinutes: 0,
+            awakeMinutes: 0,
+            score: 72
+        )
+        XCTAssertFalse(night.hasStages)
+        XCTAssertFalse(SleepNightReading.showsTimeline(night))
+        XCTAssertFalse(SleepNightReading.showsShareRibbon(night))
+        XCTAssertEqual(SleepNightReading.efficiencyLabel(night), "—")
+        XCTAssertEqual(SleepNightReading.clock(nil), "—")
+        XCTAssertEqual(SleepNightReading.stageMinutesLabel(40, hasStages: false), "—")
+        XCTAssertEqual(SleepNightReading.scoreLabel(night: night, scoredNights: 3), "—")
+        let line = SleepNightReading.sentence(night: night, scoredNights: 3, needHours: 8)
+        XCTAssertTrue(line.localizedCaseInsensitiveContains("stages were not recorded"))
+        XCTAssertFalse(line.localizedCaseInsensitiveContains("recovery"))
+        XCTAssertFalse(SleepNightReading.voiceOver(night: night, scoredNights: 3).localizedCaseInsensitiveContains("efficient"))
+    }
+
+    func testStagedNightWithoutBoutsUsesShareRibbonNotAFakeTimeline() {
+        let onset = Date(timeIntervalSince1970: 1_798_000_000)
+        let wake = onset.addingTimeInterval(7.5 * 3600)
+        let night = SleepData(
+            date: "2026-12-31",
+            totalHours: 7.2,
+            deepMinutes: 90,
+            remMinutes: 80,
+            lightMinutes: 240,
+            awakeMinutes: 20,
+            score: 80,
+            onset: onset,
+            wake: wake
+        )
+        XCTAssertTrue(night.hasStages)
+        XCTAssertTrue(SleepNightReading.showsShareRibbon(night))
+        XCTAssertFalse(SleepNightReading.showsTimeline(night))
+        XCTAssertEqual(SleepNightReading.efficiencyLabel(night), "\(night.efficiencyPercent)%")
+    }
+
+    func testStagedNightWithBoutsShowsOnsetToWakeTimeline() {
+        let onset = Date(timeIntervalSince1970: 1_798_000_000)
+        let mid = onset.addingTimeInterval(3 * 3600)
+        let wake = onset.addingTimeInterval(7.5 * 3600)
+        let night = SleepData(
+            date: "2026-12-31",
+            totalHours: 7.2,
+            deepMinutes: 90,
+            remMinutes: 80,
+            lightMinutes: 240,
+            awakeMinutes: 20,
+            score: 80,
+            onset: onset,
+            wake: wake,
+            segments: [
+                SleepStageSegment(start: onset, end: mid, stage: .deep),
+                SleepStageSegment(start: mid, end: wake, stage: .core),
+            ]
+        )
+        XCTAssertTrue(SleepNightReading.showsTimeline(night))
+        XCTAssertFalse(SleepNightReading.showsShareRibbon(night))
+        XCTAssertTrue(SleepNightReading.voiceOver(night: night, scoredNights: 8).contains("onset to wake"))
+    }
+
     func testFourteenDaySleepCacheGuard() {
         XCTAssertFalse(HealthKitSleepService.shouldWriteSleepCache(days: 1))
         XCTAssertFalse(HealthKitSleepService.shouldWriteSleepCache(days: 13))
