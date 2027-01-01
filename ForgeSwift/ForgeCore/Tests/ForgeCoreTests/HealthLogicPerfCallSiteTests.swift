@@ -224,17 +224,22 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         let source = try Self.loadAppSource("AppStore+Workout.swift")
         let body = Self.slice(
             source,
-            from: "nonisolated static func consecutiveWorkoutStreak",
+            from: "streakDayParser",
             until: "func updatePersonalRecord"
         )
         XCTAssertFalse(body.isEmpty, "consecutiveWorkoutStreak must be readable")
+        let streakBody = Self.slice(body, from: "nonisolated static func consecutiveWorkoutStreak", until: "func updatePersonalRecord")
         XCTAssertFalse(
-            body.contains("ISO8601DateFormatter()"),
+            streakBody.contains("ISO8601DateFormatter()"),
             "Train streak must not build ISO8601 parsers on every daily refresh"
         )
         XCTAssertTrue(
-            body.contains("WorkoutHistoryDate.parse") || body.contains("WorkoutHistoryWindow.parseDate"),
-            "Train streak must reuse the shared workout-history parsers"
+            body.contains("withFullDate"),
+            "Train streak must keep the old .withFullDate parse: GMT midnight, then local start of day"
+        )
+        XCTAssertFalse(
+            body.contains("WorkoutHistoryWindow.parseDate"),
+            "WorkoutHistoryWindow.parseDate reads yyyy-MM-dd as local midnight and shifts the streak day"
         )
     }
 
