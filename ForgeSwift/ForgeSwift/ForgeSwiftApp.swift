@@ -67,6 +67,13 @@ struct ForgeSwiftApp: App {
                             AriaKokoroEngine.noteRuntimeBecameAvailable()
                         }
                     }
+                    Task {
+                        // Cold launch: a phrase may store the route before or
+                        // after this first paint. Pickup waits for paint, then
+                        // reads once off the main thread. The stored
+                        // notification covers a route that lands later.
+                        await SiriRoutePickup.deliver(to: store)
+                    }
                 }
                 .onChange(of: store.profile.userProfile.name) { _, name in
                     WatchAriaConfigBridge.sync(
@@ -86,10 +93,6 @@ struct ForgeSwiftApp: App {
                     )
                     // Facts the Share extension sealed while Forge was closed.
                     MessageContextStore.shared.drainShareInbox()
-                    // A Siri or Shortcuts phrase left a route before opening Forge.
-                    if let route = PendingSiriRoute.consume() {
-                        store.handleDeepLink(route)
-                    }
                     Task {
                         await store.flushPendingWidgetWater(openHydrationOnSuccess: true)
                         store.publishHomeWidgets()
@@ -97,6 +100,11 @@ struct ForgeSwiftApp: App {
                         await AriaHealthRiskBridge.evaluateFromHealthKit(quietMode: store.profile.quietMode)
                         AriaCardiacEmergencyCoordinator.start(store: store)
                         await AriaCardiacEmergencyCoordinator.refreshFromHealthKit(store: store)
+                    }
+                    Task {
+                        // Later activations: same off-main, read-once pickup.
+                        // No UserDefaults on this notification's main-thread turn.
+                        await SiriRoutePickup.deliver(to: store)
                     }
                 }
                 .onOpenURL { url in
@@ -113,10 +121,9 @@ struct ForgeSwiftApp: App {
                     store.handleDeepLink(URL(string: "forge://aria/weekly")!)
                 }
                 .onReceive(NotificationCenter.default.publisher(for: PendingSiriRoute.storedNotification)) { _ in
-                    // Forge was already running when the phrase fired.
-                    guard store.session.isOnboarded, !store.needsForgePrep,
-                          let route = PendingSiriRoute.consume() else { return }
-                    store.handleDeepLink(route)
+                    // Forge was already running, or the phrase stored the route
+                    // just after launch. One notification read, off main.
+                    Task { await SiriRoutePickup.deliver(to: store) }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: ForgeAppDelegate.openURLNotification)) { note in
                     if let url = note.object as? URL {

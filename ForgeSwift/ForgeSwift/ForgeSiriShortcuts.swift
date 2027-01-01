@@ -19,6 +19,20 @@ private func leaveRoute(_ route: SiriRoute) {
     NotificationCenter.default.post(name: PendingSiriRoute.storedNotification, object: nil)
 }
 
+/// Hands a waiting Siri route to the existing deep-link handler.
+/// UserDefaults and JSON stay off the first-frame main-thread path:
+/// wait for first paint, then consume on a background queue.
+enum SiriRoutePickup {
+    @MainActor
+    static func deliver(to store: AppStore) async {
+        guard store.session.isOnboarded, !store.needsForgePrep else { return }
+        await LaunchFirstFrame.afterPaint()
+        guard store.session.isOnboarded, !store.needsForgePrep else { return }
+        guard let route = await PendingSiriRoute.consumeOffMain() else { return }
+        store.handleDeepLink(route)
+    }
+}
+
 struct ForgeLogWaterSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Log a glass of water"
     static var description = IntentDescription("Opens Forge and adds one glass to today's water.")
@@ -48,7 +62,8 @@ struct ForgeReadinessSiriIntent: AppIntent {
     static var openAppWhenRun: Bool = false
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        if let line = SiriReadinessAnswer.line(snapshot: HomeWidgetSnapshotStore.load()) {
+        // App Group read + decode off the intent thread. No HealthKit, no network.
+        if let line = await SiriReadinessAnswer.spokenLineOffMain() {
             return .result(dialog: IntentDialog(LocalizedStringResource(stringLiteral: line)))
         }
         leaveRoute(.openTonight)

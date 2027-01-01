@@ -105,4 +105,125 @@ final class SiriShortcutsTests: XCTestCase {
         XCTAssertNil(ForgeDesignTokens.containsBannedPhrase(line))
         XCTAssertFalse(line.lowercased().contains("recovery"))
     }
+
+    func testARouteDatedInTheFutureIsStillRefusedAfterTheAgeCheck() {
+        let now = Date()
+        let future = HomeWidgetSnapshot(readiness: 80, readinessLabel: "Good", updatedAt: now.addingTimeInterval(3_600))
+        XCTAssertNil(SiriReadinessAnswer.line(snapshot: future, now: now))
+    }
+
+    func testReadinessAtExactlyEighteenHoursStillSpeaks() {
+        let now = Date()
+        let snapshot = HomeWidgetSnapshot(
+            readiness: 70,
+            readinessLabel: "Steady",
+            updatedAt: now.addingTimeInterval(-SiriReadinessAnswer.maxAge)
+        )
+        XCTAssertEqual(
+            SiriReadinessAnswer.line(snapshot: snapshot, now: now),
+            "Your readiness is 70, Steady."
+        )
+    }
+
+    func testSpokenLineReadsTheSavedSnapshotAndNeverTheGallerySample() throws {
+        let d = defaults()
+        let now = Date()
+        XCTAssertNil(SiriReadinessAnswer.spokenLine(now: now, defaults: d), "empty store is not the gallery sample")
+        XCTAssertNil(SiriReadinessAnswer.line(snapshot: SiriReadinessAnswer.loadSnapshot(defaults: d), now: now))
+
+        let saved = HomeWidgetSnapshot(
+            readiness: 61,
+            readinessLabel: "Easy",
+            sleepHours: 6.5,
+            hydrationMl: 1_420,
+            workoutName: "Lower Body Strength",
+            updatedAt: now.addingTimeInterval(-600)
+        )
+        d.set(try JSONEncoder().encode(saved), forKey: HomeWidgetSnapshotStore.key)
+        XCTAssertEqual(
+            SiriReadinessAnswer.spokenLine(now: now, defaults: d),
+            "Your readiness is 61, Easy. Last night you slept 6 hours 30 minutes."
+        )
+        XCTAssertNotEqual(
+            SiriReadinessAnswer.spokenLine(now: now, defaults: d),
+            SiriReadinessAnswer.line(snapshot: .preview, now: now)
+        )
+    }
+
+    func testSpokenLineRefusesASnapshotOlderThanEighteenHours() throws {
+        let d = defaults()
+        let now = Date()
+        let stale = HomeWidgetSnapshot(
+            readiness: 80,
+            readinessLabel: "Good",
+            updatedAt: now.addingTimeInterval(-SiriReadinessAnswer.maxAge - 60)
+        )
+        d.set(try JSONEncoder().encode(stale), forKey: HomeWidgetSnapshotStore.key)
+        XCTAssertNil(SiriReadinessAnswer.spokenLine(now: now, defaults: d))
+    }
+
+    func testConsumeOffMainReadsOffTheMainThread() async {
+        let d = defaults()
+        let now = Date()
+        PendingSiriRoute.store(SiriRoute.logWater.url, now: now, defaults: d)
+        let result = await PendingSiriRoute.consumeOffMainReportingThread(now: now, defaults: d)
+        XCTAssertEqual(result.url, SiriRoute.logWater.url)
+        XCTAssertFalse(result.ranOnMainThread)
+        XCTAssertNil(PendingSiriRoute.consume(now: now, defaults: d))
+    }
+
+    func testSpokenLineOffMainReadsOffTheMainThread() async throws {
+        let d = defaults()
+        let now = Date()
+        let saved = HomeWidgetSnapshot(readiness: 66, readinessLabel: "Steady", updatedAt: now)
+        d.set(try JSONEncoder().encode(saved), forKey: HomeWidgetSnapshotStore.key)
+        let result = await SiriReadinessAnswer.spokenLineOffMainReportingThread(now: now, defaults: d)
+        XCTAssertEqual(result.line, "Your readiness is 66, Steady.")
+        XCTAssertFalse(result.ranOnMainThread)
+    }
+
+    func testConcurrentConsumeDeliversTheRouteOnce() {
+        let d = defaults()
+        let now = Date()
+        PendingSiriRoute.store(SiriRoute.openTonight.url, now: now, defaults: d)
+        let lock = NSLock()
+        var hits: [URL] = []
+        DispatchQueue.concurrentPerform(iterations: 16) { _ in
+            if let url = PendingSiriRoute.consume(now: now, defaults: d) {
+                lock.lock()
+                hits.append(url)
+                lock.unlock()
+            }
+        }
+        XCTAssertEqual(hits, [SiriRoute.openTonight.url])
+    }
+
+    func testStoreAndConsumeReuseOneCoderEach() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Sources/ForgeCore/Intelligence/SiriShortcuts.swift"),
+            encoding: .utf8
+        )
+        XCTAssertEqual(source.components(separatedBy: "JSONEncoder()").count - 1, 1)
+        XCTAssertEqual(source.components(separatedBy: "JSONDecoder()").count - 1, 2)
+        XCTAssertFalse(source.contains("JSONEncoder().encode"))
+        XCTAssertFalse(source.contains("JSONDecoder().decode"))
+        XCTAssertTrue(source.contains("static let encoder = JSONEncoder()"))
+        XCTAssertTrue(source.contains("static let decoder = JSONDecoder()"))
+    }
+
+    func testARouteStoredAfterTheFirstEmptyReadIsStillPickedUpOnce() {
+        // Cold launch: activation can read before the intent stores. The
+        // later notification (or the next pickup) must still see the route,
+        // and a second read must not fire it again.
+        let d = defaults()
+        let now = Date()
+        XCTAssertNil(PendingSiriRoute.consume(now: now, defaults: d))
+        PendingSiriRoute.store(SiriRoute.openTodaysWorkout.url, now: now, defaults: d)
+        XCTAssertEqual(PendingSiriRoute.consume(now: now, defaults: d), SiriRoute.openTodaysWorkout.url)
+        XCTAssertNil(PendingSiriRoute.consume(now: now, defaults: d))
+    }
 }
