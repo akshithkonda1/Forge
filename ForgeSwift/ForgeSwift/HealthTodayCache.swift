@@ -14,6 +14,9 @@ import Foundation
 enum HealthTodayCache {
     static let folderName = "Forge/HealthCache"
     static let fileName = "today-stats.json"
+    /// Serial, so overlapping fetches cannot finish their file writes out of order.
+    private static let writeQueue = DispatchQueue(label: "forge.health.todayCache.write", qos: .utility)
+    private static let writeState = CacheWriteState()
 
     static var defaultFolder: URL {
         ForgeLocalData.applicationSupport.appendingPathComponent(folderName, isDirectory: true)
@@ -54,7 +57,12 @@ enum HealthTodayCache {
     }
 
     static func clear(in folder: URL = defaultFolder) {
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent(fileName))
+        // Invalidate saves already queued, then delete after those writes finish
+        // so a denied Health fetch cannot be overwritten by an older save.
+        writeState.bump()
+        writeQueue.sync {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(fileName))
+        }
     }
 
     /// File read + JSON decode off the caller's actor. Home publishes the
@@ -69,10 +77,38 @@ enum HealthTodayCache {
         }.value
     }
 
-    /// File write + JSON encode off the caller's actor.
+    /// File write + JSON encode off the caller's actor. Later saves win, and a
+    /// clear that lands after this call drops the write.
     static func saveOffMain(_ stats: DailyHealthStats, in folder: URL = defaultFolder) {
-        Task.detached(priority: .utility) {
+        let generation = writeState.bump()
+        writeQueue.async {
+            guard writeState.isCurrent(generation) else { return }
             save(stats, in: folder)
+            if !writeState.isCurrent(generation) {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(fileName))
+            }
         }
+    }
+}
+
+/// Generation stamp for today's stats file. A clear or a newer save wins.
+private final class CacheWriteState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var writeGeneration: UInt64 = 0
+
+    @discardableResult
+    func bump() -> UInt64 {
+        lock.lock()
+        writeGeneration &+= 1
+        let value = writeGeneration
+        lock.unlock()
+        return value
+    }
+
+    func isCurrent(_ value: UInt64) -> Bool {
+        lock.lock()
+        let current = writeGeneration == value
+        lock.unlock()
+        return current
     }
 }

@@ -4,6 +4,40 @@ import XCTest
 /// Each assertion fails if the matching call site is reverted.
 final class HealthLogicPerfCallSiteTests: XCTestCase {
 
+    func testHealthTodayCacheWritesStayOrderedAndClearWins() throws {
+        let source = try Self.loadAppSource("HealthTodayCache.swift")
+        let save = Self.slice(source, from: "static func saveOffMain", until: "}")
+        XCTAssertFalse(
+            save.contains("Task.detached"),
+            "Cache saves must not use unordered detached tasks"
+        )
+        XCTAssertTrue(
+            source.contains("writeQueue") && save.contains("writeQueue"),
+            "Cache saves must land on one serial queue so the last fetch wins"
+        )
+        XCTAssertTrue(
+            source.contains("writeGeneration") || source.contains("isCurrent"),
+            "A clear must invalidate a save that started before Health access was denied"
+        )
+        let clear = Self.slice(source, from: "static func clear(", until: "static func loadOffMain")
+        XCTAssertTrue(
+            clear.contains("writeQueue"),
+            "clear() must run on the same serial queue as saves"
+        )
+    }
+
+    func testAriaContextPersistFlushesBeforeSuspension() throws {
+        let source = try Self.loadAppSource("Services/AriaContextStore.swift")
+        XCTAssertTrue(
+            source.contains("flushPendingContextWrites"),
+            "A queued context write must be flushable before the process suspends"
+        )
+        XCTAssertTrue(
+            source.contains("didEnterBackgroundNotification") || source.contains("willTerminateNotification"),
+            "Background or terminate must flush the latest ARIA context write"
+        )
+    }
+
     func testAlarmAndSoulStoresReuseJSONCoders() throws {
         let alarms = try Self.loadAppSource("SleepAlarmTab.swift")
         XCTAssertFalse(

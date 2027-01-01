@@ -1,6 +1,9 @@
 import Foundation
 import Combine
 import ForgeCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Local persistent context + live domain assembly for ARIA v1.1.
 @MainActor
@@ -34,6 +37,33 @@ final class AriaContextStore: ObservableObject {
             context = AriaContext(userId: Self.stableUserId())
         }
         memory = AriaContextMemoryStore.load()
+        observeSuspensionFlush()
+    }
+
+    /// Encode stays off the main actor. A background or terminate flush writes
+    /// the latest snapshot before suspension, so a kill after that point keeps it.
+    private func observeSuspensionFlush() {
+        #if canImport(UIKit)
+        let center = NotificationCenter.default
+        center.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.flushPendingContextWrites()
+        }
+        center.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.flushPendingContextWrites()
+        }
+        #endif
+    }
+
+    func flushPendingContextWrites() {
+        contextWriteQueue.sync {}
     }
 
     static func stableUserId() -> String {
