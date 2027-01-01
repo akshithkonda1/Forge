@@ -178,10 +178,10 @@ extension AppStore {
             updateMetrics(
                 steps: snapshot.steps,
                 activeCalories: snapshot.activeCalories,
-                hrv: snapshot.hrv.map { Int($0) },
+                hrv: snapshot.hrv.map { $0.forgeTruncatedInt },
                 restingHR: snapshot.restingHeartRate,
                 deepSleep: nil,
-                totalSleep: snapshot.sleepHours.map { Int($0 * 60) }
+                totalSleep: snapshot.sleepHours.map { ($0 * 60).forgeTruncatedInt }
             )
             if let weight = profile.userProfile.weight {
                 profile.userProfile.weight = weight
@@ -272,7 +272,7 @@ extension AppStore {
             }
             guard let base = AriaContextStore.shared.lastObservedContext?.readiness.hrv30DayBaseline,
                   base > 0 else { return nil }
-            return Int(base)
+            return base.forgeTruncatedInt
         }()
         let cycleInput: PredictiveOrchestrationRequest.CycleInput? = {
             guard cycle.settings.enabled, cycle.settings.shareWithAria else { return nil }
@@ -437,8 +437,8 @@ extension AppStore {
         var steps = health.dailyMetrics.steps
         var calories = health.dailyMetrics.activeCalories
         if let snapshot, snapshot.hasData {
-            if let hours = snapshot.sleepHours { sleep = Int(hours * 60) }
-            if let value = snapshot.hrv { hrv = Int(value) }
+            if let hours = snapshot.sleepHours { sleep = (hours * 60).forgeTruncatedInt }
+            if let value = snapshot.hrv { hrv = value.forgeTruncatedInt }
             if let value = snapshot.steps { steps = value }
             if let value = snapshot.activeCalories { calories = value }
         }
@@ -643,7 +643,7 @@ extension AppStore {
                                 remMinutes: 0,
                                 lightMinutes: 0,
                                 awakeMinutes: 0,
-                                score: Int(min(100, max(40, hours / 8 * 100)))
+                                score: min(100, max(40, hours / 8 * 100)).forgeTruncatedInt
                             )
                         ]
                     }
@@ -1052,7 +1052,7 @@ extension AppStore {
             }
             guard let base = AriaContextStore.shared.lastObservedContext?.readiness.hrv30DayBaseline,
                   base > 0 else { return nil }
-            return Int(base)
+            return base.forgeTruncatedInt
         }()
         let luteal: Bool? = {
             let cycle = MenstrualHealthStore.shared
@@ -1577,7 +1577,7 @@ extension AppStore {
         // Only last night counts toward today. After a night without the
         // watch the newest entry can be days old, and that is not today's sleep.
         if let latest = health.sleepData.first, Self.isLastNight(latest) {
-            health.dailyMetrics.totalSleep = Int(latest.totalHours * 60)
+            health.dailyMetrics.totalSleep = (latest.totalHours * 60).forgeTruncatedInt
             health.dailyMetrics.deepSleep = latest.deepMinutes
             recalculateReadiness()
         } else {
@@ -1598,7 +1598,7 @@ extension AppStore {
         health.sleepData.insert(sleep, at: 0)
         
         // Update daily metrics
-        health.dailyMetrics.totalSleep = Int(sleep.totalHours * 60)
+        health.dailyMetrics.totalSleep = (sleep.totalHours * 60).forgeTruncatedInt
         health.dailyMetrics.deepSleep = sleep.deepMinutes
         
         // Recalculate readiness
@@ -1677,10 +1677,10 @@ struct PredictiveCoachPictureKey: Equatable {
             luteal = nil
         }
         let persona = QualityOfLifeLivingStore.loadPersonaForCoaching()
-        socialEnergy = Int((persona.socialEnergy0to10 ?? -1) * 10)
+        socialEnergy = ((persona.socialEnergy0to10 ?? -1) * 10).forgeTruncatedInt
         hobbies = (persona.hobbies ?? []).map(\.rawValue)
         peopleCount = PeopleDirectoryStore.load().coachingPeople.count
-        weeklyMood = Int((AriaKnowledgeLedgerStore.load().latestWeeklyMood() ?? -1) * 10)
+        weeklyMood = ((AriaKnowledgeLedgerStore.load().latestWeeklyMood() ?? -1) * 10).forgeTruncatedInt
     }
 }
 

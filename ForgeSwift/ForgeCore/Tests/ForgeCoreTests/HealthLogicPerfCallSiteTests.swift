@@ -29,6 +29,30 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         XCTAssertTrue(source.contains("Task.detached"), "Off-main cache I/O must leave the calling actor")
     }
 
+    func testAppStoreReadinessDoesNotTrapOnHealthIntCasts() throws {
+        let source = try Self.loadAppSource("AppStore+Readiness.swift")
+        let traps = [
+            "snapshot.hrv.map { Int($0) }",
+            "snapshot.sleepHours.map { Int($0 * 60) }",
+            "return Int(base)",
+            "sleep = Int(hours * 60)",
+            "hrv = Int(value)",
+            "Int(min(100, max(40, hours / 8 * 100)))",
+            "Int(latest.totalHours * 60)",
+            "Int(sleep.totalHours * 60)",
+        ]
+        for trap in traps {
+            XCTAssertFalse(
+                source.contains(trap),
+                "AppStore+Readiness still uses \(trap), which traps on NaN or infinity"
+            )
+        }
+        XCTAssertTrue(
+            source.contains("forgeTruncatedInt"),
+            "Readiness health-number casts must go through forgeTruncatedInt"
+        )
+    }
+
     func testHealthKitDailyStatsDoesNotTrapOnQuantityCasts() throws {
         let source = try Self.loadAppSource("HealthKitManager+DailyStats.swift")
         let traps = [
