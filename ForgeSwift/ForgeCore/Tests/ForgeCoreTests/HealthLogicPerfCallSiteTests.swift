@@ -4,6 +4,28 @@ import XCTest
 /// Each assertion fails if the matching call site is reverted.
 final class HealthLogicPerfCallSiteTests: XCTestCase {
 
+    func testLifestyleViewModelDoesNotTrapOnProteinOrHRVCasts() throws {
+        let source = try Self.loadAppSource("LifestyleViewModel.swift")
+        let traps = [
+            "Int(healthStats?.protein ?? 0)",
+            "Int(s?.protein ?? 0)",
+            "Int(s?.hrv ?? 0)",
+            "Int(stats.protein)",
+            "Int(stats.hrv)",
+            "Int(hrv)",
+        ]
+        for trap in traps {
+            XCTAssertFalse(
+                source.contains(trap),
+                "LifestyleViewModel still uses \(trap), which traps on NaN or infinity"
+            )
+        }
+        XCTAssertTrue(
+            source.contains("forgeTruncatedInt"),
+            "Lifestyle protein and HRV casts must go through forgeTruncatedInt"
+        )
+    }
+
     func testHealthKitManagerInitDoesNotLoadCacheOnMain() throws {
         let source = try Self.loadAppSource("HealthKitManager.swift")
         let initBody = Self.slice(source, from: "private init() {", until: "func isHealthDataAvailable()")
