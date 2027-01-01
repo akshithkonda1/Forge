@@ -532,7 +532,7 @@ struct AISleepEnvironmentView: View {
         .onChange(of: pickerItem) { _, item in
             Task {
                 guard let item, let data = try? await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data) else { return }
+                      let image = await Task.detached(priority: .userInitiated, operation: { UIImage(data: data) }).value else { return }
                 pickedPreview = image
                 hkService.environmentAssessment = nil
                 await hkService.analyzeSleepEnvironment(image: image)
