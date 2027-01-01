@@ -1,5 +1,6 @@
 import AppIntents
 import ForgeCore
+import UIKit
 
 // MARK: - iPhone Siri and Shortcuts
 //
@@ -19,23 +20,73 @@ private func leaveRoute(_ route: SiriRoute) {
     NotificationCenter.default.post(name: PendingSiriRoute.storedNotification, object: nil)
 }
 
+/// Session and route decisions for a Siri hand-off. Tests call these
+/// without waiting on first paint or UIApplication.
+enum SiriRouteDecision {
+    /// Checked before `PendingSiriRoute.consume()`. A signed-out, prep,
+    /// or restart-notice session must leave the route pending or discard
+    /// it elsewhere — never execute it.
+    static func mayConsume(
+        isAuthenticated: Bool,
+        isOnboarded: Bool,
+        needsForgePrep: Bool,
+        hasRestartNotice: Bool
+    ) -> Bool {
+        isAuthenticated && isOnboarded && !needsForgePrep && !hasRestartNotice
+    }
+
+    /// `forge://aria` with no prompt, or a whitespace-only prompt.
+    static func isBlankARIAQuestion(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "forge",
+              url.host?.lowercased() == "aria" else { return false }
+        let path = url.path
+        guard path.isEmpty || path == "/" else { return false }
+        let prompt = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?
+            .first(where: { $0.name.lowercased() == "prompt" })?
+            .value ?? ""
+        return prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Apply a Siri-delivered route. A blank ARIA question only opens Chat.
+    /// External `forge://aria` links still go through `handleDeepLink`.
+    @MainActor
+    static func apply(_ url: URL, to store: AppStore) {
+        if isBlankARIAQuestion(url) {
+            store.navigation.activeTab = .chat
+            return
+        }
+        store.handleDeepLink(url)
+    }
+}
+
 /// Hands a waiting Siri route to the existing deep-link handler.
 /// UserDefaults and JSON stay off the first-frame main-thread path:
 /// wait for first paint, then consume on a background queue.
 enum SiriRoutePickup {
     @MainActor
     static func deliver(to store: AppStore) async {
-        // Keep the route while signed out. Consuming here would drop it
-        // before sign-in, and handleDeepLink would refuse the work anyway.
-        guard store.session.isAuthenticated else { return }
-        // Leave the route while onboarding or leftover prep is up.
-        // ForgeSwiftApp delivers it when isOnboarded becomes true.
-        guard store.session.isOnboarded, !store.needsForgePrep else { return }
+        // Keep the route while signed out, onboarding, leftover prep, or a
+        // restart notice is up. Consuming here would drop it before the
+        // session can use it, and handleDeepLink would refuse the work anyway.
+        guard SiriRouteDecision.mayConsume(
+            isAuthenticated: store.session.isAuthenticated,
+            isOnboarded: store.session.isOnboarded,
+            needsForgePrep: store.needsForgePrep,
+            hasRestartNotice: store.session.restartNotice != nil
+        ) else { return }
         await LaunchFirstFrame.afterPaint()
-        guard store.session.isAuthenticated else { return }
-        guard store.session.isOnboarded, !store.needsForgePrep else { return }
+        guard SiriRouteDecision.mayConsume(
+            isAuthenticated: store.session.isAuthenticated,
+            isOnboarded: store.session.isOnboarded,
+            needsForgePrep: store.needsForgePrep,
+            hasRestartNotice: store.session.restartNotice != nil
+        ) else { return }
+        // A phrase that lands while Forge is in the background stays pending
+        // until the next activation.
+        guard UIApplication.shared.applicationState == .active else { return }
         guard let route = await PendingSiriRoute.consumeOffMain() else { return }
-        store.handleDeepLink(route)
+        SiriRouteDecision.apply(route, to: store)
     }
 }
 
@@ -76,7 +127,16 @@ struct ForgeReadinessSiriIntent: AppIntent {
     static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        // App Group read + decode off the intent thread. No HealthKit, no network.
+        // Speak only for a signed-in, onboarded session. The generic dialog
+        // carries no readiness number. Lock-screen policy is unchanged.
+        let maySpeak = await MainActor.run {
+            ForgeAuthClient.shared.session != nil
+                && UserDefaults.standard.bool(forKey: AppStore.onboardedDefaultsKey)
+        }
+        guard maySpeak else {
+            return .result(dialog: "Open Forge to continue.")
+        }
+        // App Group read + decode off the intent thread. No health-store access, no network.
         if let line = await SiriReadinessAnswer.spokenLineOffMain() {
             return .result(dialog: IntentDialog(LocalizedStringResource(stringLiteral: line)))
         }

@@ -67,6 +67,7 @@ final class ForgeLocalDataStoreTests: XCTestCase {
         defaults.set(true, forKey: "forge.aria.meet.v1")
         defaults.set("weekly", forKey: "lifestyle.stressLevel")
         defaults.set("tok-123", forKey: "forge.aria.authToken")
+        defaults.set(Data("pending-siri".utf8), forKey: PendingSiriRoute.key)
         defaults.set("https://evil.test", forKey: "forge.api.baseURL")
         defaults.set("en", forKey: "AppleLanguagesTest")
         shared.set(Data("widget".utf8), forKey: "forge.widget.snapshot")
@@ -92,6 +93,7 @@ final class ForgeLocalDataStoreTests: XCTestCase {
         XCTAssertEqual(settings["forge.aria.meet.v1"] as? Bool, true)
         XCTAssertEqual(settings["lifestyle.stressLevel"] as? String, "weekly", "Keys without the forge prefix come too")
         XCTAssertNil(settings["forge.aria.authToken"], "Credentials never leave")
+        XCTAssertNil(settings[PendingSiriRoute.key], "A waiting Siri route is not exported")
         XCTAssertNil(settings["forge.api.baseURL"], "Server settings never leave")
         XCTAssertNil(settings["AppleLanguagesTest"], "Apple's own keys are left out")
         XCTAssertFalse(restore.sharedDefaults.isEmpty)
@@ -132,11 +134,38 @@ final class ForgeLocalDataStoreTests: XCTestCase {
         XCTAssertEqual(defaults.data(forKey: "forge.user.profile.v1"), Data(#"{"name":"Sam"}"#.utf8))
         XCTAssertNil(defaults.object(forKey: "forge.created.after.erase"))
         XCTAssertNil(defaults.object(forKey: "forge.aria.authToken"))
+        XCTAssertNil(defaults.object(forKey: PendingSiriRoute.key), "Restore must not replay a Siri route")
         XCTAssertEqual(shared.data(forKey: "forge.widget.snapshot"), Data("widget".utf8))
         XCTAssertEqual(try people.data(forKey: "forge.people.v1"), Data(#"[{"name":"Alex"}]"#.utf8))
         XCTAssertNil(try main.data(forKey: "forge.aria.authSession"))
         XCTAssertEqual(read("ForgeAriaContext/aria-context-memory.json"), "memory")
         XCTAssertEqual(read("ForgeCycleVault/live.box"), "sealed")
+    }
+
+    func testExportOmitsThePendingSiriRouteAndRestoreRejectsIt() throws {
+        defaults.set(Data("pending-siri".utf8), forKey: PendingSiriRoute.key)
+        defaults.set(true, forKey: "forge.aria.meet.v1")
+        let captured = ForgeLocalDataStore.capture(locations)
+        let exported = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: captured.defaults, options: [], format: nil) as? [String: Any]
+        )
+        XCTAssertNil(exported[PendingSiriRoute.key])
+        XCTAssertEqual(exported["forge.aria.meet.v1"] as? Bool, true)
+
+        let hostile = ForgeLocalDataRestore(
+            defaults: try PropertyListSerialization.data(
+                fromPropertyList: [
+                    PendingSiriRoute.key: Data("replay-me".utf8),
+                    "forge.aria.meet.v1": true,
+                ],
+                format: .binary,
+                options: 0
+            )
+        )
+        ForgeLocalDataStore.erase(locations)
+        ForgeLocalDataStore.apply(hostile, to: locations)
+        XCTAssertNil(defaults.object(forKey: PendingSiriRoute.key), "Restore must reject a planted Siri route")
+        XCTAssertEqual(defaults.object(forKey: "forge.aria.meet.v1") as? Bool, true)
     }
 
     func testApplyRefusesUnsafePathsUnknownServicesCredentialsAndServerSettings() throws {

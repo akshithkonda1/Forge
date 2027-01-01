@@ -14,7 +14,11 @@ final class SiriShortcutsLaunchTests: XCTestCase {
             return
         }
         let initBody = String(source[initStart.lowerBound..<bodyStart.lowerBound])
-        XCTAssertFalse(initBody.contains("PendingSiriRoute"), "init must not touch the Siri route store")
+        XCTAssertTrue(
+            initBody.contains("PendingSiriRoute.purgeExpiredOrCorrupt()"),
+            "init may drop stale pending data, and must not execute it"
+        )
+        XCTAssertFalse(initBody.contains("PendingSiriRoute.consume"), "init must not consume or run a Siri route")
         XCTAssertFalse(
             source.contains("PendingSiriRoute.consume()"),
             "the launch path must not consume the route synchronously on main"
