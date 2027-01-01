@@ -142,10 +142,77 @@ final class ForgeSiriShortcutsTests: XCTestCase {
         XCTAssertEqual(store.navigation.activeTab, .chat)
         XCTAssertNil(store.chat.ariaPendingChatPrompt)
 
+        // Signed out, a blank question must not open Chat. apply used to skip
+        // handleDeepLink, so the signed-out check never ran.
+        store.session.isAuthenticated = false
+        store.navigation.activeTab = .home
+        SiriRouteDecision.apply(URL(string: "forge://aria")!, to: store)
+        XCTAssertEqual(store.navigation.activeTab, .home)
+        XCTAssertNil(store.chat.ariaPendingChatPrompt)
+
         // External forge://aria stays on the existing handler, which seeds a prompt.
         store.navigation.activeTab = .home
         store.chat.ariaPendingChatPrompt = nil
+        store.session.isAuthenticated = true
         XCTAssertTrue(store.handleDeepLink(URL(string: "forge://aria")!))
         XCTAssertNotNil(store.chat.ariaPendingChatPrompt)
+    }
+
+    func testSignOutDuringConsumeDoesNotNavigateOrLogWater() async {
+        let store = readyStore()
+        defer { SiriRoutePickup.suspendAfterConsumeForTests = nil }
+        PendingSiriRoute.store(SiriRoute.logWater.url)
+        store.navigation.activeTab = .home
+        store.navigation.pendingHydrationOpen = false
+        let waterBefore = HealthKitManager.shared.todayWaterMilliliters
+
+        SiriRoutePickup.suspendAfterConsumeForTests = {
+            store.signOut(persistChat: false)
+        }
+        await SiriRoutePickup.deliver(to: store)
+
+        XCTAssertFalse(store.session.isAuthenticated)
+        XCTAssertEqual(store.navigation.activeTab, .home)
+        XCTAssertFalse(store.navigation.pendingHydrationOpen)
+        XCTAssertEqual(HealthKitManager.shared.todayWaterMilliliters, waterBefore)
+        XCTAssertNil(
+            UserDefaults.standard.data(forKey: PendingSiriRoute.key),
+            "a route consumed before sign-out is dropped, not stored again"
+        )
+    }
+
+    func testRestartNoticeDuringConsumeTakesNoAction() async {
+        let store = readyStore()
+        defer { SiriRoutePickup.suspendAfterConsumeForTests = nil }
+        PendingSiriRoute.store(SiriRoute.logWater.url)
+        store.navigation.activeTab = .home
+        store.navigation.pendingHydrationOpen = false
+
+        SiriRoutePickup.suspendAfterConsumeForTests = {
+            store.session.restartNotice = .erased
+        }
+        await SiriRoutePickup.deliver(to: store)
+
+        XCTAssertEqual(store.navigation.activeTab, .home)
+        XCTAssertFalse(store.navigation.pendingHydrationOpen)
+        XCTAssertNil(store.chat.ariaPendingChatPrompt)
+        XCTAssertNil(UserDefaults.standard.data(forKey: PendingSiriRoute.key))
+    }
+
+    func testBlankARIARouteWhileSignedOutDoesNothing() async {
+        let store = readyStore()
+        store.session.isAuthenticated = false
+        store.navigation.activeTab = .home
+        store.chat.ariaPendingChatPrompt = nil
+        PendingSiriRoute.store(URL(string: "forge://aria")!)
+
+        await SiriRoutePickup.deliver(to: store)
+
+        XCTAssertEqual(store.navigation.activeTab, .home)
+        XCTAssertNil(store.chat.ariaPendingChatPrompt)
+        XCTAssertNotNil(
+            UserDefaults.standard.data(forKey: PendingSiriRoute.key),
+            "signed out, the blank route stays pending and is not applied"
+        )
     }
 }

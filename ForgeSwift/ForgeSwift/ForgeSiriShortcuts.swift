@@ -48,10 +48,25 @@ enum SiriRouteDecision {
         return prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// The live session gate. Read on the main actor immediately before a
+    /// consumed route is applied, including a blank ARIA route.
+    @MainActor
+    static func mayApply(to store: AppStore) -> Bool {
+        mayConsume(
+            isAuthenticated: store.session.isAuthenticated,
+            isOnboarded: store.session.isOnboarded,
+            needsForgePrep: store.needsForgePrep,
+            hasRestartNotice: store.session.restartNotice != nil
+        )
+    }
+
     /// Apply a Siri-delivered route. A blank ARIA question only opens Chat.
     /// External `forge://aria` links still go through `handleDeepLink`.
+    /// Both paths use the same session gate, so a signed-out or restarting
+    /// session cannot switch tabs or log water.
     @MainActor
     static func apply(_ url: URL, to store: AppStore) {
+        guard mayApply(to: store) else { return }
         if isBlankARIAQuestion(url) {
             store.navigation.activeTab = .chat
             return
@@ -64,6 +79,11 @@ enum SiriRouteDecision {
 /// UserDefaults and JSON stay off the first-frame main-thread path:
 /// wait for first paint, then consume on a background queue.
 enum SiriRoutePickup {
+    /// Tests suspend here after the route is consumed and before it is applied,
+    /// so a sign-out or restart notice can land in that window.
+    @MainActor
+    static var suspendAfterConsumeForTests: (() async -> Void)?
+
     @MainActor
     static func deliver(to store: AppStore) async {
         // Keep the route while signed out, onboarding, leftover prep, or a
@@ -86,6 +106,13 @@ enum SiriRoutePickup {
         // until the next activation.
         guard UIApplication.shared.applicationState == .active else { return }
         guard let route = await PendingSiriRoute.consumeOffMain() else { return }
+        if let suspendAfterConsumeForTests {
+            await suspendAfterConsumeForTests()
+        }
+        // consumeOffMain yields the main actor. Sign-out or a restart notice
+        // can land in that gap. The route is already taken, so a failed gate
+        // drops it and does not store it again — same as the sign-out purge.
+        guard SiriRouteDecision.mayApply(to: store) else { return }
         SiriRouteDecision.apply(route, to: store)
     }
 }
