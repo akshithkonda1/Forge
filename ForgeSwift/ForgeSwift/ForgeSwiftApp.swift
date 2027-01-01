@@ -81,6 +81,12 @@ struct ForgeSwiftApp: App {
                         force: true
                     )
                 }
+                .onChange(of: store.session.isAuthenticated) { _, signedIn in
+                    // A Siri route that arrived while signed out is still
+                    // waiting. Deliver it once now, if it has not expired.
+                    guard signedIn else { return }
+                    Task { await SiriRoutePickup.deliver(to: store) }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     // Leftover / first-run: widget, hydration, cycle, and
                     // Watch sync on this hop pinned prep_wedge sample 3 at

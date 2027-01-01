@@ -93,6 +93,83 @@ final class SiriShortcutsLaunchTests: XCTestCase {
         XCTAssertFalse(readiness.contains("HomeWidgetSnapshotStore.load()"))
     }
 
+    @MainActor
+    func testSignedOutRouteIsNotDeliveredAndIsDeliveredOnceAfterSignIn() async {
+        let store = makeStore(authenticated: false, onboarded: true)
+        defer { clearPendingRoute() }
+        PendingSiriRoute.store(SiriRoute.logWater.url)
+        store.navigation.pendingHydrationOpen = false
+
+        await SiriRoutePickup.deliver(to: store)
+        XCTAssertFalse(store.navigation.pendingHydrationOpen, "signed out must not log water or open Hydration")
+        XCTAssertNotNil(
+            UserDefaults.standard.data(forKey: PendingSiriRoute.key),
+            "the pending route stays until sign-in"
+        )
+
+        store.session.isAuthenticated = true
+        await SiriRoutePickup.deliver(to: store)
+        XCTAssertTrue(store.navigation.pendingHydrationOpen)
+        XCTAssertNil(UserDefaults.standard.data(forKey: PendingSiriRoute.key))
+
+        store.navigation.pendingHydrationOpen = false
+        await SiriRoutePickup.deliver(to: store)
+        XCTAssertFalse(store.navigation.pendingHydrationOpen, "the route is delivered once")
+    }
+
+    @MainActor
+    func testExpiredRouteIsDroppedAfterSignIn() async {
+        let store = makeStore(authenticated: false, onboarded: true)
+        defer { clearPendingRoute() }
+        let stale = Date().addingTimeInterval(-(PendingSiriRoute.maxAge + 1))
+        PendingSiriRoute.store(SiriRoute.openTonight.url, now: stale)
+        store.navigation.pendingSleepTab = nil
+
+        store.session.isAuthenticated = true
+        await SiriRoutePickup.deliver(to: store)
+        XCTAssertNil(store.navigation.pendingSleepTab, "an expired route must not open Sleep")
+        XCTAssertNil(UserDefaults.standard.data(forKey: PendingSiriRoute.key))
+    }
+
+    @MainActor
+    func testOnOpenURLIsBlockedWhileSignedOut() throws {
+        let store = makeStore(authenticated: false, onboarded: true)
+        store.navigation.pendingHydrationOpen = false
+        XCTAssertFalse(store.handleDeepLink(SiriRoute.logWater.url))
+        XCTAssertFalse(store.navigation.pendingHydrationOpen)
+        XCTAssertFalse(store.handleDeepLink(SiriRoute.askARIA("hello").url))
+        XCTAssertNotEqual(store.navigation.activeTab, .chat)
+
+        let app = try sourceFile("ForgeSwiftApp.swift")
+        guard let start = app.range(of: ".onOpenURL { url in"),
+              let end = app.range(of: "PartnerShareAcceptance.didAcceptNotification") else {
+            XCTFail("onOpenURL")
+            return
+        }
+        let openURL = String(app[start.lowerBound..<end.lowerBound])
+        XCTAssertTrue(openURL.contains("store.handleDeepLink(url)"))
+        let handler = try sourceFile("AppStore+Navigation.swift")
+        let body = swiftFunctionBody(handler, name: "handleDeepLink")
+        XCTAssertTrue(body.contains("session.isAuthenticated"))
+    }
+
+    func testReadinessIntentRequiresAuthentication() throws {
+        let source = try sourceFile("ForgeSiriShortcuts.swift")
+        guard let start = source.range(of: "struct ForgeReadinessSiriIntent"),
+              let end = source.range(of: "struct ForgeAskARIASiriIntent") else {
+            XCTFail("readiness intent")
+            return
+        }
+        let readiness = String(source[start.lowerBound..<end.lowerBound])
+        XCTAssertTrue(readiness.contains("static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication"))
+        XCTAssertTrue(readiness.contains("openAppWhenRun: Bool = false"))
+        // Other iPhone intents open the app; only readiness speaks health data locked.
+        XCTAssertEqual(
+            source.components(separatedBy: "static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication").count - 1,
+            1
+        )
+    }
+
     func testLaunchGateLimitsWereNotChanged() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -101,6 +178,18 @@ final class SiriShortcutsLaunchTests: XCTestCase {
         let text = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(text.contains("FIRST_FRAME_MAX_S=8"))
         XCTAssertTrue(text.contains("MAIN_THREAD_BLOCK_MAX_S=2.5"))
+    }
+
+    @MainActor
+    private func makeStore(authenticated: Bool, onboarded: Bool) -> AppStore {
+        let store = AppStore()
+        store.session.isAuthenticated = authenticated
+        store.session.isOnboarded = onboarded
+        return store
+    }
+
+    private func clearPendingRoute() {
+        UserDefaults.standard.removeObject(forKey: PendingSiriRoute.key)
     }
 
     private func sourceFile(_ name: String) throws -> String {

@@ -25,8 +25,12 @@ private func leaveRoute(_ route: SiriRoute) {
 enum SiriRoutePickup {
     @MainActor
     static func deliver(to store: AppStore) async {
+        // Keep the route while signed out. Consuming here would drop it
+        // before sign-in, and handleDeepLink would refuse the work anyway.
+        guard store.session.isAuthenticated else { return }
         guard store.session.isOnboarded, !store.needsForgePrep else { return }
         await LaunchFirstFrame.afterPaint()
+        guard store.session.isAuthenticated else { return }
         guard store.session.isOnboarded, !store.needsForgePrep else { return }
         guard let route = await PendingSiriRoute.consumeOffMain() else { return }
         store.handleDeepLink(route)
@@ -60,6 +64,10 @@ struct ForgeReadinessSiriIntent: AppIntent {
     static var description = IntentDescription("Tells you today's readiness, from what Forge already knows.")
     /// Answers out loud when it has a recent number; opens Forge only when it does not.
     static var openAppWhenRun: Bool = false
+    /// Speaks readiness and sleep, so the phone must be unlocked first.
+    /// Apple's AppIntent requirement is `static var authenticationPolicy`.
+    /// Akshith can relax this if a lock-screen answer is wanted.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         // App Group read + decode off the intent thread. No HealthKit, no network.
