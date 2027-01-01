@@ -187,30 +187,21 @@ extension HealthKitManager: CycleHealthKitWriting {
             return
         }
         let calendar = Calendar.current
-        let starts = HydrationWeekWindow.dayStarts(now: Date(), calendar: calendar)
-        guard let first = starts.first,
-              let last = starts.last,
-              let end = HydrationWeekWindow.dayEnd(start: last, calendar: calendar) else {
+        let now = Date()
+        let starts = HydrationWeekWindow.dayStarts(now: now, calendar: calendar)
+        guard let window = WeeklyWaterQueryWindow.make(now: now, calendar: calendar),
+              let query = weeklyWaterQueryFactory(now, calendar) else {
             weeklyWaterMilliliters = []
             return
         }
         // One collection query, daily buckets, same [startOfDay, nextDay)
         // windows and `.strictStartDate` predicate as the old seven queries.
-        let waterType = HKQuantityType(.dietaryWater)
-        let predicate = HKQuery.predicateForSamples(withStart: first, end: end, options: .strictStartDate)
         let byDay: [Date: Double] = await withCheckedContinuation { continuation in
-            let query = HKStatisticsCollectionQuery(
-                quantityType: waterType,
-                quantitySamplePredicate: predicate,
-                options: .cumulativeSum,
-                anchorDate: first,
-                intervalComponents: DateComponents(day: 1)
-            )
             query.initialResultsHandler = { _, collection, _ in
                 var totals: [Date: Double] = [:]
-                collection?.enumerateStatistics(from: first, to: end) { statistics, _ in
+                collection?.enumerateStatistics(from: window.start, to: window.end) { statistics, _ in
                     let day = calendar.startOfDay(for: statistics.startDate)
-                    let liters = statistics.sumQuantity()?.doubleValue(for: .liter()) ?? 0
+                    let liters = statistics.sumQuantity()?.doubleValue(for: WeeklyWaterQueryFactory.quantityUnit) ?? 0
                     totals[day] = liters * 1_000
                 }
                 continuation.resume(returning: totals)
@@ -637,5 +628,29 @@ extension HealthKitManager {
         guard let notice = healthWriteGate.notice(for: kind, permissionDenied: denied) else { return }
         healthWriteNotice = notice
         AccessibilityNotification.Announcement(notice.announcement).post()
+    }
+}
+
+/// Builds the one weekly-water `HKStatisticsCollectionQuery` that
+/// `fetchWeeklyWater` runs. Tests call `make` and read the query back.
+enum WeeklyWaterQueryFactory {
+    static let quantityUnit = HKUnit.liter()
+    static let options: HKStatisticsOptions = .cumulativeSum
+
+    static func make(now: Date, calendar: Calendar) -> HKStatisticsCollectionQuery? {
+        guard let window = WeeklyWaterQueryWindow.make(now: now, calendar: calendar) else { return nil }
+        let waterType = HKQuantityType(.dietaryWater)
+        let predicate = HKQuery.predicateForSamples(
+            withStart: window.start,
+            end: window.end,
+            options: .strictStartDate
+        )
+        return HKStatisticsCollectionQuery(
+            quantityType: waterType,
+            quantitySamplePredicate: predicate,
+            options: options,
+            anchorDate: window.anchorDate,
+            intervalComponents: DateComponents(day: window.intervalDays)
+        )
     }
 }

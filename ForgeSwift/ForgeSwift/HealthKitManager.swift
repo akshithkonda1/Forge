@@ -323,6 +323,11 @@ class HealthKitManager: ObservableObject {
     @Published var todayWaterMilliliters: Double = 0
     /// Joins overlapping hydration refreshes so one water log fetches once.
     let hydrationRefresh = InFlightCoalescer()
+    /// Builds the weekly water collection query. Tests replace this to read
+    /// the query `fetchWeeklyWater` would run.
+    var weeklyWaterQueryFactory: (Date, Calendar) -> HKStatisticsCollectionQuery? = { now, calendar in
+        WeeklyWaterQueryFactory.make(now: now, calendar: calendar)
+    }
 
     /// Remembered Test-Ready water so a later empty HealthKit refresh does
     /// not wipe the ForgeCore pack on a simulator.

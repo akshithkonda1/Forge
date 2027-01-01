@@ -150,6 +150,18 @@ final class HydrationWeekWindowTests: XCTestCase {
         let starts = await coalescer.startCount
         XCTAssertEqual(starts, 1)
     }
+
+    func testWeeklyWaterQueryWindowIsSevenLocalDays() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 15))!
+        let window = WeeklyWaterQueryWindow.make(now: now, calendar: calendar)
+        let starts = HydrationWeekWindow.dayStarts(now: now, calendar: calendar)
+        XCTAssertEqual(window?.start, starts.first)
+        XCTAssertEqual(window?.anchorDate, starts.first)
+        XCTAssertEqual(window?.intervalDays, 1)
+        XCTAssertEqual(window?.end, HydrationWeekWindow.dayEnd(start: starts.last!, calendar: calendar))
+    }
 }
 
 /// Shared hydration total for coalescer tests. The in-flight fetch reads

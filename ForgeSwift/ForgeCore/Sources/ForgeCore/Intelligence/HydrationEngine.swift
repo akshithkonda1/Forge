@@ -243,6 +243,33 @@ public enum HydrationWeekWindow {
     }
 }
 
+/// The seven local days `fetchWeeklyWater` covers, as one collection-query window.
+public struct WeeklyWaterQueryWindow: Equatable, Sendable {
+    public var start: Date
+    public var end: Date
+    public var anchorDate: Date
+    public var intervalDays: Int
+
+    public init(start: Date, end: Date, anchorDate: Date, intervalDays: Int = 1) {
+        self.start = start
+        self.end = end
+        self.anchorDate = anchorDate
+        self.intervalDays = intervalDays
+    }
+
+    /// Nil when the week cannot be sliced. Anchor is the first local midnight;
+    /// the interval is one day, matching the old per-day queries.
+    public static func make(now: Date, calendar: Calendar = .current) -> WeeklyWaterQueryWindow? {
+        let starts = HydrationWeekWindow.dayStarts(now: now, calendar: calendar)
+        guard let first = starts.first,
+              let last = starts.last,
+              let end = HydrationWeekWindow.dayEnd(start: last, calendar: calendar) else {
+            return nil
+        }
+        return WeeklyWaterQueryWindow(start: first, end: end, anchorDate: first, intervalDays: 1)
+    }
+}
+
 /// One in-flight run. A second caller joins that run instead of starting
 /// another. Used so three hydration refreshes in a row become one fetch.
 ///
