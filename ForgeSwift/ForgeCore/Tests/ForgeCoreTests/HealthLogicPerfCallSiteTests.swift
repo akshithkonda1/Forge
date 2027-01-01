@@ -4,6 +4,20 @@ import XCTest
 /// Each assertion fails if the matching call site is reverted.
 final class HealthLogicPerfCallSiteTests: XCTestCase {
 
+    func testStaleCacheLoadDoesNotClearANewerSave() throws {
+        let source = try Self.loadAppSource("HealthTodayCache.swift")
+        let load = Self.slice(source, from: "static func load(", until: "static func clear(")
+        XCTAssertFalse(load.isEmpty, "HealthTodayCache.load must be readable")
+        XCTAssertFalse(
+            load.contains("clear(in:"),
+            "A stale-day load must not call clear(), which invalidates a newer save"
+        )
+        XCTAssertTrue(
+            source.contains("discardIfStillFromAnotherDay"),
+            "Stale cleanup must re-read the file and keep a save that already landed for today"
+        )
+    }
+
     func testHealthTodayCacheWritesStayOrderedAndClearWins() throws {
         let source = try Self.loadAppSource("HealthTodayCache.swift")
         let save = Self.slice(source, from: "static func saveOffMain", until: "}")

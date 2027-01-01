@@ -31,6 +31,22 @@ final class HealthTodayCacheTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func testAStaleLoadKeepsASaveThatLandedForToday() throws {
+        var yesterday = DailyHealthStats.default
+        yesterday.date = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: Date()))
+        HealthTodayCache.save(yesterday, in: folder)
+
+        var today = DailyHealthStats.default
+        today.date = Date()
+        today.steps = 4321
+        HealthTodayCache.saveOffMain(today, in: folder)
+
+        // This load can still decode yesterday. It must not delete today's save.
+        _ = HealthTodayCache.load(now: today.date, in: folder)
+        let loaded = HealthTodayCache.load(now: today.date, in: folder)
+        XCTAssertEqual(loaded?.steps, 4321)
+    }
+
     func testClearRemovesTheFile() {
         HealthTodayCache.save(.default, in: folder)
         HealthTodayCache.clear(in: folder)

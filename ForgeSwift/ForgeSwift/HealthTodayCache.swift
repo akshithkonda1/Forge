@@ -50,10 +50,29 @@ enum HealthTodayCache {
               let stats = try? JSONDecoder().decode(DailyHealthStats.self, from: data)
         else { return nil }
         guard calendar.isDate(stats.date, inSameDayAs: now) else {
-            clear(in: folder)
+            // Do not call clear(): that bumps the write generation and can drop
+            // today's save that landed while this load was reading yesterday.
+            discardIfStillFromAnotherDay(now: now, calendar: calendar, in: folder)
             return nil
         }
         return stats
+    }
+
+    /// Delete the cache only when the file on disk is still from another day.
+    /// A save that finished after this load decoded yesterday's file stays.
+    private static func discardIfStillFromAnotherDay(
+        now: Date,
+        calendar: Calendar,
+        in folder: URL
+    ) {
+        let url = folder.appendingPathComponent(fileName)
+        writeQueue.sync {
+            guard let data = try? Data(contentsOf: url),
+                  let current = try? JSONDecoder().decode(DailyHealthStats.self, from: data),
+                  !calendar.isDate(current.date, inSameDayAs: now)
+            else { return }
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     static func clear(in folder: URL = defaultFolder) {
