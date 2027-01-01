@@ -170,6 +170,54 @@ final class SiriShortcutsLaunchTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testSiriRouteWaitsForTheInjectedFrameSignal() async {
+        let store = makeStore(authenticated: true, onboarded: true)
+        defer {
+            clearPendingRoute()
+            LaunchFirstFrame.frameWaitForTests = nil
+        }
+        PendingSiriRoute.store(SiriRoute.openTonight.url)
+        store.navigation.pendingSleepTab = nil
+
+        let hold = AsyncStream<Void>.makeStream()
+        LaunchFirstFrame.frameWaitForTests = {
+            for await _ in hold.stream { break }
+        }
+
+        let delivery = Task { await SiriRoutePickup.deliver(to: store) }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertNil(store.navigation.pendingSleepTab, "the route must not land before the frame signal")
+        XCTAssertNotNil(UserDefaults.standard.data(forKey: PendingSiriRoute.key))
+
+        hold.continuation.yield(())
+        hold.continuation.finish()
+        await delivery.value
+        XCTAssertEqual(store.navigation.pendingSleepTab, "night")
+        XCTAssertNil(UserDefaults.standard.data(forKey: PendingSiriRoute.key))
+    }
+
+    func testFirstFrameWaitIsBoundedWellUnderTheLaunchLimits() throws {
+        XCTAssertEqual(LaunchFirstFrame.frameWaitTimeout, 1.5)
+        XCTAssertLessThan(LaunchFirstFrame.frameWaitTimeout, 8)
+        XCTAssertLessThan(LaunchFirstFrame.frameWaitTimeout, AriaForgePrep.watchdog)
+        let source = try sourceFile("AriaForgePrep.swift")
+        XCTAssertTrue(source.contains("noteRootPresented()"))
+        XCTAssertTrue(source.contains("CADisplayLink") || source.contains("DisplayLinkTick"))
+        XCTAssertTrue(source.contains("frameWaitTimeout"))
+        let content = try sourceFile("ContentView.swift")
+        XCTAssertTrue(content.contains("LaunchFirstFrame.noteRootPresented()"))
+        let thresholds = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Scripts/launch-gate/thresholds.env"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(thresholds.contains("MAIN_THREAD_BLOCK_MAX_S=2.5"))
+        XCTAssertTrue(thresholds.contains("FIRST_FRAME_MAX_S=8"))
+    }
+
     func testLaunchGateLimitsWereNotChanged() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
