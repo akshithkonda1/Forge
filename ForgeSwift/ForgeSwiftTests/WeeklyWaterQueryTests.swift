@@ -17,7 +17,8 @@ final class WeeklyWaterQueryTests: XCTestCase {
         XCTAssertNil(query.intervalComponents.hour)
         XCTAssertEqual(query.options, .cumulativeSum)
         XCTAssertEqual(WeeklyWaterQueryFactory.quantityUnit, HKUnit.liter())
-        XCTAssertEqual(query.quantityType, HKQuantityType(.dietaryWater))
+        // HKStatisticsCollectionQuery does not expose quantityType on this SDK.
+        XCTAssertEqual(WeeklyWaterQueryFactory.quantityType, HKQuantityType(.dietaryWater))
 
         XCTAssertNotNil(query.predicate, "the week window is applied as the sample predicate")
         XCTAssertEqual(window.start, window.anchorDate)

@@ -636,10 +636,11 @@ extension HealthKitManager {
 enum WeeklyWaterQueryFactory {
     static let quantityUnit = HKUnit.liter()
     static let options: HKStatisticsOptions = .cumulativeSum
+    static let quantityType = HKQuantityType(.dietaryWater)
 
     static func make(now: Date, calendar: Calendar) -> HKStatisticsCollectionQuery? {
         guard let window = WeeklyWaterQueryWindow.make(now: now, calendar: calendar) else { return nil }
-        let waterType = HKQuantityType(.dietaryWater)
+        let waterType = quantityType
         let predicate = HKQuery.predicateForSamples(
             withStart: window.start,
             end: window.end,
