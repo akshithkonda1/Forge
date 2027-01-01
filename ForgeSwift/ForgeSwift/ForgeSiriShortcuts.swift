@@ -41,6 +41,8 @@ struct ForgeLogWaterSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Log a glass of water"
     static var description = IntentDescription("Opens Forge and adds one glass to today's water.")
     static var openAppWhenRun: Bool = true
+    /// Queues work or a prompt that runs as the signed-in person, so the phone must be unlocked.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.logWater)
@@ -52,6 +54,8 @@ struct ForgeOpenWorkoutSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Open today's workout"
     static var description = IntentDescription("Opens Train on today's plan. You start it yourself.")
     static var openAppWhenRun: Bool = true
+    /// Queues work or a prompt that runs as the signed-in person, so the phone must be unlocked.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.openTodaysWorkout)
@@ -83,6 +87,8 @@ struct ForgeAskARIASiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Ask ARIA"
     static var description = IntentDescription("Opens ARIA with your question already asked.")
     static var openAppWhenRun: Bool = true
+    /// Queues work or a prompt that runs as the signed-in person, so the phone must be unlocked.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Question", requestValueDialog: "What do you want to ask ARIA?")
     var question: String
@@ -97,6 +103,8 @@ struct ForgeTonightSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Tonight's wind-down"
     static var description = IntentDescription("Opens Sleep on tonight.")
     static var openAppWhenRun: Bool = true
+    /// Queues work or a prompt that runs as the signed-in person, so the phone must be unlocked.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.openTonight)
