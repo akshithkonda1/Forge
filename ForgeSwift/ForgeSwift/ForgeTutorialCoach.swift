@@ -43,6 +43,7 @@ struct ForgeTutorialCoach: View {
                     ScrollView {
                         chapterBody
                     }
+                    .id(beat)
                     .frame(maxHeight: chapterBodyMaxHeight)
                 } else {
                     chapterBody
@@ -65,6 +66,7 @@ struct ForgeTutorialCoach: View {
             )
             .padding(.horizontal, HomeMetrics.inset)
             .padding(.bottom, FDS.Spacing.sm)
+            .frame(maxHeight: compactCardMaxHeight, alignment: .bottom)
             .opacity(appeared || reduceMotion ? 1 : 0)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Forge tour. \(beat.title). \(coachLine)")
@@ -95,6 +97,10 @@ struct ForgeTutorialCoach: View {
         verticalSizeClass == .compact
             ? ForgeLayout.tourCompactBodyMaxHeight
             : ForgeLayout.tourTextMaxHeight
+    }
+
+    private var compactCardMaxHeight: CGFloat? {
+        verticalSizeClass == .compact ? ForgeLayout.tourCompactCardMaxHeight : nil
     }
 
     private var textBlock: some View {

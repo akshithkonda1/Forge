@@ -451,8 +451,10 @@ enum ForgeLayout {
     static let cardPadding: CGFloat = HomeMetrics.cardPadding
     /// Most of the tour card's text that shows before it scrolls, at the largest text sizes.
     static let tourTextMaxHeight: CGFloat = 280
-    /// Landscape leaves less height above the tab bar, so the chapter body scrolls sooner.
-    static let tourCompactBodyMaxHeight: CGFloat = 168
+    /// Whole tour card in landscape, including header, Next, and padding, so Skip stays on screen.
+    static let tourCompactCardMaxHeight: CGFloat = 260
+    /// Chapter body inside that landscape card, after the pinned header and Next button.
+    static let tourCompactBodyMaxHeight: CGFloat = 112
     /// Interior padding for one-line banners, toasts and rail tiles.
     static let compactCardPadding: CGFloat = FDS.Spacing.lg
     /// Between blocks inside a card: header, body, footer.
