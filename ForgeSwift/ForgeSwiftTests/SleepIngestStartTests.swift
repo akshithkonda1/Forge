@@ -1,6 +1,7 @@
 import XCTest
 @testable import ForgeSwift
 
+@MainActor
 final class SleepIngestStartTests: XCTestCase {
     func testDayOnlyStampFallsBackToNowAndFullTimestampMatchesOldParser() throws {
         let old = ISO8601DateFormatter()
