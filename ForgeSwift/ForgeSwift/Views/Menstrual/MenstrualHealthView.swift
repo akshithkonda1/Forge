@@ -514,7 +514,7 @@ struct MenstrualHealthView: View {
             }
 
             ForgeFlowLayout(spacing: FDS.Spacing.sm, lineSpacing: FDS.Spacing.xs) {
-                ForgeVibeChip(label: forecast?.confidenceLabel ?? "\(Int(snap.confidence * 100))% confidence", energy: heroColor)
+                ForgeVibeChip(label: forecast?.confidenceLabel ?? "\((snap.confidence * 100).forgeTruncatedInt)% confidence", energy: heroColor)
                 ForgeVibeChip(label: cycleStore.personalFocus.label, energy: .ember)
                 if snap.isCurrentlyBleeding {
                     ForgeVibeChip(label: "Bleeding today", energy: periodColor)
