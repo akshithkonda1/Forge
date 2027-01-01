@@ -31,6 +31,24 @@ final class HealthTodayCacheTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func testAStaleLoadKeepsASaveThatLandedForToday() throws {
+        let yesterdayDate = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: Date()))
+        let yesterday = Self.stats(date: yesterdayDate, steps: 0)
+        HealthTodayCache.save(yesterday, in: folder)
+
+        let today = Self.stats(date: Date(), steps: 4321)
+        HealthTodayCache.afterDecodeForTests = {
+            HealthTodayCache.saveOffMain(today, in: self.folder)
+            HealthTodayCache.drainWritesForTests()
+        }
+        defer { HealthTodayCache.afterDecodeForTests = nil }
+
+        // Load decodes yesterday, then today's save lands, then stale cleanup runs.
+        _ = HealthTodayCache.load(now: today.date, in: folder)
+        let loaded = HealthTodayCache.load(now: today.date, in: folder)
+        XCTAssertEqual(loaded?.steps, 4321)
+    }
+
     func testClearRemovesTheFile() {
         HealthTodayCache.save(.default, in: folder)
         HealthTodayCache.clear(in: folder)
@@ -48,5 +66,46 @@ final class HealthTodayCacheTests: XCTestCase {
         let values = try folder.resourceValues(forKeys: [.isExcludedFromBackupKey])
         XCTAssertEqual(values.isExcludedFromBackup, true)
         XCTAssertTrue(ForgeLocalData.locations.notExported.contains(HealthTodayCache.folderName))
+    }
+
+    private static func stats(date: Date, steps: Int) -> DailyHealthStats {
+        let base = DailyHealthStats.default
+        return DailyHealthStats(
+            date: date,
+            steps: steps,
+            activeCalories: base.activeCalories,
+            basalCalories: base.basalCalories,
+            totalCalories: base.totalCalories,
+            distanceWalkingRunningMeters: base.distanceWalkingRunningMeters,
+            distanceCyclingMeters: base.distanceCyclingMeters,
+            distanceSwimmingMeters: base.distanceSwimmingMeters,
+            flightsClimbed: base.flightsClimbed,
+            exerciseMinutes: base.exerciseMinutes,
+            standMinutes: base.standMinutes,
+            protein: base.protein,
+            carbs: base.carbs,
+            fat: base.fat,
+            fiber: base.fiber,
+            sugar: base.sugar,
+            sodium: base.sodium,
+            caffeine: base.caffeine,
+            water: base.water,
+            sleepHours: base.sleepHours,
+            restingHeartRate: base.restingHeartRate,
+            walkingHeartRateAverage: base.walkingHeartRateAverage,
+            heartRateRecoveryOneMinute: base.heartRateRecoveryOneMinute,
+            hrv: base.hrv,
+            vo2Max: base.vo2Max,
+            oxygenSaturation: base.oxygenSaturation,
+            respiratoryRate: base.respiratoryRate,
+            bodyTemperature: base.bodyTemperature,
+            bloodPressureSystolic: base.bloodPressureSystolic,
+            bloodPressureDiastolic: base.bloodPressureDiastolic,
+            walkingSpeed: base.walkingSpeed,
+            runningSpeed: base.runningSpeed,
+            cyclingSpeed: base.cyclingSpeed,
+            runningPower: base.runningPower,
+            cyclingPower: base.cyclingPower
+        )
     }
 }
