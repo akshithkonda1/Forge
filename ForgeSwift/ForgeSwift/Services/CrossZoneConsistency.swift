@@ -4,6 +4,9 @@ import Foundation
 /// coaches as if the athlete is primed when biometrics say recover (or the reverse).
 /// Pure rules — no network, deterministic, safe for offline + SimRunner parity.
 enum CrossZoneConsistency {
+    /// Default ISO-8601 parser, shared. Same options as the per-call formatter it replaces.
+    private static let sharedISO = ISO8601DateFormatter()
+
 
     struct Snapshot: Equatable {
         var readiness: Int
@@ -126,7 +129,7 @@ enum CrossZoneConsistency {
         let lastWorkout = store.health.workoutHistory.first
         let hoursSince: Double? = {
             guard let lastWorkout,
-                  let date = ISO8601DateFormatter().date(from: lastWorkout.date) else { return nil }
+                  let date = sharedISO.date(from: lastWorkout.date) else { return nil }
             return Date().timeIntervalSince(date) / 3600
         }()
         let intensity: Double? = lastWorkout.map { w in

@@ -4,6 +4,27 @@ import XCTest
 /// Each assertion fails if the matching call site is reverted.
 final class HealthLogicPerfCallSiteTests: XCTestCase {
 
+    func testCloudAndTrainDateHelpersReuseSharedCoders() throws {
+        let next = try Self.loadAppSource("Services/NextSessionFocus.swift")
+        let hours = Self.slice(next, from: "static func hoursSince(last: WorkoutHistory, now: Date)", until: "static func suggest(")
+        XCTAssertFalse(hours.contains("ISO8601DateFormatter()"), "NextSessionFocus must not build ISO parsers per call")
+        XCTAssertFalse(hours.contains("DateFormatter()"), "NextSessionFocus must not build a day parser per call")
+        XCTAssertTrue(next.contains("sharedFractionalISO") || next.contains("sharedISO"), "NextSessionFocus must keep shared parsers")
+
+        let cross = try Self.loadAppSource("Services/CrossZoneConsistency.swift")
+        XCTAssertFalse(
+            cross.contains("ISO8601DateFormatter().date(from: lastWorkout.date)"),
+            "CrossZoneConsistency must not build an ISO parser per snapshot"
+        )
+        XCTAssertTrue(cross.contains("sharedISO") || cross.contains("WorkoutHistoryWindow.parseDate"), "CrossZoneConsistency must reuse a shared parser")
+
+        let cloud = try Self.loadAppSource("Services/ForgeCloudSync.swift")
+        XCTAssertFalse(cloud.contains("let iso = ISO8601DateFormatter()"), "ForgeCloudSync must not build an ISO formatter per healthMetrics call")
+        XCTAssertFalse(cloud.contains("JSONDecoder().decode"), "ForgeCloudSync must not build a decoder per request")
+        XCTAssertFalse(cloud.contains("JSONEncoder().encode"), "ForgeCloudSync must not build an encoder per request")
+        XCTAssertTrue(cloud.contains("sharedDecoder") && cloud.contains("sharedEncoder"), "ForgeCloudSync must reuse shared coders")
+    }
+
     func testCycleCoachConfidenceCastsDoNotTrap() throws {
         let partner = try Self.loadAppSource("Services/PartnerSupportCoach.swift")
         let sexual = try Self.loadAppSource("Services/SexualHealthCoach.swift")
