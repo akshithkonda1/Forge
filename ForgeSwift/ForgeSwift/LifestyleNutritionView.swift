@@ -19,7 +19,7 @@ struct DailyNutritionView: View {
     @State private var showDevices = false
 
     var body: some View {
-        VStack(spacing: ForgeLayout.sectionGap) {
+        LazyVStack(spacing: ForgeLayout.sectionGap) {
             MacroRingsCard(vm: vm)
             AINutritionCoachCard(vm: vm)
             if store.profile.metabolicHealthEnabled {
