@@ -98,6 +98,35 @@ def main() -> int:
     if "guard scenePhase == .active else { return }" not in hydration:
         findings.append("ForgeSwift/ForgeSwift/Views/Hydration/HydrationView.swift: HydrationView timer must pause when backgrounded")
 
+    # Truncating Int(Double) traps on NaN or infinity. These view files use
+    # forgeTruncatedInt instead. Int(ceil(...)) and Int(x.rounded(...)) forms
+    # are left as they were, matching the stability sweep.
+    truncating_int_views = (
+        "LifestyleHealthCards.swift",
+        "YourDayView.swift",
+        "Views/Menstrual/MenstrualHealthView.swift",
+        "Views/Menstrual/MenstrualHealthView+Clinical.swift",
+        "Views/Menstrual/MenstrualHealthView+Partner.swift",
+        "LifestyleNutritionView.swift",
+        "SleepInsightCards.swift",
+        "DataPermissionsView.swift",
+        "HomeView.swift",
+        "LifestyleWellbeingView.swift",
+    )
+    for name in truncating_int_views:
+        path = ROOT / "ForgeSwift/ForgeSwift" / name
+        for number, line in enumerate(read(path).splitlines(), start=1):
+            stripped = line.strip()
+            if stripped.startswith("//"):
+                continue
+            for match in re.finditer(r"\bInt\(", line):
+                rest = line[match.end():]
+                if rest.startswith("ceil(") or ".rounded(" in rest.split(")")[0] or rest.startswith("(") and ".rounded(" in rest:
+                    continue
+                findings.append(
+                    f"{path.relative_to(ROOT)}:{number}: truncating Int(...) can trap; use forgeTruncatedInt"
+                )
+
     pbx = read(PBXPROJ)
     # Debug keeps previews. Release configurations for the phone and watch
     # targets must not compile preview glue into the shipping binary.

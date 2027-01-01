@@ -40,6 +40,7 @@ class FrontendPerfGateTests(unittest.TestCase):
             "LifestyleView.swift",
             "ProgressStatsView.swift",
             "HydrationView.swift",
+            "forgeTruncatedInt",
         ):
             self.assertIn(needle, text)
 
