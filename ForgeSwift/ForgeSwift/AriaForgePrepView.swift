@@ -236,10 +236,45 @@ nonisolated enum PrepMark {
     private static let logger = Logger(subsystem: "com.forge.aria", category: "prep.watchdog")
 
     static func mark(_ name: String) {
-        let line = "[PREPMARK] \(name) t=\(CACurrentMediaTime())"
+        let line = "[PREPMARK] \(name) t=\(CACurrentMediaTime()) wall=\(wallNow())"
+        emit(line)
+    }
+
+    /// Kernel process start, so the gap before `appInit` can be separated
+    /// from time spent inside the App struct.
+    static func markProcessStart() {
+        let now = wallNow()
+        emit("[PREPMARK] procStart wall=\(processStartWall() ?? "unavailable") now=\(now)")
+    }
+
+    private static func emit(_ line: String) {
         logger.info("\(line, privacy: .public)")
         print(line)
         fflush(stdout)
+    }
+
+    private static func wallNow() -> String {
+        isoFormatter.string(from: Date())
+    }
+
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter
+    }()
+
+    private static func processStartWall() -> String? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        let status = mib.withUnsafeMutableBufferPointer { buffer in
+            sysctl(buffer.baseAddress, 4, &info, &size, nil, 0)
+        }
+        guard status == 0 else { return nil }
+        let started = info.kp_proc.p_starttime
+        let seconds = TimeInterval(started.tv_sec) + TimeInterval(started.tv_usec) / 1_000_000
+        return isoFormatter.string(from: Date(timeIntervalSince1970: seconds))
     }
 
     @MainActor
