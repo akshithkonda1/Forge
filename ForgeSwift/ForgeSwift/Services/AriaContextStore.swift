@@ -42,7 +42,28 @@ final class AriaContextStore: ObservableObject {
     private var launchPersistDeferred = false
     #if DEBUG
     nonisolated(unsafe) static var launchPersistSignalForTests: (() -> Void)?
-    nonisolated(unsafe) static var contextWriteLandedForTests: (() -> Void)?
+    /// The write queue calls this hook, and the test sets it from the main actor.
+    private static let contextWriteTestHookLock = NSLock()
+    nonisolated(unsafe) private static var contextWriteLandedHook: (() -> Void)?
+    static var contextWriteLandedForTests: (() -> Void)? {
+        get {
+            contextWriteTestHookLock.lock()
+            defer { contextWriteTestHookLock.unlock() }
+            return contextWriteLandedHook
+        }
+        set {
+            contextWriteTestHookLock.lock()
+            contextWriteLandedHook = newValue
+            contextWriteTestHookLock.unlock()
+        }
+    }
+
+    static func noteContextWriteLandedForTests() {
+        contextWriteTestHookLock.lock()
+        let hook = contextWriteLandedHook
+        contextWriteTestHookLock.unlock()
+        hook?()
+    }
     #endif
 
     private init() {
@@ -119,7 +140,7 @@ final class AriaContextStore: ObservableObject {
             guard state.isCurrent(generation) else { return }
             defaults.set(data, forKey: key)
             #if DEBUG
-            Self.contextWriteLandedForTests?()
+            Self.noteContextWriteLandedForTests()
             #endif
         }
         launchPersistDeferred = false
@@ -1460,7 +1481,7 @@ final class AriaContextStore: ObservableObject {
             guard state.isCurrent(generation) else { return }
             defaults.set(data, forKey: key)
             #if DEBUG
-            Self.contextWriteLandedForTests?()
+            Self.noteContextWriteLandedForTests()
             #endif
             DispatchQueue.main.async { [weak self] in
                 self?.contextWritePending = false

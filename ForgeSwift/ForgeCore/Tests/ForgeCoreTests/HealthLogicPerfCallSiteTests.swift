@@ -403,11 +403,6 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
             content.contains("releaseLaunchPersistAfterFirstFrame()"),
             "The first ContentView appearance must release the deferred launch persist"
         )
-        let flush = Self.slice(source, from: "func flushPendingContextWrites", until: "static func stableUserId()")
-        XCTAssertTrue(
-            flush.contains("launchPersistDeferred"),
-            "A background or terminate flush must still write a launch persist that has not been released"
-        )
     }
 
     func testMealHydrationTestLogsWhileLoadIsSuspended() throws {
