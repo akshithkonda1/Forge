@@ -87,6 +87,13 @@ struct ForgeSwiftApp: App {
                     guard signedIn else { return }
                     Task { await SiriRoutePickup.deliver(to: store) }
                 }
+                .onChange(of: store.session.isOnboarded) { _, onboarded in
+                    // Pickup leaves the route while onboarding or leftover
+                    // prep is still up. Finishing either one sets onboarded,
+                    // and that is the moment to deliver if the route is fresh.
+                    guard onboarded, store.session.isAuthenticated, !store.needsForgePrep else { return }
+                    Task { await SiriRoutePickup.deliver(to: store) }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     // Leftover / first-run: widget, hydration, cycle, and
                     // Watch sync on this hop pinned prep_wedge sample 3 at

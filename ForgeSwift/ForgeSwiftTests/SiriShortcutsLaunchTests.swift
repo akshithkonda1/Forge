@@ -118,6 +118,38 @@ final class SiriShortcutsLaunchTests: XCTestCase {
     }
 
     @MainActor
+    func testRouteWaitsThroughOnboardingAndDeliversWhenOnboarded() async {
+        let store = makeStore(authenticated: true, onboarded: false)
+        defer { clearPendingRoute() }
+        PendingSiriRoute.store(SiriRoute.logWater.url)
+        store.navigation.pendingHydrationOpen = false
+
+        await SiriRoutePickup.deliver(to: store)
+        XCTAssertFalse(store.navigation.pendingHydrationOpen, "onboarding must not follow the Siri route yet")
+        XCTAssertNotNil(
+            UserDefaults.standard.data(forKey: PendingSiriRoute.key),
+            "the pending route stays until onboarding finishes"
+        )
+
+        store.session.isOnboarded = true
+        await SiriRoutePickup.deliver(to: store)
+        XCTAssertTrue(store.navigation.pendingHydrationOpen)
+        XCTAssertNil(UserDefaults.standard.data(forKey: PendingSiriRoute.key))
+    }
+
+    func testFinishingOnboardingDeliversAWaitingSiriRoute() throws {
+        let app = try sourceFile("ForgeSwiftApp.swift")
+        guard let start = app.range(of: "onChange(of: store.session.isOnboarded)"),
+              let end = app.range(of: "didBecomeActiveNotification") else {
+            XCTFail("onboarded observer")
+            return
+        }
+        let observer = String(app[start.lowerBound..<end.lowerBound])
+        XCTAssertTrue(observer.contains("SiriRoutePickup.deliver"))
+        XCTAssertTrue(observer.contains("needsForgePrep"))
+    }
+
+    @MainActor
     func testExpiredRouteIsDroppedAfterSignIn() async {
         let store = makeStore(authenticated: false, onboarded: true)
         defer { clearPendingRoute() }

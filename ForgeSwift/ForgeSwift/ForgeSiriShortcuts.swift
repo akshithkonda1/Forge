@@ -28,6 +28,8 @@ enum SiriRoutePickup {
         // Keep the route while signed out. Consuming here would drop it
         // before sign-in, and handleDeepLink would refuse the work anyway.
         guard store.session.isAuthenticated else { return }
+        // Leave the route while onboarding or leftover prep is up.
+        // ForgeSwiftApp delivers it when isOnboarded becomes true.
         guard store.session.isOnboarded, !store.needsForgePrep else { return }
         await LaunchFirstFrame.afterPaint()
         guard store.session.isAuthenticated else { return }
