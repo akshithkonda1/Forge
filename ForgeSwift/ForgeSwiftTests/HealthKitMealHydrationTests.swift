@@ -7,17 +7,28 @@ final class HealthKitMealHydrationTests: XCTestCase {
     private let dateKey = "HealthKitManager.loggedMealsDate"
     private var savedMeals: Data?
     private var savedDate: Any?
+    private var savedLoggedMeals: [MealLog] = []
+    private var savedHydrationFinished = false
 
     override func setUp() {
         super.setUp()
         savedMeals = UserDefaults.standard.data(forKey: mealsKey)
         savedDate = UserDefaults.standard.object(forKey: dateKey)
+        savedLoggedMeals = HealthKitManager.shared.loggedMeals
+        savedHydrationFinished = HealthKitManager.shared.mealsHydrationFinished
         UserDefaults.standard.removeObject(forKey: mealsKey)
         UserDefaults.standard.removeObject(forKey: dateKey)
+        HealthKitManager.shared.loggedMeals = []
+        HealthKitManager.shared.mealsHydrationFinished = false
+        HealthKitManager.suspendHydrationForTests = nil
+        HealthKitManager.mealsBeforeStaleDeleteForTests = nil
     }
 
     override func tearDown() {
+        HealthKitManager.suspendHydrationForTests = nil
         HealthKitManager.mealsBeforeStaleDeleteForTests = nil
+        HealthKitManager.shared.loggedMeals = savedLoggedMeals
+        HealthKitManager.shared.mealsHydrationFinished = savedHydrationFinished
         if let savedMeals {
             UserDefaults.standard.set(savedMeals, forKey: mealsKey)
         } else {
@@ -41,7 +52,11 @@ final class HealthKitMealHydrationTests: XCTestCase {
         let manager = HealthKitManager.shared
         manager.loggedMeals = []
         manager.mealsHydrationFinished = false
-        manager.appendMealAndPersistForTests(during)
+        HealthKitManager.suspendHydrationForTests = {
+            // Hydration has started and has not merged yet.
+            manager.appendMealAndPersistForTests(during)
+        }
+        defer { HealthKitManager.suspendHydrationForTests = nil }
 
         await manager.hydratePersistedStateOffMain()
 

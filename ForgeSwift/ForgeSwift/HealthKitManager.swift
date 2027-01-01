@@ -324,6 +324,9 @@ class HealthKitManager: ObservableObject {
     /// Test hook. Nil in production. Called after a stale decode decides to
     /// delete and before the delete, so a test can land a newer persist first.
     nonisolated(unsafe) static var mealsBeforeStaleDeleteForTests: (() -> Void)?
+    /// Test hook. Nil in production. Called after the meal load starts and
+    /// before the loaded meals are merged, so a test can log a meal mid-load.
+    static var suspendHydrationForTests: (() async -> Void)?
     /// Today's dietary-water samples, newest first. HealthKit is the ledger —
     /// Forge-authored drinks and Watch/other-app drinks live in the same list.
     @Published var todayWaterLogs: [WaterLog] = []
@@ -407,6 +410,9 @@ class HealthKitManager: ObservableObject {
             HealthKitManager.decodePersistedMeals(mealsKey: mealsKey, dateKey: dateKey)
         }.value
         async let stats = HealthTodayCache.loadOffMain()
+        if let suspendHydrationForTests {
+            await suspendHydrationForTests()
+        }
         let loadedMeals = await meals
         let loadedStats = await stats
         loggedMeals = Self.mergeMeals(loaded: loadedMeals, loggedDuringHydration: loggedMeals)

@@ -377,6 +377,29 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         )
     }
 
+    func testMealHydrationTestLogsWhileLoadIsSuspended() throws {
+        let manager = try Self.loadAppSource("HealthKitManager.swift")
+        XCTAssertTrue(
+            manager.contains("suspendHydrationForTests"),
+            "Hydration must expose a test hook that suspends the load"
+        )
+        let test = try String(
+            contentsOf: Self.appSourceURL("HealthKitManager.swift")
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("ForgeSwiftTests/HealthKitMealHydrationTests.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(
+            test.contains("suspendHydrationForTests"),
+            "The meal test must log while hydration is suspended mid-load"
+        )
+        XCTAssertTrue(
+            test.contains("defer { HealthKitManager.suspendHydrationForTests = nil }"),
+            "The hydration test hook must be cleared with defer"
+        )
+    }
+
     func testAppStoreReadinessDoesNotTrapOnHealthIntCasts() throws {
         let source = try Self.loadAppSource("AppStore+Readiness.swift")
         let traps = [
