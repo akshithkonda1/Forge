@@ -29,6 +29,28 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         XCTAssertTrue(source.contains("Task.detached"), "Off-main cache I/O must leave the calling actor")
     }
 
+    func testAppStoreReadinessReusesDayStampFormatter() throws {
+        let source = try Self.loadAppSource("AppStore+Readiness.swift")
+        XCTAssertFalse(
+            source.contains("private static func isoDayStamp"),
+            "isoDayStamp rebuilt a DateFormatter on every Home sleep seed"
+        )
+        XCTAssertTrue(
+            source.contains("ForgeDates.yyyyMMdd"),
+            "Home day keys must reuse ForgeDates.yyyyMMdd"
+        )
+        let rebuild = Self.slice(source, from: "func rebuildTodayPlanFromLife()", until: "func adoptSplitSession")
+        XCTAssertFalse(
+            rebuild.contains("DateFormatter()"),
+            "rebuildTodayPlanFromLife must not build a DateFormatter per Train plan"
+        )
+        let adopt = Self.slice(source, from: "func adoptSplitSession", until: "func syncHealthBatchAndDashboard")
+        XCTAssertFalse(
+            adopt.contains("DateFormatter()"),
+            "adoptSplitSession must not build a DateFormatter per Train plan"
+        )
+    }
+
     func testBiometricsObserveServiceReusesDateParsers() throws {
         let source = try Self.loadAppSource("Services/BiometricsObserveService.swift")
         XCTAssertFalse(

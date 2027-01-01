@@ -634,7 +634,7 @@ extension AppStore {
                         totalSleep: snapshot.sleepHours.flatMap { $0 > 0 ? ($0 * 60).forgeRoundedInt : nil }
                     )
                     if health.sleepData.isEmpty, let hours = snapshot.sleepHours, hours > 0 {
-                        let day = Self.isoDayStamp(Date())
+                        let day = ForgeDates.yyyyMMdd(from: Date())
                         health.sleepData = [
                             SleepData(
                                 date: day,
@@ -657,15 +657,6 @@ extension AppStore {
 
         lastAriaTurnHydrate = Date()
         AriaLiveGroundingHub.shared.publish(from: self, force: true)
-    }
-
-    private static func isoDayStamp(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .current
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
     }
 
     /// 30-day history and remote dashboard after Home is already on screen.
@@ -1165,13 +1156,7 @@ extension AppStore {
             context: makeTrainerContext()
         )
         var workout = plan.workoutPlan
-        let dayKey: String = {
-            let f = DateFormatter()
-            f.calendar = Calendar.current.dayKeyCalendar
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.dateFormat = "yyyy-MM-dd"
-            return f.string(from: Date())
-        }()
+        let dayKey = ForgeDates.yyyyMMdd(from: Date())
         workout.id = "life-\(dayKey)-\(workout.name)"
         self.workout.todayWorkout = scaledWorkout(
             workout,
@@ -1195,13 +1180,7 @@ extension AppStore {
         }
         let plan = AriaPlanEngine.evaluate(input: input, context: makeTrainerContext(query: input))
         var workout = plan.workoutPlan
-        let dayKey: String = {
-            let f = DateFormatter()
-            f.calendar = Calendar.current.dayKeyCalendar
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.dateFormat = "yyyy-MM-dd"
-            return f.string(from: Date())
-        }()
+        let dayKey = ForgeDates.yyyyMMdd(from: Date())
         workout.id = "life-\(dayKey)-\(workout.name)"
         self.workout.todayWorkout = scaledWorkout(
             workout,
