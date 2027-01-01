@@ -4,6 +4,39 @@ import XCTest
 /// Each assertion fails if the matching call site is reverted.
 final class HealthLogicPerfCallSiteTests: XCTestCase {
 
+    func testAriaDummyAndRelationalRegexesAreCompiledOnce() throws {
+        let orchestrator = try Self.loadAppSource("Services/AriaDummyOrchestrator.swift")
+        XCTAssertFalse(
+            orchestrator.contains("try? NSRegularExpression(pattern: #\"[^.!?]+[.!?]*\"#)"),
+            "dropPushSentences must not compile its splitter on every line"
+        )
+        XCTAssertFalse(
+            orchestrator.contains("NSRegularExpression(pattern: pattern, options: [.caseInsensitive])"),
+            "replaceRegex must not compile a pattern on every call"
+        )
+        XCTAssertTrue(orchestrator.contains("sentenceSplitter"), "Dummy orchestrator must keep a compiled sentence splitter")
+
+        let turn = try Self.loadAppSource("Services/AriaDummyTurn.swift")
+        let firstCapture = Self.slice(turn, from: "private static func firstCapture", until: "static func interpret(")
+        let hour = Self.slice(turn, from: "static func hour(in text: String)", until: "return min(23, max(0, value))")
+        XCTAssertFalse(
+            firstCapture.contains("NSRegularExpression(pattern: pattern"),
+            "AriaDummyTurn must not compile a capture pattern on every call"
+        )
+        XCTAssertFalse(
+            hour.contains("NSRegularExpression(pattern: pattern"),
+            "AriaDummyTurn.hour must not compile its pattern on every call"
+        )
+        XCTAssertTrue(turn.contains("compiledCapture"), "AriaDummyTurn must cache compiled capture patterns")
+
+        let relational = try Self.loadAppSource("Services/AriaRelationalCoach.swift")
+        XCTAssertFalse(
+            relational.contains("NSRegularExpression(pattern: p, options: .caseInsensitive)"),
+            "AriaRelationalCoach must not compile a name pattern on every lookup"
+        )
+        XCTAssertTrue(relational.contains("compiledNamePattern"), "AriaRelationalCoach must cache compiled name patterns")
+    }
+
     func testCloudAndTrainDateHelpersReuseSharedCoders() throws {
         let next = try Self.loadAppSource("Services/NextSessionFocus.swift")
         let hours = Self.slice(next, from: "static func hoursSince(last: WorkoutHistory, now: Date)", until: "static func suggest(")

@@ -305,8 +305,22 @@ enum AriaDummyTurn {
         return 45
     }
 
+    private static let captureLock = NSLock()
+    private static var compiledCapture: [String: NSRegularExpression] = [:]
+
+    private static func cachedCapture(_ pattern: String) -> NSRegularExpression? {
+        captureLock.lock()
+        defer { captureLock.unlock() }
+        if let cached = compiledCapture[pattern] { return cached }
+        guard let compiled = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
+            return nil
+        }
+        compiledCapture[pattern] = compiled
+        return compiled
+    }
+
     private static func firstCapture(in text: String, pattern: String) -> Double? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
+        guard let regex = cachedCapture(pattern) else {
             return nil
         }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
@@ -582,7 +596,7 @@ enum AriaDummyTurn {
 
     static func hour(in text: String) -> Int? {
         let pattern = #"at\s+(\d{1,2})(?::\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
+        guard let regex = cachedCapture(pattern) else {
             return nil
         }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)

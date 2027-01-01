@@ -1556,10 +1556,26 @@ enum AriaDummyOrchestrator {
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private static let sentenceSplitter = try! NSRegularExpression(pattern: #"[^.!?]+[.!?]*"#)
+    private static let vitalsSentenceSplitter = try! NSRegularExpression(pattern: #"[^.!?]+[.!?]?"#)
+    private static let regexCacheLock = NSLock()
+    private static var compiledReplaceRegex: [String: NSRegularExpression] = [:]
+
+    private static func cachedReplaceRegex(_ pattern: String) -> NSRegularExpression? {
+        regexCacheLock.lock()
+        defer { regexCacheLock.unlock() }
+        if let cached = compiledReplaceRegex[pattern] { return cached }
+        guard let compiled = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
+            return nil
+        }
+        compiledReplaceRegex[pattern] = compiled
+        return compiled
+    }
+
     private static func dropPushSentences(_ line: String) -> String {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         if trimmed.hasPrefix("•") || trimmed.isEmpty { return line }
-        guard let splitter = try? NSRegularExpression(pattern: #"[^.!?]+[.!?]*"#) else { return line }
+        let splitter = sentenceSplitter
         let range = NSRange(line.startIndex..<line.endIndex, in: line)
         var kept: [String] = []
         splitter.enumerateMatches(in: line, range: range) { match, _, _ in
@@ -1672,7 +1688,7 @@ enum AriaDummyOrchestrator {
     }
 
     private static func replaceRegex(_ text: String, pattern: String, with template: String) -> String {
-        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+        guard let re = cachedReplaceRegex(pattern) else {
             return text
         }
         return re.stringByReplacingMatches(
@@ -1704,9 +1720,7 @@ enum AriaDummyOrchestrator {
     }
 
     private static func dropVitalsSentences(_ text: String) -> String {
-        guard let sentenceRe = try? NSRegularExpression(pattern: #"[^.!?]+[.!?]?"#, options: []) else {
-            return text
-        }
+        let sentenceRe = vitalsSentenceSplitter
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         var kept: [String] = []
         sentenceRe.enumerateMatches(in: text, options: [], range: range) { match, _, _ in
