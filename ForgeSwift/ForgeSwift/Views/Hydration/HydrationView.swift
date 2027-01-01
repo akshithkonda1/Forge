@@ -23,6 +23,7 @@ struct HydrationView: View {
     @FocusState private var customFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .largeTitle) private var hydrationRingSize: CGFloat = 168
     @ScaledMetric(relativeTo: .caption) private var weekPlotSize: CGFloat = 96
 
@@ -648,7 +649,6 @@ struct HydrationView: View {
 
 private struct HydrationGoalEditor: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
 
     let suggestedMl: Double
     let currentMl: Double
