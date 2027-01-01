@@ -66,7 +66,13 @@ struct HydrationView: View {
                 applyGoal(newGoal)
             }
         }
-        .onReceive(tick) { now = $0 }
+        .onReceive(tick) { instant in
+            guard scenePhase == .active else { return }
+            now = instant
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { now = Date() }
+        }
         .task { await health.refreshHydration() }
     }
 
@@ -642,6 +648,7 @@ struct HydrationView: View {
 
 private struct HydrationGoalEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     let suggestedMl: Double
     let currentMl: Double
