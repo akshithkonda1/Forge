@@ -360,6 +360,23 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         )
     }
 
+    func testAriaFlushKeepsPendingWriteWhenEncodingFails() throws {
+        let source = try Self.loadAppSource("Services/AriaContextStore.swift")
+        let flush = Self.slice(source, from: "func flushPendingContextWrites", until: "static func stableUserId()")
+        XCTAssertFalse(
+            flush.contains("guard let data = try? JSONEncoder().encode(snapshot) else { return }"),
+            "A flush encoding failure must not silently drop the pending write"
+        )
+        XCTAssertTrue(
+            flush.contains("lastGoodPendingContext"),
+            "Flush must keep the last good pending context when encoding fails"
+        )
+        XCTAssertTrue(
+            flush.contains("ReliabilityLog.noteFailure"),
+            "A flush encoding failure must be logged without health content"
+        )
+    }
+
     func testAppStoreReadinessDoesNotTrapOnHealthIntCasts() throws {
         let source = try Self.loadAppSource("AppStore+Readiness.swift")
         let traps = [

@@ -32,6 +32,8 @@ final class AriaContextStore: ObservableObject {
     private var contextPersistWork: DispatchWorkItem?
     private var contextWritePending = false
     private var memoryWritePending = false
+    /// Last context snapshot queued for disk. Kept if a flush encode fails.
+    private var lastGoodPendingContext: AriaContext?
     private static let contextPersistDebounce: TimeInterval = 0.05
 
     private init() {
@@ -78,16 +80,26 @@ final class AriaContextStore: ObservableObject {
         if onlyIfPending, contextPersistWork == nil, !contextWritePending, !memoryWritePending {
             return
         }
-        contextPersistWork?.cancel()
-        contextPersistWork = nil
         // Write the latest snapshot now. Encode stays off the main actor.
-        let generation = contextWriteState.bump()
-        let snapshot = context
+        // Keep the last good pending value until that encode succeeds, so a
+        // failed flush cannot cancel the write that was already queued.
+        let snapshot = lastGoodPendingContext ?? context
         let key = storageKey
         let defaults = self.defaults
         let state = contextWriteState
+        var encoded: Data?
         contextWriteQueue.sync {
-            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            encoded = try? JSONEncoder().encode(snapshot)
+        }
+        guard let data = encoded else {
+            ReliabilityLog.noteFailure(.persistence, .ariaContextSave, kind: .encoding)
+            return
+        }
+        contextPersistWork?.cancel()
+        contextPersistWork = nil
+        lastGoodPendingContext = nil
+        let generation = contextWriteState.bump()
+        contextWriteQueue.sync {
             guard state.isCurrent(generation) else { return }
             defaults.set(data, forKey: key)
         }
@@ -131,6 +143,7 @@ final class AriaContextStore: ObservableObject {
         contextPersistWork = nil
         contextWritePending = false
         memoryWritePending = false
+        lastGoodPendingContext = nil
         contextWriteState.bump()
         contextWriteQueue.sync {
             defaults.removeObject(forKey: storageKey)
@@ -1378,6 +1391,7 @@ final class AriaContextStore: ObservableObject {
     func persist() {
         let generation = contextWriteState.bump()
         let snapshot = context
+        lastGoodPendingContext = snapshot
         let key = storageKey
         let defaults = self.defaults
         let state = contextWriteState
