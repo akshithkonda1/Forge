@@ -4,6 +4,21 @@ import XCTest
 /// Each assertion fails if the matching call site is reverted.
 final class HealthLogicPerfCallSiteTests: XCTestCase {
 
+    func testCycleCoachConfidenceCastsDoNotTrap() throws {
+        let partner = try Self.loadAppSource("Services/PartnerSupportCoach.swift")
+        let sexual = try Self.loadAppSource("Services/SexualHealthCoach.swift")
+        XCTAssertFalse(
+            partner.contains("Int(snapshot.confidence * 100)"),
+            "PartnerSupportCoach must not trap on a non-finite confidence"
+        )
+        XCTAssertFalse(
+            sexual.contains("Int(snapshot.confidence * 100)"),
+            "SexualHealthCoach must not trap on a non-finite confidence"
+        )
+        XCTAssertTrue(partner.contains("forgeTruncatedInt"), "Partner confidence must use forgeTruncatedInt")
+        XCTAssertTrue(sexual.contains("forgeTruncatedInt"), "Sexual-health confidence must use forgeTruncatedInt")
+    }
+
     func testHealthKitSleepServiceFormatHourDoesNotTrap() throws {
         let source = try Self.loadAppSource("Services/HealthKitSleepService.swift")
         let body = Self.slice(source, from: "private func formatHour(_ hour: Double)", until: "}")
