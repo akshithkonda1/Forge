@@ -410,7 +410,7 @@ class HealthKitManager: ObservableObject {
             HealthKitManager.decodePersistedMeals(mealsKey: mealsKey, dateKey: dateKey)
         }.value
         async let stats = HealthTodayCache.loadOffMain()
-        if let suspendHydrationForTests {
+        if let suspendHydrationForTests = Self.suspendHydrationForTests {
             await suspendHydrationForTests()
         }
         let loadedMeals = await meals
