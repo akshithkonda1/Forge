@@ -332,7 +332,7 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
 
     func testAriaFlushWaitsForMemoryWriteAndInactiveScene() throws {
         let source = try Self.loadAppSource("Services/AriaContextStore.swift")
-        let flush = Self.slice(source, from: "func flushPendingContextWrites()", until: "static func stableUserId()")
+        let flush = Self.slice(source, from: "func flushPendingContextWrites", until: "static func stableUserId()")
         XCTAssertTrue(
             flush.contains("memoryWriteQueue"),
             "Background flush must wait for the ARIA memory write as well as the context write"
@@ -344,6 +344,19 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         XCTAssertTrue(
             source.contains("asyncAfter") || source.contains("debounce"),
             "Normal ARIA persists must coalesce instead of encoding every change immediately"
+        )
+    }
+
+    func testAriaFlushSkipsWhenNothingIsPending() throws {
+        let source = try Self.loadAppSource("Services/AriaContextStore.swift")
+        XCTAssertTrue(
+            source.contains("flushPendingContextWrites(onlyIfPending: true)"),
+            "Resign-active and background must skip the flush write when nothing is pending"
+        )
+        let flush = Self.slice(source, from: "func flushPendingContextWrites", until: "static func stableUserId()")
+        XCTAssertTrue(
+            flush.contains("onlyIfPending"),
+            "A flush with nothing pending must not rewrite the context store after an erase"
         )
     }
 
