@@ -39,6 +39,7 @@ Checks (thresholds in thresholds.env only):
 Any failed check, or any measurement that cannot be taken, fails the gate.
 """
 import json, math, os, plistlib, re, struct, subprocess, sys, tempfile, threading, time, zlib
+from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUNDLE = "com.forge.ForgeSwift"
@@ -145,11 +146,20 @@ def diff_share(path_a, path_b, tol=24):
     return d / len(a)
 
 
-def shot(udid, path, timeout=30):
+def gatewall(scenario, event):
+    """UTC wall clock with milliseconds. Print-only; callers record timing first."""
+    now = datetime.now(timezone.utc)
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
+    print(f"[GATEWALL] {scenario} {event} {stamp}", flush=True)
+
+
+def shot(udid, path, timeout=30, scenario="", capture=""):
     """Screenshot + downscale (sips, fast) so decoding is cheap. Returns the
     small PNG path and the monotonic time the capture FINISHED."""
+    gatewall(scenario, f"{capture} screenshot_start")
     simctl("io", udid, "screenshot", "--type=png", path, timeout=timeout)
     done = time.monotonic()
+    gatewall(scenario, f"{capture} screenshot_end")
     small = path[:-4] + "-small.png"
     sh("sips", "-s", "format", "png", "-Z", str(int(T["SHOT_MAX_PX"])), path, "--out", small, timeout=30)
     return small, done
@@ -684,7 +694,7 @@ def fresh_install(udid, app):
         simctl("install", udid, app)
 
 
-def launch(udid, env=None):
+def launch(udid, env=None, scenario="", event="launch_returned"):
     # simctl launch has no --env flag (that token is parsed as the device
     # UDID). Child process variables must be prefixed SIMCTL_CHILD_.
     # Do not inject FORGE_LAUNCH_LIGHT_ROOT — the app must meet the
@@ -695,7 +705,9 @@ def launch(udid, env=None):
     m = re.search(r":\s*(\d+)", out)
     if not m:
         raise RuntimeError(f"no pid from simctl launch: {out!r}")
-    return int(m.group(1)), time.monotonic()
+    launched_at = time.monotonic()
+    gatewall(scenario, event)
+    return int(m.group(1)), launched_at
 
 
 def app_data_container(udid):
@@ -1177,7 +1189,7 @@ def run_scenario(name, udid, app):
 
     fresh_install(udid, app)
     if name == "kill_relaunch":
-        pid, _ = launch(udid)
+        pid, _ = launch(udid, scenario=name, event="warmup_launch_returned")
         time.sleep(1)
         subprocess.run(["kill", "-9", str(pid)])
         time.sleep(2)
@@ -1193,7 +1205,7 @@ def run_scenario(name, udid, app):
     # leftover image from a previous/killed launch can't count as the frame.
     simctl("terminate", udid, BUNDLE, check=False)
     time.sleep(T["BASELINE_SETTLE_S"])
-    base, _ = shot(udid, f"{OUT}/{name}-baseline.png")
+    base, _ = shot(udid, f"{OUT}/{name}-baseline.png", scenario=name, capture="baseline")
     if dominant_share(base) >= T["BLANK_DOMINANT_SHARE"]:
         raise RuntimeError("baseline screenshot is blank; cannot tell app frame apart")
 
@@ -1209,7 +1221,7 @@ def run_scenario(name, udid, app):
         # Stamp before launch so `log show --start` includes the process's
         # first watchdog lines. strftime drops subseconds; step back 2s.
         log_start = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 2))
-        pid, t0 = launch(udid)
+        pid, t0 = launch(udid, scenario=name)
         el = lambda: time.monotonic() - t0
         if recording_prep:
             timeline_stop, timeline_thread, timeline, timeline_lock = start_prep_flag_timeline(
@@ -1220,8 +1232,17 @@ def run_scenario(name, udid, app):
         # non-blank AND >= FRAME_DIFF_MIN_SHARE changed vs baseline. The deadline
         # is when a capture may start. A capture already in flight at the
         # deadline still counts, and the credited time stays <= FIRST_FRAME_MAX_S.
+        capture_n = 0
+
         def capture():
-            small, done = shot(udid, f"{OUT}/{name}-frame.png")
+            nonlocal capture_n
+            capture_n += 1
+            small, done = shot(
+                udid,
+                f"{OUT}/{name}-frame.png",
+                scenario=name,
+                capture=f"capture {capture_n}",
+            )
             return {
                 "dominant": dominant_share(small),
                 "diff": diff_share(base, small),
@@ -1407,7 +1428,9 @@ def run_scenario(name, udid, app):
             held, measured = wait_fresh_install_held(udid, pid, el)
             check("interview_held", held, measured,
                   f"not onboarded at {T['FRESH_INSTALL_HOLD_S']:.0f}s with no input")
+        gatewall(name, "end screenshot_start")
         simctl("io", udid, "screenshot", f"{OUT}/{name}-end.png", check=False)
+        gatewall(name, "end screenshot_end")
         simctl("terminate", udid, BUNDLE, check=False)
         return res
     finally:

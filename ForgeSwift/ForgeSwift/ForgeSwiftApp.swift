@@ -12,6 +12,14 @@ struct ForgeSwiftApp: App {
         return true
     }()
 
+    #if DEBUG
+    /// Runs before `@StateObject` constructs AppStore. Logging only.
+    private let prepMarkAppPropsInit: Bool = {
+        PrepMark.mark("appPropsInit")
+        return true
+    }()
+    #endif
+
     @StateObject private var store = ForgePerf.measure("AppStoreInit", category: .launch) {
         _ = ForgeSwiftApp._pinPrepClock
         return AppStore()
@@ -24,6 +32,7 @@ struct ForgeSwiftApp: App {
     init() {
         #if DEBUG
         PrepMark.mark("appInit")
+        PrepMark.markProcessStart()
         #endif
         // Finish an erase or a restore the last session started (Delete
         // local data, restoring a departure export) before any store reads
