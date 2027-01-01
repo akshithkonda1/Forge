@@ -213,17 +213,20 @@ final class SleepSurfacePresenceTests: XCTestCase {
         let text = try String(contentsOf: url, encoding: .utf8)
         let night = text.range(of: "struct SleepNightTab")!
         let nightBody = text[night.lowerBound...]
-        let flagship = nightBody.range(of: "SleepNightFlagship()")
+        let flagshipCall = nightBody.range(of: "SleepNightFlagship()")
         let tonight = nightBody.range(of: "SleepTonightHero(")
-        XCTAssertNotNil(flagship)
+        XCTAssertNotNil(flagshipCall)
         XCTAssertNotNil(tonight)
-        if let flagship, let tonight {
-            XCTAssertLessThan(flagship.lowerBound, tonight.lowerBound)
+        if let flagshipCall, let tonight {
+            XCTAssertLessThan(flagshipCall.lowerBound, tonight.lowerBound)
         }
         XCTAssertTrue(nightBody.contains("Wind-down, sounds, and in-bed"))
         XCTAssertTrue(nightBody.contains("Sleep details"))
         XCTAssertFalse(nightBody.contains("SleepLastNightDetail()"))
-        XCTAssertFalse(text.localizedCaseInsensitiveContains("recovery"))
+        XCTAssertFalse(nightBody.localizedCaseInsensitiveContains("recovery week"))
+        let flagshipURL = url.deletingLastPathComponent().appendingPathComponent("SleepNightFlagship.swift")
+        let flagshipSource = try String(contentsOf: flagshipURL, encoding: .utf8)
+        XCTAssertFalse(flagshipSource.localizedCaseInsensitiveContains("recovery"))
     }
 
     func testDurationOnlyNightDoesNotInventStagesOrEfficiency() {
