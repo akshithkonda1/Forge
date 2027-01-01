@@ -148,6 +148,43 @@ public enum ForgeTutorial: Sendable {
 
         public var prompt: String { prompt(opening: .everyday) }
 
+        /// The miniature this chapter shows. Sample data only — never a live
+        /// health reading, and never a screenshot.
+        public var preview: Preview {
+            switch self {
+            case .welcome: return .welcome
+            case .home: return .home
+            case .sleep: return .sleep
+            case .train: return .train
+            case .progress: return .progress
+            case .lifestyle: return .lifestyle
+            case .hydration: return .hydration
+            case .cycle: return .cycle
+            case .aria: return .aria
+            case .you: return .you
+            case .watchWidgets: return .watch
+            case .done: return .none
+            }
+        }
+
+        /// The part of the miniature that carries this chapter's one idea.
+        public var previewHighlight: String {
+            switch self {
+            case .welcome: return "the day's tesserae"
+            case .home: return "the progress ring"
+            case .sleep: return "last night's duration"
+            case .train: return "today's session"
+            case .progress: return "the mosaic"
+            case .lifestyle: return "today's habits"
+            case .hydration: return "today's water"
+            case .cycle: return "the private cycle card"
+            case .aria: return "the ask field"
+            case .you: return "ARIA's memory"
+            case .watchWidgets: return "the small day widgets"
+            case .done: return ""
+            }
+        }
+
         public var spokenLine: String {
             "\(title). \(prompt)"
         }
@@ -207,6 +244,12 @@ public enum ForgeTutorial: Sendable {
     /// Where a chapter lives in the app.
     public enum Place: String, Sendable {
         case home, sleep, train, progress, lifestyle, aria, you, none
+    }
+
+    /// Which page miniature a chapter draws.
+    public enum Preview: String, Sendable {
+        case welcome, home, sleep, train, progress, lifestyle
+        case hydration, cycle, aria, you, watch, none
     }
 
     /// A small optional action that a chapter invites, finished by a gesture

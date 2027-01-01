@@ -300,6 +300,7 @@
 		DF0C39F95818C60589E494FC /* RuleBasedResponseGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29625FECFF8DB18803D4B06D /* RuleBasedResponseGenerator.swift */; };
 		AA0001000000000000000005 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0002000000000000000005 /* ContentView.swift */; };
 		1TUT0002F9FF867004091AA /* ForgeTutorialCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TUT0012F9FF867004091AA /* ForgeTutorialCoach.swift */; };
+		5F1A9C11E5C9000000000002 /* ForgeTourPagePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1A9C12E5C9000000000002 /* ForgeTourPagePreview.swift */; };
 		20870A74123401C941769D1C /* ForgeSiriShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA97163237DAA41223E16209 /* ForgeSiriShortcuts.swift */; };
 		1PERS0022F9FF867004091AA /* CoachingPersonalityPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1PERS012F9FF867004091AA /* CoachingPersonalityPickerView.swift */; };
 		AA0001000000000000000006 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0002000000000000000006 /* OnboardingView.swift */; };
@@ -951,6 +952,7 @@
 		29625FECFF8DB18803D4B06D /* RuleBasedResponseGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleBasedResponseGenerator.swift; sourceTree = "<group>"; };
 		AA0002000000000000000005 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		1TUT0012F9FF867004091AA /* ForgeTutorialCoach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeTutorialCoach.swift; sourceTree = "<group>"; };
+		5F1A9C12E5C9000000000002 /* ForgeTourPagePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeTourPagePreview.swift; sourceTree = "<group>"; };
 		AA97163237DAA41223E16209 /* ForgeSiriShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeSiriShortcuts.swift; sourceTree = "<group>"; };
 		1PERS012F9FF867004091AA /* CoachingPersonalityPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachingPersonalityPickerView.swift; sourceTree = "<group>"; };
 		AA0002000000000000000006 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
@@ -1381,6 +1383,7 @@
 				29625FECFF8DB18803D4B06D /* RuleBasedResponseGenerator.swift */,
 				AA0002000000000000000005 /* ContentView.swift */,
 				1TUT0012F9FF867004091AA /* ForgeTutorialCoach.swift */,
+				5F1A9C12E5C9000000000002 /* ForgeTourPagePreview.swift */,
 				AA97163237DAA41223E16209 /* ForgeSiriShortcuts.swift */,
 				1PERS012F9FF867004091AA /* CoachingPersonalityPickerView.swift */,
 				1NAV022F9FF867004091AA /* ForgeNavigation.swift */,
@@ -2331,6 +2334,7 @@
 				DF0C39F95818C60589E494FC /* RuleBasedResponseGenerator.swift in Sources */,
 				AA0001000000000000000005 /* ContentView.swift in Sources */,
 				1TUT0002F9FF867004091AA /* ForgeTutorialCoach.swift in Sources */,
+				5F1A9C11E5C9000000000002 /* ForgeTourPagePreview.swift in Sources */,
 				20870A74123401C941769D1C /* ForgeSiriShortcuts.swift in Sources */,
 				1PERS0022F9FF867004091AA /* CoachingPersonalityPickerView.swift in Sources */,
 				1NAV012F9FF867004091AA /* ForgeNavigation.swift in Sources */,
