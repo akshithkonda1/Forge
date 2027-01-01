@@ -218,6 +218,8 @@ extension AppStore {
         if persistChat {
             persistChatSession()
         }
+        // A route left for the previous session must not fire after sign-out.
+        _ = PendingSiriRoute.consume()
         HealthKitManager.shared.stopBidirectionalSync()
         ForgeAuthClient.shared.signOut()
         AriaContextStore.shared.configure(userId: "local-\(UUID().uuidString)")

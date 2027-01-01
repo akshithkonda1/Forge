@@ -26,6 +26,8 @@ struct ForgeSwiftApp: App {
         // local data, restoring a departure export) before any store reads
         // its data.
         ForgeLocalData.finishPendingAtLaunch()
+        // Drop a stale or corrupt Siri hand-off. Do not execute it.
+        PendingSiriRoute.purgeExpiredOrCorrupt()
         AriaForgePrep.markProcessStart()
         // One launch interval for the synchronous start work; AppStore's
         // init carries its own span. Durations only — see ForgePerf.
@@ -81,6 +83,12 @@ struct ForgeSwiftApp: App {
                         force: true
                     )
                 }
+                .onChange(of: store.session.isAuthenticated) { _, _ in
+                    Task { await SiriRoutePickup.deliver(to: store) }
+                }
+                .onChange(of: store.session.isOnboarded) { _, _ in
+                    Task { await SiriRoutePickup.deliver(to: store) }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     // Leftover / first-run: widget, hydration, cycle, and
                     // Watch sync on this hop pinned prep_wedge sample 3 at
@@ -120,7 +128,10 @@ struct ForgeSwiftApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: WeeklyAriaReviewStore.openNotification)) { _ in
                     store.handleDeepLink(URL(string: "forge://aria/weekly")!)
                 }
-                .onReceive(NotificationCenter.default.publisher(for: PendingSiriRoute.storedNotification)) { _ in
+                .onReceive(
+                    NotificationCenter.default.publisher(for: PendingSiriRoute.storedNotification)
+                        .receive(on: DispatchQueue.main)
+                ) { _ in
                     // Forge was already running, or the phrase stored the route
                     // just after launch. One notification read, off main.
                     Task { await SiriRoutePickup.deliver(to: store) }

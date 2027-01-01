@@ -494,6 +494,7 @@
 		1TEST04600000000000000A /* ForgeSplashFireTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST04500000000000000A /* ForgeSplashFireTests.swift */; };
 		1TEST0F2000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0F1000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift */; };
 		1TEST0F4000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0F3000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift */; };
+		65DB86913FF46C353B21212E /* ForgeSiriShortcutsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 076DB2CF4D979F5790FACA8C /* ForgeSiriShortcutsTests.swift */; };
 		AFEE7A5F3B441188F798F24A /* AppDomainStoresTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */; };
 		F88CDD8963FD2D4DFDA34F03 /* ChatHistoryEraseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AC920E12C275CC060E0867D /* ChatHistoryEraseTests.swift */; };
 		8D04F4EBCD097F999B32C023 /* AriaMemoryEraseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D42A2D8A38117B2FB4894296 /* AriaMemoryEraseTests.swift */; };
@@ -790,6 +791,7 @@
 		1TEST04500000000000000A /* ForgeSplashFireTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeSplashFireTests.swift; sourceTree = "<group>"; };
 		1TEST0F1000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyAriaReviewAutoPresentTests.swift; sourceTree = "<group>"; };
 		1TEST0F3000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyAriaReviewOpenPathsTests.swift; sourceTree = "<group>"; };
+		076DB2CF4D979F5790FACA8C /* ForgeSiriShortcutsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeSiriShortcutsTests.swift; sourceTree = "<group>"; };
 		68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDomainStoresTests.swift; sourceTree = "<group>"; };
 		7AC920E12C275CC060E0867D /* ChatHistoryEraseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatHistoryEraseTests.swift; sourceTree = "<group>"; };
 		D42A2D8A38117B2FB4894296 /* AriaMemoryEraseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaMemoryEraseTests.swift; sourceTree = "<group>"; };
@@ -1780,6 +1782,7 @@
 				1TEST04500000000000000A /* ForgeSplashFireTests.swift */,
 				1TEST0F1000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift */,
 				1TEST0F3000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift */,
+				076DB2CF4D979F5790FACA8C /* ForgeSiriShortcutsTests.swift */,
 				68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */,
 				7AC920E12C275CC060E0867D /* ChatHistoryEraseTests.swift */,
 				D42A2D8A38117B2FB4894296 /* AriaMemoryEraseTests.swift */,
@@ -2613,6 +2616,7 @@
 				1TEST04600000000000000A /* ForgeSplashFireTests.swift in Sources */,
 				1TEST0F2000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift in Sources */,
 				1TEST0F4000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift in Sources */,
+				65DB86913FF46C353B21212E /* ForgeSiriShortcutsTests.swift in Sources */,
 				AFEE7A5F3B441188F798F24A /* AppDomainStoresTests.swift in Sources */,
 				F88CDD8963FD2D4DFDA34F03 /* ChatHistoryEraseTests.swift in Sources */,
 				8D04F4EBCD097F999B32C023 /* AriaMemoryEraseTests.swift in Sources */,

@@ -73,11 +73,18 @@ final class SiriShortcutsTests: XCTestCase {
         XCTAssertEqual(PendingSiriRoute.consume(now: now, defaults: d), SiriRoute.openTonight.url)
     }
 
+    private var utcCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+
     func testReadinessIsReadOutFromARecentSnapshot() {
-        let now = Date()
+        let calendar = utcCalendar
+        let now = calendar.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 15))!
         let snapshot = HomeWidgetSnapshot(readiness: 72, readinessLabel: "Steady", sleepHours: 7.4, updatedAt: now.addingTimeInterval(-3_600))
         XCTAssertEqual(
-            SiriReadinessAnswer.line(snapshot: snapshot, now: now),
+            SiriReadinessAnswer.line(snapshot: snapshot, now: now, calendar: calendar),
             "Your readiness is 72, Steady. Last night you slept 7 hours 24 minutes."
         )
     }
@@ -113,14 +120,17 @@ final class SiriShortcutsTests: XCTestCase {
     }
 
     func testReadinessAtExactlyEighteenHoursStillSpeaks() {
-        let now = Date()
+        let calendar = utcCalendar
+        // 20:00 minus 18 hours is 02:00 the same calendar day, so `asOf`
+        // keeps the number and the 18-hour cap is what this case pins.
+        let now = calendar.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 20))!
         let snapshot = HomeWidgetSnapshot(
             readiness: 70,
             readinessLabel: "Steady",
             updatedAt: now.addingTimeInterval(-SiriReadinessAnswer.maxAge)
         )
         XCTAssertEqual(
-            SiriReadinessAnswer.line(snapshot: snapshot, now: now),
+            SiriReadinessAnswer.line(snapshot: snapshot, now: now, calendar: calendar),
             "Your readiness is 70, Steady."
         )
     }
@@ -213,6 +223,106 @@ final class SiriShortcutsTests: XCTestCase {
         XCTAssertFalse(source.contains("JSONDecoder().decode"))
         XCTAssertTrue(source.contains("static let encoder = JSONEncoder()"))
         XCTAssertTrue(source.contains("static let decoder = JSONDecoder()"))
+    }
+
+    func testConsumeAllowlistKeepsTheFourSiriRoutesAndDropsTheRest() throws {
+        let now = Date()
+        let allowed = [
+            SiriRoute.logWater.url,
+            SiriRoute.openTodaysWorkout.url,
+            SiriRoute.openTonight.url,
+            SiriRoute.askARIA("How should I train today?").url,
+            SiriRoute.askARIA("   ").url,
+        ]
+        for url in allowed {
+            let d = defaults()
+            PendingSiriRoute.store(url, now: now, defaults: d)
+            XCTAssertEqual(PendingSiriRoute.consume(now: now, defaults: d), url, url.absoluteString)
+        }
+
+        let dropped = [
+            "forge://wake",
+            "forge://cycle/sharing",
+            "forge://home",
+            "forge://aria/weekly",
+            "forge://hydration",
+            "https://example.com/x",
+            "forge://aria?prompt=hi&extra=1",
+            "forge://workout?foo=1",
+        ]
+        for raw in dropped {
+            let d = defaults()
+            try plant(raw, at: now, defaults: d)
+            XCTAssertNil(PendingSiriRoute.consume(now: now, defaults: d), raw)
+            XCTAssertNil(d.data(forKey: PendingSiriRoute.key), raw)
+        }
+
+        let tooLong = "forge://aria?prompt=" + String(repeating: "a", count: SiriRoute.maxQuestionLength + 1)
+        let d = defaults()
+        try plant(tooLong, at: now, defaults: d)
+        XCTAssertNil(PendingSiriRoute.consume(now: now, defaults: d))
+    }
+
+    func testPurgeRemovesExpiredDataAndKeepsOtherDefaults() throws {
+        let d = defaults()
+        let now = Date()
+        d.set("keep-me", forKey: "forge.other.setting")
+        try plant(SiriRoute.logWater.url.absoluteString, at: now.addingTimeInterval(-(PendingSiriRoute.maxAge + 1)), defaults: d)
+        PendingSiriRoute.purgeExpiredOrCorrupt(now: now, defaults: d)
+        XCTAssertNil(d.data(forKey: PendingSiriRoute.key))
+        XCTAssertEqual(d.string(forKey: "forge.other.setting"), "keep-me")
+
+        d.set(Data("not-json".utf8), forKey: PendingSiriRoute.key)
+        PendingSiriRoute.purgeExpiredOrCorrupt(now: now, defaults: d)
+        XCTAssertNil(d.data(forKey: PendingSiriRoute.key))
+        XCTAssertEqual(d.string(forKey: "forge.other.setting"), "keep-me")
+
+        PendingSiriRoute.store(SiriRoute.openTonight.url, now: now, defaults: d)
+        PendingSiriRoute.purgeExpiredOrCorrupt(now: now, defaults: d)
+        XCTAssertNotNil(d.data(forKey: PendingSiriRoute.key), "a fresh allowed route stays")
+        XCTAssertEqual(d.string(forKey: "forge.other.setting"), "keep-me")
+    }
+
+    func testAnElevenPMSnapshotIsSilentAtSevenAMTheNextDay() {
+        let calendar = utcCalendar
+        let evening = calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23))!
+        let morning = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 7))!
+        let snapshot = HomeWidgetSnapshot(readiness: 84, readinessLabel: "Good", sleepHours: 7.4, updatedAt: evening)
+        XCTAssertNil(SiriReadinessAnswer.line(snapshot: snapshot, now: morning, calendar: calendar))
+    }
+
+    func testASameDayRecentSnapshotSpeaks() {
+        let calendar = utcCalendar
+        let now = calendar.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 9))!
+        let snapshot = HomeWidgetSnapshot(
+            readiness: 68,
+            readinessLabel: "Steady",
+            updatedAt: now.addingTimeInterval(-1_800)
+        )
+        XCTAssertEqual(
+            SiriReadinessAnswer.line(snapshot: snapshot, now: now, calendar: calendar),
+            "Your readiness is 68, Steady."
+        )
+    }
+
+    func testAFutureReadinessTimestampReturnsNil() {
+        let calendar = utcCalendar
+        let now = calendar.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 9))!
+        let snapshot = HomeWidgetSnapshot(
+            readiness: 80,
+            readinessLabel: "Good",
+            updatedAt: now.addingTimeInterval(60)
+        )
+        XCTAssertNil(SiriReadinessAnswer.line(snapshot: snapshot, now: now, calendar: calendar))
+    }
+
+    private func plant(_ url: String, at: Date, defaults: UserDefaults) throws {
+        struct Planted: Codable {
+            var url: String
+            var at: Date
+        }
+        let data = try JSONEncoder().encode(Planted(url: url, at: at))
+        defaults.set(data, forKey: PendingSiriRoute.key)
     }
 
     func testARouteStoredAfterTheFirstEmptyReadIsStillPickedUpOnce() {
