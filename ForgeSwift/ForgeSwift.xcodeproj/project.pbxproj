@@ -349,6 +349,7 @@
 		00C9C45A23CBD05FF6583B9B /* SleepModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 827364B87E627CF4CC80BFE2 /* SleepModels.swift */; };
 		1SLEEPAD22F9FF867004091AA /* SleepSurfacePresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEPAD12F9FF867004091AA /* SleepSurfacePresence.swift */; };
 		2FFACC674BBEA570D73CE1E8 /* SleepNightTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02B8B267BDE65BC4C962889 /* SleepNightTab.swift */; };
+		5F1A9C01E5C9000000000001 /* SleepNightFlagship.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1A9C02E5C9000000000001 /* SleepNightFlagship.swift */; };
 		D73A7502C11F243B8CA79DB3 /* SleepAlarmTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4621301CC9D9971E70777C7C /* SleepAlarmTab.swift */; };
 		EEC7867EE378171FAB034AD7 /* SleepSoundsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = A623D0F06FD3C50C8C9C2DF0 /* SleepSoundsTab.swift */; };
 		CDA91213B4AFC8A533C4E2D4 /* SleepWakeUpTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C453AB65225E570720899AB3 /* SleepWakeUpTab.swift */; };
@@ -999,6 +1000,7 @@
 		827364B87E627CF4CC80BFE2 /* SleepModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepModels.swift; sourceTree = "<group>"; };
 		1SLEEPAD12F9FF867004091AA /* SleepSurfacePresence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSurfacePresence.swift; sourceTree = "<group>"; };
 		D02B8B267BDE65BC4C962889 /* SleepNightTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepNightTab.swift; sourceTree = "<group>"; };
+		5F1A9C02E5C9000000000001 /* SleepNightFlagship.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepNightFlagship.swift; sourceTree = "<group>"; };
 		4621301CC9D9971E70777C7C /* SleepAlarmTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmTab.swift; sourceTree = "<group>"; };
 		A623D0F06FD3C50C8C9C2DF0 /* SleepSoundsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSoundsTab.swift; sourceTree = "<group>"; };
 		C453AB65225E570720899AB3 /* SleepWakeUpTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeUpTab.swift; sourceTree = "<group>"; };
@@ -1444,6 +1446,7 @@
 				827364B87E627CF4CC80BFE2 /* SleepModels.swift */,
 				1SLEEPAD12F9FF867004091AA /* SleepSurfacePresence.swift */,
 				D02B8B267BDE65BC4C962889 /* SleepNightTab.swift */,
+				5F1A9C02E5C9000000000001 /* SleepNightFlagship.swift */,
 				4621301CC9D9971E70777C7C /* SleepAlarmTab.swift */,
 				A623D0F06FD3C50C8C9C2DF0 /* SleepSoundsTab.swift */,
 				1SLEEP012F9FF867004091AA /* SleepSoundEngine.swift */,
@@ -2428,6 +2431,7 @@
 				00C9C45A23CBD05FF6583B9B /* SleepModels.swift in Sources */,
 				1SLEEPAD22F9FF867004091AA /* SleepSurfacePresence.swift in Sources */,
 				2FFACC674BBEA570D73CE1E8 /* SleepNightTab.swift in Sources */,
+				5F1A9C01E5C9000000000001 /* SleepNightFlagship.swift in Sources */,
 				D73A7502C11F243B8CA79DB3 /* SleepAlarmTab.swift in Sources */,
 				EEC7867EE378171FAB034AD7 /* SleepSoundsTab.swift in Sources */,
 				1SLEEP013F9FF867004091AA /* SleepSoundEngine.swift in Sources */,

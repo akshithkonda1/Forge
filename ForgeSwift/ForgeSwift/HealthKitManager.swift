@@ -963,6 +963,8 @@ struct SleepNightSample {
     /// exactly that.
     var onset: Date? = nil
     var wake: Date? = nil
+    /// Clock-order stage bouts. Empty when the night arrived as duration or totals only.
+    var segments: [SleepStageSegment] = []
 }
 
 // MARK: - Supporting Types
