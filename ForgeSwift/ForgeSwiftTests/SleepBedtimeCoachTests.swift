@@ -19,6 +19,32 @@ final class SleepBedtimeCoachTests: XCTestCase {
         XCTAssertEqual(SleepTab.alarms.title, "Wake")
     }
 
+    @MainActor
+    func testDeepLinkSelectsSleepPageBeforeFirstRender() throws {
+        let store = AppStore()
+        store.session.isAuthenticated = true
+        XCTAssertTrue(store.handleDeepLink(SiriRoute.openTonight.url))
+        XCTAssertEqual(store.navigation.activeTab, .sleep)
+        XCTAssertEqual(SleepTab.requested(by: store.navigation.pendingSleepTab), .night)
+
+        XCTAssertTrue(store.handleDeepLink(URL(string: "forge://sleep/alarms")!))
+        XCTAssertEqual(SleepTab.requested(by: store.navigation.pendingSleepTab), .alarms)
+        XCTAssertNil(SleepTab.requested(by: nil))
+        XCTAssertNil(SleepTab.requested(by: "unknown"))
+
+        // The first render must use the waiting page for both the header and
+        // the pager. Setting it only in onAppear renders the time-of-day page first.
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwift")
+        let sleep = try String(contentsOf: sources.appendingPathComponent("SleepView.swift"), encoding: .utf8)
+        XCTAssertTrue(sleep.contains("SleepTab.requested(by: store.navigation.pendingSleepTab) ?? storedTab"))
+        XCTAssertTrue(sleep.contains("get: { selectedTab },"))
+        // Later links, and clearing the waiting page, still go through consumption.
+        XCTAssertTrue(sleep.contains(".onChange(of: store.navigation.pendingSleepTab) { _, _ in consumePendingSleepTab() }"))
+    }
+
     func testFallbackBedtimeUsesOnsetHour() {
         let now = date(2026, 9, 3, 16, 0)
         let coach = SleepBedtimeCoach.make(

@@ -28,7 +28,15 @@ final class SessionStore {
     /// Set once "Delete local data" has erased, or a restore is staged. Forge
     /// then shows only the close-and-reopen screen until the next launch
     /// finishes the job. In memory only: a fresh process starts without it.
-    var restartNotice: ForgeRestartNotice? = nil
+    var restartNotice: ForgeRestartNotice? = nil {
+        didSet {
+            // Erase and restore both land here. Drop any waiting Siri route
+            // so it cannot run against data that is about to disappear.
+            if restartNotice != nil {
+                _ = PendingSiriRoute.consume()
+            }
+        }
+    }
 
     private var storedIsOnboarded = false
     var isOnboarded: Bool {

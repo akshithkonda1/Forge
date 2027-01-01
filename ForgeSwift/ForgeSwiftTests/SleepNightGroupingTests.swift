@@ -69,6 +69,20 @@ final class SleepNightGroupingTests: XCTestCase {
         XCTAssertEqual(nights.first?.awakeMinutes, 20)
         XCTAssertEqual(nights.first?.onset, onset, "onset must come from the first asleep sample, not the awake gap")
         XCTAssertEqual(nights.first?.wake, finalWake, "wake must come from the last asleep sample, not the awake gap")
+        XCTAssertEqual(nights.first?.segments.map(\.stage), [.core, .awake, .deep])
+    }
+
+    func testDurationOnlyGroupingDoesNotInventSegments() {
+        XCTAssertTrue(HealthKitManager.makeSleepNightSamples(from: [], calendar: calendar).isEmpty)
+        let durationOnly = SleepNightSample(
+            date: "2026-09-10",
+            totalHours: 7.0,
+            deepMinutes: 0,
+            remMinutes: 0,
+            lightMinutes: 0,
+            awakeMinutes: 0
+        )
+        XCTAssertTrue(durationOnly.segments.isEmpty)
     }
 
     func testEmptySamplesProduceNoNights() {
@@ -136,6 +150,7 @@ final class SleepNightGroupingTests: XCTestCase {
         XCTAssertEqual(mapped?.wake, end)
         XCTAssertEqual(mapped?.deepMinutes, Int((7.5 * 60).rounded()))
         XCTAssertGreaterThan(mapped?.totalHours ?? 0, 7)
+        XCTAssertEqual(mapped?.segments.map(\.stage), [.awake, .deep])
     }
 
     /// Night and stats day keys stay Gregorian on a phone set to another

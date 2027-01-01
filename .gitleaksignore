@@ -4,3 +4,5 @@
 # UserDefaults key name "forge.aria.userContext", not a secret (PR #645).
 704159fc46afdcb125705eefa526bcb2096eb4c8:ForgeSwift/ForgeSwiftTests/AriaMemoryEraseTests.swift:generic-api-key:13
 704159fc46afdcb125705eefa526bcb2096eb4c8:ForgeSwift/ForgeSwift/Services/AriaContextStore.swift:generic-api-key:20
+# UserDefaults key name "forge.siri.pendingRoute.v1", not a secret (Siri route hand-off).
+4b0be8d3e379fffc166cafaa544b06cd52e26761:ForgeSwift/ForgeCore/Sources/ForgeCore/Intelligence/SiriShortcuts.swift:generic-api-key:45

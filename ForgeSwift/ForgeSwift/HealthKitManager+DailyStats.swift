@@ -629,7 +629,8 @@ extension HealthKitManager {
             lightMinutes: Int(night.coreMinutes.rounded()),
             awakeMinutes: Int(night.awakeMinutes.rounded()),
             onset: asleep.map(\.start).min(),
-            wake: asleep.map(\.end).max()
+            wake: asleep.map(\.end).max(),
+            segments: night.segments
         )
     }
 
@@ -663,20 +664,26 @@ extension HealthKitManager {
             var rem: TimeInterval = 0
             var light: TimeInterval = 0
             var awake: TimeInterval = 0
+            var segments: [SleepStageSegment] = []
 
-            for sample in daySamples {
+            for sample in daySamples.sorted(by: { $0.startDate < $1.startDate }) {
                 let duration = sample.endDate.timeIntervalSince(sample.startDate)
                 switch sample.value {
                 case HKCategoryValueSleepAnalysis.asleepDeep.rawValue:
                     deep += duration
+                    segments.append(SleepStageSegment(start: sample.startDate, end: sample.endDate, stage: .deep))
                 case HKCategoryValueSleepAnalysis.asleepREM.rawValue:
                     rem += duration
+                    segments.append(SleepStageSegment(start: sample.startDate, end: sample.endDate, stage: .rem))
                 case HKCategoryValueSleepAnalysis.asleepCore.rawValue:
                     light += duration
+                    segments.append(SleepStageSegment(start: sample.startDate, end: sample.endDate, stage: .core))
                 case HKCategoryValueSleepAnalysis.awake.rawValue:
                     awake += duration
+                    segments.append(SleepStageSegment(start: sample.startDate, end: sample.endDate, stage: .awake))
                 case HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue:
                     light += duration
+                    segments.append(SleepStageSegment(start: sample.startDate, end: sample.endDate, stage: .core))
                 default:
                     break
                 }
@@ -707,7 +714,8 @@ extension HealthKitManager {
                 lightMinutes: Int(light / 60),
                 awakeMinutes: Int(awake / 60),
                 onset: asleepSamples.map(\.startDate).min(),
-                wake: asleepSamples.map(\.endDate).max()
+                wake: asleepSamples.map(\.endDate).max(),
+                segments: segments
             )
         }
         return nights.sorted { $0.date > $1.date }

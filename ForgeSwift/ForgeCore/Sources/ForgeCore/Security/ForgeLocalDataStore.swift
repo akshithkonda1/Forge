@@ -99,7 +99,12 @@ public enum ForgeLocalDataStore {
     }
 
     static func isPortable(_ key: String) -> Bool {
-        !isCredential(key) && !isDeviceConfiguration(key) && !isSystemKey(key)
+        // A waiting Siri route is a one-shot hand-off, not account data.
+        // Export must not carry it, and restore must not replay it.
+        key != PendingSiriRoute.key
+            && !isCredential(key)
+            && !isDeviceConfiguration(key)
+            && !isSystemKey(key)
     }
 
     // MARK: Capture
