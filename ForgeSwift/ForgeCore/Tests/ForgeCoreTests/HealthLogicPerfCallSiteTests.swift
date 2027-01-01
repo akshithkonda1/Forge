@@ -29,6 +29,31 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         XCTAssertTrue(source.contains("Task.detached"), "Off-main cache I/O must leave the calling actor")
     }
 
+    func testHealthKitDailyStatsDoesNotTrapOnQuantityCasts() throws {
+        let source = try Self.loadAppSource("HealthKitManager+DailyStats.swift")
+        let traps = [
+            "Int(value)",
+            "Int(calories)",
+            "Int(steps)",
+            "Int(activityValues.2 ?? 0)",
+            "Int(nutritionValues.0 ?? 0)",
+            "Int(deep / 60)",
+            "Int(rem / 60)",
+            "Int(light / 60)",
+            "Int(awake / 60)",
+        ]
+        for trap in traps {
+            XCTAssertFalse(
+                source.contains(trap),
+                "HealthKitManager+DailyStats still uses \(trap), which traps on NaN or infinity"
+            )
+        }
+        XCTAssertTrue(
+            source.contains("forgeTruncatedInt"),
+            "HealthKit quantity casts must go through forgeTruncatedInt"
+        )
+    }
+
     func testFetchTodayStatsSavesCacheOffMain() throws {
         let source = try Self.loadAppSource("HealthKitManager+DailyStats.swift")
         XCTAssertTrue(
