@@ -43,5 +43,23 @@ final class WorkoutStreakDayTests: XCTestCase {
             AppStore.consecutiveWorkoutStreak(history, now: now, calendar: calendar),
             0
         )
+
+        // A workout on the same local day must still produce a positive streak.
+        let todayHistory = [
+            WorkoutHistory(
+                id: "today-instant",
+                date: "2026-12-15T20:00:00Z",
+                name: "Session",
+                type: .strength,
+                duration: 40,
+                volume: 0,
+                intensity: .moderate
+            )
+        ]
+        XCTAssertEqual(calendar.component(.day, from: now), 15)
+        XCTAssertEqual(
+            AppStore.consecutiveWorkoutStreak(todayHistory, now: now, calendar: calendar),
+            1
+        )
     }
 }
