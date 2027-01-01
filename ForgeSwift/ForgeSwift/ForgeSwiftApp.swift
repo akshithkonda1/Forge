@@ -86,6 +86,10 @@ struct ForgeSwiftApp: App {
                     )
                     // Facts the Share extension sealed while Forge was closed.
                     MessageContextStore.shared.drainShareInbox()
+                    // A Siri or Shortcuts phrase left a route before opening Forge.
+                    if let route = PendingSiriRoute.consume() {
+                        store.handleDeepLink(route)
+                    }
                     Task {
                         await store.flushPendingWidgetWater(openHydrationOnSuccess: true)
                         store.publishHomeWidgets()
@@ -107,6 +111,12 @@ struct ForgeSwiftApp: App {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: WeeklyAriaReviewStore.openNotification)) { _ in
                     store.handleDeepLink(URL(string: "forge://aria/weekly")!)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: PendingSiriRoute.storedNotification)) { _ in
+                    // Forge was already running when the phrase fired.
+                    guard store.session.isOnboarded, !store.needsForgePrep,
+                          let route = PendingSiriRoute.consume() else { return }
+                    store.handleDeepLink(route)
                 }
                 .onReceive(NotificationCenter.default.publisher(for: ForgeAppDelegate.openURLNotification)) { note in
                     if let url = note.object as? URL {
