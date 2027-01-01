@@ -1,5 +1,10 @@
 import SwiftUI
 import ForgeCore
+#if DEBUG
+import Darwin
+import os
+import QuartzCore
+#endif
 
 /// Full-screen first boot after the interview. Architectural orbital mark,
 /// quiet stage checklist, and editorial copy — never a "Loading 47%" readout,
@@ -39,6 +44,12 @@ struct AriaForgePrepView: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
         }
+        #if DEBUG
+        .onAppear {
+            PrepMark.mark("prepView.onAppear")
+            PrepMark.startFirstDisplayTick()
+        }
+        #endif
     }
 
     // The mute control sits outside the combined status group so VoiceOver
@@ -216,6 +227,49 @@ struct AriaForgePrepView: View {
         }
     }
 }
+
+#if DEBUG
+/// Throwaway launch probe. The launch gate captures `com.forge.aria` /
+/// `prep.watchdog` in `prep_wedge-app.log`. `simctl launch` does not keep
+/// app stdout, so the same line is also printed for a local console run.
+nonisolated enum PrepMark {
+    private static let logger = Logger(subsystem: "com.forge.aria", category: "prep.watchdog")
+
+    static func mark(_ name: String) {
+        let line = "[PREPMARK] \(name) t=\(CACurrentMediaTime())"
+        logger.info("\(line, privacy: .public)")
+        print(line)
+        fflush(stdout)
+    }
+
+    @MainActor
+    static func startFirstDisplayTick() {
+        PrepMarkDisplayLink.shared.start()
+    }
+}
+
+@MainActor
+private final class PrepMarkDisplayLink: NSObject {
+    static let shared = PrepMarkDisplayLink()
+    private var link: CADisplayLink?
+    private var fired = false
+
+    func start() {
+        guard !fired, link == nil else { return }
+        let created = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        created.add(to: .main, forMode: .common)
+        link = created
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        guard !fired else { return }
+        fired = true
+        link.invalidate()
+        self.link = nil
+        PrepMark.mark("prepView.firstDisplayTick")
+    }
+}
+#endif
 
 private struct ForgePrepNestRingShape: Shape {
     var wavePhase: Double

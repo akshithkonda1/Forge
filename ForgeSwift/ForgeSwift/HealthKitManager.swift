@@ -381,6 +381,9 @@ class HealthKitManager: ObservableObject {
     }
     
     private init() {
+        #if DEBUG
+        PrepMark.mark("healthKit.init.start")
+        #endif
         // Home observes `shared` on first paint. Meal JSON and today's cache
         // file used to decode here on the main actor. Hydrate publishes on
         // the main actor after the I/O finishes off it.
@@ -388,6 +391,9 @@ class HealthKitManager: ObservableObject {
         Task { @MainActor in
             await self.hydratePersistedStateOffMain()
         }
+        #if DEBUG
+        PrepMark.mark("healthKit.init.end")
+        #endif
     }
 
     /// Decode persisted meals and today's cache off the main actor, then

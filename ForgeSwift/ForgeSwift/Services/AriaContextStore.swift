@@ -113,6 +113,10 @@ final class AriaContextStore: ObservableObject {
     }
 
     func configure(userId: String? = nil) {
+        #if DEBUG
+        PrepMark.mark("configure.start")
+        defer { PrepMark.mark("configure.end") }
+        #endif
         let trimmed = userId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolved = trimmed.isEmpty ? Self.stableUserId() : trimmed
         guard context.userId != resolved else { return }
@@ -1344,6 +1348,10 @@ final class AriaContextStore: ObservableObject {
         let defaults = self.defaults
         let state = contextWriteState
         let write = {
+            #if DEBUG
+            PrepMark.mark("contextWrite.start")
+            defer { PrepMark.mark("contextWrite.end") }
+            #endif
             guard let data = try? JSONEncoder().encode(snapshot) else {
                 DispatchQueue.main.async {
                     ReliabilityLog.noteFailure(.persistence, .ariaContextSave, kind: .encoding)
