@@ -56,4 +56,23 @@ enum HealthTodayCache {
     static func clear(in folder: URL = defaultFolder) {
         try? FileManager.default.removeItem(at: folder.appendingPathComponent(fileName))
     }
+
+    /// File read + JSON decode off the caller's actor. Home publishes the
+    /// result on the main actor after `HealthKitManager` finishes hydrating.
+    static func loadOffMain(
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        in folder: URL = defaultFolder
+    ) async -> DailyHealthStats? {
+        await Task.detached(priority: .utility) {
+            load(now: now, calendar: calendar, in: folder)
+        }.value
+    }
+
+    /// File write + JSON encode off the caller's actor.
+    static func saveOffMain(_ stats: DailyHealthStats, in folder: URL = defaultFolder) {
+        Task.detached(priority: .utility) {
+            save(stats, in: folder)
+        }
+    }
 }

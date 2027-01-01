@@ -381,10 +381,32 @@ class HealthKitManager: ObservableObject {
     }
     
     private init() {
-        loadPersistedMeals()
-        // Today's last numbers, so Home is not blank while Health refreshes.
+        // Home observes `shared` on first paint. Meal JSON and today's cache
+        // file used to decode here on the main actor. Hydrate publishes on
+        // the main actor after the I/O finishes off it.
         // `lastTodayStatsAt` stays nil, so the first fetch still runs.
-        todayStats = HealthTodayCache.load()
+        Task { @MainActor in
+            await self.hydratePersistedStateOffMain()
+        }
+    }
+
+    /// Decode persisted meals and today's cache off the main actor, then
+    /// publish only if a fresher in-memory value has not already landed.
+    func hydratePersistedStateOffMain() async {
+        let mealsKey = mealsStorageKey
+        let dateKey = mealsStorageDateKey
+        async let meals = Task.detached(priority: .utility) {
+            HealthKitManager.decodePersistedMeals(mealsKey: mealsKey, dateKey: dateKey)
+        }.value
+        async let stats = HealthTodayCache.loadOffMain()
+        let loadedMeals = await meals
+        let loadedStats = await stats
+        if loggedMeals.isEmpty {
+            loggedMeals = loadedMeals
+        }
+        if todayStats == nil {
+            todayStats = loadedStats
+        }
     }
 
     

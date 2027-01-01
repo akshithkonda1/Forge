@@ -319,6 +319,7 @@ let package = Package(
                 "WeekPlanTests.swift",
                 "WarmUpPlanTests.swift",
                 "SafeRoundingTests.swift",
+                "HealthLogicPerfCallSiteTests.swift",
                 "WarmUpSessionTests.swift",
                 "CooldownPlanTests.swift",
                 "DayTimelineTests.swift",

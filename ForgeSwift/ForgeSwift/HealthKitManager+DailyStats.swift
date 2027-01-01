@@ -289,7 +289,7 @@ extension HealthKitManager {
         lastTodayStatsAt = Date()
         if let todayStats {
             // Next launch shows these at once while it gathers fresh ones.
-            HealthTodayCache.save(todayStats)
+            HealthTodayCache.saveOffMain(todayStats)
         }
         // RMSSD is ingested on its own BodyModel track. `todayStats.hrv` stays
         // SDNN from `fetchTodayHRV` — never overwritten with RMSSD.
