@@ -620,7 +620,7 @@ struct AIPersonalizedGoalsView: View {
         if g.unit == "hrs" {
             return "\(EnergySchedule.durationLabel(g.current)) / \(EnergySchedule.durationLabel(g.target))"
         }
-        return "\(Int(g.current.rounded())) / \(Int(g.target.rounded()))"
+        return "\(g.current.forgeRoundedInt) / \(g.target.forgeRoundedInt)"
     }
 
     private func goalRow(_ g: AdaptiveSleepGoal) -> some View {
@@ -754,12 +754,12 @@ struct SleepMindfulnessCard: View {
         let total = health.mindfulTrend
             .filter { cal.isDateInToday($0.date) }
             .reduce(0.0) { $0 + $1.minutes }
-        return max(0, Int(total.rounded()))
+        return max(0, total.forgeRoundedInt)
     }
 
     private var weekMindfulMinutes: Int {
         let total = health.mindfulTrend.reduce(0.0) { $0 + $1.minutes }
-        return max(0, Int(total.rounded()))
+        return max(0, total.forgeRoundedInt)
     }
 
     private var trendMeta: String {

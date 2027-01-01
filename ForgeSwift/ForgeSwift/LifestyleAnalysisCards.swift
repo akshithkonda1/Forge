@@ -54,7 +54,7 @@ struct AILifeAnalysisCard: View {
     /// any HRV, "0% whole foods" with nothing logged).
     static func rows(metrics: LifestyleMetrics, stepTarget: Int, hrv: Int, today: LifeBreakdownInput) -> [Row] {
         let steps = max(stepTarget, 1)
-        let nutrition = Int((metrics.nutritionQuality * 100).rounded())
+        let nutrition = (metrics.nutritionQuality * 100).forgeRoundedInt
         let sleep: Row = metrics.sleepAverage > 0
             ? ("moon.zzz.fill", "Sleep", String(format: "%.1fh avg", metrics.sleepAverage),
                String(format: "%.0fh target", metrics.sleepTarget),
@@ -94,7 +94,7 @@ struct AILifeAnalysisCard: View {
         guard let grams = today.proteinToday, grams > 0 else {
             return ("bolt.fill", "Protein", "No protein logged", "\(target)g target", .good)
         }
-        return ("bolt.fill", "Protein", "\(Int(grams.rounded()))g today", "\(target)g target",
+        return ("bolt.fill", "Protein", "\(grams.forgeRoundedInt)g today", "\(target)g target",
                 intakeStatus(grams, target: target, hour: today.hour))
     }
 
@@ -103,7 +103,7 @@ struct AILifeAnalysisCard: View {
         guard let glasses = today.waterGlassesToday, glasses > 0 else {
             return ("drop.fill", "Hydration", "No water logged", "\(target) glasses", .good)
         }
-        let count = Int(glasses.rounded())
+        let count = glasses.forgeRoundedInt
         return ("drop.fill", "Hydration", "\(count) \(count == 1 ? "glass" : "glasses")", "\(target) glasses",
                 intakeStatus(glasses, target: target, hour: today.hour))
     }

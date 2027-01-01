@@ -186,8 +186,8 @@ struct MacroRingsCard: View {
 
         return Group {
             if sum > 0 {
-                let pPct = Int((pCal / sum * 100).rounded())
-                let cPct = Int((cCal / sum * 100).rounded())
+                let pPct = (pCal / sum * 100).forgeRoundedInt
+                let cPct = (cCal / sum * 100).forgeRoundedInt
                 let fPct = max(0, 100 - pPct - cPct)
                 VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
                     GeometryReader { geo in
@@ -703,7 +703,7 @@ struct WaterIntakeCard: View {
             overrides: store.profile.nutritionPreferences
         ).waterGlassesTarget)
     }
-    private var consumed: Int { Int((vm.healthStats?.water ?? 0).rounded()) }
+    private var consumed: Int { (vm.healthStats?.water ?? 0).forgeRoundedInt }
 
     var body: some View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {

@@ -573,7 +573,7 @@ private struct BiometricSparklineAudioGraph: AXChartDescriptorRepresentable {
             range: 0...maxVal,
             gridlinePositions: []
         ) { value in
-            "\(Int(value.rounded())) \(unit)"
+            "\(value.forgeRoundedInt) \(unit)"
         }
         let series = AXDataSeriesDescriptor(
             name: title,
@@ -659,7 +659,7 @@ struct RecoveryMetricsCard: View {
         // Resting HR component (30% weight)
         let resting = stats.restingHeartRate
         let hrScore = resting > 0 && resting.isFinite
-            ? max(100 - Int(((resting - 60) * 2).rounded()), 0)
+            ? max(100 - ((resting - 60) * 2).forgeRoundedInt, 0)
             : 70
         score += Int(Double(hrScore) * 0.3)
 
@@ -1462,7 +1462,7 @@ struct BiologicalAgeCard: View {
             }
             .layoutPriority(1)
             Spacer(minLength: FDS.Spacing.sm)
-            Text("\(Int(component.years.rounded()))")
+            Text("\(component.years.forgeRoundedInt)")
                 .font(HomeType.metric)
                 .foregroundStyle(Color.textPrimary)
                 .forgeSingleLine()
@@ -1621,7 +1621,7 @@ struct MetabolicTranslationCard: View {
     private var glucoseLine: String {
         if !storyLine.isEmpty { return storyLine }
         if let glucoseMgDl {
-            return "Latest glucose · \(Int(glucoseMgDl.rounded())) mg/dL"
+            return "Latest glucose · \(glucoseMgDl.forgeRoundedInt) mg/dL"
         }
         return "Glucose from a CGM — sold separately"
     }

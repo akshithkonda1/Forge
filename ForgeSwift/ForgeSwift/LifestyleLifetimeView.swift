@@ -106,7 +106,7 @@ struct MetabolicStoryCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var carbsValue: String {
-        snapshot.carbsGrams > 0 ? "\(Int(snapshot.carbsGrams.rounded()))" : "—"
+        snapshot.carbsGrams > 0 ? "\(snapshot.carbsGrams.forgeRoundedInt)" : "—"
     }
 
     private var glucoseValue: String {
@@ -243,9 +243,9 @@ struct MealGlucoseStoryCard: View {
 
     private func peakCaption(peak: Double, delta: Double?) -> String {
         if let delta {
-            return "Peak \(Int(peak.rounded())) mg/dL · \(delta >= 0 ? "+" : "")\(Int(delta.rounded())) from before the meal"
+            return "Peak \(peak.forgeRoundedInt) mg/dL · \(delta >= 0 ? "+" : "")\(delta.forgeRoundedInt) from before the meal"
         }
-        return "Peak \(Int(peak.rounded())) mg/dL after the meal"
+        return "Peak \(peak.forgeRoundedInt) mg/dL after the meal"
     }
 }
 

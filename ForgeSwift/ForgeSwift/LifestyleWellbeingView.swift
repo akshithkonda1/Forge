@@ -81,7 +81,7 @@ struct MindfulTrendCard: View {
     /// bars are reachable without reading the plot.
     private var chartSummary: String {
         let days = trend.map { day in
-            "\(day.date.formatted(.dateTime.weekday(.abbreviated))) \(Int(day.minutes.rounded())) min"
+            "\(day.date.formatted(.dateTime.weekday(.abbreviated))) \(day.minutes.forgeRoundedInt) min"
         }
         return "This week, \(total) min: " + days.joined(separator: ", ")
     }
@@ -156,7 +156,7 @@ enum LifestyleQoLChart {
     static func average(_ scores: [Int]) -> Int? {
         guard !scores.isEmpty else { return nil }
         let sum = scores.reduce(0, +)
-        return Int((Double(sum) / Double(scores.count)).rounded())
+        return (Double(sum) / Double(scores.count)).forgeRoundedInt
     }
 
     /// Samples of a monotone cubic through `scores`. Each sample stays

@@ -301,7 +301,7 @@ final class LifestyleViewModel: ObservableObject {
                 facts.append(AriaKnowledgeFact(
                     category: .appleHealth,
                     kind: "glucose",
-                    summary: "Latest glucose: \(Int(glucose.rounded())) mg/dL.",
+                    summary: "Latest glucose: \(glucose.forgeRoundedInt) mg/dL.",
                     source: "apple-health"
                 ))
             }

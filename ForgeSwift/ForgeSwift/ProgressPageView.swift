@@ -161,7 +161,7 @@ struct MonthlySummaryView: View {
     private var recoveryDelta: String {
         guard let delta = store.progressSummary?.recoveryDelta else { return "—" }
         let sign = delta > 0 ? "+" : ""
-        return "\(sign)\(Int(delta.rounded()))%"
+        return "\(sign)\(delta.forgeRoundedInt)%"
     }
 
     private var summaryText: String {
