@@ -229,6 +229,8 @@ extension AppStore {
         UserDefaults.standard.set(false, forKey: "forge.auth.session.v1")
         UserDefaults.standard.removeObject(forKey: "forge.auth.provider.v1")
         UserDefaults.standard.removeObject(forKey: "forge.auth.email.v1")
+        // A route left for this account must not run as the next person.
+        PendingSiriRoute.clear()
         resetInMemoryChat()
         self.health.lastCloudSyncError = nil
         self.health.lastLifeIngestError = nil
