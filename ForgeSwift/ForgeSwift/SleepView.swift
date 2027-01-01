@@ -46,9 +46,10 @@ struct SleepView: View {
             }
             return wakeCoach.headline
         }
-        return tonightCoach.phase == .dayplan
+        let coach = tonightCoach
+        return coach.phase == .dayplan
             ? "Energy first. Night second."
-            : tonightCoach.headline
+            : coach.headline
     }
 
     /// Pull to refresh on Day and Night: re-reads Apple Health now (a new
@@ -81,13 +82,15 @@ struct SleepView: View {
                     subtitle: headerSubtitle,
                     presence: presence,
                     onAskAria: {
+                        let decision = tonightDecision
                         let prompt: String
                         if selectedTab == .alarms {
-                            prompt = tonightDecision.softerWake
-                                ? "\(tonightDecision.receiptLine). \(wakeCoach.ariaPrompt)"
-                                : wakeCoach.ariaPrompt
+                            let wake = wakeCoach
+                            prompt = decision.softerWake
+                                ? "\(decision.receiptLine). \(wake.ariaPrompt)"
+                                : wake.ariaPrompt
                         } else {
-                            prompt = tonightDecision.ariaLine
+                            prompt = decision.ariaLine
                         }
                         store.openChat(with: prompt, voice: false)
                     },
@@ -150,13 +153,23 @@ struct SleepView: View {
 extension SleepTonightDecision {
     @MainActor
     static func from(store: AppStore, overrideFeeling: SleepFeeling? = nil) -> SleepTonightDecision {
-        let last = SleepData.lastNight(in: store.health.sleepData)
+        let nights = store.health.sleepData
+        let last = SleepData.lastNight(in: nights)
         let feeling = overrideFeeling ?? last.flatMap { SleepFeelingStore.feeling(on: $0.date) }
-        let asleep = Array(store.health.sleepData.map(\.totalHours).reversed())
+        var asleep: [Double] = []
+        var nightPairs: [(String, Double)] = []
+        asleep.reserveCapacity(nights.count)
+        nightPairs.reserveCapacity(nights.count)
+        for night in nights {
+            nightPairs.append((night.date, night.totalHours))
+        }
+        for night in nights.reversed() {
+            asleep.append(night.totalHours)
+        }
         let stretch: Double = {
             guard !asleep.isEmpty else { return 0 }
             let need = CircadianRhythm.sleepNeedHours(fromAsleepHours: asleep)
-            let byDate = SleepDebtMeter.uniquedNightsByDate(store.health.sleepData.map { ($0.date, $0.totalHours) })
+            let byDate = SleepDebtMeter.uniquedNightsByDate(nightPairs)
             return SleepDebtMeter.make(
                 nightsByDate: byDate,
                 needHours: need,

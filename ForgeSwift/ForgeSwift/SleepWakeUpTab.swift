@@ -472,10 +472,11 @@ struct WakeUpTab: View {
     }
 
     private var coach: SleepWakeCoach {
-        SleepWakeCoach.make(
+        let lastNight = SleepData.lastNight(in: appStore.health.sleepData)
+        return SleepWakeCoach.make(
             alarms: store.alarms,
-            sleepScore: SleepData.lastNight(in: appStore.health.sleepData)?.score,
-            lastNightHours: SleepData.lastNight(in: appStore.health.sleepData)?.totalHours,
+            sleepScore: lastNight?.score,
+            lastNightHours: lastNight?.totalHours,
             smartWindowMinutes: store.next.map {
                 hkService.adaptiveSmartWakeMinutes(base: $0.smartWakeWindow, depth: store.sleeperDepth)
             }
