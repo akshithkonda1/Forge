@@ -108,7 +108,9 @@ extension HealthKitManager {
         let sleepType = HKCategoryType(.sleepAnalysis)
         
         let now = Date()
-        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now)!
+        guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now) else {
+            return nil
+        }
         let predicate = HKQuery.predicateForSamples(withStart: yesterday, end: now, options: .strictStartDate)
         
         let sortDescriptor = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)

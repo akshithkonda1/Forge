@@ -4,6 +4,20 @@ import XCTest
 /// Each assertion fails if the matching call site is reverted.
 final class HealthLogicPerfCallSiteTests: XCTestCase {
 
+    func testFetchLastNightSleepHandlesMissingYesterday() throws {
+        let source = try Self.loadAppSource("HealthKitManager+DailyStats.swift")
+        let body = Self.slice(source, from: "private func fetchLastNightSleep()", until: "private func fetchRecentWorkouts()")
+        XCTAssertFalse(body.isEmpty, "fetchLastNightSleep must be readable")
+        XCTAssertFalse(
+            body.contains("date(byAdding: .day, value: -1, to: now)!"),
+            "fetchLastNightSleep must not force-unwrap yesterday"
+        )
+        XCTAssertTrue(
+            body.contains("guard let yesterday"),
+            "A missing yesterday bound must return nil instead of trapping"
+        )
+    }
+
     func testAriaContextPersistEncodesOffMainAndKeepsWriteOrder() throws {
         let source = try Self.loadAppSource("Services/AriaContextStore.swift")
         let persist = Self.slice(source, from: "func persist() {", until: "private func persistMemory()")
