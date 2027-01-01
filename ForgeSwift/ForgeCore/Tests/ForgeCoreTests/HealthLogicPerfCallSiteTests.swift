@@ -4,6 +4,14 @@ import XCTest
 /// Each assertion fails if the matching call site is reverted.
 final class HealthLogicPerfCallSiteTests: XCTestCase {
 
+    func testHealthKitSleepServiceFormatHourDoesNotTrap() throws {
+        let source = try Self.loadAppSource("Services/HealthKitSleepService.swift")
+        let body = Self.slice(source, from: "private func formatHour(_ hour: Double)", until: "}")
+        XCTAssertFalse(body.isEmpty, "formatHour must be readable")
+        XCTAssertFalse(body.contains("Int(norm)"), "formatHour must not trap on a non-finite hour")
+        XCTAssertTrue(body.contains("forgeTruncatedInt"), "formatHour must use forgeTruncatedInt")
+    }
+
     func testFetchLastNightSleepHandlesMissingYesterday() throws {
         let source = try Self.loadAppSource("HealthKitManager+DailyStats.swift")
         let body = Self.slice(source, from: "private func fetchLastNightSleep()", until: "private func fetchRecentWorkouts()")
