@@ -158,6 +158,44 @@ final class ForgeTutorialTests: XCTestCase {
         XCTAssertTrue(ForgeTutorial.pausedLine.lowercased().contains("taking a break"))
     }
 
+    func testEveryChapterHasAPagePreviewAndAHighlight() {
+        for beat in ForgeTutorial.Beat.tourChapters {
+            XCTAssertNotEqual(beat.preview, .none, beat.rawValue)
+            XCTAssertFalse(beat.previewHighlight.isEmpty, beat.rawValue)
+            XCTAssertFalse(beat.eyebrow.isEmpty, beat.rawValue)
+            XCTAssertFalse(beat.previewHighlight.lowercased().contains("recovery"))
+        }
+        XCTAssertEqual(ForgeTutorial.Beat.done.preview, .none)
+        XCTAssertEqual(ForgeTutorial.Beat.home.preview, .home)
+        XCTAssertEqual(ForgeTutorial.Beat.sleep.previewHighlight, "last night's duration")
+        XCTAssertEqual(Set(ForgeTutorial.Beat.tourChapters.map(\.preview)).count, ForgeTutorial.Beat.tourChapters.count)
+    }
+
+    func testTourCoachShowsEachPageMiniature() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let coach = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/ForgeTutorialCoach.swift"),
+            encoding: .utf8
+        )
+        let preview = try String(
+            contentsOf: root.appendingPathComponent("ForgeSwift/ForgeTourPagePreview.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(coach.contains("ForgeTourPagePreview(beat: beat)"))
+        XCTAssertTrue(coach.contains("beat.eyebrow"))
+        XCTAssertTrue(coach.contains("ForgeTutorialSkip.label"))
+        XCTAssertTrue(coach.contains("beat.spokenLine"))
+        XCTAssertTrue(preview.contains("allowsHitTesting(false)"))
+        XCTAssertTrue(preview.contains("Sample of the"))
+        XCTAssertFalse(preview.contains("Image(\""))
+        XCTAssertFalse(coach.localizedCaseInsensitiveContains("recovery"))
+        XCTAssertFalse(preview.localizedCaseInsensitiveContains("recovery"))
+    }
+
     func testHesitationDoesNotNagOrAdvance() {
         let state = ForgeTutorial.State(beat: .home)
         let outcome = ForgeTutorial.apply(state: state, gesture: .hesitated, latency: 9)

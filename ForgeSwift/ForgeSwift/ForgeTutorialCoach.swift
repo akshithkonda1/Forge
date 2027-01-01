@@ -38,9 +38,15 @@ struct ForgeTutorialCoach: View {
 
                 if typeSize.isAccessibilitySize {
                     // Big text scrolls inside the card, so the screen behind stays usable.
-                    ScrollView { textBlock }
-                        .frame(maxHeight: ForgeLayout.tourTextMaxHeight)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+                            ForgeTourPagePreview(beat: beat)
+                            textBlock
+                        }
+                    }
+                    .frame(maxHeight: ForgeLayout.tourTextMaxHeight)
                 } else {
+                    ForgeTourPagePreview(beat: beat)
                     textBlock
                 }
 
@@ -78,6 +84,10 @@ struct ForgeTutorialCoach: View {
 
     private var textBlock: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+            Text(beat.eyebrow)
+                .font(HomeType.micro)
+                .foregroundStyle(Color.textTertiary)
+                .accessibilityHidden(true)
             Text(beat.title)
                 .font(HomeType.status)
                 .foregroundStyle(Color.textPrimary)
