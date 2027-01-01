@@ -78,7 +78,8 @@ struct ForgeReadinessSiriIntent: AppIntent {
         if let line = await SiriReadinessAnswer.spokenLineOffMain() {
             return .result(dialog: IntentDialog(LocalizedStringResource(stringLiteral: line)))
         }
-        leaveRoute(.openTonight)
+        // Siri does not open Forge for this intent, so leave no route behind: a
+        // stored "tonight" route would later jump to Sleep instead of readiness.
         return .result(dialog: "I don't have today's number yet. Open Forge and it will catch up.")
     }
 }
