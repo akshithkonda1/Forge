@@ -17,6 +17,9 @@ enum HealthTodayCache {
     /// Serial, so overlapping fetches cannot finish their file writes out of order.
     private static let writeQueue = DispatchQueue(label: "forge.health.todayCache.write", qos: .utility)
     private static let writeState = CacheWriteState()
+    /// Test hook. Nil in production. Called after `load` decodes the file and
+    /// before stale cleanup, so a test can land today's save in that gap.
+    nonisolated(unsafe) static var afterDecodeForTests: (() -> Void)?
 
     static var defaultFolder: URL {
         ForgeLocalData.applicationSupport.appendingPathComponent(folderName, isDirectory: true)
@@ -49,6 +52,7 @@ enum HealthTodayCache {
         guard let data = try? Data(contentsOf: url),
               let stats = try? JSONDecoder().decode(DailyHealthStats.self, from: data)
         else { return nil }
+        afterDecodeForTests?()
         guard calendar.isDate(stats.date, inSameDayAs: now) else {
             // Do not call clear(): that bumps the write generation and can drop
             // today's save that landed while this load was reading yesterday.
@@ -82,6 +86,12 @@ enum HealthTodayCache {
         writeQueue.sync {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(fileName))
         }
+    }
+
+    /// Waits until queued cache writes have finished. Tests use this after a
+    /// controlled `saveOffMain` so the assertion does not race the write queue.
+    static func drainWritesForTests() {
+        writeQueue.sync {}
     }
 
     /// File read + JSON decode off the caller's actor. Home publishes the

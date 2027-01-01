@@ -16,6 +16,13 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
             source.contains("discardIfStillFromAnotherDay"),
             "Stale cleanup must re-read the file and keep a save that already landed for today"
         )
+        let testURL = try Self.appSourceURL("HealthTodayCache.swift")
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ForgeSwiftTests/HealthTodayCacheTests.swift")
+        let test = try String(contentsOf: testURL, encoding: .utf8)
+        XCTAssertTrue(test.contains("afterDecodeForTests"), "The stale-load test must land today's save after yesterday is decoded")
+        XCTAssertTrue(test.contains("defer { HealthTodayCache.afterDecodeForTests = nil }"), "The test hook must be cleared with defer")
     }
 
     func testHealthTodayCacheWritesStayOrderedAndClearWins() throws {

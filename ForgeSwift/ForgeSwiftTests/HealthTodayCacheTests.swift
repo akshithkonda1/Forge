@@ -39,9 +39,13 @@ final class HealthTodayCacheTests: XCTestCase {
         var today = DailyHealthStats.default
         today.date = Date()
         today.steps = 4321
-        HealthTodayCache.saveOffMain(today, in: folder)
+        HealthTodayCache.afterDecodeForTests = {
+            HealthTodayCache.saveOffMain(today, in: self.folder)
+            HealthTodayCache.drainWritesForTests()
+        }
+        defer { HealthTodayCache.afterDecodeForTests = nil }
 
-        // This load can still decode yesterday. It must not delete today's save.
+        // Load decodes yesterday, then today's save lands, then stale cleanup runs.
         _ = HealthTodayCache.load(now: today.date, in: folder)
         let loaded = HealthTodayCache.load(now: today.date, in: folder)
         XCTAssertEqual(loaded?.steps, 4321)
