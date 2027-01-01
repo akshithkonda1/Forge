@@ -325,6 +325,16 @@ final class SiriShortcutsTests: XCTestCase {
         defaults.set(data, forKey: PendingSiriRoute.key)
     }
 
+    func testClearDropsAWaitingRouteWithoutDeliveringIt() {
+        let d = defaults()
+        let now = Date()
+        PendingSiriRoute.store(SiriRoute.logWater.url, now: now, defaults: d)
+        PendingSiriRoute.clear(defaults: d)
+        XCTAssertNil(d.data(forKey: PendingSiriRoute.key))
+        XCTAssertNil(PendingSiriRoute.consume(now: now, defaults: d))
+    }
+
+
     func testARouteStoredAfterTheFirstEmptyReadIsStillPickedUpOnce() {
         // Cold launch: activation can read before the intent stores. The
         // later notification (or the next pickup) must still see the route,

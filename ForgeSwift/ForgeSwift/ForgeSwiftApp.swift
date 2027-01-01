@@ -83,10 +83,17 @@ struct ForgeSwiftApp: App {
                         force: true
                     )
                 }
-                .onChange(of: store.session.isAuthenticated) { _, _ in
+                .onChange(of: store.session.isAuthenticated) { _, signedIn in
+                    // A Siri route that arrived while signed out is still
+                    // waiting. Deliver it once now, if it has not expired.
+                    guard signedIn else { return }
                     Task { await SiriRoutePickup.deliver(to: store) }
                 }
-                .onChange(of: store.session.isOnboarded) { _, _ in
+                .onChange(of: store.session.isOnboarded) { _, onboarded in
+                    // Pickup leaves the route while onboarding or leftover
+                    // prep is still up. Finishing either one sets onboarded,
+                    // and that is the moment to deliver if the route is fresh.
+                    guard onboarded, store.session.isAuthenticated, !store.needsForgePrep else { return }
                     Task { await SiriRoutePickup.deliver(to: store) }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in

@@ -102,6 +102,14 @@ public enum PendingSiriRoute {
         defaults.set(data, forKey: key)
     }
 
+    /// Drop a waiting route without delivering it. Sign-out uses this so the
+    /// next account cannot inherit the previous person's Siri hand-off.
+    public static func clear(defaults: UserDefaults = .standard) {
+        lock.lock()
+        defer { lock.unlock() }
+        defaults.removeObject(forKey: key)
+    }
+
     /// The waiting route, if it is recent and one of the four Siri links.
     /// Clears it either way. Read and clear run under the same lock as `store`.
     public static func consume(now: Date = Date(), defaults: UserDefaults = .standard) -> URL? {

@@ -66,6 +66,9 @@ enum SiriRouteDecision {
 enum SiriRoutePickup {
     @MainActor
     static func deliver(to store: AppStore) async {
+        // Keep the route while signed out, onboarding, leftover prep, or a
+        // restart notice is up. Consuming here would drop it before the
+        // session can use it, and handleDeepLink would refuse the work anyway.
         guard SiriRouteDecision.mayConsume(
             isAuthenticated: store.session.isAuthenticated,
             isOnboarded: store.session.isOnboarded,
@@ -91,6 +94,8 @@ struct ForgeLogWaterSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Log a glass of water"
     static var description = IntentDescription("Opens Forge and adds one glass to today's water.")
     static var openAppWhenRun: Bool = true
+    /// Queues work or a prompt that runs as the signed-in person, so the phone must be unlocked.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.logWater)
@@ -102,6 +107,8 @@ struct ForgeOpenWorkoutSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Open today's workout"
     static var description = IntentDescription("Opens Train on today's plan. You start it yourself.")
     static var openAppWhenRun: Bool = true
+    /// Queues work or a prompt that runs as the signed-in person, so the phone must be unlocked.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.openTodaysWorkout)
@@ -114,6 +121,10 @@ struct ForgeReadinessSiriIntent: AppIntent {
     static var description = IntentDescription("Tells you today's readiness, from what Forge already knows.")
     /// Answers out loud when it has a recent number; opens Forge only when it does not.
     static var openAppWhenRun: Bool = false
+    /// Speaks readiness and sleep, so the phone must be unlocked first.
+    /// Apple's AppIntent requirement is `static var authenticationPolicy`.
+    /// Akshith can relax this if a lock-screen answer is wanted.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         // Speak only for a signed-in, onboarded session. The generic dialog
@@ -129,7 +140,8 @@ struct ForgeReadinessSiriIntent: AppIntent {
         if let line = await SiriReadinessAnswer.spokenLineOffMain() {
             return .result(dialog: IntentDialog(LocalizedStringResource(stringLiteral: line)))
         }
-        leaveRoute(.openTonight)
+        // Siri does not open Forge for this intent, so leave no route behind: a
+        // stored "tonight" route would later jump to Sleep instead of readiness.
         return .result(dialog: "I don't have today's number yet. Open Forge and it will catch up.")
     }
 }
@@ -138,6 +150,8 @@ struct ForgeAskARIASiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Ask ARIA"
     static var description = IntentDescription("Opens ARIA with your question already asked.")
     static var openAppWhenRun: Bool = true
+    /// Queues work or a prompt that runs as the signed-in person, so the phone must be unlocked.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Question", requestValueDialog: "What do you want to ask ARIA?")
     var question: String
@@ -152,6 +166,8 @@ struct ForgeTonightSiriIntent: AppIntent {
     static var title: LocalizedStringResource = "Tonight's wind-down"
     static var description = IntentDescription("Opens Sleep on tonight.")
     static var openAppWhenRun: Bool = true
+    /// Queues work or a prompt that runs as the signed-in person, so the phone must be unlocked.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         leaveRoute(.openTonight)
