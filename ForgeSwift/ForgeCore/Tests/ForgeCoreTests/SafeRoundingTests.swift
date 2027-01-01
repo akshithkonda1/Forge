@@ -39,4 +39,23 @@ final class SafeRoundingTests: XCTestCase {
         XCTAssertEqual(CGFloat.infinity.forgeRoundedInt, 0)
         #endif
     }
+
+    func testTruncationTowardZeroMatchesIntCastForOrdinaryValues() {
+        XCTAssertEqual(7.9.forgeTruncatedInt, 7)
+        XCTAssertEqual((-2.9).forgeTruncatedInt, -2)
+        XCTAssertEqual(0.0.forgeTruncatedInt, 0)
+        XCTAssertEqual(450.0.forgeTruncatedInt, 450)
+    }
+
+    func testTruncationReadsNonFiniteAsZeroInsteadOfCrashing() {
+        XCTAssertEqual(Double.nan.forgeTruncatedInt, 0)
+        XCTAssertEqual(Double.infinity.forgeTruncatedInt, 0)
+        XCTAssertEqual((-Double.infinity).forgeTruncatedInt, 0)
+        XCTAssertEqual((0.0 / 0.0).forgeTruncatedInt, 0)
+    }
+
+    func testTruncationClampsHugeValues() {
+        XCTAssertEqual(1e30.forgeTruncatedInt, Int.max)
+        XCTAssertEqual((-1e30).forgeTruncatedInt, Int.min)
+    }
 }

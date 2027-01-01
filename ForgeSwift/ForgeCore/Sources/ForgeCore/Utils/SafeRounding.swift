@@ -21,11 +21,26 @@ public extension Double {
         guard isFinite else { return 0 }
         return min(100, max(0, (self * 100).forgeRoundedInt))
     }
+
+    /// Truncates toward zero without ever trapping.
+    ///
+    /// `Int(someDouble)` crashes on NaN, infinity, or a value past Int's
+    /// range. HealthKit quantities and sleep-hour products use this when the
+    /// old code truncated rather than rounded.
+    var forgeTruncatedInt: Int {
+        guard isFinite else { return 0 }
+        if self >= 9.0e18 { return Int.max }
+        if self <= -9.0e18 { return Int.min }
+        return Int(self)
+    }
 }
 
 public extension Float {
     /// Same as `Double.forgeRoundedInt`, for values that arrive as Float.
     var forgeRoundedInt: Int { Double(self).forgeRoundedInt }
+
+    /// Same as `Double.forgeTruncatedInt`, for values that arrive as Float.
+    var forgeTruncatedInt: Int { Double(self).forgeTruncatedInt }
 }
 
 #if canImport(CoreGraphics)
