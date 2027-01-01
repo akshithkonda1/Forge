@@ -83,6 +83,7 @@ extension HealthKitManager: CycleHealthKitWriting {
             ]
         )
         try await healthStore.save(sample)
+        await hydrationRefresh.noteWrite()
         await refreshHydration()
     }
 
@@ -99,6 +100,7 @@ extension HealthKitManager: CycleHealthKitWriting {
             throw HealthKitError.saveFailed
         }
         guard deleted > 0 else { throw HealthKitError.saveFailed }
+        await hydrationRefresh.noteWrite()
         await refreshHydration()
     }
 

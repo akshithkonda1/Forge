@@ -245,21 +245,52 @@ public enum HydrationWeekWindow {
 
 /// One in-flight run. A second caller joins that run instead of starting
 /// another. Used so three hydration refreshes in a row become one fetch.
+///
+/// A write that lands after the in-flight read started must not join that
+/// stale read. `noteWrite()` bumps a generation; a refresh requested after a
+/// newer write marks the run dirty and it fetches once more when the current
+/// read finishes. Reads that do not follow a write still join.
 public actor InFlightCoalescer {
-    private var task: Task<Void, Never>?
+    private var epoch: Task<Void, Never>?
+    private var writeGeneration = 0
+    private var startedGeneration = 0
+    private var dirty = false
     public private(set) var startCount = 0
 
     public init() {}
 
+    /// Call after hydration data changes, before the refresh that should see it.
+    public func noteWrite() {
+        writeGeneration += 1
+    }
+
     public func run(_ work: @escaping @Sendable () async -> Void) async {
-        if let task {
-            await task.value
+        if let epoch {
+            if writeGeneration > startedGeneration {
+                dirty = true
+            }
+            await epoch.value
             return
         }
-        startCount += 1
-        let created = Task { await work() }
-        task = created
+        // Claim the slot before the first suspension so a second caller joins.
+        startedGeneration = writeGeneration
+        dirty = false
+        let created = Task { await self.runUntilClean(work) }
+        epoch = created
         await created.value
-        task = nil
+    }
+
+    private func runUntilClean(_ work: @escaping @Sendable () async -> Void) async {
+        while true {
+            dirty = false
+            startedGeneration = writeGeneration
+            startCount += 1
+            await work()
+            // Back on the actor with no suspension: a joiner cannot slip in
+            // between this dirty check and closing the epoch.
+            if dirty { continue }
+            epoch = nil
+            return
+        }
     }
 }
