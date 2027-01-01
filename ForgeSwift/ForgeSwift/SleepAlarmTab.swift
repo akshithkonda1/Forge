@@ -21,10 +21,12 @@ final class ForgeAlarmStore: ObservableObject {
     private let depthKey = "forge.sleep.sleeperDepth.v1"
     private let routineKey = "forge.sleep.routine.v1"
     private let defaults = UserDefaults.standard
+    private static let sharedAlarmEncoder = JSONEncoder()
+    private static let sharedAlarmDecoder = JSONDecoder()
 
     private init() {
         if let data = defaults.data(forKey: alarmsKey),
-           let saved = try? JSONDecoder().decode([ForgeAlarm].self, from: data) {
+           let saved = try? Self.sharedAlarmDecoder.decode([ForgeAlarm].self, from: data) {
             alarms = saved
         } else {
             alarms = [
@@ -46,7 +48,7 @@ final class ForgeAlarmStore: ObservableObject {
             sleeperDepth = depth
         }
         if let data = defaults.data(forKey: routineKey),
-           let saved = try? JSONDecoder().decode([RoutineItem].self, from: data) {
+           let saved = try? Self.sharedAlarmDecoder.decode([RoutineItem].self, from: data) {
             routine = saved
         } else {
             routine = RoutineItem.defaults
@@ -100,7 +102,7 @@ final class ForgeAlarmStore: ObservableObject {
 
     func setRoutine(_ items: [RoutineItem]) {
         routine = items
-        if let data = try? JSONEncoder().encode(items) {
+        if let data = try? Self.sharedAlarmEncoder.encode(items) {
             defaults.set(data, forKey: routineKey)
         }
     }
@@ -113,7 +115,7 @@ final class ForgeAlarmStore: ObservableObject {
     }
 
     func persistAndSchedule() {
-        if let data = try? JSONEncoder().encode(alarms) {
+        if let data = try? Self.sharedAlarmEncoder.encode(alarms) {
             defaults.set(data, forKey: alarmsKey)
         }
         Task {

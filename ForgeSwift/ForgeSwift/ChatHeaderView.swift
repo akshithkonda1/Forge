@@ -218,11 +218,13 @@ final class AriaSoulStore: ObservableObject {
 
     @Published private(set) var config: AriaSoul.Config
     private let defaults: UserDefaults
+    private static let sharedSoulEncoder = JSONEncoder()
+    private static let sharedSoulDecoder = JSONDecoder()
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let data = defaults.data(forKey: AriaSoul.storageKey),
-           let decoded = try? JSONDecoder().decode(AriaSoul.Config.self, from: data) {
+           let decoded = try? Self.sharedSoulDecoder.decode(AriaSoul.Config.self, from: data) {
             self.config = decoded
         } else {
             self.config = AriaSoul.Config()
@@ -263,7 +265,7 @@ final class AriaSoulStore: ObservableObject {
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(config) {
+        if let data = try? Self.sharedSoulEncoder.encode(config) {
             defaults.set(data, forKey: AriaSoul.storageKey)
         }
     }

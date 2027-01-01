@@ -4,6 +4,27 @@ import XCTest
 /// Each assertion fails if the matching call site is reverted.
 final class HealthLogicPerfCallSiteTests: XCTestCase {
 
+    func testAlarmAndSoulStoresReuseJSONCoders() throws {
+        let alarms = try Self.loadAppSource("SleepAlarmTab.swift")
+        XCTAssertFalse(
+            alarms.contains("JSONEncoder().encode(alarms)"),
+            "ForgeAlarmStore must not build an encoder on every alarm persist"
+        )
+        XCTAssertFalse(
+            alarms.contains("JSONEncoder().encode(items)"),
+            "ForgeAlarmStore must not build an encoder on every routine persist"
+        )
+        XCTAssertTrue(alarms.contains("sharedAlarmEncoder"), "ForgeAlarmStore must reuse one encoder")
+
+        let soul = try Self.loadAppSource("ChatHeaderView.swift")
+        let persist = Self.slice(soul, from: "private func persist() {", until: "}")
+        XCTAssertFalse(
+            persist.contains("JSONEncoder().encode(config)"),
+            "AriaSoulStore must not build an encoder on every persist"
+        )
+        XCTAssertTrue(soul.contains("sharedSoulEncoder"), "AriaSoulStore must reuse one encoder")
+    }
+
     func testAriaDummyAndRelationalRegexesAreCompiledOnce() throws {
         let orchestrator = try Self.loadAppSource("Services/AriaDummyOrchestrator.swift")
         XCTAssertFalse(
