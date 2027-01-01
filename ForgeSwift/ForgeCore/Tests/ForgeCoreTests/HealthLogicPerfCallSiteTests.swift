@@ -29,6 +29,26 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         XCTAssertTrue(source.contains("Task.detached"), "Off-main cache I/O must leave the calling actor")
     }
 
+    func testAriaContextStoreDoesNotTrapOnHealthIntCasts() throws {
+        let source = try Self.loadAppSource("Services/AriaContextStore.swift")
+        let traps = [
+            "Int(snap.confidence * 100)",
+            "Int(stats.protein)",
+            "Int((maxH - minH) * 60)",
+            "Int(HydrationEngine.glasses(",
+        ]
+        for trap in traps {
+            XCTAssertFalse(
+                source.contains(trap),
+                "AriaContextStore still uses \(trap), which traps on NaN or infinity"
+            )
+        }
+        XCTAssertTrue(
+            source.contains("forgeTruncatedInt") || source.contains("forgeRoundedInt") || source.contains("forgePercent"),
+            "ARIA context health numbers must use a non-trapping conversion"
+        )
+    }
+
     func testAppStoreReadinessReusesDayStampFormatter() throws {
         let source = try Self.loadAppSource("AppStore+Readiness.swift")
         XCTAssertFalse(

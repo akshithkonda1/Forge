@@ -44,7 +44,7 @@ final class AriaContextStore: ObservableObject {
     private static func clockLabel(_ hour: Double) -> String {
         var wrapped = hour.truncatingRemainder(dividingBy: 24)
         if wrapped < 0 { wrapped += 24 }
-        let h = Int(wrapped)
+        let h = wrapped.forgeTruncatedInt
         let m = ((wrapped - Double(h)) * 60).forgeRoundedInt
         if m >= 60 {
             return String(format: "%02d:%02d", (h + 1) % 24, 0)
@@ -687,7 +687,7 @@ final class AriaContextStore: ObservableObject {
         if let day = snap.dayInCycle {
             tags.append("cycle_day:\(day)")
         }
-        tags.append("cycle:confidence:\(Int(snap.confidence * 100))")
+        tags.append("cycle:confidence:\((snap.confidence * 100).forgeTruncatedInt)")
         tags.append("cycle:quality:\(snap.dataQuality)")
         tags.append("cycle:data_grade:\(MenstrualHealthStore.shared.lastEvaluation.qualityGrade.rawValue)")
         // Explicit privacy contract in context so any processor sees the boundary.
@@ -804,7 +804,7 @@ final class AriaContextStore: ObservableObject {
         }
         tags.append("partner_cycle:rel:\(active.0.settings.relationshipLabel.lowercased().replacingOccurrences(of: " ", with: "_"))")
         tags.append("partner_cycle:role:\(role.rawValue)")
-        tags.append("partner_cycle:confidence:\(Int(snap.confidence * 100))")
+        tags.append("partner_cycle:confidence:\((snap.confidence * 100).forgeTruncatedInt)")
         tags.append("partner_cycle:stage:\(snap.stage.rawValue)")
         if snap.periodEndConfirmed {
             tags.append("partner_cycle:period_confirmed_finished")
@@ -1038,12 +1038,12 @@ final class AriaContextStore: ObservableObject {
         tags.append(contentsOf: PeopleDirectoryStore.load().ariaTags)
 
         if let stats {
-            tags.append("protein:\(Int(stats.protein))g")
+            tags.append("protein:\(stats.protein.forgeTruncatedInt)g")
             tags.append("steps:\(stats.steps)")
             let glasses = stats.water.forgeRoundedInt
-            let need = Int(HydrationEngine.glasses(
+            let need = HydrationEngine.glasses(
                 fromMilliliters: HydrationEngine.targetMilliliters(weightKilograms: nil)
-            ).rounded())
+            ).forgeRoundedInt
             tags.append("hydration:\(glasses)/\(need)")
             if stats.hrv > 0, stats.hrv < 40 { tags.append("recovery:low") }
             if stats.protein < 120 { tags.append("protein:deficit") }
@@ -1066,7 +1066,7 @@ final class AriaContextStore: ObservableObject {
             guard sleepNights.count >= 3 else { return nil }
             let hours = sleepNights.prefix(7).map { $0.totalHours }
             guard let maxH = hours.max(), let minH = hours.min() else { return nil }
-            return Int((maxH - minH) * 60)
+            return ((maxH - minH) * 60).forgeTruncatedInt
         }()
         let habitSignals = HabitSignals(
             sleepAverage: metrics.sleepAverage,
