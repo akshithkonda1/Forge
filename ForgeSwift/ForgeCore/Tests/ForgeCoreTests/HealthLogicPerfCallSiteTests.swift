@@ -29,6 +29,18 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
         XCTAssertTrue(source.contains("Task.detached"), "Off-main cache I/O must leave the calling actor")
     }
 
+    func testBiometricsObserveServiceReusesDateParsers() throws {
+        let source = try Self.loadAppSource("Services/BiometricsObserveService.swift")
+        XCTAssertFalse(
+            source.contains("ISO8601DateFormatter()"),
+            "ARIA ingest must not build an ISO8601DateFormatter per sleep night or sample"
+        )
+        XCTAssertTrue(
+            source.contains("ForgeDates.parse") || source.contains("ForgeDates.iso8601"),
+            "ARIA ingest must reuse ForgeDates parsers"
+        )
+    }
+
     func testAppStoreReadinessDoesNotTrapOnHealthIntCasts() throws {
         let source = try Self.loadAppSource("AppStore+Readiness.swift")
         let traps = [
