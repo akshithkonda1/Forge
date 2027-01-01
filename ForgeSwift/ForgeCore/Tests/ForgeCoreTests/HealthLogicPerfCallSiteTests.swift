@@ -283,12 +283,20 @@ final class HealthLogicPerfCallSiteTests: XCTestCase {
     func testBiometricsObserveServiceReusesDateParsers() throws {
         let source = try Self.loadAppSource("Services/BiometricsObserveService.swift")
         XCTAssertFalse(
-            source.contains("ISO8601DateFormatter()"),
+            source.contains("ISO8601DateFormatter().date(from:"),
             "ARIA ingest must not build an ISO8601DateFormatter per sleep night or sample"
         )
         XCTAssertTrue(
-            source.contains("ForgeDates.parse") || source.contains("ForgeDates.iso8601"),
-            "ARIA ingest must reuse ForgeDates parsers"
+            source.contains("sleepIngestISO8601"),
+            "Sleep ingest must reuse one cached default ISO8601DateFormatter"
+        )
+        XCTAssertTrue(
+            source.contains("sleepIngestStart"),
+            "Sleep ingest must use the shared default ISO parser and Date() fallback"
+        )
+        XCTAssertFalse(
+            source.contains("ForgeDates.parse(night.date)") || source.contains("ForgeDates.parse($0)"),
+            "A yyyy-MM-dd sleep stamp must not become local midnight; the old parser fell back to Date()"
         )
     }
 
