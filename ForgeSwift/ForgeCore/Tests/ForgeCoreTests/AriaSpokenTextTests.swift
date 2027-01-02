@@ -109,4 +109,42 @@ final class AriaSpokenTextTests: XCTestCase {
         XCTAssertEqual(spoken, "Easy day today, keep it short and walk.")
         XCTAssertNil(ForgeDesignTokens.containsBannedPhrase(spoken))
     }
+
+    func testNumberRangesAreSpokenAsRanges() {
+        XCTAssertEqual(say("Do 8–12 reps"), "Do 8 to 12 reps.")
+        XCTAssertEqual(say("Do 8-12 reps"), "Do 8 to 12 reps.")
+        XCTAssertEqual(say("Hold 30 – 45 seconds"), "Hold 30 to 45 seconds.")
+        XCTAssertEqual(say("Angle 45–60°F"), "Angle 45 to 60 degrees Fahrenheit.")
+    }
+
+    func testDatesAndNumberChainsAreNotTurnedIntoRanges() {
+        XCTAssertEqual(say("Logged on 2027-01-02"), "Logged on 2027-01-02.")
+        XCTAssertEqual(say("Try the 5-3-1 plan"), "Try the 5-3-1 plan.")
+    }
+
+    func testClippingNeverStopsInsideADecimal() {
+        let text = "Intro sentence here. " + String(repeating: "Steady words. ", count: 3) + "You slept 7.5 hours last night and felt rested. Then more follows after that."
+        // Limit lands just after the "7." of "7.5".
+        let limit = (text as NSString).range(of: "7.").location + 2
+        let spoken = say(text, limit: limit)
+        XCTAssertFalse(spoken.hasSuffix("7."), spoken)
+        XCTAssertTrue(spoken.hasSuffix("words."), spoken)
+    }
+
+    func testQuotedListsAndHeadingsLoseEveryMark() {
+        XCTAssertEqual(say("> - Squat\n> 1. Bench\n- ## Row"), "Squat. Bench. Row.")
+    }
+
+    func testCompoundUnitsAreSaidWhole() {
+        XCTAssertEqual(say("Aim for 2 g/kg"), "Aim for 2 grams per kilogram.")
+        XCTAssertEqual(say("Pace 6 min/km"), "Pace 6 minutes per kilometer.")
+        XCTAssertEqual(say("Speed 10 km/h"), "Speed 10 kilometers per hour.")
+        XCTAssertEqual(say("Protein 1 g/kg"), "Protein 1 gram per kilogram.")
+        XCTAssertEqual(say("Use and/or"), "Use and/or.")
+    }
+
+    func testAUrlEndingASentenceKeepsItsFullStop() {
+        XCTAssertEqual(say("See https://example.com/x. Then rest"), "See. Then rest.")
+        XCTAssertEqual(say("Read (https://example.com/x) now"), "Read now.")
+    }
 }

@@ -17,10 +17,13 @@ public enum AriaSpokenText {
         s = removeCodeBlocks(s)
         s = s.replacingOccurrences(of: "`", with: "")
         s = replaceLinks(s)
-        s = regexReplace(s, #"https?://\S+"#, "")
+        // Stop before trailing punctuation so "see https://x.y. Then" keeps its full stop.
+        s = regexReplace(s, #"https?://\S*[^\s.,;:!?)\]'"]"#, "")
         s = removeEmoji(s)
         s = joinLines(s)
         s = removeEmphasis(s)
+        // "8–12 reps" is a range, not two values: say it as one before dashes become commas.
+        s = regexReplace(s, #"(?<![\d-])(\d{1,3}(?:[.,]\d+)?)\s?[–-]\s?(\d{1,3}(?:[.,]\d+)?)(?![\d-])"#, "$1 to $2")
         s = s.replacingOccurrences(of: "—", with: ", ")
             .replacingOccurrences(of: "–", with: ", ")
             .replacingOccurrences(of: " - ", with: ", ")
@@ -47,8 +50,14 @@ public enum AriaSpokenText {
     private static func joinLines(_ s: String) -> String {
         let lines = s.split(separator: "\n", omittingEmptySubsequences: true).map { raw -> String in
             var line = raw.trimmingCharacters(in: .whitespaces)
-            line = regexReplace(line, #"^(#{1,6}\s+|>\s*|[-*•]\s+|\d{1,2}[.)]\s+)"#, "")
-            return line.trimmingCharacters(in: .whitespaces)
+            // Strip until stable: a quoted bullet or a bulleted heading carries two marks.
+            var previous = ""
+            while previous != line {
+                previous = line
+                line = regexReplace(line, #"^(#{1,6}\s+|>\s*|[-*•]\s+|\d{1,2}[.)]\s+)"#, "")
+                    .trimmingCharacters(in: .whitespaces)
+            }
+            return line
         }.filter { !$0.isEmpty }
         return lines.map { line -> String in
             guard let last = line.last else { return line }
@@ -113,9 +122,39 @@ public enum AriaSpokenText {
         ("ms", "millisecond", "milliseconds"),
     ]
 
+    /// The singular or plural word for one unit token, or nil if it is not a unit.
+    private static func unitWord(_ token: String, plural: Bool) -> String? {
+        for (pattern, singular, pluralWord) in units
+        where token.range(of: "^(?:\(pattern))$", options: .regularExpression) != nil {
+            return plural ? pluralWord : singular
+        }
+        return nil
+    }
+
+    /// "2 g/kg" -> "2 grams per kilogram", "6 min/km", "10 km/h".
+    private static func expandCompoundUnits(_ s: String) -> String {
+        let pattern = #"(?<![A-Za-z0-9.])(\d+(?:[.,]\d+)?)\s?([A-Za-z]{1,4})\s?/\s?([A-Za-z]{1,4})(?![A-Za-z0-9])"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return s }
+        let ns = s as NSString
+        var result = ""
+        var cursor = 0
+        for match in regex.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+            let number = ns.substring(with: match.range(at: 1))
+            let top = ns.substring(with: match.range(at: 2))
+            let bottom = ns.substring(with: match.range(at: 3))
+            guard let topWord = unitWord(top, plural: number != "1"),
+                  let bottomWord = unitWord(bottom, plural: false) else { continue }
+            result += ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            result += "\(number) \(topWord) per \(bottomWord)"
+            cursor = match.range.location + match.range.length
+        }
+        result += ns.substring(from: cursor)
+        return result
+    }
+
     /// "58 bpm" -> "58 beats per minute", "1 h" -> "1 hour".
     private static func expandUnits(_ s: String) -> String {
-        var out = s
+        var out = expandCompoundUnits(s)
         for (pattern, singular, plural) in units {
             let regex = try? NSRegularExpression(
                 pattern: "(?<![A-Za-z0-9.])(\\d+(?:[.,]\\d+)?)\\s?(?:\(pattern))(?![A-Za-z0-9])",
@@ -141,6 +180,7 @@ public enum AriaSpokenText {
 
     private static func tidy(_ s: String) -> String {
         var out = s
+        out = regexReplace(out, #"\(\s*\)"#, "")
         out = regexReplace(out, #"\s+"#, " ")
         out = regexReplace(out, #"\s+([,.;:!?])"#, "$1")
         out = regexReplace(out, #"([,;:])(\s*[,;:])+"#, "$1")
@@ -157,11 +197,19 @@ public enum AriaSpokenText {
     /// long reply ends on a finished thought and not mid-word.
     private static func clip(_ s: String, limit: Int) -> String {
         guard limit > 0, s.count > limit else { return s }
-        let window = String(s.prefix(limit))
-        if let end = window.lastIndex(where: { ".!?".contains($0) }),
-           window.distance(from: window.startIndex, to: end) >= limit / 3 {
-            return String(window[...end])
+        let chars = Array(s)
+        var cut: Int?
+        var i = min(limit, chars.count) - 1
+        while i >= limit / 3 {
+            if ".!?".contains(chars[i]) {
+                // A full stop inside a number ("7.5") is not the end of a sentence.
+                let next = i + 1 < chars.count ? chars[i + 1] : " "
+                if next == " " { cut = i; break }
+            }
+            i -= 1
         }
+        if let cut { return String(chars[0...cut]) }
+        let window = String(chars.prefix(limit))
         if let space = window.lastIndex(of: " ") {
             return tidy(String(window[..<space]))
         }
