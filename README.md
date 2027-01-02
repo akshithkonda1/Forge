@@ -59,7 +59,7 @@ Sessions are written around how you slept, what gear you have, and how much load
 
 ### 4. Cycle Health — Personal & Partner-Ready
 Designed to be both deeply insightful and strictly private:
-- **Two Views for Women** — Switch seamlessly between a simplified **AI-Powered View** (plain-language daily guidance from ARIA) and a full **Clinical View** (cycle phase physiology, predictions, and symptom patterns).
+- **Two Views for Women** — Switch seamlessly between a simplified **AI-Powered View** (plain-language daily guidance from ARIA) and a full **Clinical View** (cycle phase physiology, predictions, and symptom patterns for people who are more interested in the clinical context).
 - **Consent-Gated Partner Sharing** — Men in relationships can view shared cycle context *only* when explicitly shared by their partner, helping them show up with better awareness and support.
 
 ### 5. Progress, Nutrition & Daily Lifestyle
@@ -75,7 +75,7 @@ Stay in flow without opening the app. Forge ships with **Home & Lock Screen Widg
 Your health story belongs to you.
 
 - **On-Device First** — HealthKit samples, bedroom/form-check photos, and cycle logs stay on your iPhone.
-- **Minimal Cloud Footprint** — When optional cloud coaching is enabled, only computed summary facts (e.g., sleep band, readiness band, equipment) are shared — never raw medical records.
+- **Minimal Cloud Footprint** — Whencloud coaching is enabled, only computed summary facts (e.g., sleep band, readiness band, equipment) are shared, nothing medical or clinical.
 - **Explicit Consent** — Partner cycle visibility is opt-in, revocable anytime, and strictly enforced end-to-end.
 - **Public Privacy Policy** — [`docs/privacy.html`](docs/privacy.html)
 
@@ -83,7 +83,9 @@ Your health story belongs to you.
 
 ## Product Status
 
-Forge is an **active indie product** built for iPhone (**iOS 26+**) and Apple Watch (**watchOS 26+**). About **80% of the app is self-developed**, while the **backend and cloud infrastructure were architected and built in-house with AI assistance** as an engineering force multiplier. It is not yet on the App Store or public TestFlight; early testers run local Xcode builds. ARIA’s coaching works deterministically on-device by default, with optional cloud AI via Amazon Bedrock.
+Forge is an **active indie product** built for iPhone (**iOS 26+**) and Apple Watch (**watchOS 26+**). About **80% of the app is self-developed**, while the **backend and cloud infrastructure were architected in-house with AI assistance** as an engineering force multiplier and for internal performance gains on both front and backends. 
+
+Forge is not yet on the App Store or public TestFlight; early testers can run local Xcode builds. ARIA’s coaching works using Amazon Bedrock, with all data being on-device. ARIA scans through recent data and only uses what's needed under the principle of least privilege methods.
 
 ---
 
