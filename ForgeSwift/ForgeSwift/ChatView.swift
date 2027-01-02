@@ -249,20 +249,6 @@ struct ChatView: View {
                 Task { await store.refreshDailyData() }
             }
         }
-        .onChange(of: store.chat.chatMessages.count) { _, _ in
-            announceNewReply()
-        }
-    }
-
-    /// Tells VoiceOver that ARIA's reply has landed. Skipped in voice mode, where
-    /// the reply is spoken aloud already, and for restored history.
-    private func announceNewReply() {
-        guard UIAccessibility.isVoiceOverRunning,
-              !store.chat.ariaVoiceMode,
-              let last = store.chat.chatMessages.last,
-              last.role == .trainer,
-              let text = AriaReplyAnnouncement.text(for: last.content, sentAt: last.timestamp) else { return }
-        UIAccessibility.post(notification: .announcement, argument: text)
     }
 
     /// Weekly evaluation still opens when it is due. It waits until the first
