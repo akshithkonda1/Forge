@@ -98,7 +98,6 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            AriaContextStore.shared.releaseLaunchPersistAfterFirstFrame()
             LaunchFirstFrame.noteRootPresented()
             if leftoverPrep {
                 revealRoot = true
@@ -107,6 +106,7 @@ struct ContentView: View {
                 splashBlocksHits = false
                 Self.didFinishSplash = true
             }
+            AriaContextStore.shared.releaseLaunchPersistAfterFirstFrame()
         }
         .task {
             let leftoverPrep = LaunchFirstCommit.leftoverPrepPending(
