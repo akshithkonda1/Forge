@@ -264,13 +264,13 @@ struct CycleRhythmReportView: View {
             ForgeStatGrid(columns: 3) {
                 ForgeStatTile(
                     label: "Cycle",
-                    value: "\(Int(snap.cycleLengthMedian.rounded()))",
+                    value: "\(snap.cycleLengthMedian.forgeRoundedInt)",
                     unit: "d",
                     energy: Color.ember
                 )
                 ForgeStatTile(
                     label: "Period",
-                    value: "\(Int(snap.periodLengthMedian.rounded()))",
+                    value: "\(snap.periodLengthMedian.forgeRoundedInt)",
                     unit: "d",
                     energy: Color.alert
                 )

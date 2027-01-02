@@ -37,6 +37,10 @@ class FrontendPerfGateTests(unittest.TestCase):
             "eager VStack",
             "partner pane must stay flattened",
             "scrollTo(edge: .bottom)",
+            "LifestyleView.swift",
+            "ProgressStatsView.swift",
+            "HydrationView.swift",
+            "forgeTruncatedInt",
         ):
             self.assertIn(needle, text)
 

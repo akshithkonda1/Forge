@@ -133,7 +133,7 @@ extension Color {
         guard UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a) else { return "8A94A6" }
         return String(
             format: "%02X%02X%02X",
-            Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded())
+            (r * 255).forgeRoundedInt, (g * 255).forgeRoundedInt, (b * 255).forgeRoundedInt
         )
         #else
         return "8A94A6"

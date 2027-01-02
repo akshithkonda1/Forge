@@ -50,7 +50,7 @@ enum CloudJSON {
                 return value
             }
             if let value = try? container.decodeIfPresent(Double.self, forKey: k) {
-                return Int(value.rounded())
+                return value.forgeRoundedInt
             }
             if let raw = try? container.decodeIfPresent(String.self, forKey: k),
                let value = Int(raw.trimmingCharacters(in: .whitespacesAndNewlines)) {

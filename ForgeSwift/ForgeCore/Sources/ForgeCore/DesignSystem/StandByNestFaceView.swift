@@ -50,7 +50,7 @@ public struct StandByNestFaceView: View {
     }
 
     private var hydrationPercent: Int {
-        Int((snapshot.hydrationFraction * 100).rounded())
+        (snapshot.hydrationFraction * 100).forgeRoundedInt
     }
 
     private var sleepText: String {

@@ -73,7 +73,7 @@ public struct AriaVitalProvenance: Sendable, Codable, Equatable {
     public var summaryLine: String {
         let stamp = ISO8601DateFormatter().string(from: sampledAt)
         let rendered = values.map { value -> String in
-            if unit == "bpm" || unit == "%" { return String(Int(value.rounded())) }
+            if unit == "bpm" || unit == "%" { return String(value.forgeRoundedInt) }
             return String(format: "%.2f", value)
         }.joined(separator: ", ")
         let confirmation = confirmed ? "confirmed" : "unconfirmed"

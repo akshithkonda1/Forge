@@ -696,7 +696,7 @@ public struct QualityOfLifeScore: Codable, Sendable, Equatable {
         let effectiveAlpha = min(1, max(0, alpha)) * max(0.35, confidence)
         let blended = Double(rawOverall) * effectiveAlpha + Double(previous) * (1 - effectiveAlpha)
         var copy = self
-        copy.overall = Int(blended.rounded())
+        copy.overall = blended.forgeRoundedInt
         return copy
     }
 }
@@ -743,9 +743,9 @@ public enum QualityOfLifeCalculator {
         }
 
         var rounded: [QualityOfLifePillar: Int] = [:]
-        for (pillar, value) in scores { rounded[pillar] = Int(value.rounded()) }
+        for (pillar, value) in scores { rounded[pillar] = value.forgeRoundedInt }
 
-        let overall = Int(clamp(blended, 0, 100).rounded())
+        let overall = (clamp(blended, 0, 100)).forgeRoundedInt
         return QualityOfLifeScore(
             overall: overall,
             rawOverall: overall,

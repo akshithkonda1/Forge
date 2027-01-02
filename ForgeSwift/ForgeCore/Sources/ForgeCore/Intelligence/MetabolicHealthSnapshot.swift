@@ -227,19 +227,19 @@ private func pairMeals(
 private func pairLine(name: String, carbs: Double, peak: Double?, delta: Double?) -> String {
     let meal = name.trimmingCharacters(in: .whitespacesAndNewlines)
     let title = meal.isEmpty ? "Meal" : meal
-    let carbBit = carbs > 0 ? " · \(Int(carbs.rounded()))g carbs" : ""
+    let carbBit = carbs > 0 ? " · \(carbs.forgeRoundedInt)g carbs" : ""
     if let peak, let delta {
-        let change = Int(abs(delta).rounded())
+        let change = (abs(delta)).forgeRoundedInt
         if delta >= 8 {
             return "\(title)\(carbBit) · glucose rose \(change) mg/dL after."
         }
         if delta <= -8 {
             return "\(title)\(carbBit) · glucose eased \(change) mg/dL after."
         }
-        return "\(title)\(carbBit) · glucose held near \(Int(peak.rounded())) mg/dL after."
+        return "\(title)\(carbBit) · glucose held near \(peak.forgeRoundedInt) mg/dL after."
     }
     if let peak {
-        return "\(title)\(carbBit) · \(Int(peak.rounded())) mg/dL after the meal."
+        return "\(title)\(carbBit) · \(peak.forgeRoundedInt) mg/dL after the meal."
     }
     return "\(title)\(carbBit)."
 }
@@ -259,7 +259,7 @@ private func buildStoryLine(
         return pair.line
     }
     if let latest {
-        let value = Int(latest.mgdl.rounded())
+        let value = latest.mgdl.forgeRoundedInt
         if meals.isEmpty {
             return "Latest glucose \(value) mg/dL. Log a meal to see how food lands."
         }

@@ -40,9 +40,9 @@ final class SleepWindDownPlayer {
 
     var remainingSeconds: Int {
         if openEnded { return -1 }
-        if let pausedRemaining { return max(0, Int(pausedRemaining.rounded())) }
+        if let pausedRemaining { return max(0, pausedRemaining.forgeRoundedInt) }
         guard let endsAt else { return 0 }
-        return max(0, Int(endsAt.timeIntervalSinceNow.rounded()))
+        return max(0, endsAt.timeIntervalSinceNow.forgeRoundedInt)
     }
 
     var remainingLabel: String {

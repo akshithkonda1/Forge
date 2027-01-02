@@ -230,7 +230,7 @@ struct DataPermissionsView: View {
                         .accessibilityLabel("Syncing body model")
                 }
             }
-            Text("\(ForgePlural.count(snap.observationCount, "signal")) · \(Int(snap.confidence * 100))% confidence")
+            Text("\(ForgePlural.count(snap.observationCount, "signal")) · \((snap.confidence * 100).forgeTruncatedInt)% confidence")
                 .font(HomeType.body)
                 .foregroundStyle(Color.textSecondary)
                 .forgeWrapping()

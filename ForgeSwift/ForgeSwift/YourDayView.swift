@@ -117,7 +117,7 @@ struct YourDayView: View {
 
         for night in sleep where night.totalHours.isFinite && night.totalHours > 0 {
             guard let wake = night.wake else { continue }
-            let minutes = Int((night.totalHours * 60).rounded())
+            let minutes = (night.totalHours * 60).forgeRoundedInt
             entries.append(.init(
                 id: "sleep-\(night.date)",
                 kind: .sleep,
@@ -158,7 +158,7 @@ struct YourDayView: View {
                 id: "meal-\(meal.id.uuidString)",
                 kind: .meal,
                 title: meal.name,
-                detail: "\(Int(meal.calories)) cal · \(Int(meal.protein)) g protein",
+                detail: "\(meal.calories.forgeTruncatedInt) cal · \(meal.protein.forgeTruncatedInt) g protein",
                 date: meal.date,
                 hasTime: true
             ))

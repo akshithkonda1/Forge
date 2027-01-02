@@ -97,6 +97,12 @@ enum ForgeDates {
         isoFormatter.date(from: value) ?? dayFormatter.date(from: value)
     }
 
+    /// Shared ISO-8601 stamp. Building a formatter per HealthKit sample on
+    /// the ARIA ingest path was allocating once per night.
+    static func iso8601(from date: Date) -> String {
+        isoFormatter.string(from: date)
+    }
+
     static func yyyyMMdd(from date: Date) -> String {
         dayFormatter.string(from: date)
     }

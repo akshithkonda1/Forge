@@ -607,9 +607,9 @@ private struct AdaptiveScalingCard: View {
     let applied: Bool
     var cyclePhaseLabel: String? = nil
 
-    private var volumeLabel: String { "Volume \(Int((scaling.volumeMultiplier * 100).rounded()))%" }
+    private var volumeLabel: String { "Volume \((scaling.volumeMultiplier * 100).forgeRoundedInt)%" }
     private var hasIntensityShift: Bool { abs(scaling.intensityMultiplier - 1) > 0.01 }
-    private var intensityLabel: String { "Load \(Int((scaling.intensityMultiplier * 100).rounded()))%" }
+    private var intensityLabel: String { "Load \((scaling.intensityMultiplier * 100).forgeRoundedInt)%" }
 
     private var appliedLine: String {
         applied
@@ -775,12 +775,12 @@ struct AgeCompareChip: View {
     private var ageNumbers: some View {
         if let chrono = snapshot.chronologicalAge, let bio = snapshot.biologicalAge, snapshot.confidence > 0.25 {
             HStack(alignment: .firstTextBaseline, spacing: ForgeLayout.pairGap) {
-                Text("\(Int(bio.rounded()))")
+                Text("\(bio.forgeRoundedInt)")
                     .font(HomeType.metric)
                     .foregroundStyle(tone)
                     .forgeSingleLine()
                     .layoutPriority(1)
-                Text("/ \(Int(chrono.rounded()))")
+                Text("/ \(chrono.forgeRoundedInt)")
                     .font(HomeType.micro)
                     .foregroundStyle(Color.textTertiary)
                     .forgeSingleLine()

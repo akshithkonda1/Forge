@@ -565,7 +565,7 @@ struct RestTimerView: View {
     private var percent: Int {
         guard totalRest > 0 else { return 0 }
         let fraction = Double(restTimeLeft) / Double(totalRest)
-        return Int((fraction * 100).rounded())
+        return (fraction * 100).forgeRoundedInt
     }
     private var getReady: Bool { restTimeLeft > 0 && restTimeLeft <= 3 }
     private var restDone: Bool { totalRest > 0 && restTimeLeft == 0 }

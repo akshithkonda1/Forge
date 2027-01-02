@@ -15,7 +15,7 @@ public enum WidgetSpokenSummary {
 
     /// "Water, 45 percent of today's goal".
     public static func hydration(_ snapshot: HomeWidgetSnapshot) -> String {
-        let percent = Int((snapshot.hydrationFraction * 100).rounded())
+        let percent = (snapshot.hydrationFraction * 100).forgeRoundedInt
         return "Water, \(percent) percent of today's goal"
     }
 

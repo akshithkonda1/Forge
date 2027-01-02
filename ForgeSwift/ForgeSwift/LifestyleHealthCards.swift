@@ -73,7 +73,7 @@ struct LiveHealthDashboard: View {
                 HealthMetricTile(
                     icon: "waveform.path.ecg",
                     label: "HRV",
-                    value: stats.hrv > 0 ? "\(Int(stats.hrv))" : "—",
+                    value: stats.hrv > 0 ? "\(stats.hrv.forgeTruncatedInt)" : "—",
                     unit: stats.hrv > 0 ? "ms" : nil,
                     target: "50+",
                     progress: stats.hrv / 50.0,
@@ -96,7 +96,7 @@ struct LiveHealthDashboard: View {
                     HealthMetricTile(
                         icon: "figure.run",
                         label: "Exercise",
-                        value: "\(Int(stats.exerciseMinutes))",
+                        value: "\(stats.exerciseMinutes.forgeTruncatedInt)",
                         unit: "min",
                         target: "30m",
                         progress: stats.exerciseMinutes / 30.0,
@@ -218,10 +218,10 @@ enum TrendMetric: String, CaseIterable, Identifiable {
 
     func format(_ v: Double) -> String {
         switch self {
-        case .steps:          return Int(v).formatted()
-        case .activeCalories: return "\(Int(v)) cal"
+        case .steps:          return v.forgeTruncatedInt.formatted()
+        case .activeCalories: return "\(v.forgeTruncatedInt) cal"
         case .sleep:          return String(format: "%.1f h", v)
-        case .hrv:            return "\(Int(v)) ms"
+        case .hrv:            return "\(v.forgeTruncatedInt) ms"
         }
     }
 }
@@ -432,7 +432,7 @@ struct HealthMetricTile: View {
 
     private var percent: Int {
         guard progress.isFinite else { return 0 }
-        return Int((min(1, max(0, progress)) * 100).rounded())
+        return (min(1, max(0, progress)) * 100).forgeRoundedInt
     }
 
     var body: some View {
@@ -573,7 +573,7 @@ private struct BiometricSparklineAudioGraph: AXChartDescriptorRepresentable {
             range: 0...maxVal,
             gridlinePositions: []
         ) { value in
-            "\(Int(value.rounded())) \(unit)"
+            "\(value.forgeRoundedInt) \(unit)"
         }
         let series = AXDataSeriesDescriptor(
             name: title,
@@ -653,20 +653,20 @@ struct RecoveryMetricsCard: View {
         // huge finite HRV still traps if min(..., 100) runs after the convert.
         let hrv = stats.hrv.isFinite ? stats.hrv : 0
         let hrvScaled = min(100, max(0, hrv * 1.5)).rounded()
-        let hrvScore = hrvScaled.isFinite ? Int(hrvScaled) : 0
-        score += Int(Double(hrvScore) * 0.4)
+        let hrvScore = hrvScaled.isFinite ? hrvScaled.forgeTruncatedInt : 0
+        score += (Double(hrvScore) * 0.4).forgeTruncatedInt
 
         // Resting HR component (30% weight)
         let resting = stats.restingHeartRate
         let hrScore = resting > 0 && resting.isFinite
-            ? max(100 - Int(((resting - 60) * 2).rounded()), 0)
+            ? max(100 - ((resting - 60) * 2).forgeRoundedInt, 0)
             : 70
-        score += Int(Double(hrScore) * 0.3)
+        score += (Double(hrScore) * 0.3).forgeTruncatedInt
 
         // Sleep component (30% weight)
         let sleepHours = stats.sleepHours.isFinite ? stats.sleepHours : 0
-        let sleepScore = Int(min(100, max(0, (sleepHours / 8.0) * 100)).rounded())
-        score += Int(Double(sleepScore) * 0.3)
+        let sleepScore = (min(100, max(0, (sleepHours / 8.0) * 100))).forgeRoundedInt
+        score += (Double(sleepScore) * 0.3).forgeTruncatedInt
 
         return min(score, 100)
     }
@@ -743,9 +743,9 @@ struct RecoveryMetricsCard: View {
             else if stats.hrv > 30 { status = "Steady"; color = Color.steel }
             else { status = "Below typical"; color = ForgeProgressChrome.miss }
         }
-        let caption = baseline.map { "Typical \(Int($0.low.rounded()))–\(Int($0.high.rounded())) ms" }
+        let caption = baseline.map { "Typical \(($0.low).forgeRoundedInt)–\(($0.high).forgeRoundedInt) ms" }
         return Reading(
-            value: "\(Int(stats.hrv))",
+            value: "\(stats.hrv.forgeTruncatedInt)",
             unit: "ms",
             status: status,
             color: color,
@@ -773,7 +773,7 @@ struct RecoveryMetricsCard: View {
             color = Color.amber
         }
         return Reading(
-            value: "\(Int(stats.restingHeartRate))",
+            value: "\(stats.restingHeartRate.forgeTruncatedInt)",
             unit: "bpm",
             status: status,
             color: color,
@@ -1462,7 +1462,7 @@ struct BiologicalAgeCard: View {
             }
             .layoutPriority(1)
             Spacer(minLength: FDS.Spacing.sm)
-            Text("\(Int(component.years.rounded()))")
+            Text("\(component.years.forgeRoundedInt)")
                 .font(HomeType.metric)
                 .foregroundStyle(Color.textPrimary)
                 .forgeSingleLine()
@@ -1505,7 +1505,7 @@ struct BiologicalAgeCard: View {
     }
 
     private func ageColumn(title: String, value: Double?, emphasis: Bool = false) -> some View {
-        let text = value.map { "\(Int($0.rounded()))" } ?? "—"
+        let text = value.map { "\(($0).forgeRoundedInt)" } ?? "—"
         return VStack(alignment: .leading, spacing: ForgeLayout.labelValueGap) {
             Text(text)
                 .font(emphasis ? HomeType.heroScore : HomeType.metric)
@@ -1621,7 +1621,7 @@ struct MetabolicTranslationCard: View {
     private var glucoseLine: String {
         if !storyLine.isEmpty { return storyLine }
         if let glucoseMgDl {
-            return "Latest glucose · \(Int(glucoseMgDl.rounded())) mg/dL"
+            return "Latest glucose · \(glucoseMgDl.forgeRoundedInt) mg/dL"
         }
         return "Glucose from a CGM — sold separately"
     }

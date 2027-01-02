@@ -578,7 +578,7 @@ struct SleepData: Identifiable {
             : max(0, Self.minutes(fromHours: totalHours) - awakeMinutes)
         let ratio = Double(min(asleep, bed)) / Double(bed) * 100
         guard ratio.isFinite else { return 0 }
-        return min(100, max(0, Int(ratio.rounded())))
+        return min(100, max(0, ratio.forgeRoundedInt))
     }
 
     /// `Int(hours * 60)` traps on NaN / ±inf — a night with no stage data can
@@ -841,7 +841,7 @@ struct PersonalRecord: Identifiable {
     var formattedValue: String {
         if unit == "min" {
             let minutes = Int(value)
-            let seconds = Int(((value - Double(minutes)) * 100).rounded())
+            let seconds = ((value - Double(minutes)) * 100).forgeRoundedInt
             return String(format: "%d:%02d", minutes, seconds)
         }
         if value == value.rounded() { return String(Int(value)) }

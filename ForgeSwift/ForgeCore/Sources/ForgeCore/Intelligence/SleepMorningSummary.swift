@@ -153,10 +153,10 @@ public enum SleepPublishedScore: Sendable {
         let need = needHours.isFinite && needHours > 0 ? needHours : 0.1
         let consistRaw = consistency.isFinite ? consistency : 0
         let awake = awakeMinutes.isFinite ? max(0, awakeMinutes) : 0
-        let duration = Int(min(100, max(0, (asleep / need) * 100)).rounded())
-        let consist = Int(min(100, max(0, consistRaw)).rounded())
+        let duration = (min(100, max(0, (asleep / need) * 100))).forgeRoundedInt
+        let consist = (min(100, max(0, consistRaw))).forgeRoundedInt
         let awakePenalty = min(100, (awake / 90) * 100)
-        let interruptions = Int(min(100, max(0, 100 - awakePenalty)).rounded())
+        let interruptions = (min(100, max(0, 100 - awakePenalty))).forgeRoundedInt
         let total = Int((
             Double(duration) * durationWeight
             + Double(consist) * consistencyWeight
@@ -234,7 +234,7 @@ public enum SleepDebtMeter: Sendable {
             // +inf is a huge stretch — cap at the 14-night, 25-minute ceiling.
             // NaN / -inf have no payback to schedule.
             if stretchHours.isInfinite && stretchHours > 0 {
-                return (Int(paybackCapMinutes.rounded()), 14)
+                return (paybackCapMinutes.forgeRoundedInt, 14)
             }
             return (0, 0)
         }
@@ -244,11 +244,11 @@ public enum SleepDebtMeter: Sendable {
         // computed first and only then min(14, nights).
         let nightsNeeded = (totalMinutes / paybackCapMinutes).rounded(.up)
         if !nightsNeeded.isFinite || nightsNeeded >= 14 {
-            return (Int(paybackCapMinutes.rounded()), 14)
+            return (paybackCapMinutes.forgeRoundedInt, 14)
         }
         let nights = max(1, Int(nightsNeeded))
         let perNight = min(paybackCapMinutes, totalMinutes / Double(nights))
-        return (Int(perNight.rounded()), nights)
+        return (perNight.forgeRoundedInt, nights)
     }
 
     /// `Int(hours * 60)` traps on NaN / ±inf / out-of-range. Reject those

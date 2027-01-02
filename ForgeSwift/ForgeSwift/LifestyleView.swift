@@ -279,7 +279,7 @@ struct LifestyleView: View {
     /// lets the outgoing and incoming stacks overlap instead of stacking.
     private var segmentSection: some View {
         ZStack(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap) {
                 segmentContent
             }
             .frame(maxWidth: .infinity, alignment: .leading)

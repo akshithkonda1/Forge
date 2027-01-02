@@ -50,7 +50,7 @@ final class HydrationManager {
 
     /// Whole glasses left, for a label that means something at a glance.
     var remainingGlasses: Int {
-        Int(HydrationEngine.glasses(fromMilliliters: remainingMilliliters).rounded())
+        (HydrationEngine.glasses(fromMilliliters: remainingMilliliters)).forgeRoundedInt
     }
 
     private var expectedByNow: Double {

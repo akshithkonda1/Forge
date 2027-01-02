@@ -137,12 +137,12 @@ public enum UserWorkingModel {
             if mood <= 4 {
                 drivers.append(Driver(
                     title: "Week has felt heavy",
-                    detail: "Feel check-in \(Int(mood.rounded()))/10"
+                    detail: "Feel check-in \(mood.forgeRoundedInt)/10"
                 ))
             } else if mood >= 7 {
                 drivers.append(Driver(
                     title: "Week has felt solid",
-                    detail: "Feel check-in \(Int(mood.rounded()))/10"
+                    detail: "Feel check-in \(mood.forgeRoundedInt)/10"
                 ))
             }
         }

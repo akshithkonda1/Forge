@@ -557,10 +557,10 @@ extension MenstrualHealthView {
         let todayPos: Double? = snap.dayInCycle.map { Double($0) - 0.5 }
 
         var parts: [String] = ["Cycle map, \(stage.label)"]
-        if let d = snap.dayInCycle { parts.append("day \(d) of about \(Int(length))") }
-        parts.append("period about \(Int(periodDays)) days")
+        if let d = snap.dayInCycle { parts.append("day \(d) of about \(length.forgeTruncatedInt)") }
+        parts.append("period about \(periodDays.forgeTruncatedInt) days")
         if let range = fertileRange {
-            parts.append("fertile window days \(Int(range.lowerBound) + 1) to \(Int(range.upperBound))")
+            parts.append("fertile window days \(range.lowerBound.forgeTruncatedInt + 1) to \(range.upperBound.forgeTruncatedInt)")
         }
         if let o = snap.ovulationDayInCycle { parts.append("ovulation estimated day \(o)") }
         let summary = parts.joined(separator: ", ")
@@ -580,7 +580,7 @@ extension MenstrualHealthView {
             HStack {
                 Text("Day 1")
                 Spacer(minLength: FDS.Spacing.sm)
-                Text("Day \(Int(length))")
+                Text("Day \(length.forgeTruncatedInt)")
             }
             .font(HomeType.micro)
             .monospacedDigit()
@@ -760,12 +760,12 @@ extension MenstrualHealthView {
             )
             ForgeStatTile(
                 label: "±1 DAY",
-                value: report.withinOneDayRate.map { "\(Int($0 * 100))%" } ?? "—",
+                value: report.withinOneDayRate.map { "\(($0 * 100).forgeTruncatedInt)%" } ?? "—",
                 energy: Color.aurora
             )
             ForgeStatTile(
                 label: "±2 DAY",
-                value: report.withinTwoDayRate.map { "\(Int($0 * 100))%" } ?? "—",
+                value: report.withinTwoDayRate.map { "\(($0 * 100).forgeTruncatedInt)%" } ?? "—",
                 energy: Color.steel
             )
             ForgeStatTile(
@@ -775,12 +775,12 @@ extension MenstrualHealthView {
             )
             ForgeStatTile(
                 label: "PERIOD CONF",
-                value: "\(Int(cycleStore.snapshot.periodTimingConfidence * 100))%",
+                value: "\((cycleStore.snapshot.periodTimingConfidence * 100).forgeTruncatedInt)%",
                 energy: Color.steel
             )
             ForgeStatTile(
                 label: "OVU CONF",
-                value: "\(Int(cycleStore.snapshot.ovulationConfidence * 100))%",
+                value: "\((cycleStore.snapshot.ovulationConfidence * 100).forgeTruncatedInt)%",
                 energy: Color.aurora
             )
         }
@@ -1011,7 +1011,7 @@ extension MenstrualHealthView {
         let snap = cycleStore.snapshot
         let heroColor = phaseColor(snap.phase)
         let ringSize = ForgeLayout.scaledCap(orbitRingSize, base: 168)
-        let percent = Int((cycleProgress(snap) * 100).rounded())
+        let percent = (cycleProgress(snap) * 100).forgeRoundedInt
         return VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
             ForgeCardHeader(title: snap.displayTitle, tint: heroColor) {
                 if cycleStore.isSyncing {
@@ -1042,17 +1042,17 @@ extension MenstrualHealthView {
                 ForgeStatGrid(columns: 3) {
                     ForgeStatTile(
                         label: "CONFIDENCE",
-                        value: "\(Int(snap.confidence * 100))%",
+                        value: "\((snap.confidence * 100).forgeTruncatedInt)%",
                         energy: heroColor
                     )
                     ForgeStatTile(
                         label: "CYCLE",
-                        value: "\(Int(snap.cycleLengthMedian.rounded()))d",
+                        value: "\(snap.cycleLengthMedian.forgeRoundedInt)d",
                         energy: Color.steel
                     )
                     ForgeStatTile(
                         label: "PERIOD",
-                        value: "~\(Int(snap.periodLengthMedian.rounded()))d",
+                        value: "~\(snap.periodLengthMedian.forgeRoundedInt)d",
                         energy: periodColor
                     )
                 }
@@ -1108,7 +1108,7 @@ extension MenstrualHealthView {
 
     func orbitAccessibilityLabel(_ snap: MenstrualCycleSnapshot) -> String {
         let day = snap.dayInCycle.map { "Day \($0)" } ?? "Day not known yet"
-        return "\(day), \(snap.displayTitle), confidence \(Int(snap.confidence * 100)) percent"
+        return "\(day), \(snap.displayTitle), confidence \((snap.confidence * 100).forgeTruncatedInt) percent"
     }
 
     func cycleProgress(_ snap: MenstrualCycleSnapshot) -> CGFloat {
@@ -1856,7 +1856,7 @@ extension MenstrualHealthView {
                         Slider(
                             value: Binding(
                                 get: { Double(editPain) },
-                                set: { editPain = Int($0.rounded()) }
+                                set: { editPain = ($0).forgeRoundedInt }
                             ),
                             in: 0...10,
                             step: 1

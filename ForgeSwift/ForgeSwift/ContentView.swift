@@ -106,6 +106,7 @@ struct ContentView: View {
                 splashBlocksHits = false
                 Self.didFinishSplash = true
             }
+            AriaContextStore.shared.releaseLaunchPersistAfterFirstFrame()
         }
         .task {
             let leftoverPrep = LaunchFirstCommit.leftoverPrepPending(

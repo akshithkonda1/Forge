@@ -130,7 +130,7 @@ struct SleepSummaryView: View {
             }
             .frame(height: 6)
 
-            Text("\(Int(night.deepMinutes.rounded()))m deep · \(Int(night.remMinutes.rounded()))m REM")
+            Text("\(night.deepMinutes.forgeRoundedInt)m deep · \(night.remMinutes.forgeRoundedInt)m REM")
                 .font(ForgeType.Compact.micro)
                 .foregroundStyle(ForgePalette.textTertiary)
         }

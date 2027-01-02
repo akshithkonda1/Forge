@@ -212,7 +212,7 @@ struct WorkoutSummaryView: View {
             ForgeCardHeader("Muscles trained", meta: "Share of load")
             VStack(alignment: .leading, spacing: ForgeLayout.rowGap) {
                 ForEach(muscleShares, id: \.muscle) { item in
-                    let pct = Int((item.fraction * 100).rounded())
+                    let pct = (item.fraction * 100).forgeRoundedInt
                     VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
                         HStack(spacing: FDS.Spacing.sm) {
                             Text(item.muscle.label)
@@ -413,7 +413,7 @@ private struct ZoneBreakdownCard: View {
     private func zoneRow(_ bar: SummaryZoneBar, total: Int) -> some View {
         let time = zoneTime(bar.count)
         let fraction = total > 0 ? Double(bar.count) / Double(total) : 0
-        let percent = Int((fraction * 100).rounded())
+        let percent = (fraction * 100).forgeRoundedInt
         return VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
             ForgeMetricRow(
                 label: "\(bar.zone) · \(bar.subtitle)",

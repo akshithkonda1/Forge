@@ -261,9 +261,9 @@ extension MenstrualHealthStore {
         // Soft-learn average period length toward this episode.
         if CycleBiology.periodDayRange.contains(feedback.dayCount) {
             updateSettings {
-                let prior = Double($0.averagePeriodOverride ?? Int(snapshot.periodLengthMedian.rounded()))
+                let prior = Double($0.averagePeriodOverride ?? snapshot.periodLengthMedian.forgeRoundedInt)
                 let blended = prior * 0.55 + Double(feedback.dayCount) * 0.45
-                $0.averagePeriodOverride = CycleBiology.clampPeriodDays(Int(blended.rounded()))
+                $0.averagePeriodOverride = CycleBiology.clampPeriodDays(blended.forgeRoundedInt)
             }
         }
 
@@ -286,9 +286,9 @@ extension MenstrualHealthStore {
         // Outside 3–7 days this is not a normal bleed and should not move the model.
         guard CycleBiology.periodDayRange.contains(episode.dayCount) else { return }
         var s = settings
-        let prior = Double(s.averagePeriodOverride ?? Int(snapshot.periodLengthMedian.rounded()))
+        let prior = Double(s.averagePeriodOverride ?? snapshot.periodLengthMedian.forgeRoundedInt)
         let blended = prior * 0.6 + Double(episode.dayCount) * 0.4
-        let learned = CycleBiology.clampPeriodDays(Int(blended.rounded()))
+        let learned = CycleBiology.clampPeriodDays(blended.forgeRoundedInt)
         guard learned != s.averagePeriodOverride else { return }
         s.averagePeriodOverride = learned
         settings = s

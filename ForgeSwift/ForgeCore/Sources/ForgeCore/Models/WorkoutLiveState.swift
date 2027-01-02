@@ -66,7 +66,7 @@ public struct WorkoutLiveState: Codable, Sendable, Equatable, Hashable {
     }
 
     public var elapsedLabel: String {
-        let total = Int(elapsedSeconds.rounded())
+        let total = elapsedSeconds.forgeRoundedInt
         if total >= 3600 {
             return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
         }

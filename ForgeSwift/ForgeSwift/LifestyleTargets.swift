@@ -11,12 +11,12 @@ struct LifestyleTargets: Equatable {
     let activeCalorieTarget: Int
 
     var fatGrams: Int {
-        max(40, Int((Double(calorieTarget) * 0.25 / 9.0).rounded()))
+        max(40, (Double(calorieTarget) * 0.25 / 9.0).forgeRoundedInt)
     }
 
     var carbGrams: Int {
         let remaining = max(0, calorieTarget - (proteinGrams * 4) - (fatGrams * 9))
-        return max(80, Int((Double(remaining) / 4.0).rounded()))
+        return max(80, (Double(remaining) / 4.0).forgeRoundedInt)
     }
 
     static func resolve(profile: UserProfile, overrides: NutritionPreferences? = nil) -> LifestyleTargets {
@@ -48,14 +48,14 @@ struct LifestyleTargets: Equatable {
             if profile.fitnessGoals.contains(.buildMuscle) || profile.fitnessGoals.contains(.athleticPerformance) { return 1.08 }
             return 1.0
         }()
-        let calories = Int((bmr * activityMultiplier * goalFactor).rounded())
+        let calories = (bmr * activityMultiplier * goalFactor).forgeRoundedInt
 
         let proteinPerKg: Double = {
             if profile.fitnessGoals.contains(.buildMuscle) || profile.fitnessGoals.contains(.athleticPerformance) { return 1.0 }
             if profile.fitnessGoals.contains(.loseFat) { return 0.95 }
             return 0.8
         }()
-        let protein = Int((weightKg * proteinPerKg).rounded())
+        let protein = (weightKg * proteinPerKg).forgeRoundedInt
 
         let steps: Int = switch profile.experienceLevel {
         case .beginner: 8_000
@@ -97,7 +97,7 @@ struct LifestyleTargets: Equatable {
         computed: Int
     ) -> Int {
         if let ml = overrides?.hydrationTargetMl {
-            return max(4, Int(HydrationEngine.glasses(fromMilliliters: ml).rounded()))
+            return max(4, (HydrationEngine.glasses(fromMilliliters: ml)).forgeRoundedInt)
         }
         return overrides?.waterGlassesTarget ?? computed
     }

@@ -259,15 +259,32 @@ extension AppStore {
     }
 
     /// Pure. `nonisolated` so the daily-refresh compute can run it off the main actor.
-    nonisolated static func consecutiveWorkoutStreak(_ history: [WorkoutHistory], now: Date = Date()) -> Int {
-        let cal = Calendar.current
+    /// Old streak parse, cached. The combined formatter is tried first, then
+    /// `.withFullDate`, which reads `yyyy-MM-dd` as GMT midnight. `startOfDay`
+    /// then uses `calendar`, so a zone west of UTC can land on the previous day.
+    private static let streakInstantParser: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate, .withInternetDateTime, .withFractionalSeconds]
-        let dayFormatter = ISO8601DateFormatter()
-        dayFormatter.formatOptions = [.withFullDate]
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter
+    }()
+
+    private static let streakDayParser: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter
+    }()
+
+    nonisolated static func consecutiveWorkoutStreak(
+        _ history: [WorkoutHistory],
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Int {
+        let cal = calendar
 
         func dayStart(_ raw: String) -> Date? {
-            if let date = formatter.date(from: raw) ?? dayFormatter.date(from: String(raw.prefix(10))) {
+            if let date = streakInstantParser.date(from: raw) ?? streakDayParser.date(from: String(raw.prefix(10))) {
                 return cal.startOfDay(for: date)
             }
             if raw.count >= 10 {

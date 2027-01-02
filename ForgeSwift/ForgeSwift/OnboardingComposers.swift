@@ -556,13 +556,13 @@ struct DetailsComposer: View {
             let pair = OnboardingBodyUnits.feetAndInches(cm: cm)
             heightFeet = String(pair.feet)
             heightInches = String(pair.inches)
-            heightCmText = String(Int(cm.rounded()))
+            heightCmText = String(cm.forgeRoundedInt)
         }
         if let kg = coordinator.profile.weightKg {
             if coordinator.profile.usesMetricUnits {
                 weightText = String(format: "%g", (kg * 10).rounded() / 10)
             } else {
-                weightText = String(Int(OnboardingBodyUnits.pounds(kg: kg).rounded()))
+                weightText = String((OnboardingBodyUnits.pounds(kg: kg)).forgeRoundedInt)
             }
         }
         if coordinator.profile.birthday != nil {
