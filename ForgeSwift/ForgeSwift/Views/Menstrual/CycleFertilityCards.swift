@@ -383,7 +383,7 @@ struct TWWSectionCard: View {
 
     private var progressPercent: Int {
         let fraction = Double(daysClamped) / Double(max(1, windowLength))
-        return Int((fraction * 100).rounded())
+        return (fraction * 100).forgeRoundedInt
     }
 
     /// Steel while waiting, ember once it is test day.

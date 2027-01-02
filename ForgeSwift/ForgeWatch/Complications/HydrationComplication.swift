@@ -33,8 +33,8 @@ private struct HydrationComplicationView: View {
         return stored > 0 ? stored : HydrationEngine.minimumTargetMilliliters
     }
     private var progress: Double { min(1, target > 0 ? consumed / target : 0) }
-    private var glasses: Int { Int(HydrationEngine.glasses(fromMilliliters: consumed).rounded()) }
-    private var targetGlasses: Int { Int(HydrationEngine.glasses(fromMilliliters: target).rounded()) }
+    private var glasses: Int { (HydrationEngine.glasses(fromMilliliters: consumed)).forgeRoundedInt }
+    private var targetGlasses: Int { (HydrationEngine.glasses(fromMilliliters: target)).forgeRoundedInt }
 
     var body: some View {
         switch family {

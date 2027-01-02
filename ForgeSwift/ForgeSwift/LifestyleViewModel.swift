@@ -301,7 +301,7 @@ final class LifestyleViewModel: ObservableObject {
                 facts.append(AriaKnowledgeFact(
                     category: .appleHealth,
                     kind: "glucose",
-                    summary: "Latest glucose: \(Int(glucose.rounded())) mg/dL.",
+                    summary: "Latest glucose: \(glucose.forgeRoundedInt) mg/dL.",
                     source: "apple-health"
                 ))
             }
@@ -357,7 +357,7 @@ final class LifestyleViewModel: ObservableObject {
     }
 
     private var insightCacheKey: String {
-        "\(metrics.qualityOfLifeScore)|\(metrics.dailySteps)|\(Int(healthStats?.protein ?? 0))|\(metrics.stressLevel.rawValue)"
+        "\(metrics.qualityOfLifeScore)|\(metrics.dailySteps)|\((healthStats?.protein ?? 0).forgeTruncatedInt)|\(metrics.stressLevel.rawValue)"
     }
 
     private func localLifestyleSummary() -> String {
@@ -381,8 +381,8 @@ final class LifestyleViewModel: ObservableObject {
         Analyze my lifestyle today in 2-3 sentences. QOL \(metrics.qualityOfLifeScore)/100, \
         sleep \(String(format: "%.1f", metrics.sleepAverage))h (target \(String(format: "%.1f", t.sleepHoursTarget))), \
         \(metrics.dailySteps) steps (target \(t.stepTarget)), \
-        stress \(metrics.stressLevel.rawValue), protein \(Int(s?.protein ?? 0))g (target \(t.proteinGrams)), \
-        HRV \(Int(s?.hrv ?? 0))ms. \
+        stress \(metrics.stressLevel.rawValue), protein \((s?.protein ?? 0).forgeTruncatedInt)g (target \(t.proteinGrams)), \
+        HRV \((s?.hrv ?? 0).forgeTruncatedInt)ms. \
         What is the single highest-impact change I should make right now?
         """
     }
@@ -391,7 +391,7 @@ final class LifestyleViewModel: ObservableObject {
         let s = healthStats
         let t = store.lifestyleTargets
         return """
-        Coach my nutrition in 2-3 sentences. Today: \(Int(s?.protein ?? 0))g protein (target \(t.proteinGrams)), \
+        Coach my nutrition in 2-3 sentences. Today: \((s?.protein ?? 0).forgeTruncatedInt)g protein (target \(t.proteinGrams)), \
         \(s?.totalCalories ?? 0) kcal (target \(t.calorieTarget)), \(Int(s?.water ?? 0)) glasses water today \
         (target \(t.waterGlassesTarget)). \
         Give one specific, actionable tip for my next meal.
@@ -403,7 +403,7 @@ final class LifestyleViewModel: ObservableObject {
     func refreshBestPicksNote(store: AppStore) async {
         guard aiBestPicksNote == nil else { return }
         let t = store.lifestyleTargets
-        let gap = max(0, t.proteinGrams - Int(healthStats?.protein ?? 0))
+        let gap = max(0, t.proteinGrams - (healthStats?.protein ?? 0).forgeTruncatedInt)
         let kcalLeft = max(0, t.calorieTarget - (healthStats?.totalCalories ?? 0))
         let prompt = """
         I'm picking a restaurant meal. I have about \(gap)g protein and \(kcalLeft) kcal left today. \
@@ -419,7 +419,7 @@ final class LifestyleViewModel: ObservableObject {
     func refreshAriaFoodNote(for pick: FoodPick, occasion: String, store: AppStore) async {
         guard ariaFoodNotes[pick.meal.id] == nil else { return }
         let t = store.lifestyleTargets
-        let gap = max(0, t.proteinGrams - Int(healthStats?.protein ?? 0))
+        let gap = max(0, t.proteinGrams - (healthStats?.protein ?? 0).forgeTruncatedInt)
         let kcalLeft = max(0, t.calorieTarget - (healthStats?.totalCalories ?? 0))
         let prompt = """
         In one sentence, tell me why \(pick.meal.name) (\(pick.meal.calories) kcal, \(pick.meal.protein) g protein) \
@@ -436,7 +436,7 @@ final class LifestyleViewModel: ObservableObject {
     func refreshMealNote(store: AppStore) async {
         guard aiMealNote == nil else { return }
         let t = store.lifestyleTargets
-        let gap = max(0, t.proteinGrams - Int(healthStats?.protein ?? 0))
+        let gap = max(0, t.proteinGrams - (healthStats?.protein ?? 0).forgeTruncatedInt)
         let kcalLeft = max(0, t.calorieTarget - (healthStats?.totalCalories ?? 0))
         let prompt = """
         Suggest one specific dish or meal to eat next, in a single sentence, to help me close \
@@ -521,7 +521,7 @@ final class LifestyleViewModel: ObservableObject {
             )
             suggestions.append(AIWorkoutSuggestion(
                 title: "Easy Reset",
-                reason: "HRV is low (\(Int(hrv))ms) — prioritize mobility and light movement",
+                reason: "HRV is low (\(hrv.forgeTruncatedInt)ms) — prioritize mobility and light movement",
                 workout: recoveryWorkout
             ))
         } else {
@@ -689,10 +689,10 @@ final class LifestyleViewModel: ObservableObject {
             // Protein recommendation
             if stats.protein < 150 {
                 let target = max(100, Int((personalWeightKg ?? 75) * 1.6))
-                let deficit = max(0, target - Int(stats.protein))
+                let deficit = max(0, target - stats.protein.forgeTruncatedInt)
                 recommendations.append(AIRecommendation(
                     title: "Increase protein by \(deficit)g",
-                    description: "You've consumed \(Int(stats.protein))g today. Add \(deficit)g to hit your \(target)g target — try Greek yogurt or chicken.",
+                    description: "You've consumed \(stats.protein.forgeTruncatedInt)g today. Add \(deficit)g to hit your \(target)g target — try Greek yogurt or chicken.",
                     impact: .high,
                     category: .nutrition
                 ))
@@ -713,7 +713,7 @@ final class LifestyleViewModel: ObservableObject {
             if stats.hrv < 40 {
                 recommendations.append(AIRecommendation(
                     title: "Priority: Recharge",
-                    description: "HRV is \(Int(stats.hrv))ms (low). Consider mobility work, meditation, or a rest day.",
+                    description: "HRV is \(stats.hrv.forgeTruncatedInt)ms (low). Consider mobility work, meditation, or a rest day.",
                     impact: .high,
                     category: .wellbeing
                 ))

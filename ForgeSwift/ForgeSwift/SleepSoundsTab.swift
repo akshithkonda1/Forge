@@ -672,7 +672,7 @@ struct SleepSoundsTab: View {
         let leadTint = player.activeTrack?.tint ?? player.kind.color
         let leadIcon = player.activeTrack?.icon ?? player.kind.icon
         let hasBinaural = player.activeTracks.contains(where: \.isStereoBinaural)
-        let volumePercent = Int((player.volume * 100).rounded())
+        let volumePercent = (player.volume * 100).forgeRoundedInt
         VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
             ForgeCardHeader(title: "Now playing", tint: leadTint) {
                 HStack(spacing: FDS.Spacing.sm) {

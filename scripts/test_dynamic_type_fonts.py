@@ -8,8 +8,9 @@
 legacy helpers `ForgeType.title(28)` / `FDS.TypeScale.body(15)` are the same
 trap and have no call sites; keep it that way.
 
-Two fixed sizes are deliberate. Each is listed with the reason, and a test
-checks the reason still holds.
+One fixed size is deliberate. It is listed with the reason, and a test
+checks the reason still holds. (The custom tab bar's fixed 10 pt label went
+away with it: the system tab bar handles its own text sizes.)
 """
 
 from __future__ import annotations
@@ -33,8 +34,6 @@ LEGACY_DEFINITIONS = {"ForgeDesignSystem.swift"}
 ALLOWED = {
     ("ActiveWorkoutView.swift", "ForgeFont.sans(58, weight: .bold)"):
         "in-session hero numeral: one line, shrinks before it wraps",
-    ("ContentView.swift", "ForgeFont.sans(10, weight: .semibold)"):
-        "tab bar label: the Large Content Viewer shows it at large text sizes",
 }
 
 
@@ -80,12 +79,6 @@ class DynamicTypeFontTests(unittest.TestCase):
         numeral = workout.split("private func heroNumeral", 1)[1].split("\n    }", 1)[0]
         self.assertIn(".lineLimit(1)", numeral)
         self.assertIn(".minimumScaleFactor(", numeral)
-
-        shell = (APP / "ContentView.swift").read_text(encoding="utf-8")
-        tabs = shell.count(".font(ShellTabStyle.labelFont)")
-        self.assertGreater(tabs, 0)
-        self.assertEqual(shell.count(".accessibilityShowsLargeContentViewer {"), tabs,
-                         "every tab using the fixed label font needs the Large Content Viewer")
 
 
 if __name__ == "__main__":

@@ -189,7 +189,7 @@ public enum AriaWebParsers {
         return AriaEnvironmentRead(
             apparentTempC: num(current, "apparent_temperature") ?? num(current, "temperature_2m"),
             uvIndex: num(current, "uv_index"),
-            usAQI: num(aq, "us_aqi").map { Int($0.rounded()) },
+            usAQI: num(aq, "us_aqi").map { ($0).forgeRoundedInt },
             precipitationMm: num(current, "precipitation"),
             isDay: isDay,
             source: "open-meteo",

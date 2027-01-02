@@ -493,7 +493,7 @@ private struct SessionMetricsPage: View {
     }
 
     private var elapsedLabel: String {
-        let total = Int(workout.elapsed.rounded())
+        let total = workout.elapsed.forgeRoundedInt
         if total >= 3600 {
             return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
         }

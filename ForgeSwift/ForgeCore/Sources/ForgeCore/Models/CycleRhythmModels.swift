@@ -528,7 +528,7 @@ public enum CycleRhythmReport {
 
     private static func formatDays(_ value: Double) -> String {
         if abs(value.rounded() - value) < 0.05 {
-            return "\(Int(value.rounded())) days"
+            return "\(value.forgeRoundedInt) days"
         }
         return String(format: "%.1f days", value)
     }

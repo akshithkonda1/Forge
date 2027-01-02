@@ -91,7 +91,7 @@ enum WaterSize: String, AppEnum {
 
     var confirmation: String {
         let total = WatchSnapshotStore.load()?.hydrationMilliliters ?? milliliters
-        let glasses = Int(HydrationEngine.glasses(fromMilliliters: total).rounded())
+        let glasses = (HydrationEngine.glasses(fromMilliliters: total)).forgeRoundedInt
         return "Logged. That's \(glasses) glass\(glasses == 1 ? "" : "es") today."
     }
 }

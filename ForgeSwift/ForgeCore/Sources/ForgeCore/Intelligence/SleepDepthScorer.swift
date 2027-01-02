@@ -105,7 +105,7 @@ public enum SleepDepthScorer: Sendable {
             + rem * 0.20
             + min(100, max(0, metrics.efficiencyPercent)) * 0.15
             + min(100, max(0, metrics.wakeConsistency)) * 0.05
-        return min(100, max(0, Int(weighted.rounded())))
+        return min(100, max(0, weighted.forgeRoundedInt))
     }
 
     public static func score(
@@ -133,7 +133,7 @@ public enum SleepDepthScorer: Sendable {
             source = "blended"
         }
         return SleepDepthResult(
-            score: min(100, max(0, Int(mixed.rounded()))),
+            score: min(100, max(0, mixed.forgeRoundedInt)),
             personalBlend: blend,
             unusualFlags: flags,
             source: source

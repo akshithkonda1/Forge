@@ -223,9 +223,9 @@ final class WatchHealthKitManager {
                 currentReadiness: readiness?.overall ?? 0,
                 sleepMinutes: Int(sleepSummary?.totalMinutes ?? 0),
                 hrvMs: Int(hrvRecentMs ?? 0),
-                hrvBaselineMs: hrvBaselineMs.map { Int($0.rounded()) },
+                hrvBaselineMs: hrvBaselineMs.map { ($0).forgeRoundedInt },
                 restingHR: Int(restingHeartRate ?? 0),
-                restingHRBaseline: restingHeartRateBaseline.map { Int($0.rounded()) },
+                restingHRBaseline: restingHeartRateBaseline.map { ($0).forgeRoundedInt },
                 todayStrain: todayStrain,
                 // The wrist has no stress report; unknown is not "moderate".
                 stressLevel: nil

@@ -113,7 +113,7 @@ enum MenstrualCycleEngine {
         // the wire that was missing: the median existed but only ever fed the *next*
         // period's prediction and the "~4d" readout, never the bleed happening now.
         let projectedEnd: String? = lastStart.flatMap {
-            CycleDayKey.addDays($0, CycleBiology.clampPeriodDays(Int(medianPeriod.rounded())) - 1)
+            CycleDayKey.addDays($0, CycleBiology.clampPeriodDays(medianPeriod.forgeRoundedInt) - 1)
         }
 
         // Effective end of this bleed, in descending order of how much we know.
@@ -216,7 +216,7 @@ enum MenstrualCycleEngine {
         let nextOvuKey: String? = {
             guard let lastStart, let ovuDay = ovulation?.dayInCycle else { return nil }
             if let dic = dayInCycle, dic > ovuDay {
-                let nextStart = nextPeriod?.medianDayKey ?? CycleDayKey.addDays(lastStart, Int(medianCycle.rounded()))
+                let nextStart = nextPeriod?.medianDayKey ?? CycleDayKey.addDays(lastStart, medianCycle.forgeRoundedInt)
                 guard let ns = nextStart else { return nil }
                 return CycleDayKey.addDays(ns, ovuDay - 1)
             }
@@ -558,7 +558,7 @@ enum MenstrualCycleEngine {
         let cycleLogs = lastPeriodStart.map { start in
             logs.filter { $0.dayKey >= start && $0.dayKey <= asOfDayKey }
         } ?? []
-        let maxOvulationDay = max(21, Int(cycleLength.rounded()) + 7)
+        let maxOvulationDay = max(21, cycleLength.forgeRoundedInt + 7)
         func clampDay(_ day: Int) -> Int { max(6, min(maxOvulationDay, day)) }
 
         if logs.contains(where: { $0.flow.isBleeding }) {
@@ -616,10 +616,10 @@ enum MenstrualCycleEngine {
         }
 
         if lastPeriodStart != nil {
-            let calc = max(10, min(Int(cycleLength.rounded()) - max(10, min(16, lutealDays)), Int(cycleLength.rounded()) - 10))
+            let calc = max(10, min(cycleLength.forgeRoundedInt - max(10, min(16, lutealDays)), cycleLength.forgeRoundedInt - 10))
             votes.append(CycleSourceVote(kind: "calendar_minus_luteal", dayInCycle: calc, confidence: 0.45, thick: false, placesDay: true))
         } else {
-            let fallback = max(10, Int(cycleLength.rounded()) - lutealDays)
+            let fallback = max(10, cycleLength.forgeRoundedInt - lutealDays)
             votes.append(CycleSourceVote(kind: "population_fallback", dayInCycle: fallback, confidence: 0.25, thick: false, placesDay: true))
         }
 
@@ -713,7 +713,7 @@ enum MenstrualCycleEngine {
         // but it can never claim a *shorter* bleed than what has actually been recorded.
         let bleedDays = max(
             confirmedPeriodDays ?? 0,
-            CycleBiology.clampPeriodDays(Int(periodLength.rounded()))
+            CycleBiology.clampPeriodDays(periodLength.forgeRoundedInt)
         )
         if !bleedIsOver, day <= bleedDays { return .menstruation }
 
@@ -838,13 +838,13 @@ enum MenstrualCycleEngine {
         calibrationOffsetDays: Double = 0
     ) -> CyclePredictionRange? {
         guard let lastStart else { return nil }
-        let med = Int((median + calibrationOffsetDays).rounded())
+        let med = (median + calibrationOffsetDays).forgeRoundedInt
         let spread = max(1, Int(ceil(mad * 1.5)))
         var low = med - spread
         var high = med + spread
         if lengths.count >= 4 {
             let sorted = lengths.sorted()
-            let cal = Int(calibrationOffsetDays.rounded())
+            let cal = calibrationOffsetDays.forgeRoundedInt
             low = sorted[max(0, sorted.count / 10)] + cal
             high = sorted[min(sorted.count - 1, (sorted.count * 9) / 10)] + cal
         }
@@ -874,7 +874,7 @@ enum MenstrualCycleEngine {
         var expanded: [Double] = []
         for (i, v) in clipped.enumerated() {
             let age = clipped.count - 1 - i
-            let w = max(1, Int((pow(0.5, Double(age) / 4.0) * 8).rounded()))
+            let w = max(1, (pow(0.5, Double(age) / 4.0) * 8).forgeRoundedInt)
             expanded.append(contentsOf: Array(repeating: v, count: w))
         }
         return robustMedian(expanded, fallback: fallback)
@@ -1004,7 +1004,7 @@ enum MenstrualCycleEngine {
     ) -> [String] {
         var lines: [String] = []
         if let day = dayInCycle {
-            lines.append("Day \(day) of an estimated \(Int(medianCycle.rounded()))-day cycle.")
+            lines.append("Day \(day) of an estimated \(medianCycle.forgeRoundedInt)-day cycle.")
         }
         if let ovu = ovulation, !condition.suppressesFertileWindow {
             lines.append("Ovulation estimate: day \(ovu.dayInCycle) (\(ovu.method.replacingOccurrences(of: "_", with: " "))).")
@@ -1421,7 +1421,7 @@ struct CycleCoachingScale: Equatable {
 
     func scaledCount(_ count: Int) -> Int {
         guard abs(volumeMultiplier - 1) > 0.02 else { return max(1, count) }
-        return max(1, Int((Double(count) * volumeMultiplier).rounded()))
+        return max(1, (Double(count) * volumeMultiplier).forgeRoundedInt)
     }
 
     static let neutral = CycleCoachingScale(

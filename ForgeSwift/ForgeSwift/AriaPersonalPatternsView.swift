@@ -68,7 +68,7 @@ struct AriaPersonalPatternsView: View {
         VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader(
                 pattern.status == .confirmed ? "Confirmed" : "Learned",
-                meta: "\(Int((pattern.confidence * 100).rounded()))%"
+                meta: "\((pattern.confidence * 100).forgeRoundedInt)%"
             )
             Text(pattern.title)
                 .font(HomeType.sessionTitle)

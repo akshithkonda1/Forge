@@ -292,7 +292,7 @@ final class MindfulnessSessionManager {
     // MARK: Copy
 
     private func debriefMessage(practice: PracticeType, seconds: TimeInterval) -> String {
-        let minutes = Int((seconds / 60).rounded())
+        let minutes = (seconds / 60).forgeRoundedInt
         switch practice {
         case .physiologicalSigh, .focusReset:
             return "Reset complete. That's your focus compounding, not time lost — back to it whenever you're ready."
@@ -312,7 +312,7 @@ final class MindfulnessSessionManager {
         // Epistemic honesty: report only clear, positive-or-neutral shifts,
         // and phrase them as observations, not verdicts.
         if settle >= 3 {
-            return "Heart rate settled about \(Int(settle.rounded())) bpm over the session — a real downshift."
+            return "Heart rate settled about \(settle.forgeRoundedInt) bpm over the session — a real downshift."
         }
         if settle >= 1 {
             return "Heart rate eased slightly — the direction that matters."

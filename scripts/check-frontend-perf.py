@@ -74,6 +74,59 @@ def main() -> int:
     if re.search(r"var partnerOnlySupporterContent: some View \{\s*VStack", partner):
         findings.append(f"{PARTNER_PANE.relative_to(ROOT)}: supporter pane must stay flattened for the lazy page stack")
 
+    # Lifestyle segment stacks stay lazy so below-the-fold cards do not mount on first paint.
+    for path, needle in (
+        (ROOT / "ForgeSwift/ForgeSwift/LifestyleView.swift", "LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap)"),
+        (ROOT / "ForgeSwift/ForgeSwift/LifestyleWellbeingView.swift", "LazyVStack(alignment: .leading, spacing: ForgeLayout.sectionGap)"),
+        (ROOT / "ForgeSwift/ForgeSwift/LifestyleNutritionView.swift", "LazyVStack(spacing: ForgeLayout.sectionGap)"),
+    ):
+        if needle not in read(path):
+            findings.append(f"{path.relative_to(ROOT)}: expected lazy container `{needle}`")
+
+    # Progress mosaic and HobbyPathCard must not decode UserDefaults or build DateFormatters in body.
+    progress_stats = read(ROOT / "ForgeSwift/ForgeSwift/ProgressStatsView.swift")
+    if re.search(r"private var mosaic: StatsMosaic\.Snapshot \{\s*let manual = StatsManualLog\.load\(\)", progress_stats):
+        findings.append("ForgeSwift/ForgeSwift/ProgressStatsView.swift: StatsMosaicCard.mosaic must not decode UserDefaults on every render")
+    if "private func makeSnapshot(" not in progress_stats:
+        findings.append("ForgeSwift/ForgeSwift/ProgressStatsView.swift: QuickStatsOverviewView must compute overview buckets in a single pass")
+
+    wellbeing = read(ROOT / "ForgeSwift/ForgeSwift/LifestyleWellbeingView.swift")
+    if re.search(r"private static func todayISO\(\) -> String \{\s*let f = DateFormatter\(\)", wellbeing):
+        findings.append("ForgeSwift/ForgeSwift/LifestyleWellbeingView.swift: HobbyPathCard.todayISO must reuse a static DateFormatter")
+
+    hydration = read(ROOT / "ForgeSwift/ForgeSwift/Views/Hydration/HydrationView.swift")
+    if "guard scenePhase == .active else { return }" not in hydration:
+        findings.append("ForgeSwift/ForgeSwift/Views/Hydration/HydrationView.swift: HydrationView timer must pause when backgrounded")
+
+    # Truncating Int(Double) traps on NaN or infinity. These view files use
+    # forgeTruncatedInt instead. Int(ceil(...)) and Int(x.rounded(...)) forms
+    # are left as they were, matching the stability sweep.
+    truncating_int_views = (
+        "LifestyleHealthCards.swift",
+        "YourDayView.swift",
+        "Views/Menstrual/MenstrualHealthView.swift",
+        "Views/Menstrual/MenstrualHealthView+Clinical.swift",
+        "Views/Menstrual/MenstrualHealthView+Partner.swift",
+        "LifestyleNutritionView.swift",
+        "SleepInsightCards.swift",
+        "DataPermissionsView.swift",
+        "HomeView.swift",
+        "LifestyleWellbeingView.swift",
+    )
+    for name in truncating_int_views:
+        path = ROOT / "ForgeSwift/ForgeSwift" / name
+        for number, line in enumerate(read(path).splitlines(), start=1):
+            stripped = line.strip()
+            if stripped.startswith("//"):
+                continue
+            for match in re.finditer(r"\bInt\(", line):
+                rest = line[match.end():]
+                if rest.startswith("ceil(") or ".rounded(" in rest.split(")")[0] or rest.startswith("(") and ".rounded(" in rest:
+                    continue
+                findings.append(
+                    f"{path.relative_to(ROOT)}:{number}: truncating Int(...) can trap; use forgeTruncatedInt"
+                )
+
     pbx = read(PBXPROJ)
     # Debug keeps previews. Release configurations for the phone and watch
     # targets must not compile preview glue into the shipping binary.

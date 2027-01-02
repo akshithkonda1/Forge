@@ -1,4 +1,5 @@
 import Foundation
+import ForgeCore
 
 /// Turns a supported person's cycle snapshot into practical "how you show up" coaching.
 /// Works for romantic partners **and** parents (especially fathers of daughters), family, friends.
@@ -111,7 +112,7 @@ enum PartnerSupportCoach {
             lines.append("What I know about how you two work: " + adaptation.dynamics.userTags.prefix(5).joined(separator: " · "))
         }
         if snapshot.trackingEnabled, snapshot.confidence > 0 {
-            lines.append("Model confidence \(Int(snapshot.confidence * 100))% · \(snapshot.dataQuality) · \(snapshot.cyclesObserved) cycles logged.")
+            lines.append("Model confidence \((snapshot.confidence * 100).forgeTruncatedInt)% · \(snapshot.dataQuality) · \(snapshot.cyclesObserved) cycles logged.")
         }
 
         let plansKey = brief.role == .romantic ? "date" : "plan"

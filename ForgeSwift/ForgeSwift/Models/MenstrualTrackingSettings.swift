@@ -374,7 +374,7 @@ struct MenstrualTrackingSettings: Codable, Equatable {
     /// Effective luteal for calendar fallback.
     var effectiveLutealDays: Int {
         if let learned = learnedLutealDays {
-            return max(10, min(16, Int(learned.rounded())))
+            return max(10, min(16, learned.forgeRoundedInt))
         }
         return max(10, min(16, typicalLutealDays))
     }

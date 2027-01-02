@@ -72,7 +72,7 @@ public struct ScheduleCorrectionStep: Equatable, Sendable {
         if reachedTarget {
             return "Wake target is \(target) — you're on it."
         }
-        let minutes = Int(abs(shiftMinutesTonight).rounded())
+        let minutes = (abs(shiftMinutesTonight)).forgeRoundedInt
         let direction = shiftMinutesTonight < 0 ? "earlier" : "later"
         let nights = max(1, nightsRemainingEstimate)
         return "Shifting \(minutes) min \(direction) toward \(target) — about \(nights) night\(nights == 1 ? "" : "s")."
@@ -84,7 +84,7 @@ public struct ScheduleCorrectionStep: Equatable, Sendable {
         if reachedTarget {
             return "You're already up at \(target). I'll keep bedtime near \(bed) so sleep holds tonight."
         }
-        let minutes = Int(abs(shiftMinutesTonight).rounded())
+        let minutes = (abs(shiftMinutesTonight)).forgeRoundedInt
         let direction = shiftMinutesTonight < 0 ? "earlier" : "later"
         return "I'll get you up at \(target) — \(minutes) min \(direction) tonight so sleep lands near \(bed)."
     }
@@ -107,7 +107,7 @@ public enum ScheduleCorrector: Sendable {
     public static func clockLabel(_ hour: Double) -> String {
         let normalized = CircadianRhythm.normalizedHour(hour)
         var whole = Int(normalized)
-        var minute = Int(((normalized - Double(whole)) * 60).rounded())
+        var minute = ((normalized - Double(whole)) * 60).forgeRoundedInt
         if minute >= 60 {
             minute = 0
             whole = (whole + 1) % 24

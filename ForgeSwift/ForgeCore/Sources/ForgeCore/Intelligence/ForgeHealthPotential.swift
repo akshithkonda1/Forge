@@ -151,9 +151,9 @@ public enum ForgeHealthPotential: Sendable {
         let baseline = PersonalBaseline.fromDailyValues(days, logScaled: false, minimumDays: 5)
         let vsSelf: String
         if let baseline {
-            vsSelf = "Your move index is \(Int(mean.rounded())) steps against your own \(baseline.days)-day center of \(Int(baseline.mean.rounded()))."
+            vsSelf = "Your move index is \(mean.forgeRoundedInt) steps against your own \(baseline.days)-day center of \(baseline.mean.forgeRoundedInt)."
         } else {
-            vsSelf = "\(days.count) day\(days.count == 1 ? "" : "s") of steps, averaging \(Int(mean.rounded())). That's your line, not a 10k slogan."
+            vsSelf = "\(days.count) day\(days.count == 1 ? "" : "s") of steps, averaging \(mean.forgeRoundedInt). That's your line, not a 10k slogan."
         }
         return Index(id: "move", title: "Your move index", personalLine: vsSelf)
     }
@@ -203,7 +203,7 @@ public enum ForgeHealthPotential: Sendable {
     public static func mosaicInput(history: History, demo: Bool) -> StatsMosaic.Input {
         if demo { return ForgeTutorial.demoMosaicInput }
         let lastSleep = history.sleepHours.last
-        let lastSteps = history.steps.last.map { Int($0.rounded()) }
+        let lastSteps = history.steps.last.map { ($0).forgeRoundedInt }
         return StatsMosaic.Input(
             sleepHours: lastSleep,
             sleepManual: false,

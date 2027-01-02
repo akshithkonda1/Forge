@@ -92,7 +92,7 @@ struct ReadinessForecastCard: View {
                             .foregroundColor(neuralOn && orchestrated.shadowComparison?.promoted != false ? .vitality : .steel)
                             .tracking(0.8)
                         Spacer()
-                        Text("\(orchestrated.modelsActive.count) models · \(Int((orchestrated.overallConfidence * 100).rounded()))%")
+                        Text("\(orchestrated.modelsActive.count) models · \((orchestrated.overallConfidence * 100).forgeRoundedInt)%")
                             .font(HomeType.micro)
                             .monospacedDigit()
                             .foregroundColor(.textTertiary)

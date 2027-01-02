@@ -251,7 +251,7 @@ struct LifestylePlacesView: View {
             return "Turn it on in Settings. Location stays on-device — Forge never uploads it."
         }
         if let loc = location.currentLocation {
-            let acc = max(5, Int(loc.horizontalAccuracy.rounded()))
+            let acc = max(5, loc.horizontalAccuracy.forgeRoundedInt)
             return "±\(acc) m · \(location.nearby.count) places nearby"
         }
         if ProcessInfo.processInfo.isiOSAppOnMac {

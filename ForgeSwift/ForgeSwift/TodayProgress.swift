@@ -84,7 +84,7 @@ enum TodayProgress {
         let habits = habitTrack(done: input.habitDone, total: input.habitTotal)
         let tracks = [sleep, train, water, move, habits]
         let completed = tracks.filter(\.done).count
-        let percent = Int((Double(completed) / Double(tracks.count) * 100).rounded())
+        let percent = (Double(completed) / Double(tracks.count) * 100).forgeRoundedInt
         let vibe = min(max(input.readiness, 0), 100)
         let remaining = max(0, tracks.count - completed)
         return Snapshot(

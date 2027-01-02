@@ -4,6 +4,23 @@ import Foundation
 /// what they know. Mirrors backend ``services/body_library.py`` so ARIA
 /// and the Train tab open the same library.
 enum NextSessionFocus {
+    /// ISO-8601 parsers are thread-safe. The day parser is not, so reads take the lock.
+    private static let sharedFractionalISO: ISO8601DateFormatter = {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return iso
+    }()
+    private static let sharedISO = ISO8601DateFormatter()
+    private static let dayParserLock = NSLock()
+    private static let sharedDayParser: DateFormatter = {
+        let day = DateFormatter()
+        day.calendar = Calendar(identifier: .gregorian)
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.timeZone = TimeZone(secondsFromGMT: 0)
+        day.dateFormat = "yyyy-MM-dd"
+        return day
+    }()
+
 
     struct Suggestion: Equatable {
         let region: TargetMuscle.Region
@@ -61,17 +78,13 @@ enum NextSessionFocus {
     }
 
     static func hoursSince(last: WorkoutHistory, now: Date) -> Double? {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso.date(from: last.date) ?? ISO8601DateFormatter().date(from: last.date) {
+        if let date = sharedFractionalISO.date(from: last.date) ?? sharedISO.date(from: last.date) {
             return now.timeIntervalSince(date) / 3600
         }
-        let day = DateFormatter()
-        day.calendar = Calendar(identifier: .gregorian)
-        day.locale = Locale(identifier: "en_US_POSIX")
-        day.timeZone = TimeZone(secondsFromGMT: 0)
-        day.dateFormat = "yyyy-MM-dd"
-        if let date = day.date(from: String(last.date.prefix(10))) {
+        dayParserLock.lock()
+        let date = sharedDayParser.date(from: String(last.date.prefix(10)))
+        dayParserLock.unlock()
+        if let date {
             return now.timeIntervalSince(date) / 3600
         }
         return nil

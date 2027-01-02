@@ -21,10 +21,12 @@ final class ForgeAlarmStore: ObservableObject {
     private let depthKey = "forge.sleep.sleeperDepth.v1"
     private let routineKey = "forge.sleep.routine.v1"
     private let defaults = UserDefaults.standard
+    private static let sharedAlarmEncoder = JSONEncoder()
+    private static let sharedAlarmDecoder = JSONDecoder()
 
     private init() {
         if let data = defaults.data(forKey: alarmsKey),
-           let saved = try? JSONDecoder().decode([ForgeAlarm].self, from: data) {
+           let saved = try? Self.sharedAlarmDecoder.decode([ForgeAlarm].self, from: data) {
             alarms = saved
         } else {
             alarms = [
@@ -46,7 +48,7 @@ final class ForgeAlarmStore: ObservableObject {
             sleeperDepth = depth
         }
         if let data = defaults.data(forKey: routineKey),
-           let saved = try? JSONDecoder().decode([RoutineItem].self, from: data) {
+           let saved = try? Self.sharedAlarmDecoder.decode([RoutineItem].self, from: data) {
             routine = saved
         } else {
             routine = RoutineItem.defaults
@@ -100,7 +102,7 @@ final class ForgeAlarmStore: ObservableObject {
 
     func setRoutine(_ items: [RoutineItem]) {
         routine = items
-        if let data = try? JSONEncoder().encode(items) {
+        if let data = try? Self.sharedAlarmEncoder.encode(items) {
             defaults.set(data, forKey: routineKey)
         }
     }
@@ -113,7 +115,7 @@ final class ForgeAlarmStore: ObservableObject {
     }
 
     func persistAndSchedule() {
-        if let data = try? JSONEncoder().encode(alarms) {
+        if let data = try? Self.sharedAlarmEncoder.encode(alarms) {
             defaults.set(data, forKey: alarmsKey)
         }
         Task {
@@ -1372,7 +1374,7 @@ struct AlarmEditorSheet: View {
                         .font(HomeType.status)
                         .foregroundStyle(Color.textPrimary)
                     Spacer()
-                    Text("\(Int((alarm.effectiveMaxVolume * 100).rounded()))%")
+                    Text("\((alarm.effectiveMaxVolume * 100).forgeRoundedInt)%")
                         .font(HomeType.body)
                         .foregroundStyle(Color.textTertiary)
                         .monospacedDigit()
@@ -1380,7 +1382,7 @@ struct AlarmEditorSheet: View {
                 Slider(value: volumeBinding, in: ForgeAlarm.minVolume...1, step: 0.05)
                     .tint(.steel)
                     .accessibilityLabel("Peak volume")
-                    .accessibilityValue("\(Int((alarm.effectiveMaxVolume * 100).rounded())) percent")
+                    .accessibilityValue("\((alarm.effectiveMaxVolume * 100).forgeRoundedInt) percent")
                 Text("Of your iPhone volume, in Forge's wake screen. The backup tone always plays at full volume.")
                     .font(HomeType.body)
                     .foregroundStyle(Color.textTertiary)

@@ -1,6 +1,9 @@
 import Foundation
 import Combine
 import ForgeCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Local persistent context + live domain assembly for ARIA v1.1.
 @MainActor
@@ -21,6 +24,122 @@ final class AriaContextStore: ObservableObject {
     /// Serial, so memory-file writes land in the order they were queued and
     /// `eraseForAccountDeletion()` can wait for every earlier write before deleting.
     private let memoryWriteQueue = DispatchQueue(label: "forge.aria.contextMemory.write", qos: .utility)
+    /// Serial context writes. Encode happens here, off the main actor, and a
+    /// generation stamp drops any snapshot that is no longer the latest.
+    private let contextWriteQueue = DispatchQueue(label: "forge.aria.context.write", qos: .utility)
+    private let contextWriteState = ContextWriteState()
+    /// Short coalescing window for normal persists. Flush cancels it and writes now.
+    private var contextPersistWork: DispatchWorkItem?
+    private var contextWritePending = false
+    private var memoryWritePending = false
+    /// Bumped for every memory snapshot. A finished save clears the pending
+    /// flag only when it is still the latest snapshot.
+    private var memoryWriteGeneration: UInt64 = 0
+    /// Last context snapshot queued for disk. Kept if a flush encode fails.
+    private var lastGoodPendingContext: AriaContext?
+    private static let contextPersistDebounce: TimeInterval = 0.05
+    /// Launch `configure` updates memory immediately and holds the disk write
+    /// until the first frame or scene activation, so that encode cannot overlap
+    /// the first render. A flush before that signal still writes.
+    private var launchPersistReleased = false
+    private var launchPersistDeferred = false
+    #if DEBUG
+    nonisolated(unsafe) static var launchPersistSignalForTests: (() -> Void)?
+    /// The write queue calls this hook, and the test sets it from the main actor.
+    private static let contextWriteTestHookLock = NSLock()
+    nonisolated(unsafe) private static var contextWriteLandedHook: (() -> Void)?
+    static var contextWriteLandedForTests: (() -> Void)? {
+        get {
+            contextWriteTestHookLock.lock()
+            defer { contextWriteTestHookLock.unlock() }
+            return contextWriteLandedHook
+        }
+        set {
+            contextWriteTestHookLock.lock()
+            contextWriteLandedHook = newValue
+            contextWriteTestHookLock.unlock()
+        }
+    }
+
+    static func noteContextWriteLandedForTests() {
+        contextWriteTestHookLock.lock()
+        let hook = contextWriteLandedHook
+        contextWriteTestHookLock.unlock()
+        hook?()
+    }
+
+    /// Nil keeps the production debounce. Tests can lengthen the window.
+    static var contextPersistDebounceForTests: TimeInterval?
+
+    /// When true, `persist()` uses the debounced write even in the XCTest host.
+    static var forceAsyncContextPersistForTests = false
+
+    /// The memory write queue calls this hook, and the test sets it from the main actor.
+    private static let memoryWriteTestHookLock = NSLock()
+    nonisolated(unsafe) private static var memoryWriteLandedHook: (() -> Void)?
+    static var memoryWriteLandedForTests: (() -> Void)? {
+        get {
+            memoryWriteTestHookLock.lock()
+            defer { memoryWriteTestHookLock.unlock() }
+            return memoryWriteLandedHook
+        }
+        set {
+            memoryWriteTestHookLock.lock()
+            memoryWriteLandedHook = newValue
+            memoryWriteTestHookLock.unlock()
+        }
+    }
+
+    static func noteMemoryWriteLandedForTests() {
+        memoryWriteTestHookLock.lock()
+        let hook = memoryWriteLandedHook
+        memoryWriteTestHookLock.unlock()
+        hook?()
+    }
+
+    /// Holds the debounced context write until the test releases it.
+    /// The wait runs off `contextWriteQueue`, so a flush can still use that queue.
+    private static let contextWriteHoldLock = NSCondition()
+    nonisolated(unsafe) private static var contextWritesHeldForTests = false
+
+    static func holdContextWritesForTests() {
+        contextWriteHoldLock.lock()
+        contextWritesHeldForTests = true
+        contextWriteHoldLock.unlock()
+    }
+
+    static func releaseContextWritesForTests() {
+        contextWriteHoldLock.lock()
+        contextWritesHeldForTests = false
+        contextWriteHoldLock.broadcast()
+        contextWriteHoldLock.unlock()
+    }
+
+    static func awaitContextWriteReleaseForTests(timeout: TimeInterval) {
+        contextWriteHoldLock.lock()
+        let deadline = Date().addingTimeInterval(timeout)
+        while contextWritesHeldForTests {
+            if !contextWriteHoldLock.wait(until: deadline) { break }
+        }
+        contextWriteHoldLock.unlock()
+    }
+
+    var contextWritePendingForTests: Bool { contextWritePending }
+
+    /// Puts back the in-memory payloads `eraseForAccountDeletion()` clears.
+    /// Those properties are `private(set)`, so a test cannot assign them.
+    func restoreErasedSessionStateForTests(
+        insight: String?,
+        observed: ARIAContextPayload?,
+        story: DailyStoryPayload?,
+        scout: HealthScoutReport?
+    ) {
+        lastProactiveInsight = insight
+        lastObservedContext = observed
+        lastDailyStory = story
+        lastHealthScout = scout
+    }
+    #endif
 
     private init() {
         if let data = defaults.data(forKey: storageKey),
@@ -30,6 +149,84 @@ final class AriaContextStore: ObservableObject {
             context = AriaContext(userId: Self.stableUserId())
         }
         memory = AriaContextMemoryStore.load()
+        observeSuspensionFlush()
+    }
+
+    /// Encode stays off the main actor. A background or terminate flush writes
+    /// the latest snapshot before suspension, so a kill after that point keeps it.
+    private func observeSuspensionFlush() {
+        #if canImport(UIKit)
+        let center = NotificationCenter.default
+        center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.releaseLaunchPersistAfterFirstFrame()
+        }
+        center.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.flushPendingContextWrites(onlyIfPending: true)
+        }
+        center.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.flushPendingContextWrites(onlyIfPending: true)
+        }
+        center.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.flushPendingContextWrites()
+        }
+        #endif
+    }
+
+    func flushPendingContextWrites(onlyIfPending: Bool = false) {
+        if onlyIfPending, contextPersistWork == nil, !contextWritePending, !memoryWritePending {
+            return
+        }
+        // Write the latest snapshot now. Encode stays off the main actor.
+        // Keep the last good pending value until that encode succeeds, so a
+        // failed flush cannot cancel the write that was already queued.
+        let snapshot = lastGoodPendingContext ?? context
+        let key = storageKey
+        let defaults = self.defaults
+        let state = contextWriteState
+        var encoded: Data?
+        contextWriteQueue.sync {
+            encoded = try? JSONEncoder().encode(snapshot)
+        }
+        guard let data = encoded else {
+            ReliabilityLog.noteFailure(.persistence, .ariaContextSave, kind: .encoding)
+            return
+        }
+        contextPersistWork?.cancel()
+        contextPersistWork = nil
+        lastGoodPendingContext = nil
+        let generation = contextWriteState.bump()
+        contextWriteQueue.sync {
+            guard state.isCurrent(generation) else { return }
+            defaults.set(data, forKey: key)
+            #if DEBUG
+            Self.noteContextWriteLandedForTests()
+            #endif
+        }
+        launchPersistDeferred = false
+        contextWritePending = false
+        let memorySnapshot = memory
+        memoryWriteQueue.sync {
+            let compacted = AriaContextMemory.compact(memorySnapshot)
+            _ = AriaContextMemoryStore.save(compacted)
+        }
+        memoryWriteGeneration &+= 1
+        memoryWritePending = false
     }
 
     static func stableUserId() -> String {
@@ -44,8 +241,8 @@ final class AriaContextStore: ObservableObject {
     private static func clockLabel(_ hour: Double) -> String {
         var wrapped = hour.truncatingRemainder(dividingBy: 24)
         if wrapped < 0 { wrapped += 24 }
-        let h = Int(wrapped)
-        let m = Int(((wrapped - Double(h)) * 60).rounded())
+        let h = wrapped.forgeTruncatedInt
+        let m = ((wrapped - Double(h)) * 60).forgeRoundedInt
         if m >= 60 {
             return String(format: "%02d:%02d", (h + 1) % 24, 0)
         }
@@ -59,7 +256,17 @@ final class AriaContextStore: ObservableObject {
     /// observed payloads. The memory file is deleted on the write queue after
     /// every save already queued, so none of them can write the old memory back.
     func eraseForAccountDeletion() {
-        defaults.removeObject(forKey: storageKey)
+        contextPersistWork?.cancel()
+        contextPersistWork = nil
+        contextWritePending = false
+        memoryWritePending = false
+        memoryWriteGeneration &+= 1
+        lastGoodPendingContext = nil
+        contextWriteState.bump()
+        launchPersistDeferred = false
+        contextWriteQueue.sync {
+            defaults.removeObject(forKey: storageKey)
+        }
         defaults.removeObject(forKey: userIdKey)
         defaults.removeObject(forKey: continuityKey)
         defaults.removeObject(forKey: AriaDreamJournal.storageKey)
@@ -75,13 +282,44 @@ final class AriaContextStore: ObservableObject {
         }
     }
 
+    /// First ContentView appearance or scene activation. Runs once.
+    func releaseLaunchPersistAfterFirstFrame() {
+        guard !launchPersistReleased else { return }
+        launchPersistReleased = true
+        #if DEBUG
+        Self.launchPersistSignalForTests?()
+        #endif
+        guard launchPersistDeferred else { return }
+        launchPersistDeferred = false
+        persist()
+    }
+
+    #if DEBUG
+    func resetLaunchPersistDeferralForTests() {
+        launchPersistReleased = false
+        launchPersistDeferred = false
+    }
+    #endif
+
     func configure(userId: String? = nil) {
         let trimmed = userId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolved = trimmed.isEmpty ? Self.stableUserId() : trimmed
         guard context.userId != resolved else { return }
         context.userId = resolved
         defaults.set(resolved, forKey: userIdKey)
-        persist()
+        if launchPersistReleased {
+            persist()
+        } else {
+            deferLaunchContextPersist()
+        }
+    }
+
+    /// Keep the new user id in memory. The disk write waits for the first frame
+    /// unless a background flush lands it first.
+    private func deferLaunchContextPersist() {
+        lastGoodPendingContext = context
+        contextWritePending = true
+        launchPersistDeferred = true
     }
 
     func buildARIAContext(from store: AppStore, query: String? = nil) -> ARIAContextPayload {
@@ -687,7 +925,7 @@ final class AriaContextStore: ObservableObject {
         if let day = snap.dayInCycle {
             tags.append("cycle_day:\(day)")
         }
-        tags.append("cycle:confidence:\(Int(snap.confidence * 100))")
+        tags.append("cycle:confidence:\((snap.confidence * 100).forgeTruncatedInt)")
         tags.append("cycle:quality:\(snap.dataQuality)")
         tags.append("cycle:data_grade:\(MenstrualHealthStore.shared.lastEvaluation.qualityGrade.rawValue)")
         // Explicit privacy contract in context so any processor sees the boundary.
@@ -804,7 +1042,7 @@ final class AriaContextStore: ObservableObject {
         }
         tags.append("partner_cycle:rel:\(active.0.settings.relationshipLabel.lowercased().replacingOccurrences(of: " ", with: "_"))")
         tags.append("partner_cycle:role:\(role.rawValue)")
-        tags.append("partner_cycle:confidence:\(Int(snap.confidence * 100))")
+        tags.append("partner_cycle:confidence:\((snap.confidence * 100).forgeTruncatedInt)")
         tags.append("partner_cycle:stage:\(snap.stage.rawValue)")
         if snap.periodEndConfirmed {
             tags.append("partner_cycle:period_confirmed_finished")
@@ -1038,12 +1276,12 @@ final class AriaContextStore: ObservableObject {
         tags.append(contentsOf: PeopleDirectoryStore.load().ariaTags)
 
         if let stats {
-            tags.append("protein:\(Int(stats.protein))g")
+            tags.append("protein:\(stats.protein.forgeTruncatedInt)g")
             tags.append("steps:\(stats.steps)")
-            let glasses = Int(stats.water.rounded())
-            let need = Int(HydrationEngine.glasses(
+            let glasses = stats.water.forgeRoundedInt
+            let need = HydrationEngine.glasses(
                 fromMilliliters: HydrationEngine.targetMilliliters(weightKilograms: nil)
-            ).rounded())
+            ).forgeRoundedInt
             tags.append("hydration:\(glasses)/\(need)")
             if stats.hrv > 0, stats.hrv < 40 { tags.append("recovery:low") }
             if stats.protein < 120 { tags.append("protein:deficit") }
@@ -1066,7 +1304,7 @@ final class AriaContextStore: ObservableObject {
             guard sleepNights.count >= 3 else { return nil }
             let hours = sleepNights.prefix(7).map { $0.totalHours }
             guard let maxH = hours.max(), let minH = hours.min() else { return nil }
-            return Int((maxH - minH) * 60)
+            return ((maxH - minH) * 60).forgeTruncatedInt
         }()
         let habitSignals = HabitSignals(
             sleepAverage: metrics.sleepAverage,
@@ -1301,20 +1539,115 @@ final class AriaContextStore: ObservableObject {
     }
 
     func persist() {
-        if let data = try? JSONEncoder().encode(context) {
-            defaults.set(data, forKey: storageKey)
+        launchPersistDeferred = false
+        let generation = contextWriteState.bump()
+        let snapshot = context
+        lastGoodPendingContext = snapshot
+        let key = storageKey
+        let defaults = self.defaults
+        let state = contextWriteState
+        let write = {
+            guard let data = try? JSONEncoder().encode(snapshot) else {
+                DispatchQueue.main.async {
+                    ReliabilityLog.noteFailure(.persistence, .ariaContextSave, kind: .encoding)
+                }
+                return
+            }
+            // A newer persist, or an erase, owns the file. Drop this snapshot
+            // rather than writing a torn or stale copy over it.
+            guard state.isCurrent(generation) else { return }
+            defaults.set(data, forKey: key)
+            #if DEBUG
+            Self.noteContextWriteLandedForTests()
+            #endif
+            DispatchQueue.main.async { [weak self] in
+                // A newer persist owns the pending flag. An older completion
+                // must not make a background flush think nothing is waiting.
+                guard let self, state.isCurrent(generation) else { return }
+                self.contextWritePending = false
+                self.contextPersistWork = nil
+            }
+        }
+        contextWritePending = true
+        let syncForTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        #if DEBUG
+        let forceAsync = Self.forceAsyncContextPersistForTests
+        #else
+        let forceAsync = false
+        #endif
+        if syncForTestHost && !forceAsync {
+            contextWriteQueue.sync(execute: write)
+            contextWritePending = false
         } else {
-            ReliabilityLog.noteFailure(.persistence, .ariaContextSave, kind: .encoding)
+            contextPersistWork?.cancel()
+            let debounce: TimeInterval
+            #if DEBUG
+            debounce = Self.contextPersistDebounceForTests ?? Self.contextPersistDebounce
+            Self.contextWriteHoldLock.lock()
+            let held = Self.contextWritesHeldForTests
+            Self.contextWriteHoldLock.unlock()
+            if held {
+                // Wait off the serial write queue. A held write must not block flush.
+                let work = DispatchWorkItem { [contextWriteQueue] in
+                    Self.awaitContextWriteReleaseForTests(timeout: 5)
+                    contextWriteQueue.async(execute: write)
+                }
+                contextPersistWork = work
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + debounce, execute: work)
+            } else {
+                let work = DispatchWorkItem(block: write)
+                contextPersistWork = work
+                contextWriteQueue.asyncAfter(deadline: .now() + debounce, execute: work)
+            }
+            #else
+            let work = DispatchWorkItem(block: write)
+            contextPersistWork = work
+            debounce = Self.contextPersistDebounce
+            contextWriteQueue.asyncAfter(deadline: .now() + debounce, execute: work)
+            #endif
         }
         persistMemory()
     }
 
     private func persistMemory() {
         let snap = memory
+        memoryWriteGeneration &+= 1
+        let generation = memoryWriteGeneration
+        memoryWritePending = true
         memoryWriteQueue.async {
             let compacted = AriaContextMemory.compact(snap)
             _ = AriaContextMemoryStore.save(compacted)
+            #if DEBUG
+            Self.noteMemoryWriteLandedForTests()
+            #endif
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.memoryWriteGeneration == generation else { return }
+                self.memoryWritePending = false
+            }
         }
+    }
+}
+
+/// Generation stamp for ARIA context writes. Main actor bumps it; the serial
+/// write queue reads it so only the latest snapshot is stored.
+private final class ContextWriteState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation: UInt64 = 0
+
+    @discardableResult
+    func bump() -> UInt64 {
+        lock.lock()
+        generation &+= 1
+        let value = generation
+        lock.unlock()
+        return value
+    }
+
+    func isCurrent(_ value: UInt64) -> Bool {
+        lock.lock()
+        let current = generation == value
+        lock.unlock()
+        return current
     }
 }
 
