@@ -422,6 +422,13 @@ struct MainTabView: View {
     }
 
     var body: some View {
+        // A view that already presents a cover can't present another. While
+        // Stats or You is up, the other covers and sheets present from inside
+        // that cover, on top of it, so a heart alert or a deep link still shows.
+        shellPresentations(shell, live: shellCover == nil)
+    }
+
+    private var shell: some View {
         ZStack(alignment: .bottom) {
             // Shell canvas: the shared screen atmosphere (tabs paint their own on top).
             Color.clear
@@ -449,7 +456,10 @@ struct MainTabView: View {
             }
             // Hold the ARIA tab to switch voice mode, as the old center button did.
             .background {
-                TabBarItemLongPress(itemTitle: TabItem.chat.shortLabel) {
+                TabBarItemLongPress(
+                    itemTitle: TabItem.chat.shortLabel,
+                    actionName: store.chat.ariaVoiceMode ? "Switch to chat" : "Switch to voice"
+                ) {
                     toggleVoiceMode()
                 }
                 .allowsHitTesting(false)
@@ -526,87 +536,115 @@ struct MainTabView: View {
             }
         }
         .fullScreenCover(item: $shellCover) { cover in
-            NavigationStack {
-                Group {
-                    switch cover {
-                    case .progress: ProgressPageView()
-                    case .profile: ProfileTabView()
-                    }
+            shellPresentations(shellCoverPage(cover), live: shellCover != nil)
+        }
+    }
+
+    /// Stats or You, over the tab bar.
+    private func shellCoverPage(_ cover: ShellCover) -> some View {
+        NavigationStack {
+            Group {
+                switch cover {
+                case .progress: ProgressPageView()
+                case .profile: ProfileTabView()
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if store.session.isOnboarded && !keyboardVisible {
-                        ForgeTutorialCoach()
-                    }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if store.session.isOnboarded && !keyboardVisible {
+                    ForgeTutorialCoach()
                 }
-                .forgeReadableWidth()
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        ShellCoverCloseButton(label: cover.closeLabel) {
-                            shellCover = nil
-                        }
+            }
+            .forgeReadableWidth()
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    ShellCoverCloseButton(label: cover.closeLabel) {
+                        shellCover = nil
                     }
                 }
             }
-            .forgeHealthWriteToast()
-            .preferredColorScheme(.dark)
-            .environmentObject(store)
         }
-        .fullScreenCover(isPresented: $showCycleHealth) {
-            NavigationStack {
-                MenstrualHealthView(initialPane: cycleInitialPane)
-                    .environmentObject(store)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            ShellCoverCloseButton(label: "Close Cycle Health") {
-                                showCycleHealth = false
+        .forgeHealthWriteToast()
+        .preferredColorScheme(.dark)
+        .environmentObject(store)
+    }
+
+    /// Cycle Health, clinical data, Hydration, the wake screen, the weekly
+    /// review and the heart alert. They're attached to the shell and again
+    /// inside the Stats or You cover, and only one host is live at a time.
+    private func shellPresentations<Content: View>(_ content: Content, live: Bool) -> some View {
+        content
+            .fullScreenCover(isPresented: hosted($showCycleHealth, live: live)) {
+                NavigationStack {
+                    MenstrualHealthView(initialPane: cycleInitialPane)
+                        .environmentObject(store)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                ShellCoverCloseButton(label: "Close Cycle Health") {
+                                    showCycleHealth = false
+                                }
                             }
                         }
-                    }
+                }
+                // Cycle logs are written to Apple Health from here.
+                .forgeHealthWriteToast()
+                .preferredColorScheme(.dark)
+                .environmentObject(store)
             }
-            // Cycle logs are written to Apple Health from here.
-            .forgeHealthWriteToast()
-            .preferredColorScheme(.dark)
-            .environmentObject(store)
-        }
-        .fullScreenCover(isPresented: $showClinicalData) {
-            ClinicalDataNonPHIView()
-                .environmentObject(store)
-        }
-        .fullScreenCover(isPresented: $showHydration) {
-            NavigationStack {
-                HydrationView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            ShellCoverCloseButton(label: "Close Hydration") {
-                                showHydration = false
-                            }
-                        }
-                    }
-            }
-            .forgeHealthWriteToast()
-            .preferredColorScheme(.dark)
-            .environmentObject(store)
-        }
-        .fullScreenCover(isPresented: Binding(
-            get: { wakeStore.isRinging },
-            set: { if !$0 { wakeStore.dismiss() } }
-        )) {
-            SleepWakeScreen()
-                .environmentObject(store)
-        }
-        .sheet(isPresented: $weeklyReview.showSheet) {
-            WeeklyAriaReviewSheet()
-                .environmentObject(store)
-        }
-        .sheet(isPresented: Binding(
-            get: { store.health.cardiacEmergencySheetPresented && store.health.activeCardiacEmergency != nil },
-            set: { store.health.cardiacEmergencySheetPresented = $0 }
-        )) {
-            if let emergency = store.health.activeCardiacEmergency {
-                AriaCardiacEmergencySheet(emergency: emergency)
+            .fullScreenCover(isPresented: hosted($showClinicalData, live: live)) {
+                ClinicalDataNonPHIView()
                     .environmentObject(store)
             }
-        }
+            .fullScreenCover(isPresented: hosted($showHydration, live: live)) {
+                NavigationStack {
+                    HydrationView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                ShellCoverCloseButton(label: "Close Hydration") {
+                                    showHydration = false
+                                }
+                            }
+                        }
+                }
+                .forgeHealthWriteToast()
+                .preferredColorScheme(.dark)
+                .environmentObject(store)
+            }
+            .fullScreenCover(isPresented: Binding(
+                get: { live && wakeStore.isRinging },
+                set: { if !$0, live { wakeStore.dismiss() } }
+            )) {
+                SleepWakeScreen()
+                    .environmentObject(store)
+            }
+            .sheet(isPresented: hosted($weeklyReview.showSheet, live: live)) {
+                WeeklyAriaReviewSheet()
+                    .environmentObject(store)
+            }
+            .sheet(isPresented: hosted(Binding(
+                get: { store.health.cardiacEmergencySheetPresented && store.health.activeCardiacEmergency != nil },
+                set: { store.health.cardiacEmergencySheetPresented = $0 }
+            ), live: live)) {
+                if let emergency = store.health.activeCardiacEmergency {
+                    AriaCardiacEmergencySheet(emergency: emergency)
+                        .environmentObject(store)
+                }
+            }
+    }
+
+    /// A presentation flag that only the live host shows. The other host
+    /// ignores the system's dismissal, so moving hosts keeps the flag set
+    /// and the page reappears on the live host.
+    private func hosted(_ flag: Binding<Bool>, live: Bool) -> Binding<Bool> {
+        Binding(
+            get: { live && flag.wrappedValue },
+            set: { newValue in
+                if newValue {
+                    flag.wrappedValue = true
+                } else if live {
+                    flag.wrappedValue = false
+                }
+            }
+        )
     }
 
     private func presentHydration() {
@@ -691,12 +729,15 @@ struct MainTabView: View {
 /// touches, so an ordinary tap still selects the tab, and releasing a hold on
 /// ARIA lands on ARIA, as the old button did. If the bar can't be found (iPad's
 /// floating bar, for one), nothing is added and tabs work as usual.
+/// VoiceOver can't hold, so the same item also gets a custom action named
+/// `actionName` ("Switch to voice" or "Switch to chat"), as the old button had.
 private struct TabBarItemLongPress: UIViewRepresentable {
     let itemTitle: String
+    let actionName: String
     let onLongPress: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(itemTitle: itemTitle, onLongPress: onLongPress)
+        Coordinator(itemTitle: itemTitle, actionName: actionName, onLongPress: onLongPress)
     }
 
     func makeUIView(context: Context) -> ProbeView {
@@ -708,8 +749,12 @@ private struct TabBarItemLongPress: UIViewRepresentable {
 
     func updateUIView(_ uiView: ProbeView, context: Context) {
         context.coordinator.onLongPress = onLongPress
+        context.coordinator.actionName = actionName
         uiView.coordinator = context.coordinator
         uiView.installIfNeeded()
+        // The bar can rebuild its item views, so the action goes back on
+        // each update (tab change, voice on or off).
+        context.coordinator.applyAccessibilityAction()
     }
 
     final class ProbeView: UIView {
@@ -742,17 +787,32 @@ private struct TabBarItemLongPress: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let itemTitle: String
+        var actionName: String
         var onLongPress: () -> Void
         private weak var tabBar: UITabBar?
         private weak var recognizer: UILongPressGestureRecognizer?
 
-        init(itemTitle: String, onLongPress: @escaping () -> Void) {
+        init(itemTitle: String, actionName: String, onLongPress: @escaping () -> Void) {
             self.itemTitle = itemTitle
+            self.actionName = actionName
             self.onLongPress = onLongPress
         }
 
+        func applyAccessibilityAction() {
+            guard let bar = tabBar, let item = Self.itemView(titled: itemTitle, in: bar) else { return }
+            if item.accessibilityCustomActions?.first?.name == actionName { return }
+            let action = UIAccessibilityCustomAction(name: actionName) { [weak self] _ in
+                MainActor.assumeIsolated { self?.onLongPress() }
+                return true
+            }
+            item.accessibilityCustomActions = [action]
+        }
+
         func install(on bar: UITabBar) {
-            guard tabBar !== bar else { return }
+            guard tabBar !== bar else {
+                applyAccessibilityAction()
+                return
+            }
             if let recognizer { recognizer.view?.removeGestureRecognizer(recognizer) }
             let press = UILongPressGestureRecognizer(target: self, action: #selector(handle(_:)))
             // Same hold as the old ARIA button.
@@ -762,6 +822,7 @@ private struct TabBarItemLongPress: UIViewRepresentable {
             bar.addGestureRecognizer(press)
             tabBar = bar
             recognizer = press
+            applyAccessibilityAction()
         }
 
         @objc private func handle(_ press: UILongPressGestureRecognizer) {
