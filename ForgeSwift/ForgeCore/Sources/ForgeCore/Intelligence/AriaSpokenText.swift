@@ -23,7 +23,7 @@ public enum AriaSpokenText {
         s = joinLines(s)
         s = removeEmphasis(s)
         // "8–12 reps" is a range, not two values: say it as one before dashes become commas.
-        s = regexReplace(s, #"(?<![\d-])(\d{1,3}(?:[.,]\d+)?)\s?[–-]\s?(\d{1,3}(?:[.,]\d+)?)(?![\d-])"#, "$1 to $2")
+        s = regexReplace(s, #"(?<![\d,.-])(\d+(?:,\d{3})*(?:\.\d+)?)\s?[–-]\s?(\d+(?:,\d{3})*(?:\.\d+)?)(?![\d-])"#, "$1 to $2")
         s = s.replacingOccurrences(of: "—", with: ", ")
             .replacingOccurrences(of: "–", with: ", ")
             .replacingOccurrences(of: " - ", with: ", ")
@@ -51,11 +51,18 @@ public enum AriaSpokenText {
         let lines = s.split(separator: "\n", omittingEmptySubsequences: true).map { raw -> String in
             var line = raw.trimmingCharacters(in: .whitespaces)
             // Strip until stable: a quoted bullet or a bulleted heading carries two marks.
+            // A number right after a heading mark is part of the heading ("## 1. Warm up"),
+            // so it stays, as "1: Warm up"; a bare list number is dropped.
+            var sawHeading = false
             var previous = ""
             while previous != line {
                 previous = line
-                line = regexReplace(line, #"^(#{1,6}\s+|>\s*|[-*•]\s+|\d{1,2}[.)]\s+)"#, "")
-                    .trimmingCharacters(in: .whitespaces)
+                if line.range(of: #"^#{1,6}\s+"#, options: .regularExpression) != nil { sawHeading = true }
+                line = regexReplace(line, #"^(#{1,6}\s+|>\s*|[-*•]\s+)"#, "")
+                line = sawHeading
+                    ? regexReplace(line, #"^(\d{1,2})[.)]\s+"#, "$1: ")
+                    : regexReplace(line, #"^\d{1,2}[.)]\s+"#, "")
+                line = line.trimmingCharacters(in: .whitespaces)
             }
             return line
         }.filter { !$0.isEmpty }
@@ -200,11 +207,15 @@ public enum AriaSpokenText {
         let chars = Array(s)
         var cut: Int?
         var i = min(limit, chars.count) - 1
+        let closers: Set<Character> = ["\"", "'", ")", "]", "”", "’"]
         while i >= limit / 3 {
             if ".!?".contains(chars[i]) {
-                // A full stop inside a number ("7.5") is not the end of a sentence.
-                let next = i + 1 < chars.count ? chars[i + 1] : " "
-                if next == " " { cut = i; break }
+                // A full stop inside a number ("7.5") is not the end of a sentence; a
+                // closing quote or bracket right after the stop belongs to the sentence.
+                var end = i
+                while end + 1 < chars.count, closers.contains(chars[end + 1]) { end += 1 }
+                let next = end + 1 < chars.count ? chars[end + 1] : " "
+                if next == " ", end < limit { cut = end; break }
             }
             i -= 1
         }

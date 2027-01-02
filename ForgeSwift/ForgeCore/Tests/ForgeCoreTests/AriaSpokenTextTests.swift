@@ -147,4 +147,27 @@ final class AriaSpokenTextTests: XCTestCase {
         XCTAssertEqual(say("See https://example.com/x. Then rest"), "See. Then rest.")
         XCTAssertEqual(say("Read (https://example.com/x) now"), "Read now.")
     }
+
+    func testLargeNumberRangesAreSpokenAsRanges() {
+        XCTAssertEqual(say("Aim for 2,000–2,500 calories"), "Aim for 2,000 to 2,500 calories.")
+        XCTAssertEqual(say("Walk 8000-10000 steps"), "Walk 8000 to 10000 steps.")
+        XCTAssertEqual(say("Do 8-12, then rest"), "Do 8 to 12, then rest.")
+    }
+
+    func testClippingKeepsASentenceThatClosesWithAQuote() {
+        let text = "Intro sentence here. She said \"keep it short.\" " + String(repeating: "More words follow without any stop ", count: 20)
+        let spoken = say(text, limit: 120)
+        XCTAssertTrue(spoken.hasSuffix("short.\""), spoken)
+    }
+
+    func testNumberedHeadingsKeepTheirStepNumbers() {
+        XCTAssertEqual(say("## 1. Warm up\n## 2. Lift"), "1: Warm up. 2: Lift.")
+        XCTAssertEqual(say("> ## 1. Warm up"), "1: Warm up.")
+        XCTAssertEqual(say("1. Squat\n2. Bench"), "Squat. Bench.")
+    }
+
+    func testPreparingANumberedHeadingTwiceChangesNothing() {
+        let once = AriaSpokenText.prepare("## 1. Warm up\n## 2. Lift")
+        XCTAssertEqual(once.flatMap { AriaSpokenText.prepare($0) }, once)
+    }
 }
