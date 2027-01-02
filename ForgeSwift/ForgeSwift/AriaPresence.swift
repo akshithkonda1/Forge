@@ -241,7 +241,10 @@ final class AriaPresence {
     ) {
         _ = stopAt
         guard AriaSpokenMute.allowsSpeech else { return }
-        guard AriaSpeechPrep.spokenLine(in: text) != nil else { return }
+        // Say the prepared line, not the raw text: the prep drops markdown and
+        // emoji, says units in words and ends on a sentence. It used to be
+        // computed only to check there was something to say, then discarded.
+        guard let line = AriaSpeechPrep.spokenLine(in: text) else { return }
         guard AriaVoiceMouth.shouldEnqueueKokoro(
             isMuted: false,
             sessionActive: AriaVoiceSession.shared.isActive
@@ -279,7 +282,7 @@ final class AriaPresence {
             // An interruption during activation already stopped this line.
             guard generation == kokoroGeneration else { return }
             let started = await AriaKokoroEngine.speak(
-                text,
+                line,
                 voiceID: config.voiceID,
                 speed: config.speed
             )

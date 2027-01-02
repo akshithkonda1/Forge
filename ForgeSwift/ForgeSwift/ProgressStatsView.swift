@@ -34,6 +34,14 @@ enum StatsManualLog {
         return entry
     }
 
+    /// `entry` if it is from today, else an empty entry for today. A card that
+    /// stays on screen past midnight holds yesterday's entry in memory; this
+    /// keeps it from overriding today's Health data.
+    static func current(_ entry: Entry, now: Date = Date()) -> Entry {
+        let key = dayKey(now: now)
+        return entry.dayKey == key ? entry : Entry(dayKey: key)
+    }
+
     static func save(_ entry: Entry, defaults: UserDefaults = .standard) {
         guard let data = try? encoder.encode(entry) else { return }
         defaults.set(data, forKey: storageKey)
@@ -49,6 +57,8 @@ struct StatsMosaicCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var mosaic: StatsMosaic.Snapshot {
+        // Yesterday's manual entry must not outlive midnight while the card is mounted.
+        let manual = StatsManualLog.current(self.manual)
         let sleepHours: Double?
         let sleepManual: Bool
         if let logged = manual.sleepHours {
@@ -174,6 +184,12 @@ struct StatsMosaicCard: View {
         .forgeContentCard()
         .accessibilityElement(children: .contain)
         .onAppear {
+            manual = StatsManualLog.load()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            manual = StatsManualLog.load()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             manual = StatsManualLog.load()
         }
         .sheet(isPresented: $showManual, onDismiss: {
