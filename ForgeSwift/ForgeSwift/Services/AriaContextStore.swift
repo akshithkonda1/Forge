@@ -93,6 +93,20 @@ final class AriaContextStore: ObservableObject {
         memoryWriteTestHookLock.unlock()
         hook?()
     }
+
+    /// Puts back the in-memory payloads `eraseForAccountDeletion()` clears.
+    /// Those properties are `private(set)`, so a test cannot assign them.
+    func restoreErasedSessionStateForTests(
+        insight: String?,
+        observed: ARIAContextPayload?,
+        story: DailyStoryPayload?,
+        scout: HealthScoutReport?
+    ) {
+        lastProactiveInsight = insight
+        lastObservedContext = observed
+        lastDailyStory = story
+        lastHealthScout = scout
+    }
     #endif
 
     private init() {

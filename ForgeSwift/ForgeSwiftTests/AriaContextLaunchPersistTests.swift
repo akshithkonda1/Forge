@@ -99,8 +99,17 @@ final class AriaContextLaunchPersistTests: XCTestCase {
     /// debounce path, where that flag stays set until the save completes.
     func testStaleCompletionKeepsNewerPersistPendingAcrossFlushAndErase() throws {
         let aria = AriaContextStore.shared
+        let defaults = UserDefaults.standard
         let savedMemory = aria.memory
-        let savedUserId = UserDefaults.standard.string(forKey: "forge.aria.userId")
+        let savedUserId = defaults.string(forKey: "forge.aria.userId")
+        let continuityKey = "forge.health.continuity.v1" // gitleaks:allow — UserDefaults key name, not a credential
+        let savedContinuity = defaults.object(forKey: continuityKey)
+        let savedDreamJournal = defaults.object(forKey: AriaDreamJournal.storageKey)
+        let savedLedger = defaults.object(forKey: AriaKnowledgeLedgerStore.defaultsKey)
+        let savedInsight = aria.lastProactiveInsight
+        let savedObserved = aria.lastObservedContext
+        let savedStory = aria.lastDailyStory
+        let savedScout = aria.lastHealthScout
         let envKey = "XCTestConfigurationFilePath"
         let savedEnv = getenv(envKey).map { String(cString: $0) }
         defer {
@@ -113,10 +122,19 @@ final class AriaContextLaunchPersistTests: XCTestCase {
             AriaContextStore.memoryWriteLandedForTests = nil
             aria.context = savedContext
             aria.replaceMemory(savedMemory)
+            aria.restoreErasedSessionStateForTests(
+                insight: savedInsight,
+                observed: savedObserved,
+                story: savedStory,
+                scout: savedScout
+            )
             aria.flushPendingContextWrites()
             if let savedUserId {
-                UserDefaults.standard.set(savedUserId, forKey: "forge.aria.userId")
+                defaults.set(savedUserId, forKey: "forge.aria.userId")
             }
+            restoreDefault(savedContinuity, forKey: continuityKey, defaults: defaults)
+            restoreDefault(savedDreamJournal, forKey: AriaDreamJournal.storageKey, defaults: defaults)
+            restoreDefault(savedLedger, forKey: AriaKnowledgeLedgerStore.defaultsKey, defaults: defaults)
         }
         unsetenv(envKey)
         AriaContextStore.contextPersistDebounceForTests = 1
@@ -230,6 +248,14 @@ final class AriaContextLaunchPersistTests: XCTestCase {
 
     private func drainMainCompletions() {
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+
+    private func restoreDefault(_ value: Any?, forKey key: String, defaults: UserDefaults) {
+        if let value {
+            defaults.set(value, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     private func plantDisk(context: AriaContext, memoryText: String) throws {
