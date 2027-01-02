@@ -376,3 +376,67 @@ struct HomeContributorRow: View {
         .accessibilityLabel(clamped.map { "\(title) \($0), \(HomeReadiness.label($0))" } ?? "\(title) not recorded")
     }
 }
+
+// MARK: - Vitals by source
+
+/// Heart rate as each device reports it, and the one Forge goes by.
+struct VitalsSourcesView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var readings: [AriaHeartReading] = []
+    @State private var loaded = false
+    @State private var activity: AriaActivity = WorkoutCardiacSession.current() == nil ? .resting : .hardExercise
+
+    private var status: AriaVitalsStatus {
+        AriaVitalsFusion.status(readings, activity: activity, window: 120)
+    }
+
+    private var latestPerSource: [AriaHeartReading] {
+        Dictionary(grouping: readings.filter { AriaVitalsFusion.plausibleBPM.contains($0.bpm) }, by: \.sourceID)
+            .compactMap { $0.value.max { $0.at < $1.at } }
+            .sorted { $0.at > $1.at }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if loaded {
+                    Picker("What are you doing?", selection: $activity) {
+                        ForEach(AriaActivity.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    Section("Heart rate now") {
+                        if let chosen = status.chosen {
+                            LabeledContent(chosen.sourceName, value: "\(chosen.bpm) bpm")
+                        }
+                        ForEach(status.notes, id: \.self) { Text($0) }
+                    }
+                    if !latestPerSource.isEmpty {
+                        Section("Last 24 hours, by source") {
+                            ForEach(latestPerSource, id: \.sourceID) { reading in
+                                LabeledContent {
+                                    Text("\(reading.bpm) bpm")
+                                } label: {
+                                    Text(reading.sourceName)
+                                    Text(reading.at, style: .relative) + Text(" ago")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    ProgressView()
+                }
+            }
+            .navigationTitle("Vitals")
+            .toolbar {
+                Button("Done") { dismiss() }
+            }
+            .task {
+                // Keep pulling while the screen is open. The task ends with it.
+                while !Task.isCancelled {
+                    readings = await HealthKitManager.shared.recentHeartReadings(since: Date().addingTimeInterval(-86_400))
+                    loaded = true
+                    try? await Task.sleep(for: .seconds(5))
+                }
+            }
+        }
+    }
+}

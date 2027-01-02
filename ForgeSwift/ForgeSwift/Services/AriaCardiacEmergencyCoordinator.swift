@@ -52,20 +52,13 @@ enum AriaCardiacEmergencyCoordinator {
         }
     }
 
-    static func considerWorkoutHistory(
-        _ history: [Int],
+    static func considerWorkoutReadings(
+        _ readings: [AriaHeartReading],
         ageYears: Int?,
-        source: String,
         sessionID: String,
         store: AppStore
     ) {
-        guard let emergency = AriaWorkoutCardiacSafety.evaluate(
-            history: history,
-            ageYears: ageYears,
-            source: source,
-            sampledAt: Date(),
-            sessionID: sessionID
-        ) else { return }
+        guard let emergency = AriaVitalsFusion.emergency(readings, ageYears: ageYears, sessionID: sessionID) else { return }
         if store.health.activeCardiacEmergency == nil,
            AriaCardiacEmergencyCountdownRunner.shared.state.holdsCountdown(for: emergency.id) {
             return

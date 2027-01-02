@@ -510,21 +510,29 @@ extension HealthKitManager: CycleHealthKitWriting {
 
     // MARK: - Train + Sleep session I/O
 
-    /// Newest heart rate taken at or after `start`, or nil. Callers pass the
-    /// session start so an old (often resting) sample is never read as live.
-    func latestHeartRateBPM(since start: Date) async -> Int? {
-        let bpm = await fetchMostRecentQuantity(
-            .heartRate,
-            unit: HKUnit.count().unitDivided(by: .minute()),
-            predicate: HKQuery.predicateForSamples(withStart: start, end: nil)
-        )
-        guard let bpm, bpm > 30, bpm < 230 else { return nil }
-        return bpm.forgeRoundedInt
+    /// Recent heart-rate readings from every source Apple Health holds.
+    func recentHeartReadings(since start: Date) async -> [AriaHeartReading] {
+        let type = HKQuantityType(.heartRate)
+        let unit = HKUnit.count().unitDivided(by: .minute())
+        return await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(
+                sampleType: type,
+                predicate: HKQuery.predicateForSamples(withStart: start, end: nil),
+                limit: HKObjectQueryNoLimit,
+                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]
+            ) { _, samples, _ in
+                continuation.resume(returning: Self.heartReadings(from: samples ?? [], since: start, unit: unit))
+            }
+            healthStore.execute(query)
+        }
     }
 
     /// Streams heart-rate samples that end at or after `start`. Without the
     /// bound, the anchored query's first batch is the whole history.
-    func startLiveHeartRateUpdates(since start: Date, _ onBPM: @escaping @Sendable (Int) -> Void) {
+    func startLiveHeartRateUpdates(
+        since start: Date,
+        onReadings: @escaping @Sendable ([AriaHeartReading]) -> Void
+    ) {
         stopLiveHeartRateUpdates()
         let type = HKQuantityType(.heartRate)
         let unit = HKUnit.count().unitDivided(by: .minute())
@@ -534,10 +542,10 @@ extension HealthKitManager: CycleHealthKitWriting {
             anchor: nil,
             limit: HKObjectQueryNoLimit
         ) { _, samples, _, _, _ in
-            Self.emitHeartRate(samples, since: start, unit: unit, onBPM: onBPM)
+            Self.emitHeartRate(samples, since: start, unit: unit, onReadings: onReadings)
         }
         query.updateHandler = { _, samples, _, _, _ in
-            Self.emitHeartRate(samples, since: start, unit: unit, onBPM: onBPM)
+            Self.emitHeartRate(samples, since: start, unit: unit, onReadings: onReadings)
         }
         healthStore.execute(query)
         liveHeartRateQuery = query
@@ -554,10 +562,44 @@ extension HealthKitManager: CycleHealthKitWriting {
         _ samples: [HKSample]?,
         since start: Date,
         unit: HKUnit,
-        onBPM: @escaping @Sendable (Int) -> Void
+        onReadings: @escaping @Sendable ([AriaHeartReading]) -> Void
     ) {
-        guard let bpm = liveHeartRateBPM(from: samples ?? [], since: start, unit: unit) else { return }
-        Task { @MainActor in onBPM(bpm) }
+        // Every reading, with its device and time, so the safety checks also see
+        // very low ones.
+        let readings = heartReadings(from: samples ?? [], since: start, unit: unit)
+        if !readings.isEmpty {
+            Task { @MainActor in onReadings(readings) }
+        }
+    }
+
+    nonisolated static func heartReadings(from samples: [HKSample], since start: Date, unit: HKUnit) -> [AriaHeartReading] {
+        samples.compactMap { $0 as? HKQuantitySample }
+            .filter { $0.endDate >= start }
+            .map { sample in
+                let source = sample.sourceRevision.source
+                // One app can save readings from several devices, so the device
+                // is part of what makes a source.
+                let device = sample.device
+                let identity = [
+                    source.bundleIdentifier, device?.manufacturer, device?.model,
+                    device?.hardwareVersion, device?.localIdentifier, device?.udiDeviceIdentifier,
+                    device?.name,
+                ].compactMap { $0 }.joined(separator: "|")
+                var name = source.name
+                if let deviceName = device?.name, deviceName != source.name {
+                    name += " · \(deviceName)"
+                }
+                return AriaHeartReading(
+                    bpm: sample.quantity.doubleValue(for: unit).forgeRoundedInt,
+                    at: sample.endDate,
+                    sourceID: identity,
+                    sourceName: name,
+                    kind: AriaSensorKind.classify(
+                        sourceName: name,
+                        productType: sample.sourceRevision.productType
+                    )
+                )
+            }
     }
 
     /// Newest plausible bpm among `samples` that ended at or after `start`, or nil.
