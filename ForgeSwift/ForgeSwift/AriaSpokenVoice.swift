@@ -382,21 +382,11 @@ struct AriaNeuralVoiceSheet: View {
 
 extension AriaSpeechPrep {
 
-    /// One spoken line. Em-dashes become commas so the neural engine can
-    /// contour a single utterance instead of resetting at every breath.
+    /// One spoken line: markdown, links and emoji dropped, units said in words,
+    /// em-dashes turned into commas so the voice keeps one contour per sentence,
+    /// and a full stop at the end. The rules live in ForgeCore `AriaSpokenText`.
     static func spokenLine(in text: String) -> String? {
-        guard let clipped = clipped(text) else { return nil }
-        var line = clipped
-            .replacingOccurrences(of: "\r\n", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "—", with: ", ")
-            .replacingOccurrences(of: "–", with: ", ")
-        while line.contains("  ") {
-            line = line.replacingOccurrences(of: "  ", with: " ")
-        }
-        line = line.replacingOccurrences(of: " ,", with: ",")
-        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        AriaSpokenText.prepare(text, limit: characterLimit)
     }
 
     /// Always zero or one element. Kept so existing call sites/tests share
