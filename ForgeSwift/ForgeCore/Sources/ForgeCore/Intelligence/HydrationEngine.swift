@@ -210,3 +210,124 @@ public enum HydrationEngine {
         return wrapped < 0 ? wrapped + 24 : wrapped
     }
 }
+
+/// The seven local days `fetchWeeklyWater` has always used: today and the
+/// six days before it, each `[startOfDay, nextStartOfDay)` in `calendar`.
+public enum HydrationWeekWindow {
+    public static func dayStarts(now: Date, calendar: Calendar = .current) -> [Date] {
+        let today = calendar.startOfDay(for: now)
+        return stride(from: 6, through: 0, by: -1).compactMap { offset in
+            calendar.date(byAdding: .day, value: -offset, to: today)
+        }
+    }
+
+    public static func dayEnd(start: Date, calendar: Calendar = .current) -> Date? {
+        calendar.date(byAdding: .day, value: 1, to: start)
+    }
+
+    /// Same buckets as the old one-query-per-day loop. A sample whose start
+    /// lands on `dayEnd` belongs to the next day, matching `.strictStartDate`.
+    public static func totals(
+        samples: [(date: Date, milliliters: Double)],
+        now: Date,
+        calendar: Calendar = .current
+    ) -> [(date: Date, milliliters: Double)] {
+        dayStarts(now: now, calendar: calendar).map { start in
+            let end = dayEnd(start: start, calendar: calendar) ?? start
+            let ml = samples.reduce(0.0) { sum, sample in
+                guard sample.date >= start, sample.date < end else { return sum }
+                return sum + sample.milliliters
+            }
+            return (start, ml)
+        }
+    }
+}
+
+/// The seven local days `fetchWeeklyWater` covers, as one collection-query window.
+public struct WeeklyWaterQueryWindow: Equatable, Sendable {
+    public var start: Date
+    public var end: Date
+    public var anchorDate: Date
+    public var intervalDays: Int
+
+    public init(start: Date, end: Date, anchorDate: Date, intervalDays: Int = 1) {
+        self.start = start
+        self.end = end
+        self.anchorDate = anchorDate
+        self.intervalDays = intervalDays
+    }
+
+    /// Nil when the week cannot be sliced. Anchor is the first local midnight;
+    /// the interval is one day, matching the old per-day queries.
+    public static func make(now: Date, calendar: Calendar = .current) -> WeeklyWaterQueryWindow? {
+        let starts = HydrationWeekWindow.dayStarts(now: now, calendar: calendar)
+        guard let first = starts.first,
+              let last = starts.last,
+              let end = HydrationWeekWindow.dayEnd(start: last, calendar: calendar) else {
+            return nil
+        }
+        return WeeklyWaterQueryWindow(start: first, end: end, anchorDate: first, intervalDays: 1)
+    }
+}
+
+/// One in-flight run. A second caller joins that run instead of starting
+/// another. Used so three hydration refreshes in a row become one fetch.
+///
+/// A write that lands after the in-flight read started must not join that
+/// stale read. `noteWrite()` bumps a generation; a refresh requested after a
+/// newer write marks the run dirty and it fetches once more when the current
+/// read finishes. Reads that do not follow a write still join.
+public actor InFlightCoalescer {
+    private var running = false
+    private var writeGeneration = 0
+    private var startedGeneration = 0
+    private var dirty = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    public private(set) var startCount = 0
+
+    public init() {}
+
+    /// Call after hydration data changes, before the refresh that should see it.
+    public func noteWrite() {
+        writeGeneration += 1
+    }
+
+    public func run(_ work: @escaping @Sendable () async -> Void) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            waiters.append(continuation)
+            if running {
+                // A refresh that follows a newer write must not publish the
+                // read already in flight. Mark dirty and wait for the rerun.
+                if writeGeneration > startedGeneration {
+                    dirty = true
+                }
+                return
+            }
+            // Claim the slot before the first suspension so a second caller joins.
+            running = true
+            startedGeneration = writeGeneration
+            dirty = false
+            Task { await self.drain(work) }
+        }
+    }
+
+    private func drain(_ work: @escaping @Sendable () async -> Void) async {
+        while true {
+            dirty = false
+            startedGeneration = writeGeneration
+            startCount += 1
+            await work()
+            if dirty { continue }
+            // Resume joiners only after the last clean read. `running` stays
+            // true until then, so a caller that arrives as the fetch finishes
+            // still joins instead of starting a second fetch.
+            let finished = waiters
+            waiters.removeAll()
+            running = false
+            for waiter in finished {
+                waiter.resume()
+            }
+            return
+        }
+    }
+}

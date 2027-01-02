@@ -961,7 +961,8 @@ extension AppStore {
                 awakeMinutes: day.night.awakeMinutes.forgeRoundedInt,
                 score: day.sleepScore,
                 onset: day.night.start,
-                wake: day.night.end
+                wake: day.night.end,
+                segments: day.night.segments
             )
         }
         AriaContextStore.shared.applyLifestyleHistoryTags(Self.lifestyleTags(from: pack))

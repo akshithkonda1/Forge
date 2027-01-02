@@ -343,7 +343,8 @@ final class HealthKitSleepService: ObservableObject {
                 awakeMinutes: session.awakeMinutes,
                 score: published.total,
                 onset: session.onset,
-                wake: session.wake
+                wake: session.wake,
+                segments: session.segments
             )
             return (night, depth)
         }

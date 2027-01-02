@@ -1,6 +1,9 @@
 import Foundation
 import ForgeCore
 import os
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Module load, before `AppStore.init`. Leftover fail-open is counted from
 /// here so a true-cold dyld still leaves AriaForgePrep before `watchdog`.
@@ -988,9 +991,81 @@ enum LaunchFirstFrame {
     /// pull later AuthWelcome / leftover work into sample 3.
     static let mainThreadSampleBudget: TimeInterval = 20
 
+    /// Well under `FIRST_FRAME_MAX_S` (8) and nowhere near the 60s prep watchdog.
+    static let frameWaitTimeout: TimeInterval = 1.5
+
+    /// Tests inject a signal so ordering can be checked without a display.
+    @MainActor
+    static var frameWaitForTests: (@MainActor () async -> Void)?
+
+    @MainActor
+    private static var rootPresented = false
+    @MainActor
+    private static var presentedWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// Root `onAppear`: the first presentation the launch path already has.
+    @MainActor
+    static func noteRootPresented() {
+        rootPresented = true
+        let waiters = presentedWaiters
+        presentedWaiters = []
+        waiters.forEach { $0.resume() }
+    }
+
     @MainActor
     static func afterPaint() async {
-        await Task.yield()
+        if let frameWaitForTests {
+            await frameWaitForTests()
+            return
+        }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            await Task.yield()
+            return
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let gate = FrameWaitResume(continuation)
+            Task { @MainActor in
+                await waitForRootPresented()
+                await waitForNextRunLoop()
+                await waitForDisplayTick()
+                gate.finish()
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64((frameWaitTimeout * 1_000_000_000).rounded()))
+                // Unblock a waiter that never saw onAppear, so the timeout
+                // cannot hang past `frameWaitTimeout`.
+                noteRootPresented()
+                gate.finish()
+            }
+        }
+    }
+
+    @MainActor
+    private static func waitForRootPresented() async {
+        if rootPresented { return }
+        await withCheckedContinuation { continuation in
+            presentedWaiters.append(continuation)
+        }
+    }
+
+    /// Same next-turn hop `ChatFirstFrame.waitForCommit` already uses.
+    @MainActor
+    private static func waitForNextRunLoop() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+    }
+
+    @MainActor
+    private static func waitForDisplayTick() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let tick = DisplayLinkTick {
+                continuation.resume()
+            }
+            tick.start()
+        }
     }
 
     @MainActor
@@ -1027,6 +1102,44 @@ enum LaunchFirstCommit: Equatable {
 
     static func splashCoversFirstCommit(leftoverPrep: Bool) -> Bool {
         !leftoverPrep
+    }
+}
+
+@MainActor
+private final class FrameWaitResume {
+    private var continuation: CheckedContinuation<Void, Never>?
+    init(_ continuation: CheckedContinuation<Void, Never>) {
+        self.continuation = continuation
+    }
+    func finish() {
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
+/// One `CADisplayLink` callback, then invalidate. Retained until that tick.
+@MainActor
+private final class DisplayLinkTick: NSObject {
+    private var link: CADisplayLink?
+    private let onTick: () -> Void
+    private var finished = false
+
+    init(onTick: @escaping () -> Void) {
+        self.onTick = onTick
+    }
+
+    func start() {
+        let link = CADisplayLink(target: self, selector: #selector(fired))
+        self.link = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func fired() {
+        guard !finished else { return }
+        finished = true
+        link?.invalidate()
+        link = nil
+        onTick()
     }
 }
 

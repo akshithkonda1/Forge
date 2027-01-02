@@ -685,6 +685,18 @@ enum SleepTab: Int, CaseIterable {
         }
     }
 
+    /// The page a deep link asks for. Nil leaves the current or suggested page.
+    static func requested(by leaf: String?) -> SleepTab? {
+        switch leaf {
+        case "alarms", "wake":
+            return .alarms
+        case "night", "tonight", "wind-down", "winddown":
+            return .night
+        default:
+            return nil
+        }
+    }
+
     /// Evening opens Tonight. Morning opens Wake. Midday stays on Day.
     static func suggested(hour: Int) -> SleepTab {
         if hour >= 19 || hour < 5 { return .night }

@@ -556,6 +556,10 @@ struct SleepData: Identifiable {
     /// samples. Seeded demo nights do include both, with deliberate scatter.
     var onset: Date? = nil
     var wake: Date? = nil
+    /// Stage bouts in clock order, when HealthKit (or a seeded night) kept them.
+    /// Empty on duration-only nights and on totals-only writers. The Night
+    /// timeline draws these; it never invents bouts from minute totals.
+    var segments: [SleepStageSegment] = []
 
     /// Staged minutes plus awake. Falls back to `totalHours` when stages were not recorded.
     var timeInBedMinutes: Int {
@@ -1031,7 +1035,53 @@ let mockSleepData: [SleepData] = [
               onset: mockOnset(12, "23:05"), wake: mockWake(12, "07:00")),
     SleepData(date: isoDateString(daysAgo: 13), totalHours:6.6, deepMinutes:70,  remMinutes:78,  lightMinutes:212, awakeMinutes:36, score:65,
               onset: mockOnset(13, "23:50"), wake: mockWake(13, "07:05")),
-]
+].map { night in
+    var seeded = night
+    if let onset = night.onset, let wake = night.wake, night.hasStages {
+        seeded.segments = mockSleepSegments(
+            onset: onset,
+            wake: wake,
+            deep: night.deepMinutes,
+            rem: night.remMinutes,
+            light: night.lightMinutes,
+            awake: night.awakeMinutes
+        )
+    }
+    return seeded
+}
+
+/// Demo bouts for seeded nights only. Real duration-only nights never call this.
+private func mockSleepSegments(
+    onset: Date,
+    wake: Date,
+    deep: Int,
+    rem: Int,
+    light: Int,
+    awake: Int
+) -> [SleepStageSegment] {
+    let parts: [(SleepStage, Int)] = [
+        (.core, max(1, light / 3)),
+        (.deep, max(1, deep / 2)),
+        (.core, max(1, light / 3)),
+        (.rem, max(1, rem / 2)),
+        (.awake, max(0, awake / 2)),
+        (.core, max(1, light - 2 * max(1, light / 3))),
+        (.deep, max(1, deep - max(1, deep / 2))),
+        (.rem, max(1, rem - max(1, rem / 2))),
+        (.awake, max(0, awake - max(0, awake / 2))),
+    ].filter { $0.1 > 0 }
+    let total = parts.reduce(0) { $0 + $1.1 }
+    let span = max(60, wake.timeIntervalSince(onset))
+    var cursor = onset
+    var segments: [SleepStageSegment] = []
+    for (index, part) in parts.enumerated() {
+        let share = span * Double(part.1) / Double(max(1, total))
+        let end = index == parts.count - 1 ? wake : cursor.addingTimeInterval(share)
+        segments.append(SleepStageSegment(start: cursor, end: end, stage: part.0))
+        cursor = end
+    }
+    return segments
+}
 
 let mockWorkoutHistory: [WorkoutHistory] = [
     WorkoutHistory(id:"h1",  date: isoDateString(daysAgo: 0), name:"Lower Body Strength",    type: WorkoutType.strength, duration:62, volume:18500, intensity: WorkoutIntensity.high),

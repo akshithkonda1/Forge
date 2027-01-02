@@ -127,6 +127,7 @@ extension AppStore {
             self.session.isOnboarded = true
             AriaForgePrepHandoff.clearInterviewComplete()
             Task { await refreshDailyData() }
+            Task { await SiriRoutePickup.deliver(to: self) }
         }
     }
 
