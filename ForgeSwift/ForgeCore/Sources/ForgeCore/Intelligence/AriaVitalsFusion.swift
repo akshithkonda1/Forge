@@ -104,14 +104,21 @@ public enum AriaVitalsFusion {
     public static let maxGap: TimeInterval = 15
     /// Sources are compared only when their readings are this close in time.
     public static let liveWindow: TimeInterval = 30
+    /// Dropout samples can bridge a silence, but real readings further apart
+    /// than this are never joined.
+    public static let maxDropout: TimeInterval = 60
     /// A source clock this far ahead of the phone is still treated as current.
     public static let futureSkew: TimeInterval = 30
 
     /// How many live workout readings the phone keeps for the safety check.
     public static let liveReadingLimit = 600
 
+    /// What a live workout keeps per source: over five hours at one a second, so
+    /// the workout baseline the safety check needs is not trimmed away.
+    public static let workoutReadingLimit = 20_000
+
     /// Merge a HealthKit batch into the live buffer: drop exact repeats, sort by
-    /// time, and keep the newest `limit` readings.
+    /// time, and keep each source's newest `limit` readings.
     public static func mergedLiveReadings(
         _ existing: [AriaHeartReading],
         incoming: [AriaHeartReading],
@@ -122,25 +129,33 @@ public enum AriaVitalsFusion {
             if $0.at != $1.at { return $0.at < $1.at }
             return $0.sourceID < $1.sourceID
         }
-        if merged.count > limit {
-            return Array(merged.suffix(limit))
-        }
-        return merged
+        var kept: [String: Int] = [:]
+        return Array(merged.reversed().filter { reading in
+            kept[reading.sourceID, default: 0] += 1
+            return kept[reading.sourceID, default: 0] <= limit
+        }.reversed())
     }
 
     /// One source's newest unbroken run, oldest first. Zeros are dropouts, and
-    /// values above `plausibleBPM` stay sensor faults. Positive readings below
-    /// that range still stay, so a confirmed fall into 1...19 can reach the
-    /// safety check.
-    public static func latestRun(_ readings: [AriaHeartReading]) -> [AriaHeartReading] {
-        let valid = uniqued(readings.filter { $0.bpm > 0 && $0.bpm <= plausibleBPM.upperBound })
+    /// values above `plausibleBPM` stay sensor faults: both are left out, but
+    /// they still show the sensor was reporting, so they do not count as
+    /// silence. Positive readings below that range stay, so a confirmed fall
+    /// into 1...19 can reach the safety check. A time slightly ahead of the
+    /// phone counts as now; one far ahead is ignored.
+    public static func latestRun(_ readings: [AriaHeartReading], now: Date = Date()) -> [AriaHeartReading] {
+        let received = uniqued(readings.filter { $0.at.timeIntervalSince(now) <= futureSkew })
             .sorted { $0.at < $1.at }
-        guard var next = valid.last else { return [] }
-        var run = [next]
-        for reading in valid.dropLast().reversed() {
-            if next.at.timeIntervalSince(reading.at) > maxGap { break }
+        var run: [AriaHeartReading] = []
+        var heard: Date?
+        var measured: Date?
+        for reading in received.reversed() {
+            let at = min(reading.at, now)
+            if let heard, heard.timeIntervalSince(at) > maxGap { break }
+            heard = at
+            guard reading.bpm > 0, reading.bpm <= plausibleBPM.upperBound else { continue }
+            if let measured, measured.timeIntervalSince(at) > maxDropout { break }
+            measured = at
             run.append(reading)
-            next = reading
         }
         return run.reversed()
     }
@@ -154,7 +169,7 @@ public enum AriaVitalsFusion {
         now: Date = Date(),
         window: TimeInterval = liveWindow
     ) -> AriaVitalsStatus {
-        let valid = readings.filter { plausibleBPM.contains($0.bpm) && $0.at <= now.addingTimeInterval(1) }
+        let valid = readings.filter { plausibleBPM.contains($0.bpm) && $0.at.timeIntervalSince(now) <= futureSkew }
         let bySource = Dictionary(grouping: valid, by: \.sourceID)
         let newest = bySource.compactMap { $0.value.max { $0.at < $1.at } }
             .sorted { $0.sourceName < $1.sourceName }
@@ -184,6 +199,9 @@ public enum AriaVitalsFusion {
         if others.isEmpty {
             verdict = .single
             notes.append("Only \(chosen.sourceName) is reporting, so there is nothing to check it against.")
+        } else if differing.isEmpty, let pair = conflictingPair(others, close: close) {
+            verdict = .disagree
+            notes.append("\(pair.0.sourceName) says \(pair.0.bpm) bpm and \(pair.1.sourceName) says \(pair.1.bpm) bpm, so not all your sources agree.")
         } else if differing.isEmpty {
             verdict = .agree
             notes.append("Your sources agree.")
@@ -195,6 +213,17 @@ public enum AriaVitalsFusion {
             }
         }
         return AriaVitalsStatus(verdict: verdict, chosen: chosen, others: others, notes: notes + stale)
+    }
+
+    /// Two sources can each be close to the chosen one and still far apart.
+    private static func conflictingPair(
+        _ readings: [AriaHeartReading],
+        close: (Int, Int) -> Bool
+    ) -> (AriaHeartReading, AriaHeartReading)? {
+        guard let low = readings.min(by: { $0.bpm < $1.bpm }),
+              let high = readings.max(by: { $0.bpm < $1.bpm }),
+              !close(low.bpm, high.bpm) else { return nil }
+        return (low, high)
     }
 
     /// Only what the data shows about why one source reads differently.
@@ -244,16 +273,14 @@ public enum AriaVitalsFusion {
     ) -> AriaCardiacEmergency? {
         let bySource = Dictionary(grouping: readings, by: \.sourceID)
         let ordered = bySource.values
-            .map(latestRun)
+            .map { latestRun($0, now: now) }
             .filter { !$0.isEmpty }
             .sorted { $0[0].kind.rawValue < $1[0].kind.rawValue }
         for run in ordered {
             guard let last = run.last else { continue }
-            // A clock slightly ahead of the phone is current. A clock far ahead
-            // is left as-is, so `isFresh` still rejects it.
-            let sampledAt = last.at > now && last.at.timeIntervalSince(now) <= futureSkew
-                ? now
-                : last.at
+            // Slightly ahead of the phone is current; `latestRun` has already
+            // left out anything further ahead.
+            let sampledAt = min(last.at, now)
             if let emergency = AriaWorkoutCardiacSafety.evaluate(
                 history: run.map(\.bpm),
                 ageYears: ageYears,

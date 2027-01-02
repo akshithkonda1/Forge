@@ -457,18 +457,6 @@ extension HealthKitManager: CycleHealthKitWriting {
 
     // MARK: - Train + Sleep session I/O
 
-    /// Newest heart rate taken at or after `start`, or nil. Callers pass the
-    /// session start so an old (often resting) sample is never read as live.
-    func latestHeartRateBPM(since start: Date) async -> Int? {
-        let bpm = await fetchMostRecentQuantity(
-            .heartRate,
-            unit: HKUnit.count().unitDivided(by: .minute()),
-            predicate: HKQuery.predicateForSamples(withStart: start, end: nil)
-        )
-        guard let bpm, bpm > 30, bpm < 230 else { return nil }
-        return Int(bpm.rounded())
-    }
-
     /// Recent heart-rate readings from every source Apple Health holds.
     func recentHeartReadings(since start: Date) async -> [AriaHeartReading] {
         let type = HKQuantityType(.heartRate)
@@ -536,13 +524,25 @@ extension HealthKitManager: CycleHealthKitWriting {
             .filter { $0.endDate >= start }
             .map { sample in
                 let source = sample.sourceRevision.source
+                // One app can save readings from several devices, so the device
+                // is part of what makes a source.
+                let device = sample.device
+                let identity = [
+                    source.bundleIdentifier, device?.manufacturer, device?.model,
+                    device?.hardwareVersion, device?.localIdentifier, device?.udiDeviceIdentifier,
+                    device?.name,
+                ].compactMap { $0 }.joined(separator: "|")
+                var name = source.name
+                if let deviceName = device?.name, deviceName != source.name {
+                    name += " · \(deviceName)"
+                }
                 return AriaHeartReading(
                     bpm: Int(sample.quantity.doubleValue(for: unit).rounded()),
                     at: sample.endDate,
-                    sourceID: source.bundleIdentifier,
-                    sourceName: source.name,
+                    sourceID: identity,
+                    sourceName: name,
                     kind: AriaSensorKind.classify(
-                        sourceName: source.name,
+                        sourceName: name,
                         productType: sample.sourceRevision.productType
                     )
                 )

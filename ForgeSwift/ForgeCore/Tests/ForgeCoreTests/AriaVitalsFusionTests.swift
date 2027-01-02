@@ -138,4 +138,37 @@ final class AriaVitalsFusionTests: XCTestCase {
         let readings = series([140, 141, 140, 40, 38, 36], "Watch", .watch, endingAgo: -3600)
         XCTAssertNil(AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now))
     }
+
+    func testThreeDropoutsDoNotCutTheBaselineOff() {
+        let readings = series([140, 141, 140, 0, 0, 0, 40, 38, 36], "Watch", .watch)
+        XCTAssertEqual(
+            AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now)?.kind,
+            .workoutSevereBradycardia
+        )
+    }
+
+    func testDropoutsCannotJoinReadingsMoreThanAMinuteApart() {
+        let readings = series([140, 141, 142] + Array(repeating: 0, count: 14) + [40, 38, 36], "Watch", .watch)
+        XCTAssertEqual(AriaVitalsFusion.latestRun(readings, now: now).map(\.bpm), [40, 38, 36])
+    }
+
+    func testASampleAheadOfTheClockDoesNotHideTheCurrentRun() {
+        var readings = series([140, 141, 140, 40, 38], "Watch", .watch)
+        readings += series([36], "Watch", .watch, endingAgo: -25)
+        XCTAssertNotNil(AriaVitalsFusion.emergency(readings, ageYears: 40, sessionID: "s", now: now))
+        XCTAssertEqual(AriaVitalsFusion.status(readings, activity: .resting, now: now).chosen?.bpm, 36)
+    }
+
+    func testSourcesThatDifferFromEachOtherDoNotCountAsAgreeing() {
+        let readings = series([100], "Apple Watch", .watch) + series([91], "Ring", .ring) + series([109], "Band", .band)
+        XCTAssertEqual(AriaVitalsFusion.status(readings, activity: .moving, now: now).verdict, .disagree)
+    }
+
+    func testAChattySourceCannotPushAnotherOutOfTheBuffer() {
+        let watch = series([140, 141, 142], "Watch", .watch, endingAgo: 100)
+        let band = series(Array(repeating: 120, count: 10), "Band", .band)
+        let kept = AriaVitalsFusion.mergedLiveReadings(watch, incoming: band, limit: 5)
+        XCTAssertEqual(kept.filter { $0.sourceID == "Watch" }.count, 3)
+        XCTAssertEqual(kept.filter { $0.sourceID == "Band" }.count, 5)
+    }
 }

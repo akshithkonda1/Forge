@@ -88,6 +88,30 @@ final class TrainSleepUsableTests: XCTestCase {
         XCTAssertEqual(HealthKitManager.liveHeartRateBPM(from: [duringSet, morningResting], since: sessionStart, unit: unit), 131)
     }
 
+    func testTwoDevicesSavedByOneAppStayTwoSources() {
+        let start = Date()
+        let unit = HKUnit.count().unitDivided(by: .minute())
+        func sample(_ bpm: Double, device: String) -> HKQuantitySample {
+            HKQuantitySample(
+                type: HKQuantityType(.heartRate),
+                quantity: HKQuantity(unit: unit, doubleValue: bpm),
+                start: start,
+                end: start,
+                device: HKDevice(
+                    name: device, manufacturer: nil, model: nil, hardwareVersion: nil,
+                    firmwareVersion: nil, softwareVersion: nil, localIdentifier: nil, udiDeviceIdentifier: nil
+                ),
+                metadata: nil
+            )
+        }
+        let readings = HealthKitManager.heartReadings(
+            from: [sample(140, device: "Strap"), sample(40, device: "Ring")],
+            since: start,
+            unit: unit
+        )
+        XCTAssertEqual(Set(readings.map(\.sourceID)).count, 2)
+    }
+
     func testAddFeltSetDoesNotUndoScale() {
         let store = AppStore()
         store.workout.todayWorkout = samplePlan(sets: 3, weight: 100, duration: 30)
