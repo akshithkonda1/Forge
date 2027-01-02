@@ -32,6 +32,9 @@ final class AriaContextStore: ObservableObject {
     private var contextPersistWork: DispatchWorkItem?
     private var contextWritePending = false
     private var memoryWritePending = false
+    /// Bumped for every memory snapshot. A finished save clears the pending
+    /// flag only when it is still the latest snapshot.
+    private var memoryWriteGeneration: UInt64 = 0
     /// Last context snapshot queued for disk. Kept if a flush encode fails.
     private var lastGoodPendingContext: AriaContext?
     private static let contextPersistDebounce: TimeInterval = 0.05
@@ -150,6 +153,7 @@ final class AriaContextStore: ObservableObject {
             let compacted = AriaContextMemory.compact(memorySnapshot)
             _ = AriaContextMemoryStore.save(compacted)
         }
+        memoryWriteGeneration &+= 1
         memoryWritePending = false
     }
 
@@ -184,6 +188,7 @@ final class AriaContextStore: ObservableObject {
         contextPersistWork = nil
         contextWritePending = false
         memoryWritePending = false
+        memoryWriteGeneration &+= 1
         lastGoodPendingContext = nil
         contextWriteState.bump()
         launchPersistDeferred = false
@@ -1484,8 +1489,11 @@ final class AriaContextStore: ObservableObject {
             Self.noteContextWriteLandedForTests()
             #endif
             DispatchQueue.main.async { [weak self] in
-                self?.contextWritePending = false
-                self?.contextPersistWork = nil
+                // A newer persist owns the pending flag. An older completion
+                // must not make a background flush think nothing is waiting.
+                guard let self, state.isCurrent(generation) else { return }
+                self.contextWritePending = false
+                self.contextPersistWork = nil
             }
         }
         contextWritePending = true
@@ -1503,12 +1511,15 @@ final class AriaContextStore: ObservableObject {
 
     private func persistMemory() {
         let snap = memory
+        memoryWriteGeneration &+= 1
+        let generation = memoryWriteGeneration
         memoryWritePending = true
         memoryWriteQueue.async {
             let compacted = AriaContextMemory.compact(snap)
             _ = AriaContextMemoryStore.save(compacted)
             DispatchQueue.main.async { [weak self] in
-                self?.memoryWritePending = false
+                guard let self, self.memoryWriteGeneration == generation else { return }
+                self.memoryWritePending = false
             }
         }
     }
