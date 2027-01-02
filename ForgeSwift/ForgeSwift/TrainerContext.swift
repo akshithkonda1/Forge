@@ -5,7 +5,8 @@ import FoundationModels
 #endif
 
 enum TabItem: String, CaseIterable, Identifiable {
-    /// Order is visual nav order: Home · Train · Life · ARIA · Sleep · Stats · You
+    /// Every surface the shell can show. The tab bar holds `TabItem.shellTabs`
+    /// (Home · Train · ARIA · Life · Sleep); Stats and You open as covers.
     case home, workout, lifestyle, chat, sleep, progress, profile
     var id: String { rawValue }
     var label: String {

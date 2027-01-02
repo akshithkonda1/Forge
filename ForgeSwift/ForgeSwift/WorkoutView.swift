@@ -174,6 +174,14 @@ struct WorkoutIdleView: View {
 
     private var todayRow: some View {
         ForgePageHeader(title: "Train", accent: dayTone) {
+            // Stats left the tab bar; history, PRs and streaks open from here.
+            ForgeIconButton(
+                systemImage: TabItem.progress.systemImage,
+                accent: Color.steel,
+                accessibilityLabel: TabItem.progress.shortLabel
+            ) {
+                store.navigation.activeTab = .progress
+            }
             AriaTrainMuteButton()
         }
         .padding(.horizontal, ForgeLayout.screenInset)
