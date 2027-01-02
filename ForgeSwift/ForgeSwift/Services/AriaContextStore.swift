@@ -1574,13 +1574,22 @@ final class AriaContextStore: ObservableObject {
             let debounce: TimeInterval
             #if DEBUG
             debounce = Self.contextPersistDebounceForTests ?? Self.contextPersistDebounce
-            // Wait off the serial write queue. A held write must not block flush.
-            let work = DispatchWorkItem { [contextWriteQueue] in
-                Self.awaitContextWriteReleaseForTests(timeout: 5)
-                contextWriteQueue.async(execute: write)
+            Self.contextWriteHoldLock.lock()
+            let held = Self.contextWritesHeldForTests
+            Self.contextWriteHoldLock.unlock()
+            if held {
+                // Wait off the serial write queue. A held write must not block flush.
+                let work = DispatchWorkItem { [contextWriteQueue] in
+                    Self.awaitContextWriteReleaseForTests(timeout: 5)
+                    contextWriteQueue.async(execute: write)
+                }
+                contextPersistWork = work
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + debounce, execute: work)
+            } else {
+                let work = DispatchWorkItem(block: write)
+                contextPersistWork = work
+                contextWriteQueue.asyncAfter(deadline: .now() + debounce, execute: work)
             }
-            contextPersistWork = work
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + debounce, execute: work)
             #else
             let work = DispatchWorkItem(block: write)
             contextPersistWork = work
