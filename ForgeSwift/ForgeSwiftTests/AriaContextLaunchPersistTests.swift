@@ -32,6 +32,8 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         let aria = AriaContextStore.shared
         AriaContextStore.launchPersistSignalForTests = nil
         AriaContextStore.contextWriteLandedForTests = nil
+        AriaContextStore.memoryWriteLandedForTests = nil
+        AriaContextStore.contextPersistDebounceForTests = nil
         aria.context = savedContext
         aria.releaseLaunchPersistAfterFirstFrame()
         aria.flushPendingContextWrites()
@@ -107,6 +109,8 @@ final class AriaContextLaunchPersistTests: XCTestCase {
             } else {
                 unsetenv(envKey)
             }
+            AriaContextStore.contextPersistDebounceForTests = nil
+            AriaContextStore.memoryWriteLandedForTests = nil
             aria.context = savedContext
             aria.replaceMemory(savedMemory)
             aria.flushPendingContextWrites()
@@ -115,6 +119,7 @@ final class AriaContextLaunchPersistTests: XCTestCase {
             }
         }
         unsetenv(envKey)
+        AriaContextStore.contextPersistDebounceForTests = 1
 
         aria.releaseLaunchPersistAfterFirstFrame()
 
@@ -172,9 +177,12 @@ final class AriaContextLaunchPersistTests: XCTestCase {
     ) throws {
         let writeLanded = TestFlag()
         AriaContextStore.contextWriteLandedForTests = { writeLanded.set() }
+        let memoryLanded = DispatchSemaphore(value: 0)
+        AriaContextStore.memoryWriteLandedForTests = { memoryLanded.signal() }
+        pendingMemoryLanded = memoryLanded
         try persistSnapshot(aria, userId: userId, memoryText: memoryText, waitForWrite: false)
         drainMainCompletions()
-        waitUntilMemoryFileContains(memoryText, timeout: 0.03)
+        waitForMemorySaves(2)
         XCTAssertFalse(writeLanded.value, "The newer context write landed before the stale completion was checked")
         drainMainCompletions()
         XCTAssertFalse(writeLanded.value, "The newer context write finished before the background flush")
@@ -192,29 +200,32 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         var next = aria.context
         next.userId = userId
         aria.context = next
+        let landed = DispatchSemaphore(value: 0)
+        let memoryLanded = DispatchSemaphore(value: 0)
+        if waitForWrite {
+            AriaContextStore.contextWriteLandedForTests = { landed.signal() }
+            AriaContextStore.memoryWriteLandedForTests = { memoryLanded.signal() }
+        }
         aria.replaceMemory(AriaContextMemory.Snapshot(items: [
             AriaContextMemory.Item(text: memoryText, source: "test", domain: .goals),
         ]))
+        aria.persist()
         if waitForWrite {
-            let landed = DispatchSemaphore(value: 0)
-            AriaContextStore.contextWriteLandedForTests = { landed.signal() }
-            aria.persist()
             XCTAssertEqual(landed.wait(timeout: .now() + 2), .success, "The context write never landed")
-            waitUntilMemoryFileContains(memoryText, timeout: 1)
-        } else {
-            aria.persist()
+            waitForMemorySaves(2, semaphore: memoryLanded)
         }
     }
 
-    private func waitUntilMemoryFileContains(_ text: String, timeout: TimeInterval) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if AriaContextMemoryStore.load().items.contains(where: { $0.text == text }) {
-                return
-            }
-            Thread.sleep(forTimeInterval: 0.002)
+    private var pendingMemoryLanded: DispatchSemaphore?
+
+    private func waitForMemorySaves(_ count: Int, semaphore: DispatchSemaphore? = nil) {
+        guard let semaphore = semaphore ?? pendingMemoryLanded else {
+            XCTFail("The memory write hook was not installed")
+            return
         }
-        XCTFail("The memory file never stored \(text)")
+        for _ in 0..<count {
+            XCTAssertEqual(semaphore.wait(timeout: .now() + 2), .success, "The memory write never landed")
+        }
     }
 
     private func drainMainCompletions() {

@@ -67,6 +67,32 @@ final class AriaContextStore: ObservableObject {
         contextWriteTestHookLock.unlock()
         hook?()
     }
+
+    /// Nil keeps the production debounce. Tests can lengthen the window.
+    static var contextPersistDebounceForTests: TimeInterval?
+
+    /// The memory write queue calls this hook, and the test sets it from the main actor.
+    private static let memoryWriteTestHookLock = NSLock()
+    nonisolated(unsafe) private static var memoryWriteLandedHook: (() -> Void)?
+    static var memoryWriteLandedForTests: (() -> Void)? {
+        get {
+            memoryWriteTestHookLock.lock()
+            defer { memoryWriteTestHookLock.unlock() }
+            return memoryWriteLandedHook
+        }
+        set {
+            memoryWriteTestHookLock.lock()
+            memoryWriteLandedHook = newValue
+            memoryWriteTestHookLock.unlock()
+        }
+    }
+
+    static func noteMemoryWriteLandedForTests() {
+        memoryWriteTestHookLock.lock()
+        let hook = memoryWriteLandedHook
+        memoryWriteTestHookLock.unlock()
+        hook?()
+    }
     #endif
 
     private init() {
@@ -1504,7 +1530,13 @@ final class AriaContextStore: ObservableObject {
             contextPersistWork?.cancel()
             let work = DispatchWorkItem(block: write)
             contextPersistWork = work
-            contextWriteQueue.asyncAfter(deadline: .now() + Self.contextPersistDebounce, execute: work)
+            let debounce: TimeInterval
+            #if DEBUG
+            debounce = Self.contextPersistDebounceForTests ?? Self.contextPersistDebounce
+            #else
+            debounce = Self.contextPersistDebounce
+            #endif
+            contextWriteQueue.asyncAfter(deadline: .now() + debounce, execute: work)
         }
         persistMemory()
     }
@@ -1517,6 +1549,9 @@ final class AriaContextStore: ObservableObject {
         memoryWriteQueue.async {
             let compacted = AriaContextMemory.compact(snap)
             _ = AriaContextMemoryStore.save(compacted)
+            #if DEBUG
+            Self.noteMemoryWriteLandedForTests()
+            #endif
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.memoryWriteGeneration == generation else { return }
                 self.memoryWritePending = false
