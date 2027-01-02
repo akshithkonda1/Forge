@@ -419,6 +419,9 @@ final class AppStore: ObservableObject {
             UserDefaults.standard.set(true, forKey: Self.onboardedDefaultsKey)
         }
         AriaForgePrepHandoff.flushHandoff(onboarded: session.isAuthenticated)
+        if session.isAuthenticated, session.isOnboarded {
+            Task { await SiriRoutePickup.deliver(to: self) }
+        }
         if session.isAuthenticated {
             refreshTutorialOpeningFromProfile()
             // HealthKit ingest is @MainActor. Do not start it on this hop —

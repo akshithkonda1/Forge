@@ -89,6 +89,8 @@ struct SleepNightTab: View {
     @Binding var showPersonalization: Bool
     @State private var showSounds = false
     @State private var soundFilter: SoundLibraryFilter = .all
+    @State private var showTonightDetails = false
+    @State private var showMoreNight = false
 
     private var tonightDecision: SleepTonightDecision {
         SleepTonightDecision.from(store: store)
@@ -98,6 +100,10 @@ struct SleepNightTab: View {
         let softDay = store.health.readiness.overall < 60 || tonightDecision.softerWake
         return SleepBedtimeCoach.make(from: store.health.sleepData, lowEnergyDay: softDay)
     }
+
+    @EnvironmentObject var hkService: HealthKitSleepService
+
+    private var hkInBedActive: Bool { hkService.inBedStartedAt != nil }
 
     private func openSounds(_ filter: SoundLibraryFilter = .all) {
         soundFilter = filter
@@ -142,21 +148,55 @@ struct SleepNightTab: View {
                 if !store.sleepSurface.isPredictionReady {
                     SleepLearningCalibrationCard()
                 }
-                SleepTonightHero(coach: coach, decision: tonightDecision)
-                SleepTonightPrimaryNudge(decision: tonightDecision, onSounds: { openSounds(.all) })
-                SleepInBedCard()
-                SleepEveningStoryCard(store: store, coach: coach, decision: tonightDecision)
-                SleepWindDownRitual(coach: coach, onSounds: { openSounds(.sleep) })
-                SleepTonightSoundDock(
-                    onMore: { openSounds(.all) },
-                    onAppleMusic: { openSounds(.appleMusic) }
-                )
-                SleepMindfulnessCard(mode: .tonight, onOpenSounds: { openSounds(.mindfulness) })
-                askAriaButton
 
-                AISleepEnvironmentView()
-                SleepLastNightDetail()
-                ChronotypeBadge(onTap: { showPersonalization = true })
+                SleepNightFlagship()
+
+                SleepChapterHeader(
+                    eyebrow: "TONIGHT",
+                    lead: "Bedtime, then the wind-down if you want it."
+                )
+                SleepTonightHero(coach: coach, decision: tonightDecision)
+                if hkInBedActive {
+                    SleepInBedCard()
+                }
+                ForgeTextLink(
+                    title: "Wind-down, sounds, and in-bed",
+                    accent: .steel,
+                    expanded: showTonightDetails
+                ) {
+                    withForgeMotion(ForgeMotion.smooth) { showTonightDetails.toggle() }
+                }
+                if showTonightDetails {
+                    SleepTonightPrimaryNudge(decision: tonightDecision, onSounds: { openSounds(.all) })
+                    if !hkInBedActive {
+                        SleepInBedCard()
+                    }
+                    SleepEveningStoryCard(store: store, coach: coach, decision: tonightDecision)
+                    SleepWindDownRitual(coach: coach, onSounds: { openSounds(.sleep) })
+                    SleepTonightSoundDock(
+                        onMore: { openSounds(.all) },
+                        onAppleMusic: { openSounds(.appleMusic) }
+                    )
+                    SleepMindfulnessCard(mode: .tonight, onOpenSounds: { openSounds(.mindfulness) })
+                    askAriaButton
+                }
+
+                SleepChapterHeader(
+                    eyebrow: "MORE",
+                    lead: "Room, rhythm, and the longer notes."
+                )
+                ForgeTextLink(
+                    title: "Sleep details",
+                    accent: .steel,
+                    expanded: showMoreNight
+                ) {
+                    withForgeMotion(ForgeMotion.smooth) { showMoreNight.toggle() }
+                }
+                if showMoreNight {
+                    AISleepEnvironmentView()
+                    ChronotypeBadge(onTap: { showPersonalization = true })
+                    SleepLifestyleCaption()
+                }
             }
             .forgeScreenInsets(top: ForgeLayout.screenTop)
         }

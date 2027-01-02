@@ -5,12 +5,23 @@ struct SleepView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var hkService = HealthKitSleepService.shared
-    @State private var selectedTab: SleepTab = SleepTab.suggested(
+    @State private var storedTab: SleepTab = SleepTab.suggested(
         hour: Calendar.current.component(.hour, from: Date())
     )
     @State private var showSleepPersonalization = false
 
     @ObservedObject private var alarmStore = ForgeAlarmStore.shared
+
+    /// Show a waiting deep link's page from the first render. The environment
+    /// store isn't available in init; onAppear stores this page and clears it.
+    private var selectedTab: SleepTab {
+        get {
+            SleepTab.requested(by: store.navigation.pendingSleepTab) ?? storedTab
+        }
+        nonmutating set {
+            storedTab = newValue
+        }
+    }
 
     private var presence: SleepSurfacePresence { store.sleepSurface }
 
@@ -60,13 +71,8 @@ struct SleepView: View {
 
     private func consumePendingSleepTab() {
         guard let leaf = store.navigation.pendingSleepTab else { return }
-        switch leaf {
-        case "alarms", "wake":
-            selectedTab = .alarms
-        case "night", "tonight", "wind-down", "winddown":
-            selectedTab = .night
-        default:
-            break
+        if let tab = SleepTab.requested(by: leaf) {
+            storedTab = tab
         }
         store.navigation.pendingSleepTab = nil
     }
@@ -95,7 +101,10 @@ struct SleepView: View {
                     onTabSelect: { selectedTab = $0 }
                 )
 
-                TabView(selection: $selectedTab) {
+                TabView(selection: Binding(
+                    get: { selectedTab },
+                    set: { selectedTab = $0 }
+                )) {
                     SleepDayTab()
                         .environmentObject(hkService)
                         .refreshable { await pullFromAppleHealth() }

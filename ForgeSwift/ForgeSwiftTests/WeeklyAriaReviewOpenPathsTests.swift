@@ -97,6 +97,7 @@ final class WeeklyAriaReviewOpenPathsTests: XCTestCase {
 
     func testDeepLinkOpensTheSheetImmediatelyWithoutTheDelay() {
         let app = AppStore()
+        app.session.isAuthenticated = true
         XCTAssertFalse(WeeklyAriaReviewStore.shared.showSheet)
         _ = app.handleDeepLink(URL(string: "forge://aria/weekly")!)
         XCTAssertTrue(WeeklyAriaReviewStore.shared.showSheet, "No awaiting: the deep link must not wait")
@@ -106,6 +107,7 @@ final class WeeklyAriaReviewOpenPathsTests: XCTestCase {
         // ForgeSwiftApp's onReceive(openNotification) calls this exact URL.
         XCTAssertEqual(WeeklyAriaReviewStore.openNotification.rawValue, "forge.openWeeklyAria")
         let app = AppStore()
+        app.session.isAuthenticated = true
         _ = app.handleDeepLink(URL(string: "forge://aria/weekly")!)
         XCTAssertTrue(WeeklyAriaReviewStore.shared.showSheet)
     }
