@@ -104,7 +104,7 @@ struct ARIADashboardView: View {
     /// Label and percent on one line, the bar full-width beneath, so a long
     /// label ("Conditioning") never competes with a fixed-width column.
     private func shareRow(label: String, share: Double, tint: Color) -> some View {
-        let percent = Int((share * 100).rounded())
+        let percent = (share * 100).forgeRoundedInt
         return VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
             ForgeAdaptiveStack(spacing: ForgeLayout.pairGap, alignment: .firstTextBaseline) {
                 Text(label)

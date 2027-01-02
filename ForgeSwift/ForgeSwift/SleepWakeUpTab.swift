@@ -472,10 +472,11 @@ struct WakeUpTab: View {
     }
 
     private var coach: SleepWakeCoach {
-        SleepWakeCoach.make(
+        let lastNight = SleepData.lastNight(in: appStore.health.sleepData)
+        return SleepWakeCoach.make(
             alarms: store.alarms,
-            sleepScore: SleepData.lastNight(in: appStore.health.sleepData)?.score,
-            lastNightHours: SleepData.lastNight(in: appStore.health.sleepData)?.totalHours,
+            sleepScore: lastNight?.score,
+            lastNightHours: lastNight?.totalHours,
             smartWindowMinutes: store.next.map {
                 hkService.adaptiveSmartWakeMinutes(base: $0.smartWakeWindow, depth: store.sleeperDepth)
             }
@@ -895,7 +896,7 @@ struct VolumeRampPreview: View {
     }
 
     private var climbLabel: String {
-        curve == .instant ? "Immediate" : "\(Int(curve.rampSeconds.rounded()))s climb"
+        curve == .instant ? "Immediate" : "\(curve.rampSeconds.forgeRoundedInt)s climb"
     }
 
     var body: some View {

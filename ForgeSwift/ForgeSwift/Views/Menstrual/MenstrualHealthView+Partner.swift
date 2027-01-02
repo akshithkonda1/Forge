@@ -499,7 +499,7 @@ extension MenstrualHealthView {
         let heroColor = phaseColor(snap.phase)
         let name = cycleStore.partnerSettings.displayName
         let ringSize = ForgeLayout.scaledCap(partnerRingSize, base: 72)
-        let percent = Int((cycleProgress(snap) * 100).rounded())
+        let percent = (cycleProgress(snap) * 100).forgeRoundedInt
         return VStack(alignment: .leading, spacing: ForgeLayout.heroGap) {
             ForgeAdaptiveStack(spacing: ForgeLayout.rowGap) {
                 ForgeProgressRing(progress: percent, energy: heroColor, size: ringSize) {
@@ -514,7 +514,7 @@ extension MenstrualHealthView {
                     if let day = snap.dayInCycle {
                         parts.append("day \(day)")
                     }
-                    parts.append("\(Int(snap.confidence * 100)) percent confidence")
+                    parts.append("\((snap.confidence * 100).forgeTruncatedInt) percent confidence")
                     return parts.joined(separator: ", ")
                 }())
                 VStack(alignment: .leading, spacing: ForgeLayout.pairGap) {
@@ -525,7 +525,7 @@ extension MenstrualHealthView {
                         .foregroundColor(.textPrimary)
                         .forgeWrapping()
                     if let day = snap.dayInCycle {
-                        Text("Day \(day) · \(Int(snap.confidence * 100))% confidence")
+                        Text("Day \(day) · \((snap.confidence * 100).forgeTruncatedInt)% confidence")
                             .font(HomeType.body)
                             .foregroundColor(.textSecondary)
                             .forgeWrapping()

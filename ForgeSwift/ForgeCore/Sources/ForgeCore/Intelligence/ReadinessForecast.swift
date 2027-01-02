@@ -214,7 +214,7 @@ public enum ReadinessForecastEngine {
 
         // --- Carry-over: part of today's distance from your usual persists ---
         if knowsToday {
-            let impact = Int((-(1 - carryOver) * Double(current - baseline)).rounded())
+            let impact = (-(1 - carryOver) * Double(current - baseline)).forgeRoundedInt
             if abs(impact) >= 2 {
                 score += Double(impact)
                 if impact > 0 {

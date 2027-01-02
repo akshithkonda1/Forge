@@ -16,7 +16,7 @@ struct HydrationWidgetView: View {
             Gauge(value: snap.hydrationFraction) {
                 Image(systemName: "drop.fill")
             } currentValueLabel: {
-                Text("\(Int((snap.hydrationFraction * 100).rounded()))")
+                Text("\((snap.hydrationFraction * 100).forgeRoundedInt)")
                     .font(ForgeFont.sans(.caption2, weight: .bold))
             }
             .gaugeStyle(.accessoryCircularCapacity)
@@ -25,7 +25,7 @@ struct HydrationWidgetView: View {
         case .accessoryRectangular, .accessoryInline:
             HStack(spacing: 6) {
                 Image(systemName: "drop.fill")
-                Text("\(Int(snap.hydrationMl.rounded())) ml")
+                Text("\(snap.hydrationMl.forgeRoundedInt) ml")
                     .font(.caption.weight(.semibold))
             }
             .accessibilityElement(children: .ignore)
@@ -86,7 +86,7 @@ struct HydrationWidgetView: View {
                     .monospacedDigit()
                     .foregroundStyle(ForgePalette.textPrimary)
                     .contentTransition(.numericText())
-                Text("of \(format(snap.hydrationTargetMl)) · \(Int((snap.hydrationFraction * 100).rounded()))%")
+                Text("of \(format(snap.hydrationTargetMl)) · \((snap.hydrationFraction * 100).forgeRoundedInt)%")
                     .font(ForgeFont.sans(.caption))
                     .monospacedDigit()
                     .foregroundStyle(ForgePalette.textSecondary)
@@ -124,7 +124,7 @@ struct HydrationWidgetView: View {
     }
 
     private func format(_ ml: Double) -> String {
-        ml >= 1_000 ? String(format: "%.2f L", ml / 1_000) : "\(Int(ml.rounded())) ml"
+        ml >= 1_000 ? String(format: "%.2f L", ml / 1_000) : "\(ml.forgeRoundedInt) ml"
     }
 }
 

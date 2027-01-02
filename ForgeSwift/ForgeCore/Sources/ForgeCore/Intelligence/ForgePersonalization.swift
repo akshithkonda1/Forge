@@ -224,7 +224,7 @@ public enum ForgePersonalization: Sendable {
         case .imperial:
             let totalInches = cm / 2.54
             let feet = Int(totalInches / 12)
-            let inches = Int(totalInches.rounded()) % 12
+            let inches = totalInches.forgeRoundedInt % 12
             return "\(feet)'\(inches)\""
         }
     }

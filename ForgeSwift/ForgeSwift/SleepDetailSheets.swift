@@ -62,7 +62,7 @@ struct SleepPersonalizationSheet: View {
 
     private func scheduleGoalCard(_ goal: ScheduleGoal) -> some View {
         let target = ScheduleCorrector.clockLabel(goal.targetWakeHour)
-        let shift = Int(goal.maxShiftMinutesPerNight.rounded())
+        let shift = goal.maxShiftMinutesPerNight.forgeRoundedInt
         return VStack(alignment: .leading, spacing: ForgeLayout.blockGap) {
             ForgeCardHeader("WAKE TARGET", meta: target, metaColor: .ember, tint: .ember)
             Text("ARIA is ratcheting tonight's bedtime by up to \(shift) min per night toward waking at \(target).")

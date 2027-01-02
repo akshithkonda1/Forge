@@ -676,7 +676,7 @@ struct ClinicalDataNonPHIView: View {
     private func admitPickedPhoto(_ item: PhotosPickerItem) async {
 #if canImport(UIKit)
         guard let data = try? await item.loadTransferable(type: Data.self),
-              let image = UIImage(data: data) else {
+              let image = await Task.detached(priority: .userInitiated, operation: { UIImage(data: data) }).value else {
             bottleScan = MedicationBottleScan(
                 rawText: "",
                 tokensUsed: [],

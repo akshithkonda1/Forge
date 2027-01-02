@@ -105,7 +105,7 @@ struct WeekView: View {
                         isHapticFeedbackEnabled: true
                     )
                     .onChange(of: crownOffset) { _, newValue in
-                        let idx = min(max(0, Int(newValue.rounded())), scores.count - 1)
+                        let idx = min(max(0, newValue.forgeRoundedInt), scores.count - 1)
                         highlightedNight = idx
                     }
                     .onAppear {
@@ -172,7 +172,7 @@ struct WeekView: View {
                 tint: ForgePalette.success
             )
             tile(
-                value: "\(Int(health.mindfulMinutesToday.rounded()))",
+                value: "\(health.mindfulMinutesToday.forgeRoundedInt)",
                 label: "mindful min\ntoday",
                 tint: ForgePalette.aurora
             )
@@ -253,7 +253,7 @@ struct WeekView: View {
                                 .font(ForgeFont.sans(12, weight: .semibold))
                                 .foregroundStyle(ForgePalette.textPrimary)
                             Spacer(minLength: 0)
-                            Text("\(Int(night.deepMinutes.rounded()))m deep")
+                            Text("\(night.deepMinutes.forgeRoundedInt)m deep")
                                 .font(ForgeType.Compact.micro)
                                 .foregroundStyle(ForgePalette.indigo)
                         }

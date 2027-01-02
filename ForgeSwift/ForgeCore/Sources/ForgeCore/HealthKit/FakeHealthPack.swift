@@ -408,7 +408,7 @@ public struct FakeHealthPack: Sendable, Equatable {
                 guard !bases.isEmpty else { return baseBias(for: "balanced") }
                 let n = Double(bases.count)
                 func avg(_ pick: (PersonaBias) -> Int) -> Int {
-                    Int((Double(bases.map(pick).reduce(0, +)) / n).rounded())
+                    (Double(bases.map(pick).reduce(0, +)) / n).forgeRoundedInt
                 }
                 let avgHydration = bases.map(\.hydration).reduce(0, +) / n
                 return PersonaBias(
@@ -1145,7 +1145,7 @@ public struct FakeHealthPack: Sendable, Equatable {
         let deep = min(100, (night.deepMinutes / 90) * 100)
         let rem = min(100, (night.remMinutes / 90) * 100)
         let awakePenalty = min(20, night.awakeMinutes * 0.4)
-        return min(100, max(40, Int(((duration * 0.45) + (deep * 0.3) + (rem * 0.25) - awakePenalty).rounded())))
+        return min(100, max(40, ((duration * 0.45) + (deep * 0.3) + (rem * 0.25) - awakePenalty).forgeRoundedInt))
     }
 
     /// Maps felt string to a numeric energy anchor for calibration.

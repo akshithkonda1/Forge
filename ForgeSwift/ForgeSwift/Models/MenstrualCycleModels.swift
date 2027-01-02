@@ -618,7 +618,7 @@ struct CyclePredictiveForecast: Codable, Equatable {
     var isRemoteModel: Bool { source == "aria_core.predictive" }
 
     var confidencePercent: Int {
-        max(0, min(100, Int((confidenceScore * 100).rounded())))
+        max(0, min(100, (confidenceScore * 100).forgeRoundedInt))
     }
 
     var confidenceLabel: String {

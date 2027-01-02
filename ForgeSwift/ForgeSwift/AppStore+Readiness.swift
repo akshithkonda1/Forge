@@ -178,10 +178,10 @@ extension AppStore {
             updateMetrics(
                 steps: snapshot.steps,
                 activeCalories: snapshot.activeCalories,
-                hrv: snapshot.hrv.map { Int($0) },
+                hrv: snapshot.hrv.map { $0.forgeTruncatedInt },
                 restingHR: snapshot.restingHeartRate,
                 deepSleep: nil,
-                totalSleep: snapshot.sleepHours.map { Int($0 * 60) }
+                totalSleep: snapshot.sleepHours.map { ($0 * 60).forgeTruncatedInt }
             )
             if let weight = profile.userProfile.weight {
                 profile.userProfile.weight = weight
@@ -268,11 +268,11 @@ extension AppStore {
         }()
         let hrvBaseline: Int? = {
             if let personal = readinessHealthContext.hrvBaseline?.mean, personal > 0 {
-                return Int(personal.rounded())
+                return personal.forgeRoundedInt
             }
             guard let base = AriaContextStore.shared.lastObservedContext?.readiness.hrv30DayBaseline,
                   base > 0 else { return nil }
-            return Int(base)
+            return base.forgeTruncatedInt
         }()
         let cycleInput: PredictiveOrchestrationRequest.CycleInput? = {
             guard cycle.settings.enabled, cycle.settings.shareWithAria else { return nil }
@@ -308,7 +308,7 @@ extension AppStore {
             hrvMs: health.dailyMetrics.hrv,
             hrvBaselineMs: hrvBaseline,
             restingHr: health.dailyMetrics.restingHR,
-            restingHrBaseline: readinessHealthContext.restingHRBaseline.map { Int($0.mean.rounded()) },
+            restingHrBaseline: readinessHealthContext.restingHRBaseline.map { ($0.mean).forgeRoundedInt },
             todayStrain: todayStrain,
             plannedStrain: plannedStrain,
             acwr: loadPicture.acwr,
@@ -437,8 +437,8 @@ extension AppStore {
         var steps = health.dailyMetrics.steps
         var calories = health.dailyMetrics.activeCalories
         if let snapshot, snapshot.hasData {
-            if let hours = snapshot.sleepHours { sleep = Int(hours * 60) }
-            if let value = snapshot.hrv { hrv = Int(value) }
+            if let hours = snapshot.sleepHours { sleep = (hours * 60).forgeTruncatedInt }
+            if let value = snapshot.hrv { hrv = value.forgeTruncatedInt }
             if let value = snapshot.steps { steps = value }
             if let value = snapshot.activeCalories { calories = value }
         }
@@ -628,13 +628,13 @@ extension AppStore {
                     updateMetrics(
                         steps: snapshot.steps.flatMap { $0 > 0 ? $0 : nil },
                         activeCalories: snapshot.activeCalories.flatMap { $0 > 0 ? $0 : nil },
-                        hrv: snapshot.hrv.flatMap { $0 > 0 ? Int($0.rounded()) : nil },
+                        hrv: snapshot.hrv.flatMap { $0 > 0 ? ($0).forgeRoundedInt : nil },
                         restingHR: snapshot.restingHeartRate.flatMap { $0 > 0 ? $0 : nil },
                         deepSleep: nil,
-                        totalSleep: snapshot.sleepHours.flatMap { $0 > 0 ? Int(($0 * 60).rounded()) : nil }
+                        totalSleep: snapshot.sleepHours.flatMap { $0 > 0 ? ($0 * 60).forgeRoundedInt : nil }
                     )
                     if health.sleepData.isEmpty, let hours = snapshot.sleepHours, hours > 0 {
-                        let day = Self.isoDayStamp(Date())
+                        let day = ForgeDates.yyyyMMdd(from: Date())
                         health.sleepData = [
                             SleepData(
                                 date: day,
@@ -643,7 +643,7 @@ extension AppStore {
                                 remMinutes: 0,
                                 lightMinutes: 0,
                                 awakeMinutes: 0,
-                                score: Int(min(100, max(40, hours / 8 * 100)))
+                                score: min(100, max(40, hours / 8 * 100)).forgeTruncatedInt
                             )
                         ]
                     }
@@ -657,15 +657,6 @@ extension AppStore {
 
         lastAriaTurnHydrate = Date()
         AriaLiveGroundingHub.shared.publish(from: self, force: true)
-    }
-
-    private static func isoDayStamp(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .current
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
     }
 
     /// 30-day history and remote dashboard after Home is already on screen.
@@ -833,7 +824,7 @@ extension AppStore {
             }()
             let fingerprint = WorkoutHistoryDedupe.Fingerprint(
                 dayKey: WorkoutHistoryDedupe.dayKey(workout.startDate),
-                durationMinutes: max(1, Int((workout.duration / 60).rounded())),
+                durationMinutes: max(1, (workout.duration / 60).forgeRoundedInt),
                 name: name)
             if localFingerprints.contains(fingerprint) { continue }
             let record = WorkoutHistory(
@@ -841,7 +832,7 @@ extension AppStore {
                 date: date,
                 name: name,
                 type: type,
-                duration: max(1, Int((workout.duration / 60).rounded())),
+                duration: max(1, (workout.duration / 60).forgeRoundedInt),
                 volume: volume,
                 intensity: WorkoutIntensity(rawValue: intensityRaw ?? "") ?? .moderate
             )
@@ -949,8 +940,8 @@ extension AppStore {
             activeCalories: today.activeCalories,
             hrv: today.hrvMs,
             restingHR: today.restingHR,
-            deepSleep: Int(today.night.deepMinutes.rounded()),
-            totalSleep: Int(today.night.totalMinutes.rounded())
+            deepSleep: today.night.deepMinutes.forgeRoundedInt,
+            totalSleep: today.night.totalMinutes.forgeRoundedInt
         )
         let score = ReadinessCalculator.score(from: pack.readinessInputs)
         health.readiness = ReadinessData(
@@ -964,10 +955,10 @@ extension AppStore {
             SleepData(
                 date: day.isoDate,
                 totalHours: day.night.totalMinutes / 60,
-                deepMinutes: Int(day.night.deepMinutes.rounded()),
-                remMinutes: Int(day.night.remMinutes.rounded()),
-                lightMinutes: Int(day.night.coreMinutes.rounded()),
-                awakeMinutes: Int(day.night.awakeMinutes.rounded()),
+                deepMinutes: day.night.deepMinutes.forgeRoundedInt,
+                remMinutes: day.night.remMinutes.forgeRoundedInt,
+                lightMinutes: day.night.coreMinutes.forgeRoundedInt,
+                awakeMinutes: day.night.awakeMinutes.forgeRoundedInt,
                 score: day.sleepScore,
                 onset: day.night.start,
                 wake: day.night.end,
@@ -1049,11 +1040,11 @@ extension AppStore {
         }()
         let hrvBaseline: Int? = {
             if let personal = readinessHealthContext.hrvBaseline?.mean, personal > 0 {
-                return Int(personal.rounded())
+                return personal.forgeRoundedInt
             }
             guard let base = AriaContextStore.shared.lastObservedContext?.readiness.hrv30DayBaseline,
                   base > 0 else { return nil }
-            return Int(base)
+            return base.forgeTruncatedInt
         }()
         let luteal: Bool? = {
             let cycle = MenstrualHealthStore.shared
@@ -1066,7 +1057,7 @@ extension AppStore {
             hrvMs: health.dailyMetrics.hrv,
             hrvBaselineMs: hrvBaseline,
             restingHR: health.dailyMetrics.restingHR,
-            restingHRBaseline: readinessHealthContext.restingHRBaseline.map { Int($0.mean.rounded()) },
+            restingHRBaseline: readinessHealthContext.restingHRBaseline.map { ($0.mean).forgeRoundedInt },
             todayStrain: todayStrain,
             plannedStrain: plannedStrain,
             acwr: loadPicture.acwr,
@@ -1166,13 +1157,7 @@ extension AppStore {
             context: makeTrainerContext()
         )
         var workout = plan.workoutPlan
-        let dayKey: String = {
-            let f = DateFormatter()
-            f.calendar = Calendar.current.dayKeyCalendar
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.dateFormat = "yyyy-MM-dd"
-            return f.string(from: Date())
-        }()
+        let dayKey = ForgeDates.yyyyMMdd(from: Date())
         workout.id = "life-\(dayKey)-\(workout.name)"
         self.workout.todayWorkout = scaledWorkout(
             workout,
@@ -1196,13 +1181,7 @@ extension AppStore {
         }
         let plan = AriaPlanEngine.evaluate(input: input, context: makeTrainerContext(query: input))
         var workout = plan.workoutPlan
-        let dayKey: String = {
-            let f = DateFormatter()
-            f.calendar = Calendar.current.dayKeyCalendar
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.dateFormat = "yyyy-MM-dd"
-            return f.string(from: Date())
-        }()
+        let dayKey = ForgeDates.yyyyMMdd(from: Date())
         workout.id = "life-\(dayKey)-\(workout.name)"
         self.workout.todayWorkout = scaledWorkout(
             workout,
@@ -1578,7 +1557,7 @@ extension AppStore {
         // Only last night counts toward today. After a night without the
         // watch the newest entry can be days old, and that is not today's sleep.
         if let latest = health.sleepData.first, Self.isLastNight(latest) {
-            health.dailyMetrics.totalSleep = Int(latest.totalHours * 60)
+            health.dailyMetrics.totalSleep = (latest.totalHours * 60).forgeTruncatedInt
             health.dailyMetrics.deepSleep = latest.deepMinutes
             recalculateReadiness()
         } else {
@@ -1599,7 +1578,7 @@ extension AppStore {
         health.sleepData.insert(sleep, at: 0)
         
         // Update daily metrics
-        health.dailyMetrics.totalSleep = Int(sleep.totalHours * 60)
+        health.dailyMetrics.totalSleep = (sleep.totalHours * 60).forgeTruncatedInt
         health.dailyMetrics.deepSleep = sleep.deepMinutes
         
         // Recalculate readiness
@@ -1678,10 +1657,10 @@ struct PredictiveCoachPictureKey: Equatable {
             luteal = nil
         }
         let persona = QualityOfLifeLivingStore.loadPersonaForCoaching()
-        socialEnergy = Int((persona.socialEnergy0to10 ?? -1) * 10)
+        socialEnergy = ((persona.socialEnergy0to10 ?? -1) * 10).forgeTruncatedInt
         hobbies = (persona.hobbies ?? []).map(\.rawValue)
         peopleCount = PeopleDirectoryStore.load().coachingPeople.count
-        weeklyMood = Int((AriaKnowledgeLedgerStore.load().latestWeeklyMood() ?? -1) * 10)
+        weeklyMood = ((AriaKnowledgeLedgerStore.load().latestWeeklyMood() ?? -1) * 10).forgeTruncatedInt
     }
 }
 

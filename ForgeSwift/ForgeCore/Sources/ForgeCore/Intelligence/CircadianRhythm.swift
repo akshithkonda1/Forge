@@ -133,7 +133,7 @@ public enum CircadianRhythm {
         // worse than the population default.
         guard durations.count >= 5 else { return defaultSleepNeedHours }
 
-        let index = Int((Double(durations.count - 1) * 0.9).rounded())
+        let index = (Double(durations.count - 1) * 0.9).forgeRoundedInt
         let estimate = durations[min(index, durations.count - 1)]
         return min(max(estimate, minSleepNeedHours), maxSleepNeedHours)
     }

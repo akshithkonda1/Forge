@@ -21,7 +21,7 @@ struct HydrationCard: View {
 
     private var presets: [HydrationEngine.Preset] { HydrationEngine.presets }
     private var crownPreset: HydrationEngine.Preset {
-        let clamped = min(max(0, Int(crownIndex.rounded())), max(0, presets.count - 1))
+        let clamped = min(max(0, crownIndex.forgeRoundedInt), max(0, presets.count - 1))
         return presets[clamped]
     }
 
@@ -160,7 +160,7 @@ struct HydrationCard: View {
             }
 
             // Glass-by-glass visual pace strip
-            let targetCount = min(8, max(4, Int(HydrationEngine.glasses(fromMilliliters: hydration.targetMilliliters).rounded())))
+            let targetCount = min(8, max(4, (HydrationEngine.glasses(fromMilliliters: hydration.targetMilliliters)).forgeRoundedInt))
             let filledCount = min(targetCount, Int((fraction * Double(targetCount)).rounded(.down)))
             HStack(spacing: 3) {
                 ForEach(0..<targetCount, id: \.self) { index in
@@ -184,7 +184,7 @@ struct HydrationCard: View {
 
     private var headline: String {
         let glasses = HydrationEngine.glasses(fromMilliliters: hydration.consumedMilliliters)
-        return "\(Int(glasses.rounded())) of \(Int(HydrationEngine.glasses(fromMilliliters: hydration.targetMilliliters).rounded())) glasses"
+        return "\(glasses.forgeRoundedInt) of \((HydrationEngine.glasses(fromMilliliters: hydration.targetMilliliters)).forgeRoundedInt) glasses"
     }
 
     private var subhead: String {

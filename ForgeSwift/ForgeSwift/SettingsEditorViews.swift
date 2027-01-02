@@ -757,7 +757,7 @@ struct NutritionTargetsEditorView: View {
         steps = prefs.stepTarget.map(String.init) ?? ""
         sleepHours = prefs.sleepHoursTarget.map { String(format: "%.1f", $0) } ?? ""
         if let ml = prefs.hydrationTargetMl {
-            water = String(max(4, Int(HydrationEngine.glasses(fromMilliliters: ml).rounded())))
+            water = String(max(4, (HydrationEngine.glasses(fromMilliliters: ml)).forgeRoundedInt))
         } else {
             water = prefs.waterGlassesTarget.map(String.init) ?? ""
         }

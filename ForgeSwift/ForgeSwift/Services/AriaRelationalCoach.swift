@@ -91,7 +91,7 @@ enum AriaRelationalCoach {
         ]
         let ns = text as NSString
         for p in patterns {
-            if let regex = try? NSRegularExpression(pattern: p, options: .caseInsensitive),
+            if let regex = compiledNamePattern(p),
                let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
                match.numberOfRanges > 1 {
                 let r = match.range(at: 1)
@@ -108,6 +108,20 @@ enum AriaRelationalCoach {
             }
         }
         return nil
+    }
+
+    private static let namePatternLock = NSLock()
+    private static var compiledNamePatternCache: [String: NSRegularExpression] = [:]
+
+    private static func compiledNamePattern(_ pattern: String) -> NSRegularExpression? {
+        namePatternLock.lock()
+        defer { namePatternLock.unlock() }
+        if let cached = compiledNamePatternCache[pattern] { return cached }
+        guard let compiled = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
+            return nil
+        }
+        compiledNamePatternCache[pattern] = compiled
+        return compiled
     }
 
     // MARK: Soft setup from chat

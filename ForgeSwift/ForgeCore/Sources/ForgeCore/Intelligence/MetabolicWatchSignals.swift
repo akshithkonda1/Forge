@@ -88,7 +88,7 @@ public struct MetabolicWatchEstimate: Sendable, Equatable {
             signals.append(MetabolicWatchSignal(
                 id: "cardio-fitness",
                 title: "Cardio fitness",
-                line: "≈ \(Int(vo2.rounded())) — estimated by Apple Watch"
+                line: "≈ \(vo2.forgeRoundedInt) — estimated by Apple Watch"
             ))
         }
 
@@ -96,22 +96,22 @@ public struct MetabolicWatchEstimate: Sendable, Equatable {
             signals.append(MetabolicWatchSignal(
                 id: "resting-hr",
                 title: "Resting heart rate",
-                line: "\(Int(rhr.rounded())) bpm today — Apple Watch"
+                line: "\(rhr.forgeRoundedInt) bpm today — Apple Watch"
             ))
         }
 
         if let hrv = plausible(inputs.hrvMs, range: 5...300) {
             let line: String
             if let base = plausible(inputs.hrvBaselineMs, range: 5...300) {
-                line = "\(Int(hrv.rounded())) ms vs your recent \(Int(base.rounded())) ms — Apple Watch estimate"
+                line = "\(hrv.forgeRoundedInt) ms vs your recent \(base.forgeRoundedInt) ms — Apple Watch estimate"
             } else {
-                line = "\(Int(hrv.rounded())) ms today — Apple Watch"
+                line = "\(hrv.forgeRoundedInt) ms today — Apple Watch"
             }
             signals.append(MetabolicWatchSignal(id: "hrv", title: "Heart rate variability", line: line))
         }
 
-        let calories = inputs.activeCalories > 0 ? Int(inputs.activeCalories.rounded()) : nil
-        let minutes = inputs.exerciseMinutes > 0 ? Int(inputs.exerciseMinutes.rounded()) : nil
+        let calories = inputs.activeCalories > 0 ? inputs.activeCalories.forgeRoundedInt : nil
+        let minutes = inputs.exerciseMinutes > 0 ? inputs.exerciseMinutes.forgeRoundedInt : nil
         if calories != nil || minutes != nil {
             let bits = [
                 calories.map { "\($0) active calories" },

@@ -1,4 +1,5 @@
 import Foundation
+import ForgeCore
 
 /// Life → Optimize: how someone's life is right now, broken into areas, each
 /// with where they are and the one change that would help most. Built from
@@ -182,13 +183,13 @@ enum LifeBreakdown {
             )
         }
         let target = max(input.proteinTarget, 1)
-        var now = "\(Int(protein.rounded())) of \(target) g protein"
+        var now = "\(protein.forgeRoundedInt) of \(target) g protein"
         if let water = input.waterGlassesToday {
-            now += " · \(Int(water.rounded())) of \(input.waterTarget) glasses water"
+            now += " · \(water.forgeRoundedInt) of \(input.waterTarget) glasses water"
         }
         let expected = expectedShare(hour: input.hour)
         let proteinShare = protein / Double(target)
-        let gap = max(target - Int(protein.rounded()), 0)
+        let gap = max(target - protein.forgeRoundedInt, 0)
         let waterBehind = input.waterGlassesToday.map {
             $0 < Double(input.waterTarget) * expected
         } ?? false
@@ -217,7 +218,7 @@ enum LifeBreakdown {
                 change: "Wear your watch today so ARIA can read stress."
             )
         }
-        let now = "HRV \(Int(hrv.rounded())) ms"
+        let now = "HRV \(hrv.forgeRoundedInt) ms"
         if hrv < 30 {
             return LifeAreaRead(area: .stress, level: .focus, now: now + " · stress reads high",
                                 change: "Drop one commitment today and take a 10-minute walk outside.")

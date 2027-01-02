@@ -358,7 +358,7 @@ final class WorkoutActivityCoordinator: NSObject, WCSessionDelegate {
             comps?.queryItems = [
                 URLQueryItem(
                     name: "prompt",
-                    value: "I just finished a \(practice) session on my Watch (\(Int(minutes.rounded())) min). Help me carry that calm into the rest of today."
+                    value: "I just finished a \(practice) session on my Watch (\(minutes.forgeRoundedInt) min). Help me carry that calm into the rest of today."
                 )
             ]
             if let url = comps?.url {

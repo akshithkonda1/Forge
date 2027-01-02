@@ -514,7 +514,7 @@ struct MenstrualHealthView: View {
             }
 
             ForgeFlowLayout(spacing: FDS.Spacing.sm, lineSpacing: FDS.Spacing.xs) {
-                ForgeVibeChip(label: forecast?.confidenceLabel ?? "\(Int(snap.confidence * 100))% confidence", energy: heroColor)
+                ForgeVibeChip(label: forecast?.confidenceLabel ?? "\((snap.confidence * 100).forgeTruncatedInt)% confidence", energy: heroColor)
                 ForgeVibeChip(label: cycleStore.personalFocus.label, energy: .ember)
                 if snap.isCurrentlyBleeding {
                     ForgeVibeChip(label: "Bleeding today", energy: periodColor)
@@ -553,7 +553,7 @@ struct MenstrualHealthView: View {
                     ForgeStatTile(
                         label: "RHYTHM",
                         value: forecast.map { String(format: "%.0fd", $0.predictedCycleLength.rounded()) }
-                            ?? "\(Int(snap.cycleLengthMedian.rounded()))d",
+                            ?? "\(snap.cycleLengthMedian.forgeRoundedInt)d",
                         unit: forecast.map { String(format: "±%.0f", max(1, $0.cycleLengthCIDays.rounded())) },
                         energy: Color.steel
                     )

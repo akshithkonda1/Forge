@@ -181,10 +181,10 @@ public enum AriaHealthRiskMonitor {
                         kind: .restingHeartRateSpike,
                         severity: concern ? .concern : .watch,
                         title: concern ? "Resting heart rate is up" : "Resting heart rate a bit high",
-                        body: "Resting heart rate is \(Int(rhr.rounded())) vs a usual \(Int(base.rounded())). Load, heat, or being run-down can do that — I can't name which.",
-                        chatOpener: "My resting heart rate is \(Int(rhr.rounded())) versus a usual \(Int(base.rounded())). How should I train?",
+                        body: "Resting heart rate is \(rhr.forgeRoundedInt) vs a usual \(base.forgeRoundedInt). Load, heat, or being run-down can do that — I can't name which.",
+                        chatOpener: "My resting heart rate is \(rhr.forgeRoundedInt) versus a usual \(base.forgeRoundedInt). How should I train?",
                         coachLine: concern
-                            ? "Resting HR is \(Int(rhr.rounded())) against a baseline near \(Int(base.rounded())). That's a real gap. I'd skip intensity and see how sleep and how you feel look tonight."
+                            ? "Resting HR is \(rhr.forgeRoundedInt) against a baseline near \(base.forgeRoundedInt). That's a real gap. I'd skip intensity and see how sleep and how you feel look tonight."
                             : "Resting HR is a bit high versus your usual. Easy movement is fine; I'd keep the hard work for a better signal."
                     )
                 )
@@ -201,10 +201,10 @@ public enum AriaHealthRiskMonitor {
                         kind: .hrvDrop,
                         severity: concern ? .concern : .watch,
                         title: "HRV looks low",
-                        body: "HRV is \(Int(hrv.rounded())) ms versus a usual \(Int(base.rounded())) ms. That's a rest hint, not a diagnosis.",
-                        chatOpener: "My HRV dropped to \(Int(hrv.rounded())) ms from about \(Int(base.rounded())) ms. What should today look like?",
+                        body: "HRV is \(hrv.forgeRoundedInt) ms versus a usual \(base.forgeRoundedInt) ms. That's a rest hint, not a diagnosis.",
+                        chatOpener: "My HRV dropped to \(hrv.forgeRoundedInt) ms from about \(base.forgeRoundedInt) ms. What should today look like?",
                         coachLine: concern
-                            ? "HRV is well below your baseline (\(Int(hrv.rounded())) vs \(Int(base.rounded())) ms). I'd treat today as restore: walk, food, earlier night — not a PR."
+                            ? "HRV is well below your baseline (\(hrv.forgeRoundedInt) vs \(base.forgeRoundedInt) ms). I'd treat today as restore: walk, food, earlier night — not a PR."
                             : "HRV is softer than your usual. A lighter day protects tomorrow better than pushing through."
                     )
                 )

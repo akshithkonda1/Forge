@@ -1,4 +1,5 @@
 import Foundation
+import ForgeCore
 
 /// ARIA coaching domain for sexual health and contraception.
 /// Responses are grounded in reproductive biology and physiology.
@@ -92,7 +93,7 @@ enum SexualHealthCoach {
         Current phase: \(snapshot.phase.label)
         Day in cycle: \(snapshot.dayInCycle.map(String.init) ?? "unknown")
         Next fertile window (next period window): \(nextWindow)
-        Overall confidence: \(Int(snapshot.confidence * 100))%
+        Overall confidence: \((snapshot.confidence * 100).forgeTruncatedInt)%
         Ovulation method: \(snapshot.ovulationMethod ?? "calendar fallback")
         Accuracy grade: \(snapshot.accuracyGrade)
 

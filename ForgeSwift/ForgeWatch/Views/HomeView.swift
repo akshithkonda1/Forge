@@ -154,10 +154,10 @@ struct HomeView: View {
 
     private var vitalsTriadStrip: some View {
         let hrvDelta = health.hrvRecentMs.flatMap { recent in
-            health.hrvBaselineMs.map { Int((recent - $0).rounded()) }
+            health.hrvBaselineMs.map { (recent - $0).forgeRoundedInt }
         }
         let rhrDelta = health.restingHeartRate.flatMap { current in
-            health.restingHeartRateBaseline.map { Int((current - $0).rounded()) }
+            health.restingHeartRateBaseline.map { (current - $0).forgeRoundedInt }
         }
         return HStack(spacing: ForgeDS.Spacing.xs) {
             vitalCapsule(
@@ -171,7 +171,7 @@ struct HomeView: View {
 
             vitalCapsule(
                 label: "HRV",
-                value: health.hrvRecentMs.map { "\(Int($0.rounded()))" } ?? "–",
+                value: health.hrvRecentMs.map { "\(($0).forgeRoundedInt)" } ?? "–",
                 unit: health.hrvRecentMs != nil ? "ms" : nil,
                 sublabel: hrvDelta.map { $0 >= 0 ? "+\($0)" : "\($0)" },
                 tint: ForgePalette.aurora
@@ -181,7 +181,7 @@ struct HomeView: View {
 
             vitalCapsule(
                 label: "RHR",
-                value: health.restingHeartRate.map { "\(Int($0.rounded()))" } ?? "–",
+                value: health.restingHeartRate.map { "\(($0).forgeRoundedInt)" } ?? "–",
                 unit: health.restingHeartRate != nil ? "bpm" : nil,
                 sublabel: rhrDelta.map { $0 >= 0 ? "+\($0)" : "\($0)" },
                 tint: ForgePalette.ember
@@ -470,7 +470,7 @@ struct HomeView: View {
 
     /// Consistency framed as accumulated benefit — never a streak to break.
     private var consistencyLine: String {
-        let minutes = Int(health.mindfulMinutesToday.rounded())
+        let minutes = health.mindfulMinutesToday.forgeRoundedInt
         if minutes > 0 {
             return "\(minutes) mindful min today — it all compounds."
         }
