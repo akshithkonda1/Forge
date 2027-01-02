@@ -9,15 +9,36 @@ import ForgeCore
 @MainActor
 final class AriaContextLaunchPersistTests: XCTestCase {
     private let contextKey = "forge.aria.userContext" // gitleaks:allow — UserDefaults key name, not a credential
+    private let userIdKey = "forge.aria.userId" // gitleaks:allow — UserDefaults key name, not a credential
+    private let continuityKey = "forge.health.continuity.v1" // gitleaks:allow — UserDefaults key name, not a credential
     private var savedContext: AriaContext!
     private var savedData: Data?
+    private var savedMemory: AriaContextMemory.Snapshot!
+    private var savedUserId: String?
+    private var savedContinuity: Any?
+    private var savedDreamJournal: Any?
+    private var savedLedger: Any?
+    private var savedInsight: String?
+    private var savedObserved: ARIAContextPayload?
+    private var savedStory: DailyStoryPayload?
+    private var savedScout: HealthScoutReport?
     private var events: [String] = []
 
     override func setUp() {
         super.setUp()
         let aria = AriaContextStore.shared
+        let defaults = UserDefaults.standard
         savedContext = aria.context
-        savedData = UserDefaults.standard.data(forKey: contextKey)
+        savedData = defaults.data(forKey: contextKey)
+        savedMemory = aria.memory
+        savedUserId = defaults.string(forKey: userIdKey)
+        savedContinuity = defaults.object(forKey: continuityKey)
+        savedDreamJournal = defaults.object(forKey: AriaDreamJournal.storageKey)
+        savedLedger = defaults.object(forKey: AriaKnowledgeLedgerStore.defaultsKey)
+        savedInsight = aria.lastProactiveInsight
+        savedObserved = aria.lastObservedContext
+        savedStory = aria.lastDailyStory
+        savedScout = aria.lastHealthScout
         events = []
         aria.resetLaunchPersistDeferralForTests()
         AriaContextStore.launchPersistSignalForTests = { [weak self] in
@@ -29,24 +50,46 @@ final class AriaContextLaunchPersistTests: XCTestCase {
     }
 
     override func tearDown() {
+        NSLog("[STALEGATE] before tearDown")
+        restoreSharedLaunchPersistState()
+        NSLog("[STALEGATE] after tearDown")
+        super.tearDown()
+    }
+
+    /// Safe to call from both the test `defer` and `tearDown`. A failed
+    /// assertion with `continueAfterFailure = false` can skip the `defer`.
+    private func restoreSharedLaunchPersistState() {
         let aria = AriaContextStore.shared
+        let defaults = UserDefaults.standard
         AriaContextStore.launchPersistSignalForTests = nil
         AriaContextStore.contextWriteLandedForTests = nil
         AriaContextStore.memoryWriteLandedForTests = nil
         AriaContextStore.contextPersistDebounceForTests = nil
         AriaContextStore.forceAsyncContextPersistForTests = false
         AriaContextStore.releaseContextWritesForTests()
-        NSLog("[STALEGATE] before tearDown")
         aria.context = savedContext
+        aria.replaceMemory(savedMemory)
+        aria.restoreErasedSessionStateForTests(
+            insight: savedInsight,
+            observed: savedObserved,
+            story: savedStory,
+            scout: savedScout
+        )
         aria.releaseLaunchPersistAfterFirstFrame()
         aria.flushPendingContextWrites()
         if let savedData {
-            UserDefaults.standard.set(savedData, forKey: contextKey)
+            defaults.set(savedData, forKey: contextKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: contextKey)
+            defaults.removeObject(forKey: contextKey)
         }
-        NSLog("[STALEGATE] after tearDown")
-        super.tearDown()
+        if let savedUserId {
+            defaults.set(savedUserId, forKey: userIdKey)
+        } else {
+            defaults.removeObject(forKey: userIdKey)
+        }
+        restoreDefault(savedContinuity, forKey: continuityKey, defaults: defaults)
+        restoreDefault(savedDreamJournal, forKey: AriaDreamJournal.storageKey, defaults: defaults)
+        restoreDefault(savedLedger, forKey: AriaKnowledgeLedgerStore.defaultsKey, defaults: defaults)
     }
 
     func testConfigureDefersWriteUntilFirstFrameSignal() throws {
@@ -103,38 +146,9 @@ final class AriaContextLaunchPersistTests: XCTestCase {
     func testStaleCompletionKeepsNewerPersistPendingAcrossFlushAndErase() throws {
         continueAfterFailure = false
         let aria = AriaContextStore.shared
-        let defaults = UserDefaults.standard
-        let savedMemory = aria.memory
-        let savedUserId = defaults.string(forKey: "forge.aria.userId")
-        let continuityKey = "forge.health.continuity.v1" // gitleaks:allow — UserDefaults key name, not a credential
-        let savedContinuity = defaults.object(forKey: continuityKey)
-        let savedDreamJournal = defaults.object(forKey: AriaDreamJournal.storageKey)
-        let savedLedger = defaults.object(forKey: AriaKnowledgeLedgerStore.defaultsKey)
-        let savedInsight = aria.lastProactiveInsight
-        let savedObserved = aria.lastObservedContext
-        let savedStory = aria.lastDailyStory
-        let savedScout = aria.lastHealthScout
         defer {
             NSLog("[STALEGATE] before defer")
-            AriaContextStore.forceAsyncContextPersistForTests = false
-            AriaContextStore.contextPersistDebounceForTests = nil
-            AriaContextStore.releaseContextWritesForTests()
-            AriaContextStore.memoryWriteLandedForTests = nil
-            aria.context = savedContext
-            aria.replaceMemory(savedMemory)
-            aria.restoreErasedSessionStateForTests(
-                insight: savedInsight,
-                observed: savedObserved,
-                story: savedStory,
-                scout: savedScout
-            )
-            aria.flushPendingContextWrites()
-            if let savedUserId {
-                defaults.set(savedUserId, forKey: "forge.aria.userId")
-            }
-            restoreDefault(savedContinuity, forKey: continuityKey, defaults: defaults)
-            restoreDefault(savedDreamJournal, forKey: AriaDreamJournal.storageKey, defaults: defaults)
-            restoreDefault(savedLedger, forKey: AriaKnowledgeLedgerStore.defaultsKey, defaults: defaults)
+            restoreSharedLaunchPersistState()
             NSLog("[STALEGATE] after defer")
         }
         AriaContextStore.forceAsyncContextPersistForTests = true
@@ -214,7 +228,6 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         drainMainCompletions()
         waitForMemorySaves(2)
         XCTAssertFalse(writeLanded.value, "test setup: newer write was not held by the gate")
-        XCTAssertFalse(writeLanded.value, "The newer context write landed before the stale completion was checked")
         XCTAssertTrue(
             aria.contextWritePendingForTests,
             "The stale completion must not clear the newer pending flag"
@@ -226,6 +239,16 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         XCTAssertEqual(beforeDecoded.userId, staleContext.userId, "The held write must leave the older snapshot on disk")
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
         try assertDisk(userId: userId, memoryText: memoryText, message)
+
+        let releasedWrite = TestFlag()
+        AriaContextStore.contextWriteLandedForTests = { releasedWrite.set() }
+        AriaContextStore.releaseContextWritesForTests()
+        waitForReleasedContextWrite(releasedWrite)
+        try assertDisk(
+            userId: userId,
+            memoryText: memoryText,
+            "A released context write must leave the newer snapshot on disk"
+        )
     }
 
     private func persistSnapshot(
@@ -267,6 +290,16 @@ final class AriaContextLaunchPersistTests: XCTestCase {
 
     private func drainMainCompletions() {
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+
+    /// The held write may be dropped as stale after flush, so the landed hook
+    /// is not required. The bound still gives a late write time to finish
+    /// before the disk check.
+    private func waitForReleasedContextWrite(_ landed: TestFlag) {
+        let deadline = Date().addingTimeInterval(2)
+        while !landed.value, Date() < deadline {
+            drainMainCompletions()
+        }
     }
 
     private func restoreDefault(_ value: Any?, forKey key: String, defaults: UserDefaults) {
