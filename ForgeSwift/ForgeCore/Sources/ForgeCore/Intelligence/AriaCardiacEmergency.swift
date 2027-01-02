@@ -239,6 +239,9 @@ public enum AriaWorkoutCardiacSafety {
         sessionID: String = "session",
         now: Date = Date()
     ) -> AriaCardiacEmergency? {
+        // A zero is the sensor losing the pulse, not a heart rate. Dropping it
+        // here covers every check below the same way.
+        let history = history.filter { $0 > 0 }
         guard AriaCardiacFreshness.isFresh(sampledAt, now: now, maxAge: AriaCardiacFreshness.liveMaxAge) else {
             return nil
         }

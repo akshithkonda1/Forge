@@ -19,6 +19,8 @@ struct ActiveWorkoutView: View {
     @State private var heartRateIsLive = false
     @State private var peakHR:         Int    = 72
     @State private var hrHistory:      [Int]  = []
+    @State private var liveReadings:   [AriaHeartReading] = []
+    @State private var shownReadingAt: Date?
     @State private var estimatedCals:  Double = 0
 
     // Rest
@@ -1282,36 +1284,49 @@ struct ActiveWorkoutView: View {
         // usually a resting reading and would be coached on as workout HR.
         let liveSince = sessionStartedAt.addingTimeInterval(-60)
         Task {
-            if let bpm = await HealthKitManager.shared.latestHeartRateBPM(since: liveSince) {
-                applyLiveHeartRate(bpm, warn: false)
-            }
-            HealthKitManager.shared.startLiveHeartRateUpdates(since: liveSince) { bpm in
+            // The stream's first batch holds everything since `liveSince`, so
+            // there is no separate seed that could skip the source choice.
+            HealthKitManager.shared.startLiveHeartRateUpdates(since: liveSince) { readings in
                 Task { @MainActor in
-                    applyLiveHeartRate(bpm, warn: true)
+                    applyLiveReadings(readings)
                 }
             }
         }
     }
 
-    private func applyLiveHeartRate(_ bpm: Int, warn: Bool) {
+    private func applyLiveHeartRate(_ bpm: Int) {
         guard store.workout.isWorkoutActive, WorkoutCardiacSession.current() != nil else { return }
         liveHeartRate = bpm
         heartRateIsLive = true
         simulatedHR = bpm
         hrHistory.append(bpm)
         if bpm > peakHR { peakHR = bpm }
-        if warn, bpm >= 175, !didWarnHR {
+        if bpm >= 175, !didWarnHR {
             didWarnHR = true
             voiceCoach.announceHRWarning(hr: bpm)
         }
-        if warn {
-            AriaCardiacEmergencyCoordinator.considerWorkoutHistory(
-                hrHistory,
-                ageYears: store.profile.userProfile.age,
-                source: "iphone-workout",
-                sessionID: WorkoutCardiacSession.current() ?? "",
-                store: store
-            )
+    }
+
+    private func applyLiveReadings(_ readings: [AriaHeartReading]) {
+        guard store.workout.isWorkoutActive, let sessionID = WorkoutCardiacSession.current() else { return }
+        liveReadings = AriaVitalsFusion.mergedLiveReadings(
+            liveReadings,
+            incoming: readings,
+            limit: AriaVitalsFusion.workoutReadingLimit
+        )
+        AriaCardiacEmergencyCoordinator.considerWorkoutReadings(
+            liveReadings,
+            ageYears: store.profile.userProfile.age,
+            sessionID: sessionID,
+            store: store
+        )
+        // Show and coach on the reading that fits a workout, not just the newest.
+        // A batch from another source must not count the same reading again.
+        if let chosen = AriaVitalsFusion.status(liveReadings, activity: .hardExercise).chosen,
+           chosen.bpm > 30, chosen.bpm < 230,
+           shownReadingAt.map({ chosen.at > $0 }) ?? true {
+            shownReadingAt = chosen.at
+            applyLiveHeartRate(chosen.bpm)
         }
     }
 
