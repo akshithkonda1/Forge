@@ -71,6 +71,9 @@ final class AriaContextStore: ObservableObject {
     /// Nil keeps the production debounce. Tests can lengthen the window.
     static var contextPersistDebounceForTests: TimeInterval?
 
+    /// When true, `persist()` uses the debounced write even in the XCTest host.
+    static var forceAsyncContextPersistForTests = false
+
     /// The memory write queue calls this hook, and the test sets it from the main actor.
     private static let memoryWriteTestHookLock = NSLock()
     nonisolated(unsafe) private static var memoryWriteLandedHook: (() -> Void)?
@@ -1566,7 +1569,13 @@ final class AriaContextStore: ObservableObject {
             }
         }
         contextWritePending = true
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+        let syncForTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        #if DEBUG
+        let forceAsync = Self.forceAsyncContextPersistForTests
+        #else
+        let forceAsync = false
+        #endif
+        if syncForTestHost && !forceAsync {
             contextWriteQueue.sync(execute: write)
             contextWritePending = false
         } else {

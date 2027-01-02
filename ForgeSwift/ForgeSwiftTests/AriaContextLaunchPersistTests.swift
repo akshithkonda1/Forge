@@ -34,7 +34,9 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         AriaContextStore.contextWriteLandedForTests = nil
         AriaContextStore.memoryWriteLandedForTests = nil
         AriaContextStore.contextPersistDebounceForTests = nil
+        AriaContextStore.forceAsyncContextPersistForTests = false
         AriaContextStore.releaseContextWritesForTests()
+        NSLog("[STALEGATE] before tearDown")
         aria.context = savedContext
         aria.releaseLaunchPersistAfterFirstFrame()
         aria.flushPendingContextWrites()
@@ -43,6 +45,7 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         } else {
             UserDefaults.standard.removeObject(forKey: contextKey)
         }
+        NSLog("[STALEGATE] after tearDown")
         super.tearDown()
     }
 
@@ -95,10 +98,10 @@ final class AriaContextLaunchPersistTests: XCTestCase {
     /// erase must be dropped for the same reason.
     ///
     /// The test host normally writes context synchronously and clears the
-    /// pending flag before `persist()` returns. Clearing
-    /// `XCTestConfigurationFilePath` for this test uses the production
-    /// debounce path, where that flag stays set until the save completes.
+    /// pending flag before `persist()` returns. `forceAsyncContextPersistForTests`
+    /// selects the debounced path, where that flag stays set until the save completes.
     func testStaleCompletionKeepsNewerPersistPendingAcrossFlushAndErase() throws {
+        continueAfterFailure = false
         let aria = AriaContextStore.shared
         let defaults = UserDefaults.standard
         let savedMemory = aria.memory
@@ -111,14 +114,9 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         let savedObserved = aria.lastObservedContext
         let savedStory = aria.lastDailyStory
         let savedScout = aria.lastHealthScout
-        let envKey = "XCTestConfigurationFilePath"
-        let savedEnv = getenv(envKey).map { String(cString: $0) }
         defer {
-            if let savedEnv {
-                setenv(envKey, savedEnv, 1)
-            } else {
-                unsetenv(envKey)
-            }
+            NSLog("[STALEGATE] before defer")
+            AriaContextStore.forceAsyncContextPersistForTests = false
             AriaContextStore.contextPersistDebounceForTests = nil
             AriaContextStore.releaseContextWritesForTests()
             AriaContextStore.memoryWriteLandedForTests = nil
@@ -137,8 +135,9 @@ final class AriaContextLaunchPersistTests: XCTestCase {
             restoreDefault(savedContinuity, forKey: continuityKey, defaults: defaults)
             restoreDefault(savedDreamJournal, forKey: AriaDreamJournal.storageKey, defaults: defaults)
             restoreDefault(savedLedger, forKey: AriaKnowledgeLedgerStore.defaultsKey, defaults: defaults)
+            NSLog("[STALEGATE] after defer")
         }
-        unsetenv(envKey)
+        AriaContextStore.forceAsyncContextPersistForTests = true
 
         aria.releaseLaunchPersistAfterFirstFrame()
 
@@ -159,6 +158,7 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         )
 
         let flushedId = "stale-flush-\(UUID().uuidString)"
+        NSLog("[STALEGATE] before round two")
         try persistSnapshot(aria, userId: olderId, memoryText: olderMemory, waitForWrite: true)
         aria.flushPendingContextWrites()
         try persistNewerThenFlush(
@@ -169,9 +169,12 @@ final class AriaContextLaunchPersistTests: XCTestCase {
             staleMemory: olderMemory,
             message: "A completion from before the flush must not clear the pending flag"
         )
+        NSLog("[STALEGATE] after round two")
 
         try persistSnapshot(aria, userId: olderId, memoryText: olderMemory, waitForWrite: true)
+        NSLog("[STALEGATE] before eraseForAccountDeletion")
         aria.eraseForAccountDeletion()
+        NSLog("[STALEGATE] after eraseForAccountDeletion")
         let erasedId = aria.context.userId
         let writeLanded = TestFlag()
         AriaContextStore.contextWriteLandedForTests = { writeLanded.set() }
