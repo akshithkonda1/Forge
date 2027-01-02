@@ -467,6 +467,7 @@
 		1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST01F00000000000000A /* SleepWakeEngineTests.swift */; };
 		D55809BCAEC424D04D4AA923 /* HealthTodayCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */; };
 		80EE2192F28A6D8A7E95FA41 /* HealthKitMealHydrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0260B6F8571A163095C3C74 /* HealthKitMealHydrationTests.swift */; };
+		29C5F3E6AAB283CA51E2D864 /* AriaContextLaunchPersistTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D7EBBE0032D6137BD3EE35 /* AriaContextLaunchPersistTests.swift */; };
 		FC645D4F82EB9EB683B0BA60 /* SleepIngestStartTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373CE8327359DA4B427AD21A /* SleepIngestStartTests.swift */; };
 		B35E3D5DC08728183D488DDE /* WorkoutStreakDayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7811B8A3F4467C6A1D97F0B5 /* WorkoutStreakDayTests.swift */; };
 		F989A0B1FD1707AA9505154D /* AccountKeptCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */; };
@@ -762,6 +763,7 @@
 		1TEST01F00000000000000A /* SleepWakeEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeEngineTests.swift; sourceTree = "<group>"; };
 		59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthTodayCacheTests.swift; sourceTree = "<group>"; };
 		E0260B6F8571A163095C3C74 /* HealthKitMealHydrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitMealHydrationTests.swift; sourceTree = "<group>"; };
+		95D7EBBE0032D6137BD3EE35 /* AriaContextLaunchPersistTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaContextLaunchPersistTests.swift; sourceTree = "<group>"; };
 		373CE8327359DA4B427AD21A /* SleepIngestStartTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepIngestStartTests.swift; sourceTree = "<group>"; };
 		7811B8A3F4467C6A1D97F0B5 /* WorkoutStreakDayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStreakDayTests.swift; sourceTree = "<group>"; };
 		3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountKeptCopyTests.swift; sourceTree = "<group>"; };
@@ -1760,6 +1762,7 @@
 				1TEST01F00000000000000A /* SleepWakeEngineTests.swift */,
 				59466A39560FD2C7693D644A /* HealthTodayCacheTests.swift */,
 				E0260B6F8571A163095C3C74 /* HealthKitMealHydrationTests.swift */,
+				95D7EBBE0032D6137BD3EE35 /* AriaContextLaunchPersistTests.swift */,
 				373CE8327359DA4B427AD21A /* SleepIngestStartTests.swift */,
 				7811B8A3F4467C6A1D97F0B5 /* WorkoutStreakDayTests.swift */,
 				3D157BDB49B13686D13C3EB6 /* AccountKeptCopyTests.swift */,
@@ -2594,6 +2597,7 @@
 				1TEST02000000000000000A /* SleepWakeEngineTests.swift in Sources */,
 				D55809BCAEC424D04D4AA923 /* HealthTodayCacheTests.swift in Sources */,
 				80EE2192F28A6D8A7E95FA41 /* HealthKitMealHydrationTests.swift in Sources */,
+				29C5F3E6AAB283CA51E2D864 /* AriaContextLaunchPersistTests.swift in Sources */,
 				FC645D4F82EB9EB683B0BA60 /* SleepIngestStartTests.swift in Sources */,
 				B35E3D5DC08728183D488DDE /* WorkoutStreakDayTests.swift in Sources */,
 				F989A0B1FD1707AA9505154D /* AccountKeptCopyTests.swift in Sources */,

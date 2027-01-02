@@ -98,6 +98,7 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            AriaContextStore.shared.releaseLaunchPersistAfterFirstFrame()
             if leftoverPrep {
                 revealRoot = true
                 mountHome = true
