@@ -11,6 +11,7 @@ struct ForgeTutorialCoach: View {
     @ObservedObject private var ariaService = AriaService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var appeared = false
 
     private var state: ForgeTutorial.State { store.session.mosaicTutorial }
@@ -36,12 +37,16 @@ struct ForgeTutorialCoach: View {
                     .accessibilityHint("Leaves the tour. You can replay it in Settings.")
                 }
 
-                if typeSize.isAccessibilitySize {
-                    // Big text scrolls inside the card, so the screen behind stays usable.
-                    ScrollView { textBlock }
-                        .frame(maxHeight: ForgeLayout.tourTextMaxHeight)
+                if scrollsChapterBody {
+                    // Big text and landscape scroll inside the card, so Next stays
+                    // on screen and the page behind stays usable.
+                    ScrollView {
+                        chapterBody
+                    }
+                    .id(beat)
+                    .frame(maxHeight: chapterBodyMaxHeight)
                 } else {
-                    textBlock
+                    chapterBody
                 }
 
                 ForgePrimaryButton(
@@ -61,6 +66,7 @@ struct ForgeTutorialCoach: View {
             )
             .padding(.horizontal, HomeMetrics.inset)
             .padding(.bottom, FDS.Spacing.sm)
+            .frame(maxHeight: compactCardMaxHeight, alignment: .bottom)
             .opacity(appeared || reduceMotion ? 1 : 0)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Forge tour. \(beat.title). \(coachLine)")
@@ -76,8 +82,33 @@ struct ForgeTutorialCoach: View {
         }
     }
 
+    private var chapterBody: some View {
+        VStack(alignment: .leading, spacing: FDS.Spacing.sm) {
+            ForgeTourPagePreview(beat: beat)
+            textBlock
+        }
+    }
+
+    private var scrollsChapterBody: Bool {
+        typeSize.isAccessibilitySize || verticalSizeClass == .compact
+    }
+
+    private var chapterBodyMaxHeight: CGFloat {
+        verticalSizeClass == .compact
+            ? ForgeLayout.tourCompactBodyMaxHeight
+            : ForgeLayout.tourTextMaxHeight
+    }
+
+    private var compactCardMaxHeight: CGFloat? {
+        verticalSizeClass == .compact ? ForgeLayout.tourCompactCardMaxHeight : nil
+    }
+
     private var textBlock: some View {
         VStack(alignment: .leading, spacing: FDS.Spacing.xs) {
+            Text(beat.eyebrow)
+                .font(HomeType.micro)
+                .foregroundStyle(Color.textTertiary)
+                .accessibilityHidden(true)
             Text(beat.title)
                 .font(HomeType.status)
                 .foregroundStyle(Color.textPrimary)

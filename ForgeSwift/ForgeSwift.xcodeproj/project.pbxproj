@@ -251,6 +251,8 @@
 		1TEST07200000000000000A /* LaunchSmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST07100000000000000A /* LaunchSmokeTests.swift */; };
 		1TEST07400000000000000A /* LaunchBootstrapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST07300000000000000A /* LaunchBootstrapTests.swift */; };
 		1TEST07A00000000000000A /* LaunchStabilityGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST07900000000000000A /* LaunchStabilityGateTests.swift */; };
+		51A11E01000000000000B1 /* SiriShortcutsLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A11E01000000000000F1 /* SiriShortcutsLaunchTests.swift */; };
+		51A11E02000000000000B2 /* WeeklyWaterQueryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A11E02000000000000F2 /* WeeklyWaterQueryTests.swift */; };
 		1314E263FB2B616F999BBB7D /* TrainingWeightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FB156526F902F404FECF26B /* TrainingWeightTests.swift */; };
 		1TEST07600000000000000A /* OnboardingGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST07500000000000000A /* OnboardingGateTests.swift */; };
 		1TEST07800000000000000A /* SleepDataNonFiniteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST07700000000000000A /* SleepDataNonFiniteTests.swift */; };
@@ -298,6 +300,8 @@
 		DF0C39F95818C60589E494FC /* RuleBasedResponseGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29625FECFF8DB18803D4B06D /* RuleBasedResponseGenerator.swift */; };
 		AA0001000000000000000005 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0002000000000000000005 /* ContentView.swift */; };
 		1TUT0002F9FF867004091AA /* ForgeTutorialCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TUT0012F9FF867004091AA /* ForgeTutorialCoach.swift */; };
+		5F1A9C11E5C9000000000002 /* ForgeTourPagePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1A9C12E5C9000000000002 /* ForgeTourPagePreview.swift */; };
+		20870A74123401C941769D1C /* ForgeSiriShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA97163237DAA41223E16209 /* ForgeSiriShortcuts.swift */; };
 		1PERS0022F9FF867004091AA /* CoachingPersonalityPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1PERS012F9FF867004091AA /* CoachingPersonalityPickerView.swift */; };
 		AA0001000000000000000006 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0002000000000000000006 /* OnboardingView.swift */; };
 		D1919B244B3A650517464755 /* OnboardingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D739BE302C6406D4FD5FFAF1 /* OnboardingModels.swift */; };
@@ -346,6 +350,7 @@
 		00C9C45A23CBD05FF6583B9B /* SleepModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 827364B87E627CF4CC80BFE2 /* SleepModels.swift */; };
 		1SLEEPAD22F9FF867004091AA /* SleepSurfacePresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1SLEEPAD12F9FF867004091AA /* SleepSurfacePresence.swift */; };
 		2FFACC674BBEA570D73CE1E8 /* SleepNightTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02B8B267BDE65BC4C962889 /* SleepNightTab.swift */; };
+		5F1A9C01E5C9000000000001 /* SleepNightFlagship.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1A9C02E5C9000000000001 /* SleepNightFlagship.swift */; };
 		D73A7502C11F243B8CA79DB3 /* SleepAlarmTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4621301CC9D9971E70777C7C /* SleepAlarmTab.swift */; };
 		EEC7867EE378171FAB034AD7 /* SleepSoundsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = A623D0F06FD3C50C8C9C2DF0 /* SleepSoundsTab.swift */; };
 		CDA91213B4AFC8A533C4E2D4 /* SleepWakeUpTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C453AB65225E570720899AB3 /* SleepWakeUpTab.swift */; };
@@ -492,6 +497,7 @@
 		1TEST04600000000000000A /* ForgeSplashFireTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST04500000000000000A /* ForgeSplashFireTests.swift */; };
 		1TEST0F2000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0F1000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift */; };
 		1TEST0F4000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1TEST0F3000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift */; };
+		65DB86913FF46C353B21212E /* ForgeSiriShortcutsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 076DB2CF4D979F5790FACA8C /* ForgeSiriShortcutsTests.swift */; };
 		AFEE7A5F3B441188F798F24A /* AppDomainStoresTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */; };
 		F88CDD8963FD2D4DFDA34F03 /* ChatHistoryEraseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AC920E12C275CC060E0867D /* ChatHistoryEraseTests.swift */; };
 		8D04F4EBCD097F999B32C023 /* AriaMemoryEraseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D42A2D8A38117B2FB4894296 /* AriaMemoryEraseTests.swift */; };
@@ -745,6 +751,8 @@
 		1TEST07100000000000000A /* LaunchSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchSmokeTests.swift; sourceTree = "<group>"; };
 		1TEST07300000000000000A /* LaunchBootstrapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchBootstrapTests.swift; sourceTree = "<group>"; };
 		1TEST07900000000000000A /* LaunchStabilityGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchStabilityGateTests.swift; sourceTree = "<group>"; };
+		51A11E01000000000000F1 /* SiriShortcutsLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriShortcutsLaunchTests.swift; sourceTree = "<group>"; };
+		51A11E02000000000000F2 /* WeeklyWaterQueryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyWaterQueryTests.swift; sourceTree = "<group>"; };
 		3FB156526F902F404FECF26B /* TrainingWeightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingWeightTests.swift; sourceTree = "<group>"; };
 		1TEST07500000000000000A /* OnboardingGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingGateTests.swift; sourceTree = "<group>"; };
 		1TEST07700000000000000A /* SleepDataNonFiniteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepDataNonFiniteTests.swift; sourceTree = "<group>"; };
@@ -787,6 +795,7 @@
 		1TEST04500000000000000A /* ForgeSplashFireTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeSplashFireTests.swift; sourceTree = "<group>"; };
 		1TEST0F1000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyAriaReviewAutoPresentTests.swift; sourceTree = "<group>"; };
 		1TEST0F3000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyAriaReviewOpenPathsTests.swift; sourceTree = "<group>"; };
+		076DB2CF4D979F5790FACA8C /* ForgeSiriShortcutsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeSiriShortcutsTests.swift; sourceTree = "<group>"; };
 		68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDomainStoresTests.swift; sourceTree = "<group>"; };
 		7AC920E12C275CC060E0867D /* ChatHistoryEraseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatHistoryEraseTests.swift; sourceTree = "<group>"; };
 		D42A2D8A38117B2FB4894296 /* AriaMemoryEraseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AriaMemoryEraseTests.swift; sourceTree = "<group>"; };
@@ -943,6 +952,8 @@
 		29625FECFF8DB18803D4B06D /* RuleBasedResponseGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleBasedResponseGenerator.swift; sourceTree = "<group>"; };
 		AA0002000000000000000005 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		1TUT0012F9FF867004091AA /* ForgeTutorialCoach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeTutorialCoach.swift; sourceTree = "<group>"; };
+		5F1A9C12E5C9000000000002 /* ForgeTourPagePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeTourPagePreview.swift; sourceTree = "<group>"; };
+		AA97163237DAA41223E16209 /* ForgeSiriShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgeSiriShortcuts.swift; sourceTree = "<group>"; };
 		1PERS012F9FF867004091AA /* CoachingPersonalityPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachingPersonalityPickerView.swift; sourceTree = "<group>"; };
 		AA0002000000000000000006 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		D739BE302C6406D4FD5FFAF1 /* OnboardingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingModels.swift; sourceTree = "<group>"; };
@@ -991,6 +1002,7 @@
 		827364B87E627CF4CC80BFE2 /* SleepModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepModels.swift; sourceTree = "<group>"; };
 		1SLEEPAD12F9FF867004091AA /* SleepSurfacePresence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSurfacePresence.swift; sourceTree = "<group>"; };
 		D02B8B267BDE65BC4C962889 /* SleepNightTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepNightTab.swift; sourceTree = "<group>"; };
+		5F1A9C02E5C9000000000001 /* SleepNightFlagship.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepNightFlagship.swift; sourceTree = "<group>"; };
 		4621301CC9D9971E70777C7C /* SleepAlarmTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepAlarmTab.swift; sourceTree = "<group>"; };
 		A623D0F06FD3C50C8C9C2DF0 /* SleepSoundsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSoundsTab.swift; sourceTree = "<group>"; };
 		C453AB65225E570720899AB3 /* SleepWakeUpTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepWakeUpTab.swift; sourceTree = "<group>"; };
@@ -1371,6 +1383,8 @@
 				29625FECFF8DB18803D4B06D /* RuleBasedResponseGenerator.swift */,
 				AA0002000000000000000005 /* ContentView.swift */,
 				1TUT0012F9FF867004091AA /* ForgeTutorialCoach.swift */,
+				5F1A9C12E5C9000000000002 /* ForgeTourPagePreview.swift */,
+				AA97163237DAA41223E16209 /* ForgeSiriShortcuts.swift */,
 				1PERS012F9FF867004091AA /* CoachingPersonalityPickerView.swift */,
 				1NAV022F9FF867004091AA /* ForgeNavigation.swift */,
 				1AUTH0022F9FF867004091AA /* AuthWelcomeView.swift */,
@@ -1435,6 +1449,7 @@
 				827364B87E627CF4CC80BFE2 /* SleepModels.swift */,
 				1SLEEPAD12F9FF867004091AA /* SleepSurfacePresence.swift */,
 				D02B8B267BDE65BC4C962889 /* SleepNightTab.swift */,
+				5F1A9C02E5C9000000000001 /* SleepNightFlagship.swift */,
 				4621301CC9D9971E70777C7C /* SleepAlarmTab.swift */,
 				A623D0F06FD3C50C8C9C2DF0 /* SleepSoundsTab.swift */,
 				1SLEEP012F9FF867004091AA /* SleepSoundEngine.swift */,
@@ -1739,6 +1754,8 @@
 				1TEST07100000000000000A /* LaunchSmokeTests.swift */,
 				1TEST07300000000000000A /* LaunchBootstrapTests.swift */,
 				1TEST07900000000000000A /* LaunchStabilityGateTests.swift */,
+				51A11E01000000000000F1 /* SiriShortcutsLaunchTests.swift */,
+				51A11E02000000000000F2 /* WeeklyWaterQueryTests.swift */,
 				3FB156526F902F404FECF26B /* TrainingWeightTests.swift */,
 				1TEST07500000000000000A /* OnboardingGateTests.swift */,
 				1TEST07700000000000000A /* SleepDataNonFiniteTests.swift */,
@@ -1774,6 +1791,7 @@
 				1TEST04500000000000000A /* ForgeSplashFireTests.swift */,
 				1TEST0F1000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift */,
 				1TEST0F3000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift */,
+				076DB2CF4D979F5790FACA8C /* ForgeSiriShortcutsTests.swift */,
 				68D741D3546EB28E02F9E400 /* AppDomainStoresTests.swift */,
 				7AC920E12C275CC060E0867D /* ChatHistoryEraseTests.swift */,
 				D42A2D8A38117B2FB4894296 /* AriaMemoryEraseTests.swift */,
@@ -2316,6 +2334,8 @@
 				DF0C39F95818C60589E494FC /* RuleBasedResponseGenerator.swift in Sources */,
 				AA0001000000000000000005 /* ContentView.swift in Sources */,
 				1TUT0002F9FF867004091AA /* ForgeTutorialCoach.swift in Sources */,
+				5F1A9C11E5C9000000000002 /* ForgeTourPagePreview.swift in Sources */,
+				20870A74123401C941769D1C /* ForgeSiriShortcuts.swift in Sources */,
 				1PERS0022F9FF867004091AA /* CoachingPersonalityPickerView.swift in Sources */,
 				1NAV012F9FF867004091AA /* ForgeNavigation.swift in Sources */,
 				1AUTH0012F9FF867004091AA /* AuthWelcomeView.swift in Sources */,
@@ -2415,6 +2435,7 @@
 				00C9C45A23CBD05FF6583B9B /* SleepModels.swift in Sources */,
 				1SLEEPAD22F9FF867004091AA /* SleepSurfacePresence.swift in Sources */,
 				2FFACC674BBEA570D73CE1E8 /* SleepNightTab.swift in Sources */,
+				5F1A9C01E5C9000000000001 /* SleepNightFlagship.swift in Sources */,
 				D73A7502C11F243B8CA79DB3 /* SleepAlarmTab.swift in Sources */,
 				EEC7867EE378171FAB034AD7 /* SleepSoundsTab.swift in Sources */,
 				1SLEEP013F9FF867004091AA /* SleepSoundEngine.swift in Sources */,
@@ -2570,6 +2591,8 @@
 				1TEST07200000000000000A /* LaunchSmokeTests.swift in Sources */,
 				1TEST07400000000000000A /* LaunchBootstrapTests.swift in Sources */,
 				1TEST07A00000000000000A /* LaunchStabilityGateTests.swift in Sources */,
+				51A11E01000000000000B1 /* SiriShortcutsLaunchTests.swift in Sources */,
+				51A11E02000000000000B2 /* WeeklyWaterQueryTests.swift in Sources */,
 				1314E263FB2B616F999BBB7D /* TrainingWeightTests.swift in Sources */,
 				1TEST07600000000000000A /* OnboardingGateTests.swift in Sources */,
 				1TEST07800000000000000A /* SleepDataNonFiniteTests.swift in Sources */,
@@ -2605,6 +2628,7 @@
 				1TEST04600000000000000A /* ForgeSplashFireTests.swift in Sources */,
 				1TEST0F2000000000000000A /* WeeklyAriaReviewAutoPresentTests.swift in Sources */,
 				1TEST0F4000000000000000A /* WeeklyAriaReviewOpenPathsTests.swift in Sources */,
+				65DB86913FF46C353B21212E /* ForgeSiriShortcutsTests.swift in Sources */,
 				AFEE7A5F3B441188F798F24A /* AppDomainStoresTests.swift in Sources */,
 				F88CDD8963FD2D4DFDA34F03 /* ChatHistoryEraseTests.swift in Sources */,
 				8D04F4EBCD097F999B32C023 /* AriaMemoryEraseTests.swift in Sources */,
