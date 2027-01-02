@@ -104,10 +104,37 @@ public enum AriaVitalsFusion {
     public static let maxGap: TimeInterval = 15
     /// Sources are compared only when their readings are this close in time.
     public static let liveWindow: TimeInterval = 30
+    /// A source clock this far ahead of the phone is still treated as current.
+    public static let futureSkew: TimeInterval = 30
 
-    /// One source's newest unbroken run, oldest first, without dropouts.
+    /// How many live workout readings the phone keeps for the safety check.
+    public static let liveReadingLimit = 600
+
+    /// Merge a HealthKit batch into the live buffer: drop exact repeats, sort by
+    /// time, and keep the newest `limit` readings.
+    public static func mergedLiveReadings(
+        _ existing: [AriaHeartReading],
+        incoming: [AriaHeartReading],
+        limit: Int = liveReadingLimit
+    ) -> [AriaHeartReading] {
+        var merged = uniqued(existing + incoming)
+        merged.sort {
+            if $0.at != $1.at { return $0.at < $1.at }
+            return $0.sourceID < $1.sourceID
+        }
+        if merged.count > limit {
+            return Array(merged.suffix(limit))
+        }
+        return merged
+    }
+
+    /// One source's newest unbroken run, oldest first. Zeros are dropouts, and
+    /// values above `plausibleBPM` stay sensor faults. Positive readings below
+    /// that range still stay, so a confirmed fall into 1...19 can reach the
+    /// safety check.
     public static func latestRun(_ readings: [AriaHeartReading]) -> [AriaHeartReading] {
-        let valid = readings.filter { plausibleBPM.contains($0.bpm) }.sorted { $0.at < $1.at }
+        let valid = uniqued(readings.filter { $0.bpm > 0 && $0.bpm <= plausibleBPM.upperBound })
+            .sorted { $0.at < $1.at }
         guard var next = valid.last else { return [] }
         var run = [next]
         for reading in valid.dropLast().reversed() {
@@ -192,6 +219,14 @@ public enum AriaVitalsFusion {
         return "\(other.sourceName) says \(other.bpm) bpm and \(other.kind.howItMeasures): \(why)."
     }
 
+    private static func uniqued(_ readings: [AriaHeartReading]) -> [AriaHeartReading] {
+        var seen = Set<String>()
+        return readings.filter { reading in
+            let key = "\(reading.sourceID)|\(reading.at.timeIntervalSinceReferenceDate)|\(reading.bpm)"
+            return seen.insert(key).inserted
+        }
+    }
+
     private static func age(_ seconds: TimeInterval) -> String {
         let value = Int(seconds)
         if value < 90 { return "\(value) seconds" }
@@ -214,11 +249,16 @@ public enum AriaVitalsFusion {
             .sorted { $0[0].kind.rawValue < $1[0].kind.rawValue }
         for run in ordered {
             guard let last = run.last else { continue }
+            // A clock slightly ahead of the phone is current. A clock far ahead
+            // is left as-is, so `isFresh` still rejects it.
+            let sampledAt = last.at > now && last.at.timeIntervalSince(now) <= futureSkew
+                ? now
+                : last.at
             if let emergency = AriaWorkoutCardiacSafety.evaluate(
                 history: run.map(\.bpm),
                 ageYears: ageYears,
                 source: last.sourceName,
-                sampledAt: last.at,
+                sampledAt: sampledAt,
                 sessionID: sessionID,
                 now: now
             ) {

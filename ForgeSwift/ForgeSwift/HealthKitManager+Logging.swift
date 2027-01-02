@@ -477,7 +477,7 @@ extension HealthKitManager: CycleHealthKitWriting {
             let query = HKSampleQuery(
                 sampleType: type,
                 predicate: HKQuery.predicateForSamples(withStart: start, end: nil),
-                limit: 2000,
+                limit: HKObjectQueryNoLimit,
                 sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]
             ) { _, samples, _ in
                 continuation.resume(returning: Self.heartReadings(from: samples ?? [], since: start, unit: unit))
