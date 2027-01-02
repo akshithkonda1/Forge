@@ -32,6 +32,9 @@ struct LogWaterIntent: AppIntent {
     /// Runs without bringing the app forward — the whole point of logging a
     /// glass from the Action Button while holding the glass.
     static var openAppWhenRun: Bool = false
+    /// watchOS 9+ supports this. The confirmation speaks today's glass count,
+    /// so the watch must be unlocked first.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Amount", default: .glass)
     var size: WaterSize
