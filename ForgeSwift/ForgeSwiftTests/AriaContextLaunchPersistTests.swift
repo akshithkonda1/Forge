@@ -34,6 +34,7 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         AriaContextStore.contextWriteLandedForTests = nil
         AriaContextStore.memoryWriteLandedForTests = nil
         AriaContextStore.contextPersistDebounceForTests = nil
+        AriaContextStore.releaseContextWritesForTests()
         aria.context = savedContext
         aria.releaseLaunchPersistAfterFirstFrame()
         aria.flushPendingContextWrites()
@@ -119,6 +120,7 @@ final class AriaContextLaunchPersistTests: XCTestCase {
                 unsetenv(envKey)
             }
             AriaContextStore.contextPersistDebounceForTests = nil
+            AriaContextStore.releaseContextWritesForTests()
             AriaContextStore.memoryWriteLandedForTests = nil
             aria.context = savedContext
             aria.replaceMemory(savedMemory)
@@ -137,7 +139,6 @@ final class AriaContextLaunchPersistTests: XCTestCase {
             restoreDefault(savedLedger, forKey: AriaKnowledgeLedgerStore.defaultsKey, defaults: defaults)
         }
         unsetenv(envKey)
-        AriaContextStore.contextPersistDebounceForTests = 1
 
         aria.releaseLaunchPersistAfterFirstFrame()
 
@@ -172,13 +173,19 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         try persistSnapshot(aria, userId: olderId, memoryText: olderMemory, waitForWrite: true)
         aria.eraseForAccountDeletion()
         let erasedId = aria.context.userId
+        let writeLanded = TestFlag()
+        AriaContextStore.contextWriteLandedForTests = { writeLanded.set() }
+        AriaContextStore.holdContextWritesForTests()
         aria.persist()
         drainMainCompletions()
+        XCTAssertFalse(writeLanded.value, "test setup: newer write was not held by the gate")
+        XCTAssertTrue(aria.contextWritePendingForTests, "A completion from before erase must not clear the pending flag")
         UserDefaults.standard.removeObject(forKey: contextKey)
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
         let restored = try XCTUnwrap(UserDefaults.standard.data(forKey: contextKey), "A completion from before erase must not clear the pending flag")
         let decoded = try JSONDecoder().decode(AriaContext.self, from: restored)
         XCTAssertEqual(decoded.userId, erasedId)
+        AriaContextStore.releaseContextWritesForTests()
     }
 
     /// Start a newer persist while the previous save's completion is still
@@ -198,13 +205,22 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         let memoryLanded = DispatchSemaphore(value: 0)
         AriaContextStore.memoryWriteLandedForTests = { memoryLanded.signal() }
         pendingMemoryLanded = memoryLanded
+        AriaContextStore.holdContextWritesForTests()
+        defer { AriaContextStore.releaseContextWritesForTests() }
         try persistSnapshot(aria, userId: userId, memoryText: memoryText, waitForWrite: false)
         drainMainCompletions()
         waitForMemorySaves(2)
+        XCTAssertFalse(writeLanded.value, "test setup: newer write was not held by the gate")
         XCTAssertFalse(writeLanded.value, "The newer context write landed before the stale completion was checked")
+        XCTAssertTrue(
+            aria.contextWritePendingForTests,
+            "The stale completion must not clear the newer pending flag"
+        )
         drainMainCompletions()
         XCTAssertFalse(writeLanded.value, "The newer context write finished before the background flush")
-        try plantDisk(context: staleContext, memoryText: staleMemory)
+        let beforeFlush = try XCTUnwrap(UserDefaults.standard.data(forKey: contextKey))
+        let beforeDecoded = try JSONDecoder().decode(AriaContext.self, from: beforeFlush)
+        XCTAssertEqual(beforeDecoded.userId, staleContext.userId, "The held write must leave the older snapshot on disk")
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
         try assertDisk(userId: userId, memoryText: memoryText, message)
     }
@@ -256,15 +272,6 @@ final class AriaContextLaunchPersistTests: XCTestCase {
         } else {
             defaults.removeObject(forKey: key)
         }
-    }
-
-    private func plantDisk(context: AriaContext, memoryText: String) throws {
-        let data = try JSONEncoder().encode(context)
-        UserDefaults.standard.set(data, forKey: contextKey)
-        let planted = AriaContextMemory.Snapshot(items: [
-            AriaContextMemory.Item(text: memoryText, source: "test", domain: .goals),
-        ])
-        XCTAssertNotNil(AriaContextMemoryStore.save(planted))
     }
 
     private func assertDisk(userId: String, memoryText: String, _ message: String) throws {

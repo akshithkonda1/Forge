@@ -94,6 +94,35 @@ final class AriaContextStore: ObservableObject {
         hook?()
     }
 
+    /// Holds the debounced context write until the test releases it.
+    /// The wait runs off `contextWriteQueue`, so a flush can still use that queue.
+    private static let contextWriteHoldLock = NSCondition()
+    nonisolated(unsafe) private static var contextWritesHeldForTests = false
+
+    static func holdContextWritesForTests() {
+        contextWriteHoldLock.lock()
+        contextWritesHeldForTests = true
+        contextWriteHoldLock.unlock()
+    }
+
+    static func releaseContextWritesForTests() {
+        contextWriteHoldLock.lock()
+        contextWritesHeldForTests = false
+        contextWriteHoldLock.broadcast()
+        contextWriteHoldLock.unlock()
+    }
+
+    static func awaitContextWriteReleaseForTests(timeout: TimeInterval) {
+        contextWriteHoldLock.lock()
+        let deadline = Date().addingTimeInterval(timeout)
+        while contextWritesHeldForTests {
+            if !contextWriteHoldLock.wait(until: deadline) { break }
+        }
+        contextWriteHoldLock.unlock()
+    }
+
+    var contextWritePendingForTests: Bool { contextWritePending }
+
     /// Puts back the in-memory payloads `eraseForAccountDeletion()` clears.
     /// Those properties are `private(set)`, so a test cannot assign them.
     func restoreErasedSessionStateForTests(
@@ -1542,15 +1571,22 @@ final class AriaContextStore: ObservableObject {
             contextWritePending = false
         } else {
             contextPersistWork?.cancel()
-            let work = DispatchWorkItem(block: write)
-            contextPersistWork = work
             let debounce: TimeInterval
             #if DEBUG
             debounce = Self.contextPersistDebounceForTests ?? Self.contextPersistDebounce
+            // Wait off the serial write queue. A held write must not block flush.
+            let work = DispatchWorkItem { [contextWriteQueue] in
+                Self.awaitContextWriteReleaseForTests(timeout: 5)
+                contextWriteQueue.async(execute: write)
+            }
+            contextPersistWork = work
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + debounce, execute: work)
             #else
+            let work = DispatchWorkItem(block: write)
+            contextPersistWork = work
             debounce = Self.contextPersistDebounce
-            #endif
             contextWriteQueue.asyncAfter(deadline: .now() + debounce, execute: work)
+            #endif
         }
         persistMemory()
     }
